@@ -39,6 +39,7 @@ test("financeiro vazio é zero honesto, sem inventar", () => {
 test("[DEFINIR]: settings ausentes viram null, valores válidos são lidos", () => {
   const empty = parseFinanceSettings(null);
   assert.equal(empty.commissionPercent, null);
+  assert.equal(empty.cashReserveAmount, null);
   assert.equal(empty.cashReservePercent, null);
   assert.equal(empty.monthlyGoal, null);
   assert.deepEqual(empty.profitSharePercent, {});
@@ -46,6 +47,7 @@ test("[DEFINIR]: settings ausentes viram null, valores válidos são lidos", () 
   const parsed = parseFinanceSettings({
     profitSharePercent: { Pablo: 60, Matheus: null, Invalido: 150 },
     commissionPercent: 10,
+    cashReserveAmount: 500,
     cashReservePercent: "20",
     monthlyGoal: 5000,
   });
@@ -53,8 +55,16 @@ test("[DEFINIR]: settings ausentes viram null, valores válidos são lidos", () 
   assert.equal(parsed.profitSharePercent.Matheus, null);
   assert.equal(parsed.profitSharePercent.Invalido, null);
   assert.equal(parsed.commissionPercent, 10);
-  assert.equal(parsed.cashReservePercent, null);
+  assert.equal(parsed.cashReserveAmount, 500); // R$, sem teto de 100
+  assert.equal(parsed.cashReservePercent, null); // string não é % válido
   assert.equal(parsed.monthlyGoal, 5000);
+
+  // Settings antigo só com %: lido como legado até regravar em R$.
+  const legacy = parseFinanceSettings({ cashReservePercent: 10 });
+  assert.equal(legacy.cashReserveAmount, null);
+  assert.equal(legacy.cashReservePercent, 10);
+  assert.equal(parseFinanceSettings({ cashReserveAmount: -5 }).cashReserveAmount, null);
+  assert.equal(parseFinanceSettings({ cashReserveAmount: "500" }).cashReserveAmount, null);
 });
 
 const product = { id: "p1", name: "Placa NFC", sku: "NFC-1", min_stock: 2 };
