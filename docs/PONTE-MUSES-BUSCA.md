@@ -1,0 +1,118 @@
+# Ponte das Muses — busca, anti-repetição e recusas
+
+Regras obrigatórias para qualquer Muse que execute buscas (a de Pabllo e a
+de Matheus, cada uma na fila do seu dono). Valem para as 5 fontes
+(Google Maps, Instagram, Threads, Facebook, Google), até 30 por fonte.
+
+## Chave de agente por pessoa
+
+Cada pessoa tem a própria chave, gerada na tela **Usuários** (só ADM
+Master gera/revoga, para si ou para a outra pessoa). A chave aparece
+**uma única vez**; no banco fica só o hash SHA-256 (`agent_keys`,
+migration `202612160006`). Formato: `invx_` + 43 caracteres. Revogar
+corta o acesso na hora. A chave só enxerga e executa tarefas pedidas
+pelo dono dela (`requested_by`): a Muse do Matheus nunca pega busca do
+Pabllo, e vice-versa. Tarefa de outra pessoa responde 404.
+
+Autenticação em todos os endpoints: `Authorization: Bearer <chave>`.
+Sem chave válida: 401. Dono inativo: 403. Servidor sem
+`SUPABASE_SERVICE_ROLE_KEY`: 503 (ponte não configurada, nada é fingido).
+
+## Contrato da ponte
+
+Base: URL do sistema (ex.: `https://invertex-solutions-os.vercel.app`).
+
+1. **Pegar a fila** — `GET /api/agent/tasks`
+   → `{ ok, owner, tasks: [{ id, batchId, source, niche, country, state,
+   city, quantity, filters, status, createdAt }] }` — só `queued` do dono.
+2. **Assumir** — `POST /api/agent/tasks/:id/claim`
+   → `{ ok, task }`. Trava atômica; já assumida/fora da fila: 409.
+3. **Conferir repetidos** — `POST /api/agent/check-leads` (ver abaixo).
+4. **Devolver leads** — `POST /api/agent/tasks/:id/leads`
+   Body `{ leads: [{ companyName, niche, city, state, country, address,
+   phone, email, website, instagramUrl, otherLinks, lastActivityAt,
+   score, pain, notes, externalLeadId }] }`, no máximo a quantidade da
+   tarefa. Entram `aguardando_aprovacao` no lote, com
+   `prospected_by` = dono da chave. Repetido (já existe, qualquer
+   status) e inválido (sem empresa/contato, atividade >7 dias ou
+   Facebook >48h) são descartados e reportados:
+   `{ ok, inserted, leadIds, duplicatesDiscarded, invalidDiscarded }`.
+   Nada entra aprovado nem vai à planilha antes da aprovação manual.
+5. **Concluir** — `POST /api/agent/tasks/:id/complete`
+   Body opcional `{ resultCount }`; sem ele, conta os leads devolvidos
+   da fonte no lote. Menos que o pedido = `partial`. Lote sem fonte
+   ativa passa a `aguardando_aprovacao` para o dono aprovar.
+6. **Falhar** — `POST /api/agent/tasks/:id/fail` com `{ error: "..." }`;
+   o motivo aparece na tela Buscar do dono.
+
+Devolver/concluir/falhar exige tarefa do dono assumida por esta chave
+(claim antes); senão, 409.
+
+## Anti-repetição: quem já existe nunca volta
+
+Lead que já existe no sistema **nunca** volta em busca nova — mesma cidade,
+mesmo nicho, uma semana depois, tanto faz. Vale para qualquer status:
+frio, enviado, respondeu, interessado, fechado, sem interesse, **bloqueado,
+nunca abordar e arquivado**. Quem já foi prospectado, chamado, recusou ou
+foi descartado não reaparece, para ninguém chamar os mesmos leads sempre.
+
+A comparação é por chaves de identidade normalizadas; bater qualquer uma
+significa "já existe":
+
+- telefone (só DDD + número, sem +55);
+- e-mail (minúsculas);
+- Instagram (handle, com ou sem URL/@);
+- domínio do site (sem www; domínios compartilhados como instagram.com,
+  facebook.com e linktr.ee não contam);
+- empresa + cidade (sem acento/pontuação/sufixo jurídico);
+- `external_lead_id`.
+
+### Obrigação da Muse antes de devolver leads
+
+1. Montar a lista de candidatos da busca.
+2. Consultar `POST /api/agent/check-leads` (autenticado pela chave de
+   agente do dono da fila, ou pela sessão dele) com os candidatos —
+   máximo 200 por consulta:
+
+   ```json
+   { "candidates": [
+     { "companyName": "...", "city": "...", "phone": "...", "email": "...",
+       "instagramUrl": "...", "website": "...", "externalLeadId": "..." }
+   ] }
+   ```
+
+   Resposta por candidato: `duplicate`, `matchedKeyTypes` (telefone,
+   e-mail, Instagram, domínio, empresa+cidade ou ID — sem expor dados do
+   lead existente) e `existingBlocked`.
+3. **Descartar todo candidato com `duplicate: true`** e buscar outros até
+   completar a quantidade pedida, se houver. Repetido nunca é devolvido
+   para o lote aguardando aprovação.
+4. Repetido dentro da própria lista também é descartado (a consulta marca).
+
+Defesa em profundidade: mesmo se um repetido escapar, a aprovação do lote
+barra de novo — a camada de dados arquiva duplicados antes e a função
+`approve_batch` no banco repete a checagem, arquivando como
+`duplicate_discarded`. Nada repetido entra no CRM nem na planilha.
+
+As tarefas de busca já nascem com `anti_repeticao`,
+`excluir_ja_existentes` e `consultar_chaves_antes_de_devolver` nos filtros.
+
+## Recusas: "cliente não quis"
+
+- Marcar **Não quis** conta recusa (`refusal_count`, visível na tela como
+  "Não quis (x/3)").
+- **1ª e 2ª recusa:** status sem interesse, reativação em **60 dias**.
+  Vencido o prazo, o lead pode ser reativado (volta frio e puxável; as
+  recusas e o histórico permanecem).
+- **3ª recusa:** status **bloqueado permanente**. Some do Puxar leads para
+  Pabllo e Matheus, não pode ser assumido nem chamado e **nunca mais
+  aparece em busca** — a anti-repetição barra o retorno porque ele continua
+  existindo no sistema (aba Leads Bloqueados na planilha).
+- "Nunca abordar" continua sendo o bloqueio imediato, sem contar recusas.
+
+## Puxar leads × Buscar
+
+Puxar leads não chamados é separado do Buscar: não cria busca nova e não
+interfere no limite de 30 por fonte. Bloqueado (inclusive 3 recusas) nunca
+é puxável. A reserva de quem puxou dura até a meia-noite do dia
+(America/Sao_Paulo); virou o dia sem chamar, volta para a piscina.
