@@ -1,32 +1,103 @@
 "use client";
-import { useState } from "react";
-import { CHECKLIST_ITEMS, generateProjectMarkdown, nextMarkdownVersion, type MarkdownVersion } from "@/lib/domain/studio";
-import { downloadText, LocalModeBanner } from "./shared";
+import { useMemo, useState } from "react";
+import { generateProjectMarkdown } from "@/lib/domain/studio";
+import { PROJECT_STATUS_LABELS } from "@/lib/domain/modules";
+import {
+  createModulesData, type ClientRow, type MarkdownRow, type ProjectRow,
+} from "@/lib/data/modules";
+import { downloadText, ModuleState, useModuleLoad } from "./shared";
+
+interface StudioData { projects: ProjectRow[]; clients: ClientRow[] }
 
 export function StudioModule() {
-  const [project, setProject] = useState("");
-  const [client, setClient] = useState("");
+  const db = useMemo(() => createModulesData(), []);
+  const state = useModuleLoad<StudioData>(async () => {
+    const [projects, clients] = await Promise.all([db.listProjects(), db.listClients()]);
+    return {
+      data: { projects: projects.data, clients: clients.data },
+      configured: projects.configured, error: projects.error ?? clients.error,
+    };
+  }, { projects: [], clients: [] });
+
+  const [projectId, setProjectId] = useState("");
+  const [newProject, setNewProject] = useState("");
+  const [newClientName, setNewClientName] = useState("");
+  const [clientId, setClientId] = useState("");
   const [niche, setNiche] = useState("");
   const [objective, setObjective] = useState("");
   const [repo, setRepo] = useState("");
   const [license, setLicense] = useState("");
   const [pages, setPages] = useState("Início, Serviços, Sobre, Contato");
-  const [versions, setVersions] = useState<MarkdownVersion[]>([]);
-  const [checklist, setChecklist] = useState<boolean[]>(CHECKLIST_ITEMS.map(() => false));
+  const [versions, setVersions] = useState<MarkdownRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const latest = versions[versions.length - 1];
 
-  function generate() {
+  const project = state.data.projects.find((p) => p.id === projectId);
+  const clientName = (id: string | null) =>
+    id ? state.data.clients.find((c) => c.id === id)?.company_name ?? "Cliente" : "sem cliente";
+  const latest = versions[0];
+
+  async function selectProject(id: string) {
+    setProjectId(id);
+    setVersions([]);
+    if (!id) return;
+    const result = await db.listProjectMarkdowns(id);
+    if (result.error) setError(result.error);
+    else setVersions(result.data);
+    const selected = state.data.projects.find((p) => p.id === id);
+    if (selected) {
+      setNiche(selected.niche ?? "");
+      setRepo(selected.reference_repo ?? "");
+      setLicense(selected.reference_license ?? "");
+    }
+  }
+
+  async function createClientAndProject() {
+    if (!newProject.trim()) { setError("Informe o nome do projeto."); return; }
+    setBusy(true); setError(null); setMessage(null);
+    let finalClientId = clientId || null;
+    if (!finalClientId && newClientName.trim()) {
+      const client = await db.createClient({ companyName: newClientName.trim() });
+      if (client.error || !client.data) {
+        setBusy(false); setError(client.error ?? "Falha ao criar cliente."); return;
+      }
+      finalClientId = client.data.id;
+    }
+    const result = await db.createProject({
+      name: newProject.trim(), clientId: finalClientId, niche,
+      product: "Site", referenceRepo: repo || undefined,
+      referenceLicense: license || undefined,
+    });
+    setBusy(false);
+    if (result.error || !result.data) { setError(result.error ?? "Falha ao criar projeto."); return; }
+    setMessage(`Projeto ${result.data.name} criado no Supabase.`);
+    setNewProject(""); setNewClientName("");
+    state.reload();
+    setProjectId(result.data.id);
+  }
+
+  async function generate() {
+    if (!project) { setError("Selecione ou crie um projeto real antes de gerar o texto Markdown."); return; }
     const result = generateProjectMarkdown({
-      projectName: project, clientName: client, niche, objective,
-      referenceRepo: repo || undefined, referenceLicense: license || undefined,
+      projectName: project.name,
+      clientName: clientName(project.client_id),
+      niche: niche || project.niche || "",
+      objective,
+      referenceRepo: repo || undefined,
+      referenceLicense: license || undefined,
       pages: pages.split(",").map((p) => p.trim()).filter(Boolean),
       features: ["Botão de WhatsApp", "Formulário de contato"],
     });
     if (!result.ok) { setError(result.error); return; }
-    setError(null); setCopied(false);
-    setVersions((current) => [...current, nextMarkdownVersion(current, project, result.value, new Date().toISOString())]);
+    setBusy(true); setError(null); setMessage(null);
+    const saved = await db.saveProjectMarkdown(project.id, project.name, result.value);
+    setBusy(false);
+    if (saved.error || !saved.data) { setError(saved.error ?? "Falha ao gravar Markdown."); return; }
+    setCopied(false);
+    setVersions((current) => [saved.data as MarkdownRow, ...current]);
+    setMessage(`Texto Markdown versão ${saved.data.version} gravado no projeto.`);
   }
 
   return (
@@ -34,66 +105,125 @@ export function StudioModule() {
       <header className="page-head">
         <p className="eyebrow">Clientes, projetos, biblioteca e domínios</p>
         <h1>Studio</h1>
-        <p className="lead">Briefing completo e somente “Gerar texto Markdown”, com versões.</p>
+        <p className="lead">Clientes e projetos reais do Supabase, com somente “Gerar texto Markdown” versionado.</p>
         <span className="phase-badge">Não existe botão de gerar projeto/site automaticamente</span>
       </header>
-      <LocalModeBanner />
+
+      <ModuleState {...state} />
       {error && <p className="alert alert-error" role="alert">{error}</p>}
-      <section className="card" aria-labelledby="wizard">
-        <h2 id="wizard">Novo projeto (wizard)</h2>
-        <div className="form-grid">
-          <label className="field">Projeto<input value={project} onChange={(e) => setProject(e.target.value)} /></label>
-          <label className="field">Cliente<input value={client} onChange={(e) => setClient(e.target.value)} /></label>
-          <label className="field">Nicho<input value={niche} onChange={(e) => setNiche(e.target.value)} /></label>
-          <label className="field">Objetivo<input value={objective} onChange={(e) => setObjective(e.target.value)} /></label>
-          <label className="field">Repositório de referência (biblioteca licenciada)
-            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="dono/repositorio" /></label>
-          <label className="field">Licença verificada
-            <input value={license} onChange={(e) => setLicense(e.target.value)} placeholder="Ex.: MIT" /></label>
-          <label className="field">Páginas (separadas por vírgula)
-            <input value={pages} onChange={(e) => setPages(e.target.value)} /></label>
-        </div>
-        <button type="button" className="btn btn-secondary" onClick={generate}>Gerar texto Markdown</button>
-        <p className="note">A execução do site é etapa separada, fora deste botão, com preview e aprovações próprias. Demonstrativo usa dados fictícios rotulados.</p>
-      </section>
+      {message && <p className="alert alert-ok" role="status">{message}</p>}
 
-      {latest && (
-        <section className="card">
-          <h2>Markdown — versão {latest.version} de {versions.length}</h2>
-          <div className="actions">
-            <button type="button" className="btn btn-ghost" onClick={async () => {
-              await navigator.clipboard.writeText(latest.content); setCopied(true);
-            }}>{copied ? "Copiado" : "Copiar"}</button>
-            <button type="button" className="btn btn-ghost" onClick={() => downloadText(`${project || "projeto"}-v${latest.version}.md`, latest.content)}>Baixar .md</button>
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <div className="grid">
+            <section className="card">
+              <h2>Clientes reais ({state.data.clients.length})</h2>
+              {state.data.clients.length === 0
+                ? <p className="note">Nenhum cliente ainda. Contrato fechado cria o cliente, ou cadastre no wizard ao lado.</p>
+                : (
+                  <ul className="rows">
+                    {state.data.clients.map((client) => (
+                      <li key={client.id} className="row">
+                        <span><strong>{client.company_name}</strong>
+                          <small>{client.city ? ` · ${client.city}` : ""}{client.email ? ` · ${client.email}` : ""}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+            </section>
+            <section className="card">
+              <h2>Projetos reais ({state.data.projects.length})</h2>
+              {state.data.projects.length === 0
+                ? <p className="note">Nenhum projeto ainda.</p>
+                : (
+                  <ul className="rows">
+                    {state.data.projects.map((p) => (
+                      <li key={p.id} className="row">
+                        <span><strong>{p.name}</strong>
+                          <small> · {clientName(p.client_id)} · {PROJECT_STATUS_LABELS[p.status] ?? p.status}</small>
+                        </span>
+                        <button type="button" className="btn btn-ghost"
+                          onClick={() => void selectProject(p.id)}>
+                          Abrir no wizard
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+            </section>
           </div>
-          <pre className="markdown-preview">{latest.content}</pre>
-        </section>
-      )}
 
-      <div className="grid">
-        <section className="card">
-          <h2>Checklist de qualidade</h2>
-          <ul className="rows">
-            {CHECKLIST_ITEMS.map((item, i) => (
-              <li key={item} className="row">
-                <label className="check-inline">
-                  <input type="checkbox" checked={checklist[i]}
-                    onChange={() => setChecklist((c) => c.map((v, j) => j === i ? !v : v))} />
-                  {item}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="card">
-          <h2>Clientes, projetos e domínios</h2>
-          <p>Nenhum cliente/projeto real conectado nesta tela. Contrato fechado cria cliente e projeto sem duplicar pelo ID do lead.</p>
-          <p className="note">
-            Alerta de domínio: vencimento em até 60 dias entra na lista de atenção (regra ativa e testada).
-          </p>
-          <p className="note">Biblioteca GitHub: somente repositórios públicos de terceiros com licença permissiva verificada; lacunas de nicho são mostradas com honestidade, sem disfarçar adaptável como específico.</p>
-        </section>
-      </div>
+          <section className="card" aria-labelledby="wizard">
+            <h2 id="wizard">Wizard do projeto</h2>
+            <div className="form-grid">
+              <label className="field">Projeto existente
+                <select value={projectId} onChange={(e) => void selectProject(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {state.data.projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {clientName(p.client_id)}</option>
+                  ))}
+                </select></label>
+              <label className="field">Objetivo
+                <input value={objective} onChange={(e) => setObjective(e.target.value)} /></label>
+              <label className="field">Nicho
+                <input value={niche} onChange={(e) => setNiche(e.target.value)} /></label>
+              <label className="field">Repositório de referência (biblioteca licenciada)
+                <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="dono/repositorio" /></label>
+              <label className="field">Licença verificada
+                <input value={license} onChange={(e) => setLicense(e.target.value)} placeholder="Ex.: MIT" /></label>
+              <label className="field">Páginas (separadas por vírgula)
+                <input value={pages} onChange={(e) => setPages(e.target.value)} /></label>
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={busy || !project}
+              onClick={() => void generate()}>
+              {busy ? "Gravando…" : "Gerar texto Markdown"}
+            </button>
+            <p className="note">A execução do site é etapa separada, fora deste botão, com preview e aprovações próprias.</p>
+
+            <h2>Novo projeto</h2>
+            <div className="form-grid">
+              <label className="field">Nome do projeto
+                <input value={newProject} onChange={(e) => setNewProject(e.target.value)} /></label>
+              <label className="field">Cliente existente
+                <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">Selecione ou cadastre ao lado…</option>
+                  {state.data.clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.company_name}</option>
+                  ))}
+                </select></label>
+              <label className="field">Ou novo cliente
+                <input value={newClientName} onChange={(e) => setNewClientName(e.target.value)}
+                  placeholder="Nome da empresa" /></label>
+            </div>
+            <button type="button" className="btn btn-ghost" disabled={busy}
+              onClick={() => void createClientAndProject()}>
+              Criar projeto real
+            </button>
+          </section>
+
+          {latest && (
+            <section className="card">
+              <h2>Markdown — versão {latest.version} de {versions.length}</h2>
+              <div className="actions">
+                <button type="button" className="btn btn-ghost" onClick={async () => {
+                  await navigator.clipboard.writeText(latest.content); setCopied(true);
+                }}>{copied ? "Copiado" : "Copiar"}</button>
+                <button type="button" className="btn btn-ghost"
+                  onClick={() => downloadText(`${latest.title || "projeto"}-v${latest.version}.md`, latest.content)}>
+                  Baixar .md
+                </button>
+              </div>
+              <pre className="markdown-preview">{latest.content}</pre>
+              {versions.length > 1 && (
+                <p className="note">
+                  Versões gravadas: {versions.map((v) => `v${v.version}`).join(", ")}.
+                </p>
+              )}
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

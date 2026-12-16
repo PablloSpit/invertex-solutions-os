@@ -15,7 +15,8 @@ test("menu: Dashboard primeiro, Buscar segundo", () => {
 test("login: Google principal, e-mail alternativo, sem cadastro público", () => {
   const login = read("src/components/LoginForm.tsx");
   assert.match(login, /Continuar com Google/);
-  assert.match(login, /ou entrar com e-mail/);
+  assert.match(login, /login-divider/);
+  assert.match(login, /login-google-btn/);
   assert.match(login, /shouldCreateUser: false/);
   assert.match(login, /Não há cadastro público/);
 });

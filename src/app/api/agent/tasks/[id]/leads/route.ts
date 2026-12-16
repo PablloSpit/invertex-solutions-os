@@ -1,0 +1,164 @@
+import { NextResponse } from "next/server";
+import { fetchExistingLeadIdentities } from "@/lib/data/search";
+import {
+  canWorkTask, partitionAgentLeads, type AgentLeadInput,
+} from "@/lib/domain/agentBridge";
+import {
+  authenticateAgent, fetchOwnedTask, resolveOwnerPerson,
+} from "@/lib/server/agentAuth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/agent/tasks/:id/leads — a Muse devolve os leads da busca.
+ * Entram como aguardando_aprovacao no lote da tarefa, com
+ * prospected_by = dono da chave. Anti-repetição na devolução: quem já
+ * existe no sistema (qualquer status) ou repete outro da lista é
+ * descartado e reportado; inválido (sem contato/atividade) também.
+ * Nada entra aprovado nem vai para a planilha antes da aprovação manual.
+ *
+ * Body: { leads: [{ companyName, niche, city, state, country, address,
+ *   phone, email, website, instagramUrl, otherLinks, lastActivityAt,
+ *   score, pain, notes, externalLeadId }] }
+ */
+function asLeadInput(value: unknown): AgentLeadInput {
+  const row = (value ?? {}) as Record<string, unknown>;
+  const text = (...keys: string[]) => {
+    for (const key of keys) {
+      if (typeof row[key] === "string" && (row[key] as string).trim()) {
+        return (row[key] as string).trim();
+      }
+    }
+    return null;
+  };
+  return {
+    companyName: text("companyName", "company_name"),
+    niche: text("niche"),
+    city: text("city"),
+    state: text("state"),
+    country: text("country"),
+    address: text("address"),
+    phone: text("phone"),
+    email: text("email"),
+    website: text("website"),
+    instagramUrl: text("instagramUrl", "instagram_url"),
+    otherLinks: (row.otherLinks ?? row.other_links ?? null) as
+      Record<string, unknown> | null,
+    lastActivityAt: text("lastActivityAt", "last_activity_at"),
+    score: typeof row.score === "number" ? row.score : null,
+    pain: text("pain"),
+    notes: text("notes"),
+    externalLeadId: text("externalLeadId", "external_lead_id"),
+  };
+}
+
+export async function POST(
+  request: Request, { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await authenticateAgent(request);
+  if (!auth.ok) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const { id } = await params;
+  const found = await fetchOwnedTask(auth.client, auth.agent, id);
+  if (!found.task) {
+    return NextResponse.json(
+      { ok: false, error: found.error }, { status: found.status ?? 404 },
+    );
+  }
+  const task = found.task;
+  const scope = {
+    requestedBy: task.requested_by, status: task.status, claimedBy: task.claimed_by,
+  };
+  if (!canWorkTask(auth.agent.profileId, auth.agent.keyId, scope)) {
+    return NextResponse.json(
+      { ok: false, error: "Assuma a tarefa (claim) antes de devolver leads." },
+      { status: 409 },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "JSON inválido." }, { status: 400 });
+  }
+  const rawLeads = (body as { leads?: unknown })?.leads;
+  if (!Array.isArray(rawLeads) || rawLeads.length === 0) {
+    return NextResponse.json(
+      { ok: false, error: "Envie leads com pelo menos um lead." }, { status: 400 },
+    );
+  }
+  const maxLeads = Math.min(task.quantity ?? 30, 30);
+  if (rawLeads.length > maxLeads) {
+    return NextResponse.json(
+      { ok: false, error: `Esta tarefa pede no máximo ${maxLeads} leads.` },
+      { status: 400 },
+    );
+  }
+
+  const existing = await fetchExistingLeadIdentities(auth.client);
+  if (existing.error) {
+    return NextResponse.json({ ok: false, error: existing.error }, { status: 500 });
+  }
+  const candidates = rawLeads.map(asLeadInput);
+  const { accepted, duplicates, invalid } = partitionAgentLeads(
+    candidates, existing.identities, task.source, new Date().toISOString(),
+  );
+
+  const person = await resolveOwnerPerson(auth.client, auth.agent);
+  if (!person.personId) {
+    return NextResponse.json(
+      { ok: false, error: person.error ?? "Pessoa do dono não resolvida." },
+      { status: 500 },
+    );
+  }
+
+  let inserted: { id: string }[] = [];
+  if (accepted.length > 0) {
+    const rows = accepted.map((lead) => ({
+      external_lead_id: lead.externalLeadId ?? null,
+      company_name: lead.companyName,
+      niche: lead.niche ?? task.niche,
+      source: task.source,
+      country: lead.country ?? task.country,
+      state: lead.state ?? task.state,
+      city: lead.city ?? task.city,
+      address: lead.address ?? null,
+      phone: lead.phone ?? null,
+      email: lead.email ?? null,
+      website: lead.website ?? null,
+      instagram_url: lead.instagramUrl ?? null,
+      other_links: lead.otherLinks ?? {},
+      last_activity_at: lead.lastActivityAt,
+      score: lead.score ?? null,
+      pain: lead.pain ?? null,
+      notes: lead.notes ?? null,
+      status: "aguardando_aprovacao",
+      search_batch_id: task.batch_id,
+      prospected_by: person.personId,
+    }));
+    const { data, error } = await auth.client
+      .from("leads").insert(rows).select("id");
+    if (error) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    inserted = (data ?? []) as { id: string }[];
+    await auth.client.from("lead_events").insert(inserted.map((lead) => ({
+      lead_id: lead.id,
+      event_type: "search_returned",
+      actor_profile: auth.agent.profileId,
+      actor_person: person.personId,
+      detail: { search_task_id: task.id, search_batch_id: task.batch_id, source: task.source },
+    })));
+  }
+
+  return NextResponse.json({
+    ok: true,
+    inserted: inserted.length,
+    leadIds: inserted.map((lead) => lead.id),
+    duplicatesDiscarded: duplicates,
+    invalidDiscarded: invalid,
+  });
+}

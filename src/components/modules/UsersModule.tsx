@@ -1,23 +1,200 @@
 "use client";
-import { useState } from "react";
-import { can, ROLE_LABELS, validateInvite } from "@/lib/domain/roles";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { agentKeyPrefix } from "@/lib/domain/agentBridge";
+import { can, guardLastAdminMaster, ROLE_LABELS, validateInvite } from "@/lib/domain/roles";
+import {
+  createModulesData, type InviteRow, type ProfileRow,
+} from "@/lib/data/modules";
 import type { AppRole } from "@/lib/domain/types";
+import { createClient } from "@/lib/supabase/client";
 import { LocalModeBanner } from "./shared";
+
+interface ProfileOption {
+  id: string;
+  full_name: string | null;
+  email: string;
+  role: AppRole;
+  status: string;
+}
+
+interface AgentKeyRow {
+  id: string;
+  profile_id: string;
+  owner_name: string | null;
+  owner_email: string;
+  name: string;
+  key_prefix: string;
+  created_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+}
+
+/** Chave nova: invx_ + 32 bytes aleatórios em base64url. Só o hash vai ao banco. */
+async function generateAgentKey(): Promise<{ key: string; hash: string }> {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const base64 = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const key = `invx_${base64}`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  const hash = [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { key, hash };
+}
+
+const formatDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("pt-BR") : "nunca";
 
 export function UsersModule() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AppRole>("comercial");
-  const [invites, setInvites] = useState<{ email: string; role: AppRole }[]>([]);
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [allProfiles, setAllProfiles] = useState<ProfileRow[]>([]);
+  const [usersBusy, setUsersBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  function invite() {
-    const valid = validateInvite(email, role, "admin_master");
+  const clientRef = useRef(createClient());
+  const [myRole, setMyRole] = useState<AppRole | null>(null);
+  const [profiles, setProfiles] = useState<ProfileOption[]>([]);
+  const [keys, setKeys] = useState<AgentKeyRow[]>([]);
+  const [keyOwner, setKeyOwner] = useState("");
+  const [keyName, setKeyName] = useState("Muse");
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [keysError, setKeysError] = useState<string | null>(null);
+  const [keysBusy, setKeysBusy] = useState(false);
+
+  const loadKeys = useCallback(async () => {
+    const client = clientRef.current;
+    if (!client) return;
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) return;
+    const { data: me } = await client
+      .from("profiles").select("id,full_name,email,role,status")
+      .eq("id", auth.user.id).maybeSingle();
+    if (!me) return;
+    setMyRole(me.role as AppRole);
+    setKeyOwner((current) => current || me.id);
+    if (me.role !== "admin_master") return;
+    const [{ data: allProfiles }, { data: keyRows, error: keysRpcError }] =
+      await Promise.all([
+        client.from("profiles").select("id,full_name,email,role,status")
+          .eq("status", "active").order("full_name"),
+        client.rpc("list_agent_keys"),
+      ]);
+    setProfiles((allProfiles ?? []) as ProfileOption[]);
+    const db = createModulesData(client);
+    const [profilesResult, invitesResult] = await Promise.all([
+      db.listProfiles(), db.listInvites(),
+    ]);
+    setAllProfiles(profilesResult.data);
+    setInvites(invitesResult.data);
+    if (keysRpcError) {
+      setKeysError(`Chaves de agente indisponíveis: ${keysRpcError.message}`);
+    } else {
+      setKeys((keyRows ?? []) as AgentKeyRow[]);
+    }
+  }, []);
+
+  useEffect(() => { void loadKeys(); }, [loadKeys]);
+
+  async function createKey() {
+    const client = clientRef.current;
+    if (!client || !keyOwner) return;
+    setKeysBusy(true);
+    setKeysError(null);
+    setGeneratedKey(null);
+    try {
+      const { key, hash } = await generateAgentKey();
+      const { error: rpcError } = await client.rpc("create_agent_key", {
+        p_profile_id: keyOwner,
+        p_name: keyName.trim() || "Muse",
+        p_key_hash: hash,
+        p_key_prefix: agentKeyPrefix(key),
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      setGeneratedKey(key);
+      await loadKeys();
+    } catch (err) {
+      setKeysError(err instanceof Error ? err.message : "Falha ao gerar chave.");
+    } finally {
+      setKeysBusy(false);
+    }
+  }
+
+  async function revokeKey(keyId: string) {
+    const client = clientRef.current;
+    if (!client) return;
+    if (!window.confirm("Revogar esta chave? A Muse dela para de acessar na hora.")) return;
+    setKeysBusy(true);
+    const { error: rpcError } = await client.rpc("revoke_agent_key", { p_key_id: keyId });
+    if (rpcError) setKeysError(rpcError.message);
+    await loadKeys();
+    setKeysBusy(false);
+  }
+
+  async function invite() {
+    const valid = validateInvite(email, role, myRole ?? "somente_leitura");
     if (!valid.ok) { setError(valid.error); setMessage(null); return; }
-    setError(null);
-    setInvites((current) => [...current, valid.value]);
-    setEmail("");
-    setMessage("Convite validado localmente. Com o Supabase ligado, o convite é enviado pelo Auth e a pessoa entra somente com o acesso liberado.");
+    setUsersBusy(true); setError(null); setMessage(null);
+    try {
+      // Servidor registra o convite e, com service_role configurada, envia
+      // o e-mail pelo Supabase Auth. Sem service_role, o convite fica
+      // registrado e a pessoa entra com Google/e-mail autorizado.
+      const response = await fetch("/api/users/invite", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(valid.value),
+      });
+      const payload = await response.json().catch(() => ({})) as {
+        ok?: boolean; emailed?: boolean; error?: string; warning?: string;
+      };
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error ?? "Falha ao registrar convite.");
+      }
+      setEmail("");
+      setMessage(payload.emailed
+        ? `Convite enviado por e-mail para ${valid.value.email} como ${ROLE_LABELS[valid.value.role]}.`
+        : `Convite de ${valid.value.email} registrado como ${ROLE_LABELS[valid.value.role]}. ` +
+          `Peça para a pessoa entrar com esse e-mail (Google ou link de acesso); ` +
+          `o papel e a ativação são aplicados na entrada.` +
+          (payload.warning ? ` (${payload.warning})` : ""));
+      await loadKeys();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao registrar convite.");
+    } finally {
+      setUsersBusy(false);
+    }
+  }
+
+  async function changeProfile(profile: ProfileRow, patch: { role?: AppRole; status?: string }) {
+    const guard = guardLastAdminMaster(
+      allProfiles.map((p) => ({
+        id: p.id, email: p.email, role: p.role,
+        status: p.status as "active" | "inactive" | "archived",
+      })),
+      profile.id,
+    );
+    const demoting = patch.role !== undefined && patch.role !== "admin_master";
+    const deactivating = patch.status !== undefined && patch.status !== "active";
+    if ((demoting || deactivating) && !guard.ok) { setError(guard.error); return; }
+    setUsersBusy(true); setError(null);
+    const result = await createModulesData(clientRef.current)
+      .updateProfile(profile.id, patch);
+    setUsersBusy(false);
+    if (result.error) setError(result.error);
+    else {
+      setMessage(`Usuário ${profile.email} atualizado.`);
+      await loadKeys();
+    }
+  }
+
+  async function revokeInvite(inviteId: string) {
+    setUsersBusy(true);
+    const result = await createModulesData(clientRef.current).revokeInvite(inviteId);
+    setUsersBusy(false);
+    if (result.error) setError(result.error);
+    else await loadKeys();
   }
 
   return (
@@ -25,11 +202,73 @@ export function UsersModule() {
       <header className="page-head">
         <p className="eyebrow">Convites e papéis · cadastro somente por convite</p>
         <h1>Usuários</h1>
-        <p className="lead">Pablo e Matheus serão ADM Master. Conta desconhecida não ganha acesso sozinha.</p>
+        <p className="lead">Pablo e Matheus são ADM Master. Conta desconhecida não ganha acesso sozinha: cadastro somente por convite.</p>
+        <span className="phase-badge">Dados reais do Supabase</span>
       </header>
       <LocalModeBanner />
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {myRole === "admin_master" && (
+        <section className="card">
+          <h2>Chaves de agente das Muses</h2>
+          <p>
+            Cada pessoa tem a própria chave: a Muse dela só pega as buscas da
+            fila dela e devolve os leads dela. A chave aparece uma única vez —
+            copie e entregue para a pessoa colar no Muse dela. No banco fica
+            só o hash.
+          </p>
+          {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
+          {generatedKey && (
+            <div className="alert alert-ok" role="status">
+              <strong>Chave gerada — copie agora, ela não aparece de novo:</strong>
+              <p><code style={{ wordBreak: "break-all" }}>{generatedKey}</code></p>
+              <button type="button" className="btn btn-secondary"
+                onClick={() => void navigator.clipboard?.writeText(generatedKey)}>
+                Copiar chave
+              </button>
+            </div>
+          )}
+          <div className="form-grid">
+            <label className="field">Dono da chave
+              <select value={keyOwner} onChange={(e) => setKeyOwner(e.target.value)}>
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.full_name ?? profile.email} ({profile.email})
+                  </option>
+                ))}
+              </select></label>
+            <label className="field">Nome da chave
+              <input value={keyName} onChange={(e) => setKeyName(e.target.value)}
+                placeholder="Muse" /></label>
+          </div>
+          <button type="button" className="btn btn-secondary"
+            disabled={keysBusy || !keyOwner} onClick={() => void createKey()}>
+            {keysBusy ? "Gerando…" : "Gerar chave de agente"}
+          </button>
+          {keys.length > 0 && (
+            <ul className="rows">{keys.map((key) => (
+              <li key={key.id} className="row">
+                <span>
+                  <strong>{key.owner_name ?? key.owner_email}</strong> · {key.name}
+                  <small>
+                    {" · "}{key.key_prefix}… · criada em {formatDate(key.created_at)}
+                    {" · último uso: "}{formatDate(key.last_used_at)}
+                    {key.revoked_at ? ` · revogada em ${formatDate(key.revoked_at)}` : " · ativa"}
+                  </small>
+                </span>
+                {!key.revoked_at && (
+                  <button type="button" className="btn btn-ghost" disabled={keysBusy}
+                    onClick={() => void revokeKey(key.id)}>
+                    Revogar
+                  </button>
+                )}
+              </li>
+            ))}</ul>
+          )}
+        </section>
+      )}
+
       <section className="card">
         <h2>Convidar pessoa</h2>
         <div className="form-grid">
@@ -40,15 +279,68 @@ export function UsersModule() {
               {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={invite}>Validar convite</button>
+        <button type="button" className="btn btn-secondary" disabled={usersBusy}
+          onClick={() => void invite()}>
+          {usersBusy ? "Registrando…" : "Convidar"}
+        </button>
         {invites.length > 0 && (
-          <ul className="rows">{invites.map((inviteItem, i) => (
-            <li key={`${inviteItem.email}-${i}`} className="row">
-              <span>{inviteItem.email}<small> · {ROLE_LABELS[inviteItem.role]} · pendente (local)</small></span>
+          <ul className="rows">{invites.map((inviteItem) => (
+            <li key={inviteItem.id} className="row">
+              <span>{inviteItem.email}
+                <small> · {ROLE_LABELS[inviteItem.role]} · {inviteItem.status}
+                  {" · expira "}{new Date(inviteItem.expires_at).toLocaleDateString("pt-BR")}</small>
+              </span>
+              {inviteItem.status === "pending" && (
+                <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                  onClick={() => void revokeInvite(inviteItem.id)}>
+                  Revogar
+                </button>
+              )}
             </li>
           ))}</ul>
         )}
       </section>
+
+      {myRole === "admin_master" && (
+        <section className="card">
+          <h2>Usuários do sistema ({allProfiles.length})</h2>
+          {allProfiles.length === 0
+            ? <p className="note">Nenhum perfil carregado.</p>
+            : (
+              <ul className="rows">
+                {allProfiles.map((profile) => (
+                  <li key={profile.id} className="row">
+                    <span>
+                      <strong>{profile.full_name ?? profile.email}</strong>
+                      <small> · {profile.email} · {profile.status === "active" ? "ativo" : profile.status}</small>
+                    </span>
+                    <span className="actions">
+                      <select aria-label={`Papel de ${profile.email}`} value={profile.role}
+                        disabled={usersBusy}
+                        onChange={(e) => void changeProfile(profile, { role: e.target.value as AppRole })}>
+                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      {profile.status === "active" ? (
+                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                          onClick={() => void changeProfile(profile, { status: "inactive" })}>
+                          Desativar
+                        </button>
+                      ) : (
+                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                          onClick={() => void changeProfile(profile, { status: "active" })}>
+                          Ativar
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          <p className="note">O último ADM Master ativo não pode ser desativado nem rebaixado (trava na tela e no banco).</p>
+        </section>
+      )}
       <section className="card">
         <h2>Papéis e permissões</h2>
         <ul className="rows">

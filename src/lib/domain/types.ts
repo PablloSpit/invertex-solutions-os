@@ -31,6 +31,9 @@ export interface Lead {
   attempts: number;
   lastContactAt?: string | null;
   nextContactAt?: string | null;
+  /** Quantas vezes o cliente disse que não quer (3ª = bloqueado permanente). */
+  refusalCount?: number;
+  lastRefusalAt?: string | null;
 }
 
 export interface SearchBatch {

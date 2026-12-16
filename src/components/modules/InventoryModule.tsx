@@ -1,32 +1,110 @@
 "use client";
-import { useState } from "react";
-import { availableStock, isLowStock, stockBalance, validateMovement, type Movement, type MovementKind } from "@/lib/domain/inventory";
-import { LocalModeBanner } from "./shared";
+import { useMemo, useRef, useState } from "react";
+import { summarizeStock } from "@/lib/domain/modules";
+import {
+  createModulesData, type MovementRow, type ProductRow, type UnitRow,
+} from "@/lib/data/modules";
+import { ModuleState, useModuleLoad } from "./shared";
 
-const SKU = "NFC-EXEMPLO";
-const KIND_LABELS: Record<MovementKind, string> = {
-  entrada: "Entrada", reserva: "Reserva", venda: "Venda", instalacao: "Instalação",
-  devolucao: "Devolução", perda: "Perda", ajuste: "Ajuste",
+interface InventoryData {
+  products: ProductRow[]; units: UnitRow[]; movements: MovementRow[];
+}
+
+const KIND_LABELS: Record<string, string> = {
+  entrada: "Entrada", reserva: "Reserva", venda: "Venda",
+  instalacao: "Instalação", devolucao: "Devolução", perda: "Perda", ajuste: "Ajuste",
+};
+const UNIT_STATUS: Record<string, string> = {
+  em_estoque: "Em estoque", reservado: "Reservado", vendido: "Vendido",
+  instalado: "Instalado", devolvido: "Devolvido", perdido: "Perdido", ajustado: "Ajustado",
 };
 
 export function InventoryModule() {
-  const [movements, setMovements] = useState<Movement[]>([
-    { id: "demo-m1", productSku: SKU, kind: "entrada", quantity: 10, createdAt: new Date().toISOString(), note: "Lote fictício de demonstração" },
-  ]);
-  const [kind, setKind] = useState<MovementKind>("reserva");
-  const [quantity, setQuantity] = useState(1);
-  const [minStock, setMinStock] = useState(5);
-  const [error, setError] = useState<string | null>(null);
-
-  function addMovement() {
-    const movement: Movement = {
-      id: `local-${Date.now()}`, productSku: SKU, kind, quantity,
-      createdAt: new Date().toISOString(),
+  const db = useMemo(() => createModulesData(), []);
+  const state = useModuleLoad<InventoryData>(async () => {
+    const [products, units, movements] = await Promise.all([
+      db.listProducts(), db.listUnits(), db.listMovements(),
+    ]);
+    return {
+      data: { products: products.data, units: units.data, movements: movements.data },
+      configured: products.configured, error: products.error ?? movements.error,
     };
-    const valid = validateMovement(movements, movement);
-    if (!valid.ok) { setError(valid.error); return; }
-    setError(null);
-    setMovements((current) => [...current, movement]);
+  }, { products: [], units: [], movements: [] });
+
+  const [productId, setProductId] = useState("");
+  const [kind, setKind] = useState("entrada");
+  const [quantity, setQuantity] = useState(1);
+  const [note, setNote] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newSku, setNewSku] = useState("");
+  const [newMinStock, setNewMinStock] = useState(5);
+  const [unitSerial, setUnitSerial] = useState("");
+  const [unitBatch, setUnitBatch] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Uma chave por intenção de movimento: clique duplo não baixa duas vezes.
+  const movementKey = useRef<string>(crypto.randomUUID());
+
+  const product = state.data.products.find((p) => p.id === productId)
+    ?? state.data.products[0];
+  const summary = product
+    ? summarizeStock(product, state.data.movements, state.data.units)
+    : null;
+  const productUnits = product
+    ? state.data.units.filter((u) => u.product_id === product.id)
+    : [];
+
+  async function createProduct() {
+    if (!newName.trim()) { setError("Informe o nome do produto."); return; }
+    setBusy(true); setError(null);
+    const result = await db.createProduct({
+      name: newName.trim(), sku: newSku || undefined, kind: "nfc",
+      minStock: newMinStock,
+    });
+    setBusy(false);
+    if (result.error || !result.data) { setError(result.error ?? "Falha ao criar produto."); return; }
+    setMessage(`Produto ${result.data.name} criado.`);
+    setNewName(""); setNewSku("");
+    setProductId(result.data.id);
+    state.reload();
+  }
+
+  async function addMovement() {
+    if (!product) { setError("Cadastre um produto antes de movimentar."); return; }
+    setBusy(true); setError(null); setMessage(null);
+    const result = await db.createMovement({
+      product, movementType: kind, quantity, note: note || undefined,
+      idempotencyKey: `movement:${movementKey.current}`,
+    });
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    movementKey.current = crypto.randomUUID();
+    setMessage(`${KIND_LABELS[kind]} de ${quantity} gravada em ${product.name}.`);
+    setNote("");
+    state.reload();
+  }
+
+  async function addUnit() {
+    if (!product) return;
+    setBusy(true); setError(null);
+    const result = await db.createUnit({
+      productId: product.id, serial: unitSerial || undefined,
+      batch: unitBatch || undefined,
+    });
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setMessage("Unidade cadastrada em estoque.");
+    setUnitSerial("");
+    state.reload();
+  }
+
+  async function transition(unit: UnitRow, toStatus: string) {
+    setBusy(true);
+    const result = await db.transitionUnit(unit, toStatus);
+    setBusy(false);
+    if (result.error) setError(result.error);
+    else { setMessage(`Unidade: ${UNIT_STATUS[toStatus] ?? toStatus}.`); state.reload(); }
   }
 
   return (
@@ -34,41 +112,165 @@ export function InventoryModule() {
       <header className="page-head">
         <p className="eyebrow">Placas NFC e produtos físicos</p>
         <h1>Estoque</h1>
-        <p className="lead">Entrada, reserva, venda, instalação, devolução, perda e ajuste — sem baixa dupla.</p>
+        <p className="lead">Produtos, unidades e movimentos reais do Supabase — entrada, reserva, venda, instalação, devolução, perda e ajuste, sem baixa dupla.</p>
+        <span className="phase-badge">Dados reais do Supabase</span>
       </header>
-      <LocalModeBanner />
+
+      <ModuleState {...state} />
       {error && <p className="alert alert-error" role="alert">{error}</p>}
-      <section className="grid" aria-label="Saldo de demonstração">
-        <article className="card"><p className="metric-label">Saldo físico (fictício)</p>
-          <p className="metric-value">{stockBalance(movements, SKU)}</p></article>
-        <article className="card"><p className="metric-label">Disponível</p>
-          <p className="metric-value">{availableStock(movements, SKU)}</p>
-          {isLowStock(movements, SKU, minStock) && <span className="badge badge-warn">Estoque baixo</span>}</article>
-      </section>
-      <section className="card">
-        <h2>Novo movimento</h2>
-        <div className="form-grid">
-          <label className="field">Tipo
-            <select value={kind} onChange={(e) => setKind(e.target.value as MovementKind)}>
-              {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
-          <label className="field">Quantidade
-            <input type="number" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>
-          <label className="field">Estoque mínimo (alerta)
-            <input type="number" min={0} value={minStock} onChange={(e) => setMinStock(Number(e.target.value))} /></label>
-        </div>
-        <button type="button" className="btn btn-secondary" onClick={addMovement}>Registrar movimento local</button>
-        <p className="note">Placa pode ser controlada por lote e, quando necessário, por série/QR/UID vinculada a cliente, contrato e projeto. Custo da placa entra na margem do projeto.</p>
-      </section>
-      <section className="card">
-        <h2>Movimentos</h2>
-        <ul className="rows">
-          {movements.map((m) => (
-            <li key={m.id} className="row"><span>{KIND_LABELS[m.kind]} · {m.quantity}
-              <small> · {new Date(m.createdAt).toLocaleString("pt-BR")}{m.note ? ` · ${m.note}` : ""}</small></span></li>
-          ))}
-        </ul>
-      </section>
+      {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <section className="card">
+            <h2>Novo produto</h2>
+            <div className="form-grid">
+              <label className="field">Nome
+                <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Ex.: Placa NFC Google" /></label>
+              <label className="field">SKU
+                <input value={newSku} onChange={(e) => setNewSku(e.target.value)} /></label>
+              <label className="field">Estoque mínimo (alerta)
+                <input type="number" min={0} value={newMinStock}
+                  onChange={(e) => setNewMinStock(Number(e.target.value))} /></label>
+            </div>
+            <button type="button" className="btn btn-secondary" disabled={busy}
+              onClick={() => void createProduct()}>
+              Criar produto
+            </button>
+          </section>
+
+          {state.data.products.length === 0 ? (
+            <section className="empty-state">
+              <div className="empty-line" aria-hidden="true" />
+              <h2>Nenhum produto em estoque ainda</h2>
+              <p>Cadastre a placa NFC acima e registre a primeira entrada. Nenhum saldo é inventado.</p>
+            </section>
+          ) : (
+            <>
+              <section className="grid" aria-label="Saldo por produto">
+                {state.data.products.map((p) => {
+                  const s = summarizeStock(p, state.data.movements, state.data.units);
+                  return (
+                    <article key={p.id} className="card">
+                      <p className="metric-label">{p.name}{p.sku ? ` · ${p.sku}` : ""}</p>
+                      <p className="metric-value">{s.available} disponível</p>
+                      <small>
+                        saldo físico {s.balance} · reservado {s.reserved}
+                        {" · "}unidades cadastradas em estoque {s.unitsInStock}
+                      </small>
+                      {s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
+                    </article>
+                  );
+                })}
+              </section>
+
+              <section className="card">
+                <h2>Novo movimento</h2>
+                <div className="form-grid">
+                  <label className="field">Produto
+                    <select value={product?.id ?? ""}
+                      onChange={(e) => setProductId(e.target.value)}>
+                      {state.data.products.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Tipo
+                    <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                      {Object.entries(KIND_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Quantidade
+                    <input type="number" value={quantity}
+                      onChange={(e) => setQuantity(Number(e.target.value))} /></label>
+                  <label className="field">Observação
+                    <input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+                </div>
+                {summary && (
+                  <p className="note">
+                    Saldo físico {summary.balance} · disponível {summary.available}.
+                    Reserva compromete sem baixar; venda/instalação baixa uma única vez.
+                  </p>
+                )}
+                <button type="button" className="btn btn-secondary" disabled={busy}
+                  onClick={() => void addMovement()}>
+                  {busy ? "Gravando…" : "Registrar movimento"}
+                </button>
+              </section>
+
+              <section className="card">
+                <h2>Unidades de {product?.name} ({productUnits.length})</h2>
+                <div className="form-grid">
+                  <label className="field">Série/QR da placa
+                    <input value={unitSerial} onChange={(e) => setUnitSerial(e.target.value)} /></label>
+                  <label className="field">Lote
+                    <input value={unitBatch} onChange={(e) => setUnitBatch(e.target.value)} /></label>
+                </div>
+                <button type="button" className="btn btn-ghost" disabled={busy}
+                  onClick={() => void addUnit()}>
+                  Cadastrar unidade
+                </button>
+                {productUnits.length > 0 && (
+                  <ul className="rows">
+                    {productUnits.map((unit) => (
+                      <li key={unit.id} className="row">
+                        <span>
+                          <strong>{unit.serial ?? unit.uid ?? "sem série"}</strong>
+                          <small>
+                            {unit.batch ? ` · lote ${unit.batch}` : ""}
+                            {" · "}{UNIT_STATUS[unit.status] ?? unit.status}
+                          </small>
+                        </span>
+                        <span className="actions">
+                          {unit.status === "em_estoque" && (
+                            <>
+                              <button type="button" className="btn btn-ghost" disabled={busy}
+                                onClick={() => void transition(unit, "reservado")}>Reservar</button>
+                              <button type="button" className="btn btn-ghost" disabled={busy}
+                                onClick={() => void transition(unit, "vendido")}>Vendido</button>
+                            </>
+                          )}
+                          {(unit.status === "reservado" || unit.status === "vendido") && (
+                            <button type="button" className="btn btn-ghost" disabled={busy}
+                              onClick={() => void transition(unit, "instalado")}>Instalado</button>
+                          )}
+                          {unit.status === "instalado" && (
+                            <button type="button" className="btn btn-ghost" disabled={busy}
+                              onClick={() => void transition(unit, "devolvido")}>Devolvido</button>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="card">
+                <h2>Movimentos recentes</h2>
+                {state.data.movements.length === 0
+                  ? <p className="note">Nenhum movimento real ainda.</p>
+                  : (
+                    <ul className="rows">
+                      {state.data.movements.slice(0, 50).map((m) => (
+                        <li key={m.id} className="row">
+                          <span>
+                            {KIND_LABELS[m.movement_type] ?? m.movement_type} · {m.quantity}
+                            {" · "}{state.data.products.find((p) => p.id === m.product_id)?.name ?? "produto"}
+                            <small>
+                              {" · "}{new Date(m.created_at).toLocaleString("pt-BR")}
+                              {m.note ? ` · ${m.note}` : ""}
+                            </small>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </section>
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

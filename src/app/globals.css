@@ -161,3 +161,21 @@ p{line-height:1.6}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .markdown-preview{background:#0A1628;color:#e6eefc;border-radius:14px;padding:18px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.65;max-height:560px;overflow-y:auto}
 @media (max-width:860px){.metric-value{font-size:28px}.row{align-items:flex-start;flex-direction:column}}
+
+/* Login premium — botão Google oficial */
+.login-shell{position:relative;isolation:isolate}
+.login-shell::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(720px 420px at 88% -6%,rgba(0,87,255,.13),transparent 62%),radial-gradient(560px 380px at -8% 104%,rgba(10,22,40,.10),transparent 60%),linear-gradient(180deg,#ffffff 0%,#f4f8ff 100%)}
+.login-shell::after{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-index:-1;background:linear-gradient(90deg,var(--navy),var(--blue) 55%,#5b93ff)}
+.login-card{border-radius:24px;border-color:#dbe6f5;box-shadow:0 24px 60px rgba(10,22,40,.13),0 2px 8px rgba(10,22,40,.05);padding:36px}
+.login-card h1{letter-spacing:-.03em}
+.login-google-btn{appearance:none;width:100%;display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:999px;padding:13px 20px;min-height:52px;font-family:inherit;font-size:16px;font-weight:600;letter-spacing:.01em;cursor:pointer;box-shadow:0 1px 2px rgba(60,64,67,.12);transition:box-shadow .18s ease,border-color .18s ease,background .18s ease,transform .18s ease}
+.login-google-btn:not(:disabled):hover{background:#f8fafd;border-color:#c4d7f5;box-shadow:0 4px 14px rgba(60,64,67,.18),0 1px 3px rgba(60,64,67,.12)}
+.login-google-btn:not(:disabled):active{background:#eef3fd;transform:scale(.995)}
+.login-google-btn:focus-visible{outline:3px solid rgba(0,87,255,.45);outline-offset:2px}
+.login-google-btn:disabled{opacity:.55;cursor:not-allowed}
+.login-google-g{width:21px;height:21px;flex:none}
+.login-divider{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px;margin:24px 0 20px}
+.login-divider::before,.login-divider::after{content:"";height:1px;background:var(--border);flex:1}
+.login-card form .btn-secondary{border-radius:999px;min-height:50px}
+.login-card input{border-radius:14px;padding:14px 16px}
+@media (max-width:860px){.login-card{padding:28px 22px;border-radius:20px}}
