@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
-  summarizeAttribution, summarizeDashboard, summarizeFollowUps, summarizeFunnel,
-  type LeadAttribution, type PersonCount,
+  buildDonutSegments, buildTimeSeries, goalProgress, summarizeAttribution,
+  summarizeDashboard, summarizeFinanceKpis, summarizeFollowUps, summarizeFunnel,
+  type DayBucket, type LeadAttribution, type PersonCount,
 } from "@/lib/domain/dashboard";
 import {
   WORLD_MAP_VIEWBOX, WORLD_OUTLINE_PATHS, buildSaleEntries, summarizeWorldMap,
@@ -11,27 +12,138 @@ import {
 } from "@/lib/domain/world-map";
 import { useLeads } from "@/lib/data/useLeads";
 import {
-  createModulesData, type ClientRow, type ContractRow,
+  createModulesData, type ClientRow, type ContractRow, type PaymentRow,
 } from "@/lib/data/modules";
 import { createClient } from "@/lib/supabase/client";
-import { SOURCE_LABELS } from "./shared";
+import { SOURCE_LABELS, brl } from "./shared";
 
-const POINT_RED = "#D92D20"; // prospecção: mesmo vermelho dos pontos do Dashboard antigo
-const POINT_BLUE = "#0057FF"; // vendas
-const BAR_BLUE = "#0057FF";
-const BAR_TRACK = "#EEF4FF";
+const POINT_RED = "#D92D20"; // vermelho só aqui: prospecção no mapa
+const POINT_BLUE = "#5B93FF"; // vendas no mapa
 
 const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit",
   hour: "2-digit", minute: "2-digit",
 });
+const dateOnly = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric",
+});
 const pct = (value: number) => `${String(value).replace(".", ",")}%`;
+
+function greeting(now: Date): string {
+  const hour = Number(new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false,
+  }).format(now));
+  if (hour < 6) return "Boa madrugada";
+  if (hour < 12) return "Bom dia";
+  if (hour < 18) return "Boa tarde";
+  return "Boa noite";
+}
+
+const initials = (name: string) => name.trim().split(/\s+/)
+  .slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
+
+/** Mini-gráfico de área; sem movimento no período, linha reta honesta. */
+function Sparkline({ values, label }: { values: number[]; label: string }) {
+  const width = 220; const height = 38; const pad = 3;
+  const max = Math.max(...values, 1);
+  const step = values.length > 1 ? (width - pad * 2) / (values.length - 1) : 0;
+  const points = values.map((value, i) => [
+    pad + i * step, height - pad - (value / max) * (height - pad * 2),
+  ] as const);
+  const line = points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = `${line} L${(width - pad).toFixed(1)},${height} L${pad},${height} Z`;
+  const last = points[points.length - 1];
+  return (
+    <svg className="dash-spark" viewBox={`0 0 ${width} ${height}`} role="img"
+      aria-label={label} preserveAspectRatio="none">
+      <path d={area} fill="rgba(0,87,255,.22)" />
+      <path d={line} fill="none" stroke="#5B93FF" strokeWidth={2}
+        strokeLinejoin="round" strokeLinecap="round" />
+      {last && <circle cx={last[0]} cy={last[1]} r={3} fill="#fff" />}
+    </svg>
+  );
+}
+
+/** Barras de leads novos + linha de contatos + pontos de venda, 14 dias. */
+function ActivityChart({ series }: { series: DayBucket[] }) {
+  const width = 720; const height = 250;
+  const padL = 34; const padR = 14; const padT = 16; const padB = 34;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+  const max = Math.max(1, ...series.map((d) => Math.max(d.leads, d.contacts)));
+  const slot = innerW / Math.max(series.length, 1);
+  const barW = Math.min(26, slot * 0.52);
+  const x = (i: number) => padL + slot * i + slot / 2;
+  const y = (value: number) => padT + innerH - (value / max) * innerH;
+  const contactLine = series.map((d, i) =>
+    `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.contacts).toFixed(1)}`).join(" ");
+  const ticks = [0, Math.ceil(max / 2), max].filter((v, i, a) => a.indexOf(v) === i);
+  return (
+    <svg className="dash-chart" viewBox={`0 0 ${width} ${height}`} role="img"
+      aria-label="Gráfico dos últimos 14 dias: leads novos, contatos e vendas">
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)}
+            stroke="rgba(157,194,255,.14)" strokeDasharray="3 5" />
+          <text x={padL - 8} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="#9db8dc">
+            {tick}
+          </text>
+        </g>
+      ))}
+      {series.map((day, i) => (
+        <g key={day.day}>
+          <title>{`${day.label}: ${day.leads} lead(s) novo(s), ${day.contacts} contato(s), ${day.sales} venda(s)`}</title>
+          {day.leads > 0 && (
+            <rect x={x(i) - barW / 2} y={y(day.leads)} width={barW}
+              height={Math.max(3, padT + innerH - y(day.leads))} rx={4} fill="#0057FF" />
+          )}
+          {day.sales > 0 && (
+            <circle cx={x(i)} cy={padT + 6} r={5} fill="#fff" stroke="#0057FF" strokeWidth={2.5} />
+          )}
+          {(i % 2 === 0 || i === series.length - 1) && (
+            <text x={x(i)} y={height - 12} textAnchor="middle" fontSize={11} fill="#9db8dc">
+              {day.label}
+            </text>
+          )}
+        </g>
+      ))}
+      <path d={contactLine} fill="none" stroke="#fff" strokeWidth={2.2}
+        strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
+      {series.map((day, i) => day.contacts > 0 && (
+        <circle key={`c-${day.day}`} cx={x(i)} cy={y(day.contacts)} r={3.2} fill="#fff" />
+      ))}
+    </svg>
+  );
+}
+
+function Donut({ segments, total }: {
+  segments: ReturnType<typeof buildDonutSegments>; total: number;
+}) {
+  const radius = 62; const circumference = 2 * Math.PI * radius;
+  return (
+    <svg className="dash-donut" viewBox="0 0 168 168" role="img"
+      aria-label={`Donut de leads por origem, total ${total}`}>
+      <circle cx={84} cy={84} r={radius} fill="none"
+        stroke="rgba(157,194,255,.14)" strokeWidth={22} />
+      {segments.map((segment) => (
+        <circle key={segment.key} cx={84} cy={84} r={radius} fill="none"
+          stroke={segment.color} strokeWidth={22}
+          strokeDasharray={`${Math.max(0, (segment.total / Math.max(total, 1)) * circumference - 2)} ${circumference}`}
+          strokeDashoffset={-segment.offset * circumference}
+          transform="rotate(-90 84 84)" />
+      ))}
+      <text x={84} y={80} textAnchor="middle" fontSize={30} fontWeight={800} fill="#fff">
+        {total}
+      </text>
+      <text x={84} y={102} textAnchor="middle" fontSize={12} fill="#9db8dc">leads</text>
+    </svg>
+  );
+}
 
 interface AttributionState {
   loading: boolean;
   rows: LeadAttribution[] | null;
   people: { id: string; fullName: string }[];
-  /** País gravado de cada lead (coluna country), para o mapa-múndi. */
   countryByLeadId: Record<string, string | null>;
   error: string | null;
 }
@@ -40,7 +152,8 @@ interface SalesState {
   loading: boolean;
   contracts: ContractRow[];
   clients: ClientRow[];
-  /** País gravado de cada cliente (coluna country), para o mapa-múndi. */
+  payments: PaymentRow[];
+  monthlyGoal: number | null;
   countryByClientId: Record<string, string | null>;
   error: string | null;
 }
@@ -52,20 +165,31 @@ function PersonRows({ title, people, unattributed }: {
 }) {
   const unnamed = people.filter((p) => !p.name);
   const named = people.filter((p) => p.name);
+  const max = Math.max(1, ...people.map((p) => p.total));
   return (
-    <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-      <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>{title}</h3>
+    <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+      <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{title}</h3>
       {named.length === 0 && unnamed.length === 0 ? (
-        <p className="note">Nenhum registro ainda.</p>
+        <p className="dash-note" style={{ margin: 0 }}>Nenhum registro ainda.</p>
       ) : (
-        <ul className="rows">
+        <ul className="dash-rows">
           {named.map((person) => (
-            <li key={person.personId} className="row">
-              <span>{person.name}</span><strong>{person.total}</strong>
+            <li key={person.personId} className="dash-row">
+              <span className="dash-person">
+                <span className="dash-avatar" aria-hidden="true">{initials(person.name!)}</span>
+                <span style={{ minWidth: 0 }}>
+                  {person.name}
+                  <span className="dash-bar-track" style={{ marginTop: 5 }} aria-hidden="true">
+                    <span className="dash-bar"
+                      style={{ width: `${(person.total / max) * 100}%` }} />
+                  </span>
+                </span>
+              </span>
+              <strong>{person.total}</strong>
             </li>
           ))}
           {unnamed.length > 0 && (
-            <li className="row">
+            <li className="dash-row">
               <span>Sem nome cadastrado<small> · {unnamed.length} pessoa(s)</small></span>
               <strong>{unnamed.reduce((sum, p) => sum + p.total, 0)}</strong>
             </li>
@@ -73,7 +197,7 @@ function PersonRows({ title, people, unattributed }: {
         </ul>
       )}
       {unattributed > 0 && (
-        <p className="note">{unattributed} lead(s) sem atribuição registrada.</p>
+        <p className="dash-note">{unattributed} lead(s) sem atribuição registrada.</p>
       )}
     </div>
   );
@@ -81,38 +205,49 @@ function PersonRows({ title, people, unattributed }: {
 
 export function DashboardModule() {
   const { leads, loading, configured, error, reload } = useLeads();
-  const nowIso = useMemo(() => new Date().toISOString(), []);
+  const now = useMemo(() => new Date(), []);
+  const nowIso = useMemo(() => now.toISOString(), [now]);
   const summary = useMemo(() => summarizeDashboard(leads, nowIso), [leads, nowIso]);
   const funnel = useMemo(() => summarizeFunnel(leads), [leads]);
   const followUps = useMemo(() => summarizeFollowUps(leads, nowIso), [leads, nowIso]);
 
   const [attributionNonce, setAttributionNonce] = useState(0);
+  const [userName, setUserName] = useState<string | null>(null);
   const [attribution, setAttribution] = useState<AttributionState>({
     loading: true, rows: null, people: [], countryByLeadId: {}, error: null,
   });
   const [sales, setSales] = useState<SalesState>({
-    loading: true, contracts: [], clients: [], countryByClientId: {}, error: null,
+    loading: true, contracts: [], clients: [], payments: [], monthlyGoal: null,
+    countryByClientId: {}, error: null,
   });
   const [mapLayer, setMapLayer] = useState<MapLayer>("prospeccao");
 
-  // Quem prospectou/chamou/vendeu + país de cada lead (mapa-múndi) e
-  // contratos/clientes da camada de vendas, pela camada de dados existente.
-  // Se alguma leitura falhar, a tela diz isso e mostra só o que leu de
-  // verdade — nunca inventa nome, cidade ou venda.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const client = createClient();
       if (!client) {
         if (!cancelled) {
-          setAttribution({
-            loading: false, rows: null, people: [], countryByLeadId: {}, error: null,
-          });
+          setAttribution({ loading: false, rows: null, people: [], countryByLeadId: {}, error: null });
           setSales({
-            loading: false, contracts: [], clients: [], countryByClientId: {}, error: null,
+            loading: false, contracts: [], clients: [], payments: [],
+            monthlyGoal: null, countryByClientId: {}, error: null,
           });
         }
         return;
+      }
+      const { data: auth } = await client.auth.getUser();
+      if (!cancelled && auth.user) {
+        const metaName = typeof auth.user.user_metadata?.full_name === "string"
+          ? auth.user.user_metadata.full_name : null;
+        if (metaName) setUserName(metaName.split(/\s+/)[0]);
+        else {
+          const { data: profile } = await client.from("profiles")
+            .select("full_name").eq("id", auth.user.id).maybeSingle();
+          if (!cancelled && profile?.full_name) {
+            setUserName(String(profile.full_name).split(/\s+/)[0]);
+          }
+        }
       }
       const rows: LeadAttribution[] = [];
       const countryByLeadId: Record<string, string | null> = {};
@@ -123,15 +258,10 @@ export function DashboardModule() {
           .select("id,country,prospected_by,contacted_by,sold_by")
           .range(from, from + 999);
         if (cancelled) return;
-        if (queryError) {
-          attributionError = queryError.message;
-          break;
-        }
+        if (queryError) { attributionError = queryError.message; break; }
         const page = (data ?? []) as {
-          id: string;
-          country: string | null;
-          prospected_by: string | null;
-          contacted_by: string | null;
+          id: string; country: string | null;
+          prospected_by: string | null; contacted_by: string | null;
           sold_by: string | null;
         }[];
         for (const row of page) {
@@ -145,10 +275,12 @@ export function DashboardModule() {
         if (page.length < 1000) break;
       }
       const modules = createModulesData(client);
-      const [people, contracts, clients, clientCountries] = await Promise.all([
-        modules.listPeople(), modules.listContracts(), modules.listClients(),
-        client.from("clients").select("id,country"),
-      ]);
+      const [people, contracts, clients, payments, settings, clientCountries] =
+        await Promise.all([
+          modules.listPeople(), modules.listContracts(), modules.listClients(),
+          modules.listPayments(), modules.getFinanceSettings(),
+          client.from("clients").select("id,country"),
+        ]);
       if (cancelled) return;
       setAttribution({
         loading: false,
@@ -167,15 +299,15 @@ export function DashboardModule() {
         loading: false,
         contracts: contracts.data,
         clients: clients.data,
+        payments: payments.data,
+        monthlyGoal: settings.data.monthlyGoal,
         countryByClientId,
-        error: contracts.error ?? clients.error ?? null,
+        error: contracts.error ?? clients.error ?? payments.error ?? null,
       });
     })();
     return () => { cancelled = true; };
   }, [attributionNonce]);
 
-  // Mapa-múndi: prospecção = todos os leads; vendas = leads fechados +
-  // contratos (sem contar a mesma venda duas vezes), por cidade exata.
   const prospectionEntries = useMemo<MapEntry[]>(
     () => leads.map((lead) => ({
       id: lead.id, name: lead.companyName, city: lead.city, state: lead.state,
@@ -209,7 +341,8 @@ export function DashboardModule() {
   const map = mapLayer === "vendas" ? salesMap : prospectionMap;
   const mapColor = mapLayer === "vendas" ? POINT_BLUE : POINT_RED;
   const mapUnit = mapLayer === "vendas" ? "venda(s)" : "lead(s) prospectado(s)";
-  const hasContent = summary.hasData || saleEntries.length > 0;
+  const hasContent = summary.hasData || saleEntries.length > 0
+    || sales.contracts.length > 0 || sales.payments.length > 0;
 
   const attributionSummary = useMemo(
     () => (attribution.rows
@@ -217,47 +350,116 @@ export function DashboardModule() {
       : null),
     [attribution.rows, attribution.people],
   );
+  const series = useMemo(
+    () => buildTimeSeries(leads, sales.contracts, nowIso, 14),
+    [leads, sales.contracts, nowIso],
+  );
+  const finance = useMemo(
+    () => summarizeFinanceKpis(sales.payments, sales.contracts, nowIso),
+    [sales.payments, sales.contracts, nowIso],
+  );
+  const goal = useMemo(
+    () => goalProgress(sales.monthlyGoal, finance.receivedThisMonth),
+    [sales.monthlyGoal, finance.receivedThisMonth],
+  );
+  const donut = useMemo(
+    () => buildDonutSegments(summary.bySource), [summary.bySource]);
+
+  const clientName = useMemo(() => {
+    const byId = new Map(sales.clients.map((c) => [c.id, c.company_name]));
+    return (id: string | null) => (id ? byId.get(id) ?? null : null);
+  }, [sales.clients]);
+
+  const recent = useMemo(() => {
+    const items = [
+      ...sales.contracts.map((contract) => ({
+        id: `c-${contract.id}`, kind: "Contrato" as const,
+        title: clientName(contract.client_id) ?? "Cliente do contrato",
+        detail: contract.status === "cancelado" ? "cancelado" : contract.status,
+        amount: contract.total_amount, at: contract.created_at, href: "/contratos",
+      })),
+      ...sales.payments.map((payment) => ({
+        id: `p-${payment.id}`,
+        kind: payment.status === "pago" ? "Recebido" as const : "A receber" as const,
+        title: clientName(payment.client_id) ?? "Parcela de contrato",
+        detail: [
+          payment.method ?? payment.gateway,
+          payment.due_date ? `vence ${dateOnly.format(new Date(`${payment.due_date.slice(0, 10)}T12:00:00`))}` : null,
+        ].filter(Boolean).join(" · ") || payment.status,
+        amount: payment.status === "pago"
+          ? (payment.net_amount ?? payment.amount) : payment.amount,
+        at: payment.paid_at ?? payment.created_at, href: "/financeiro",
+      })),
+    ];
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+  }, [sales.contracts, sales.payments, clientName]);
 
   const followUpTotal = followUps.overdue.length + followUps.today.length;
-  const cards = [
-    { label: "Leads no total", value: summary.totalLeads, href: "/leads",
-      detail: `${summary.cold} frio(s) · ${summary.interested} interessado(s)/quente(s)` },
-    { label: "Não chamados", value: summary.notCalled, href: "/leads",
-      detail: "aprovados aguardando primeiro contato" },
-    { label: "Chamados (enviados)", value: summary.sent, href: "/leads",
-      detail: "mensagem manual registrada" },
-    { label: "Aguardando aprovação", value: summary.awaitingApproval, href: "/buscar",
-      detail: "lote só entra com aprovação manual" },
-    { label: "Follow-ups vencidos / hoje", value: followUpTotal, href: "/leads",
-      detail: `${followUps.overdue.length} vencido(s) · ${followUps.today.length} para hoje` },
-    { label: "Contratos fechados", value: summary.closed, href: "/contratos",
-      detail: `${summary.reactivations} reativação(ões) de 60 dias` },
+  const kpis = [
+    {
+      label: "Leads no total", value: String(summary.totalLeads), href: "/leads",
+      detail: `${summary.cold} frio(s) · ${summary.interested} interessado(s)`,
+      spark: series.map((d) => d.leads), sparkLabel: "Leads novos nos últimos 14 dias",
+    },
+    {
+      label: "Não chamados", value: String(summary.notCalled), href: "/leads",
+      detail: summary.awaitingApproval > 0
+        ? `${summary.awaitingApproval} aguardando aprovação do lote`
+        : "aprovados aguardando primeiro contato",
+      spark: series.map((d) => d.leads), sparkLabel: "Entrada de leads nos últimos 14 dias",
+    },
+    {
+      label: "Chamados", value: String(summary.sent), href: "/leads",
+      detail: followUpTotal > 0
+        ? `${followUps.overdue.length} follow-up(s) vencido(s) · ${followUps.today.length} hoje`
+        : "mensagem manual registrada",
+      spark: series.map((d) => d.contacts), sparkLabel: "Contatos nos últimos 14 dias",
+    },
+    {
+      label: "Vendas do mês", value: brl(finance.salesAmountThisMonth), href: "/contratos",
+      detail: `${finance.salesThisMonth} contrato(s) no mês · ${summary.closed} lead(s) fechado(s)`,
+      spark: series.map((d) => d.salesAmount), sparkLabel: "Valor de vendas nos últimos 14 dias",
+    },
+    {
+      label: "A receber", value: brl(finance.receivable), href: "/financeiro",
+      detail: `${finance.pendingCount} parcela(s) pendente(s)`
+        + (finance.overdueCount > 0 ? ` · ${finance.overdueCount} vencida(s)` : "")
+        + ` · recebido ${brl(finance.received)}`,
+      spark: series.map((d) => d.sales), sparkLabel: "Vendas nos últimos 14 dias",
+    },
   ];
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <p className="eyebrow">Visão geral do sistema</p>
-        <h1>Dashboard</h1>
-        <p className="lead">Prospecção, funil, follow-ups e onde estão os leads e as vendas — só dados reais.</p>
+    <div className="page dash">
+      <header className="dash-hero">
+        <div style={{ minWidth: 0 }}>
+          <p className="dash-eyebrow">InVertex Solutions · {dateOnly.format(now)}</p>
+          <h1>{greeting(now)}{userName ? `, ${userName}` : ""}</h1>
+          <p className="dash-hero-sub">
+            Prospecção, vendas e financeiro em tempo real — só dados reais,
+            nada inventado.
+          </p>
+        </div>
+        <div className="dash-hero-actions">
+          <Link href="/buscar" className="dash-btn dash-btn-primary">Buscar leads</Link>
+          <Link href="/leads" className="dash-btn">Puxar leads</Link>
+        </div>
       </header>
 
-      {loading && <p className="note" role="status">Carregando indicadores reais…</p>}
+      {loading && <p className="dash-note" role="status">Carregando indicadores reais…</p>}
 
       {!loading && !configured && (
-        <section className="empty-state">
-          <div className="empty-line" aria-hidden="true" />
-          <h2>Sistema não conectado neste ambiente</h2>
+        <section className="dash-empty">
+          <h3>Sistema não conectado neste ambiente</h3>
           <p>Nenhum indicador é exibido sem a conexão real de dados. Recarregue a página ou fale com o administrador.</p>
         </section>
       )}
 
       {!loading && configured && error && (
-        <section className="empty-state" role="alert">
-          <div className="empty-line" aria-hidden="true" />
-          <h2>Não foi possível ler os leads</h2>
+        <section className="dash-empty" role="alert">
+          <h3>Não foi possível ler os leads</h3>
           <p>{error}</p>
-          <button type="button" className="btn btn-secondary"
+          <button type="button" className="dash-btn"
             onClick={() => { reload(); setAttributionNonce((n) => n + 1); }}>
             Tentar de novo
           </button>
@@ -265,187 +467,196 @@ export function DashboardModule() {
       )}
 
       {!loading && configured && !error && !hasContent && sales.loading && (
-        <p className="note" role="status">Carregando vendas…</p>
+        <p className="dash-note" role="status">Carregando vendas…</p>
       )}
 
       {!loading && configured && !error && !hasContent && !sales.loading && (
-        <section className="empty-state">
-          <div className="empty-line" aria-hidden="true" />
-          <h2>Nenhum lead registrado ainda</h2>
-          <p>Os indicadores aparecem aqui assim que houver leads reais importados ou aprovados. Nenhum número é inventado.</p>
-          <Link href="/buscar" className="btn btn-secondary">Ir para Buscar</Link>
+        <section className="dash-empty">
+          <h3>Nenhum lead registrado ainda</h3>
+          <p>Os indicadores, gráficos e o mapa aparecem aqui assim que houver leads reais importados ou aprovados. Nenhum número é inventado.</p>
+          <Link href="/buscar" className="dash-btn dash-btn-primary">Ir para Buscar</Link>
         </section>
       )}
 
       {!loading && configured && !error && hasContent && (
         <>
-          <section className="grid" aria-label="Indicadores principais">
-            {cards.map((card) => (
-              <Link key={card.label} href={card.href} className="card card-link">
-                <p className="metric-label">{card.label}</p>
-                <p className="metric-value">{card.value}</p>
-                <small>{card.detail}</small>
+          <section className="dash-grid dash-kpis" aria-label="Indicadores principais">
+            {kpis.map((kpi) => (
+              <Link key={kpi.label} href={kpi.href} className="dash-card dash-kpi">
+                <p className="dash-kpi-label">{kpi.label}</p>
+                <p className="dash-kpi-value">{kpi.value}</p>
+                <p className="dash-kpi-detail">{kpi.detail}</p>
+                <Sparkline values={kpi.spark} label={kpi.sparkLabel} />
               </Link>
             ))}
           </section>
 
-          <div className="grid">
-            <section className="card" aria-label="Funil de prospecção">
-              <h2>Funil</h2>
-              <ul className="rows">
-                {funnel.map((stage) => (
-                  <li key={stage.key} className="row row-stack" style={{ gap: 6 }}>
-                    <span style={{ display: "flex", justifyContent: "space-between", width: "100%", gap: 12 }}>
-                      <span>{stage.label}</span>
-                      <strong>{stage.total} <small>({pct(stage.percentOfTotal)})</small></strong>
-                    </span>
-                    <span aria-hidden="true" style={{
-                      display: "block", width: "100%", height: 8, borderRadius: 99,
-                      background: BAR_TRACK, overflow: "hidden",
-                    }}>
-                      <span style={{
-                        display: "block", height: "100%", borderRadius: 99,
-                        width: `${Math.min(100, stage.percentOfTotal)}%`,
-                        background: stage.key === "refused" ? POINT_RED : BAR_BLUE,
-                      }} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="note">Percentual sobre o total de leads no sistema.</p>
+          <div className="dash-grid dash-cols-2">
+            <section className="dash-card" aria-label="Prospecção e vendas nos últimos 14 dias">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Prospecção e vendas</h2>
+                  <p className="dash-card-sub">Últimos 14 dias</p>
+                </div>
+                <div className="dash-legend">
+                  <span><span className="dash-dot" style={{ background: "#0057FF" }} />Leads novos</span>
+                  <span><span className="dash-dot" style={{ background: "#fff" }} />Contatos</span>
+                  <span><span className="dash-dot" style={{ background: "#fff", border: "2px solid #0057FF" }} />Venda</span>
+                </div>
+              </div>
+              {series.every((d) => d.leads === 0 && d.contacts === 0 && d.sales === 0) ? (
+                <p className="dash-note">
+                  Sem movimento registrado nos últimos 14 dias — o gráfico acende
+                  com a próxima busca, contato ou venda.
+                </p>
+              ) : (
+                <ActivityChart series={series} />
+              )}
             </section>
 
-            <section className="card" aria-label="Leads por origem">
-              <h2>Origens</h2>
-              <ul className="rows">
-                {summary.bySource.map(({ source, total }) => (
-                  <li key={source} className="row">
-                    <span>{SOURCE_LABELS[source] ?? source}</span>
-                    <strong>
-                      {total}{" "}
-                      <small>
-                        ({pct(Math.round((total / summary.totalLeads) * 1000) / 10)})
-                      </small>
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-              <p className="note">
-                Canal segue a origem do lead; envio sempre manual, em horário comercial.
-              </p>
+            <section className="dash-card" aria-label="Leads por origem">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Origens dos leads</h2>
+                  <p className="dash-card-sub">Canal segue a origem; envio sempre manual</p>
+                </div>
+                <Link href="/leads" className="dash-link">Ver leads</Link>
+              </div>
+              {donut.length === 0 ? (
+                <p className="dash-note">Nenhum lead com origem registrada ainda.</p>
+              ) : (
+                <div className="dash-donut-wrap">
+                  <Donut segments={donut} total={summary.totalLeads} />
+                  <ul className="dash-rows dash-donut-legend">
+                    {donut.map((segment) => (
+                      <li key={segment.key} className="dash-row">
+                        <span>
+                          <span className="dash-dot" aria-hidden="true"
+                            style={{ background: segment.color, display: "inline-block", marginRight: 8 }} />
+                          {SOURCE_LABELS[segment.key] ?? segment.key}
+                        </span>
+                        <strong>{segment.total} <small>({pct(segment.percent)})</small></strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           </div>
 
-          <section className="card" aria-label="Quem prospectou, chamou e vendeu">
-            <h2>Quem prospectou · chamou · vendeu</h2>
-            {attribution.loading ? (
-              <p className="note" role="status">Lendo atribuições…</p>
-            ) : attributionSummary ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
-                <PersonRows title="Prospectou" people={attributionSummary.prospected}
-                  unattributed={attributionSummary.unattributed.prospected} />
-                <PersonRows title="Chamou" people={attributionSummary.contacted}
-                  unattributed={attributionSummary.unattributed.contacted} />
-                <PersonRows title="Vendeu / fechou" people={attributionSummary.sold}
-                  unattributed={attributionSummary.unattributed.sold} />
+          <div className="dash-grid dash-cols-2">
+            <section className="dash-card" aria-label="Funil de prospecção">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Funil</h2>
+                  <p className="dash-card-sub">Percentual sobre o total de leads</p>
+                </div>
               </div>
-            ) : (
-              <p className="note">
-                Não foi possível ler as atribuições agora
-                {attribution.error ? ` (${attribution.error})` : ""}. Contagem honesta
-                sem nome: {summary.sent} lead(s) chamado(s) e {summary.closed} fechado(s)
-                de {summary.totalLeads} no total.
-              </p>
-            )}
-          </section>
-
-          <section className="card" aria-label="Follow-ups vencidos e de hoje">
-            <h2>Follow-ups — vencidos e de hoje</h2>
-            {followUpTotal === 0 ? (
-              <p className="note">Nenhum follow-up vencido nem marcado para hoje.</p>
-            ) : (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
-                {([
-                  ["Vencidos", followUps.overdue],
-                  ["Hoje", followUps.today],
-                ] as const).map(([title, items]) => (
-                  <div key={title} style={{ flex: "1 1 260px", minWidth: 0 }}>
-                    <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
-                      {title} ({items.length})
-                    </h3>
-                    {items.length === 0 ? (
-                      <p className="note">Nenhum.</p>
-                    ) : (
-                      <ul className="rows">
-                        {items.slice(0, 10).map((item) => (
-                          <li key={item.id} className="row">
-                            <span>
-                              {item.companyName}
-                              {(item.city || item.state) && (
-                                <small> · {[item.city, item.state].filter(Boolean).join(" / ")}</small>
-                              )}
-                            </span>
-                            <span className={title === "Vencidos" ? "badge badge-warn" : "badge"}>
-                              {dateTime.format(new Date(item.nextContactAt))}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {items.length > 10 && (
-                      <p className="note">
-                        +{items.length - 10} em <Link href="/leads">Leads e CRM</Link>.
-                      </p>
-                    )}
-                  </div>
+              <ul className="dash-rows">
+                {funnel.map((stage) => (
+                  <li key={stage.key} className="dash-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+                    <span style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                      <span>{stage.label}</span>
+                      <strong>{stage.total} <small>({pct(stage.percentOfTotal)})</small></strong>
+                    </span>
+                    <span className="dash-bar-track" aria-hidden="true">
+                      <span className={`dash-bar${stage.key === "refused" ? " dash-bar-dim" : ""}`}
+                        style={{ width: `${Math.min(100, stage.percentOfTotal)}%` }} />
+                    </span>
+                  </li>
                 ))}
-              </div>
-            )}
-          </section>
+              </ul>
+            </section>
 
-          <section className="card" aria-label="Mapa-múndi de prospecção e vendas por cidade">
-            <h2>Mapa-múndi — prospecção e vendas por cidade</h2>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "4px 0 12px" }}
-              role="group" aria-label="Camada do mapa">
-              <button type="button" aria-pressed={mapLayer === "prospeccao"}
-                className={`btn btn-sm ${mapLayer === "prospeccao" ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setMapLayer("prospeccao")}>
-                Prospecção ({prospectionMap.total})
-              </button>
-              <button type="button" aria-pressed={mapLayer === "vendas"}
-                className={`btn btn-sm ${mapLayer === "vendas" ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setMapLayer("vendas")}>
-                Vendas ({salesMap.total})
-              </button>
+            <section className="dash-card" aria-label="Meta mensal">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Meta do mês</h2>
+                  <p className="dash-card-sub">Recebido no mês corrente</p>
+                </div>
+                <Link href="/configuracoes" className="dash-link">Configurações</Link>
+              </div>
+              {goal ? (
+                <>
+                  <p className="dash-kpi-value">{brl(goal.achieved)}</p>
+                  <p className="dash-kpi-detail">
+                    de {brl(goal.goal)} · {pct(goal.percent)} da meta
+                  </p>
+                  <span className="dash-bar-track dash-goal-bar" aria-hidden="true"
+                    style={{ marginTop: 14 }}>
+                    <span className="dash-bar" style={{ width: `${goal.percent}%` }} />
+                  </span>
+                  <p className="dash-note">
+                    {goal.percent >= 100
+                      ? "Meta batida neste mês."
+                      : `Faltam ${brl(Math.max(0, goal.goal - goal.achieved))} para bater a meta.`}
+                  </p>
+                </>
+              ) : (
+                <div className="dash-empty">
+                  <h3>Meta ainda não definida</h3>
+                  <p>Defina a meta mensal em Configurações e o progresso aparece aqui, com o recebido real do mês.</p>
+                  <Link href="/configuracoes" className="dash-btn">Definir meta</Link>
+                </div>
+              )}
+              <ul className="dash-rows" style={{ marginTop: 14 }}>
+                <li className="dash-row">
+                  <span>Recebido (total)</span>
+                  <span className="dash-amount-pos">{brl(finance.received)}</span>
+                </li>
+                <li className="dash-row">
+                  <span>A receber</span>
+                  <strong>{brl(finance.receivable)}</strong>
+                </li>
+                <li className="dash-row">
+                  <span>Follow-ups vencidos / hoje</span>
+                  <strong>{followUps.overdue.length} / {followUps.today.length}</strong>
+                </li>
+              </ul>
+            </section>
+          </div>
+
+          <section className="dash-card" aria-label="Mapa-múndi de prospecção e vendas por cidade">
+            <div className="dash-card-head">
+              <div>
+                <h2>Mapa-múndi</h2>
+                <p className="dash-card-sub">
+                  {map.locatedTotal} {mapUnit} em {map.points.length} cidade(s)
+                  {map.byCountry.length > 0 && ` de ${map.byCountry.length} país(es)`}
+                  {" "}· {map.unlocated.length} sem localização exata
+                </p>
+              </div>
+              <div className="dash-seg" role="group" aria-label="Camada do mapa">
+                <button type="button" aria-pressed={mapLayer === "prospeccao"}
+                  onClick={() => setMapLayer("prospeccao")}>
+                  Prospecção ({prospectionMap.total})
+                </button>
+                <button type="button" aria-pressed={mapLayer === "vendas"}
+                  onClick={() => setMapLayer("vendas")}>
+                  Vendas ({salesMap.total})
+                </button>
+              </div>
             </div>
-            <p className="note">
-              {map.locatedTotal} {mapUnit} em {map.points.length} cidade(s) conhecida(s)
-              {map.byCountry.length > 0 && ` de ${map.byCountry.length} país(es)`} ·{" "}
-              {map.unlocated.length} sem localização exata. Ponto maior = mais{" "}
-              {mapLayer === "vendas" ? "vendas" : "leads"} na cidade; contorno
-              mundial simplificado, só para situar.
-            </p>
             {mapLayer === "vendas" && sales.loading && (
-              <p className="note" role="status">Carregando contratos e clientes…</p>
+              <p className="dash-note" role="status">Carregando contratos e clientes…</p>
             )}
             {mapLayer === "vendas" && !sales.loading && sales.error && (
-              <p className="note">
+              <p className="dash-note">
                 Não foi possível ler contratos/clientes agora ({sales.error}); a
                 camada de vendas mostra só os leads fechados.
               </p>
             )}
             {mapLayer === "vendas" && !sales.loading && salesMap.total === 0 && (
-              <p className="note">
+              <p className="dash-note">
                 Nenhuma venda registrada ainda — feche um lead ou gere um contrato
                 e a cidade aparece aqui.
               </p>
             )}
-            <svg viewBox={WORLD_MAP_VIEWBOX} role="img"
-              aria-label={`Mapa-múndi de ${mapLayer === "vendas" ? "vendas" : "prospecção"} com ${map.points.length} cidade(s)`}
-              style={{ width: "100%", height: "auto", display: "block" }}>
+            <svg viewBox={WORLD_MAP_VIEWBOX} role="img" className="dash-map-svg"
+              aria-label={`Mapa-múndi de ${mapLayer === "vendas" ? "vendas" : "prospecção"} com ${map.points.length} cidade(s)`}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (
-                <path key={index} d={path} fill="#EEF4FF" stroke="#0A1628"
-                  strokeWidth={0.8} strokeLinejoin="round" />
+                <path key={index} d={path} fill="rgba(0,87,255,.13)"
+                  stroke="rgba(157,194,255,.45)" strokeWidth={0.8} strokeLinejoin="round" />
               ))}
               {map.points.map((point) => {
                 const radius = 3 + Math.min(8, Math.sqrt(point.total) * 1.6);
@@ -454,8 +665,10 @@ export function DashboardModule() {
                 return (
                   <g key={point.key}>
                     <title>{`${placeLabel}: ${point.total} ${mapUnit}`}</title>
+                    <circle cx={point.x} cy={point.y} r={radius + 3}
+                      fill={mapColor} fillOpacity={0.22} />
                     <circle cx={point.x} cy={point.y} r={radius} fill={mapColor}
-                      fillOpacity={0.88} stroke="#fff" strokeWidth={1} />
+                      fillOpacity={0.92} stroke="#fff" strokeWidth={1} />
                     {radius >= 7 && (
                       <text x={point.x} y={point.y + 3} textAnchor="middle"
                         fontSize={8} fontWeight={700} fill="#fff">
@@ -469,7 +682,7 @@ export function DashboardModule() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start", marginTop: 8 }}>
               <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                 {map.byCountry.length === 0 ? (
-                  <p className="note">
+                  <p className="dash-note">
                     Nenhum registro em cidade da tabela local do mapa ainda — nada
                     é posicionado por chute.
                   </p>
@@ -479,10 +692,10 @@ export function DashboardModule() {
                       <h3 style={{ margin: "0 0 6px", fontSize: 15 }}>
                         {group.country} <small>({group.total})</small>
                       </h3>
-                      <ul className="rows">
+                      <ul className="dash-rows">
                         {group.cities.map((city) => (
                           <li key={`${group.country}|${city.city}|${city.region ?? ""}`}
-                            className="row">
+                            className="dash-row">
                             <span>
                               <span aria-hidden="true" style={{
                                 display: "inline-block", width: 10, height: 10,
@@ -504,20 +717,20 @@ export function DashboardModule() {
                     <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
                       Sem localização exata ({map.unlocated.length})
                     </summary>
-                    <p className="note">
+                    <p className="dash-note">
                       Cidade fora da tabela local, ambígua ou não informada — sem
                       ponto inventado.
                     </p>
-                    <ul className="rows">
+                    <ul className="dash-rows">
                       {map.unlocated.slice(0, 50).map((entry) => (
-                        <li key={entry.id} className="row">
+                        <li key={entry.id} className="dash-row">
                           <span>{entry.name}</span>
                           <small>{entry.placeLabel}</small>
                         </li>
                       ))}
                     </ul>
                     {map.unlocated.length > 50 && (
-                      <p className="note">+{map.unlocated.length - 50} registro(s) na mesma situação.</p>
+                      <p className="dash-note">+{map.unlocated.length - 50} registro(s) na mesma situação.</p>
                     )}
                   </details>
                 </div>
@@ -525,10 +738,109 @@ export function DashboardModule() {
             </div>
           </section>
 
-          <details className="card">
-            <summary style={{ cursor: "pointer", fontWeight: 700 }}>
-              Detalhes e próximas ações
-            </summary>
+          <div className="dash-grid dash-cols-2">
+            <section className="dash-card" aria-label="Quem prospectou, chamou e vendeu">
+              <div className="dash-card-head">
+                <h2>Quem prospectou · chamou · vendeu</h2>
+              </div>
+              {attribution.loading ? (
+                <p className="dash-note" role="status">Lendo atribuições…</p>
+              ) : attributionSummary ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
+                  <PersonRows title="Prospectou" people={attributionSummary.prospected}
+                    unattributed={attributionSummary.unattributed.prospected} />
+                  <PersonRows title="Chamou" people={attributionSummary.contacted}
+                    unattributed={attributionSummary.unattributed.contacted} />
+                  <PersonRows title="Vendeu / fechou" people={attributionSummary.sold}
+                    unattributed={attributionSummary.unattributed.sold} />
+                </div>
+              ) : (
+                <p className="dash-note">
+                  Não foi possível ler as atribuições agora
+                  {attribution.error ? ` (${attribution.error})` : ""}. Contagem honesta
+                  sem nome: {summary.sent} lead(s) chamado(s) e {summary.closed} fechado(s)
+                  de {summary.totalLeads} no total.
+                </p>
+              )}
+            </section>
+
+            <section className="dash-card" aria-label="Follow-ups vencidos e de hoje">
+              <div className="dash-card-head">
+                <h2>Follow-ups</h2>
+                <Link href="/leads" className="dash-link">Abrir Leads</Link>
+              </div>
+              {followUpTotal === 0 ? (
+                <p className="dash-note">Nenhum follow-up vencido nem marcado para hoje.</p>
+              ) : (
+                <ul className="dash-rows">
+                  {[...followUps.overdue.map((i) => ({ ...i, overdue: true })),
+                    ...followUps.today.map((i) => ({ ...i, overdue: false }))]
+                    .slice(0, 8).map((item) => (
+                      <li key={item.id} className="dash-row">
+                        <span>
+                          {item.companyName}
+                          {(item.city || item.state) && (
+                            <small> · {[item.city, item.state].filter(Boolean).join(" / ")}</small>
+                          )}
+                        </span>
+                        <span className={`dash-badge${item.overdue ? "" : " dash-badge-dim"}`}>
+                          {item.overdue ? "vencido · " : "hoje · "}
+                          {dateTime.format(new Date(item.nextContactAt))}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              {followUpTotal > 8 && (
+                <p className="dash-note">+{followUpTotal - 8} em <Link href="/leads">Leads e CRM</Link>.</p>
+              )}
+            </section>
+          </div>
+
+          <section className="dash-card" aria-label="Contratos e pagamentos recentes">
+            <div className="dash-card-head">
+              <div>
+                <h2>Contratos e pagamentos recentes</h2>
+                <p className="dash-card-sub">Nasce do contrato fechado, interligado ao Financeiro</p>
+              </div>
+              <Link href="/financeiro" className="dash-link">Ver Financeiro</Link>
+            </div>
+            {sales.loading ? (
+              <p className="dash-note" role="status">Carregando contratos e pagamentos…</p>
+            ) : recent.length === 0 ? (
+              <div className="dash-empty">
+                <h3>Nenhum contrato ou pagamento ainda</h3>
+                <p>Quando um cliente fechar, o contrato, as parcelas e o recebido aparecem aqui automaticamente.</p>
+                <Link href="/contratos" className="dash-btn">Ir para Contratos</Link>
+              </div>
+            ) : (
+              <ul className="dash-rows">
+                {recent.map((item) => (
+                  <li key={item.id} className="dash-row">
+                    <span className="dash-person">
+                      <span className="dash-avatar" aria-hidden="true">{initials(item.title)}</span>
+                      <span style={{ minWidth: 0 }}>
+                        <Link href={item.href} style={{ color: "#fff", textDecoration: "none", fontWeight: 700 }}>
+                          {item.title}
+                        </Link>
+                        <small style={{ display: "block" }}>
+                          {item.kind} · {item.detail} · {dateOnly.format(new Date(item.at))}
+                        </small>
+                      </span>
+                    </span>
+                    {item.amount != null && (
+                      <span className={item.kind === "Recebido" ? "dash-amount-pos" : ""}>
+                        <strong>{brl(item.amount)}</strong>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <details className="dash-card">
+            <summary>Detalhes e próximas ações</summary>
             <ul className="scope-list" style={{ marginTop: 12 }}>
               <li>
                 {summary.cold} frio(s) · {summary.interested} interessado(s)/quente(s) ·{" "}
@@ -536,8 +848,8 @@ export function DashboardModule() {
               </li>
               <li><Link href="/buscar">Buscar</Link>: programar fontes e acompanhar a fila da Muse; lote sempre aguarda aprovação manual.</li>
               <li><Link href="/leads">Leads e CRM</Link>: puxar não chamados, registrar envio manual e follow-up.</li>
-              <li><Link href="/financeiro">Financeiro</Link>: divisão de lucro com reserva de caixa em R$ definida em Configurações.</li>
-              <li><Link href="/studio">Studio</Link>: gerar somente texto Markdown versionado.</li>
+              <li><Link href="/financeiro">Financeiro</Link>: Pix direto, cartão via link Cakto e presencial Infinity Pay, nascendo do contrato.</li>
+              <li><Link href="/studio">Studio</Link>: criar site e gerar somente texto Markdown versionado.</li>
             </ul>
           </details>
         </>

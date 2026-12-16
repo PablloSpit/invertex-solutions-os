@@ -34,6 +34,8 @@ export interface Lead {
   /** Quantas vezes o cliente disse que não quer (3ª = bloqueado permanente). */
   refusalCount?: number;
   lastRefusalAt?: string | null;
+  /** Quando o lead entrou no sistema (created_at); ausente = sem data conhecida. */
+  createdAt?: string | null;
 }
 
 export interface SearchBatch {
