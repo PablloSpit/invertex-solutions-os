@@ -25,7 +25,7 @@ export interface SheetLeadState {
   lastActivityAt?: string | null;
   createdAt?: string | null;
   notes?: string | null;
-  /** Nome de quem chamou/assumiu (coluna "Quem chamou"), já resolvido. */
+  /** Nome de quem chamou de verdade (contacted_by; coluna "Quem chamou"). */
   calledByName?: string | null;
   prospectedByName?: string | null;
 }
