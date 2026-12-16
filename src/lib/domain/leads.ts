@@ -1,8 +1,18 @@
 import { addDays, daysBetween, err, ok, type Lead, type LeadStatus, type Result, type SearchBatch } from "./types.ts";
 
+/** Recusas até bloquear de vez: 1ª e 2ª reativam em 60 dias; 3ª bloqueia. */
+export const MAX_REFUSALS = 3;
+export const REFUSAL_REACTIVATION_DAYS = 60;
+
+/** Bloqueado permanente: status bloqueado/nunca abordar ou 3 recusas. */
+export function isBlockedLead(lead: Pick<Lead, "status" | "refusalCount">): boolean {
+  return lead.status === "nunca_abordar" || lead.status === "bloqueado"
+    || (lead.refusalCount ?? 0) >= MAX_REFUSALS;
+}
+
 /** Elegibilidade antes do lote: atividade ≤7 dias (Facebook ≤48h tratado em search.ts), contato e não bloqueado. */
 export function leadEligibility(lead: Lead, nowIso: string): Result<Lead> {
-  if (lead.status === "nunca_abordar" || lead.status === "bloqueado") {
+  if (isBlockedLead(lead)) {
     return err("Lead na lista Nunca abordar/bloqueado: nunca volta para lote nem reativação.");
   }
   const hasContact = Boolean(lead.phone || lead.email || lead.instagramUrl);
@@ -14,54 +24,187 @@ export function leadEligibility(lead: Lead, nowIso: string): Result<Lead> {
   return ok(lead);
 }
 
-export function dedupeLeads(leads: Lead[]): Lead[] {
-  const seen = new Set<string>();
-  const out: Lead[] = [];
-  for (const lead of leads) {
-    const keys = [
-      lead.phone ? `phone:${lead.phone.replace(/\D/g, "")}` : "",
-      lead.email ? `email:${lead.email.trim().toLowerCase()}` : "",
-      lead.instagramUrl ? `ig:${lead.instagramUrl.trim().toLowerCase().replace(/\/$/, "")}` : "",
-      `name:${lead.companyName.trim().toLowerCase()}|${(lead.city ?? "").trim().toLowerCase()}`,
-    ].filter(Boolean);
-    if (keys.some((k) => seen.has(k))) continue;
-    keys.forEach((k) => seen.add(k));
-    out.push(lead);
-  }
-  return out;
+/**
+ * ANTI-REPETIÇÃO NA BUSCA (regra de Pabllo): lead que já existe no sistema
+ * NUNCA volta em busca nova — mesma cidade/nicho, uma semana depois, tanto
+ * faz. Vale para qualquer status, inclusive bloqueado, nunca abordar e
+ * arquivado: quem já foi prospectado, chamou, recusou ou foi descartado
+ * não reaparece. A comparação é por chaves de identidade normalizadas:
+ * telefone, e-mail, Instagram, domínio do site, empresa+cidade e
+ * external_lead_id. A ponte das Muses consulta antes de devolver
+ * (POST /api/agent/check-leads) e a aprovação do lote barra de novo
+ * (approve_batch no banco + camada de dados) — defesa em profundidade.
+ */
+export interface LeadIdentity {
+  companyName?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  instagramUrl?: string | null;
+  website?: string | null;
+  externalLeadId?: string | null;
 }
 
-/** Aprovação do lote inteiro. Bloqueada enquanto alguma fonte roda; nenhum lead entra aprovado sozinho. */
+/** Telefone BR normalizado: só DDD+número, sem +55, sem zero de tronco. */
+export function normalizePhone(phone?: string | null): string | null {
+  if (!phone) return null;
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("55") && digits.length >= 12) digits = digits.slice(2);
+  if (digits.startsWith("0") && digits.length >= 11) digits = digits.slice(1);
+  return digits.length >= 10 && digits.length <= 11 ? digits : null;
+}
+
+export function normalizeEmail(email?: string | null): string | null {
+  const value = email?.trim().toLowerCase();
+  return value && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value) ? value : null;
+}
+
+const INSTAGRAM_RESERVED = new Set([
+  "p", "reel", "reels", "explore", "stories", "accounts", "direct", "tv", "about",
+]);
+
+/** Handle do Instagram a partir de URL, @usuário ou usuário puro. */
+export function normalizeInstagram(value?: string | null): string | null {
+  if (!value) return null;
+  let handle = value.trim().toLowerCase();
+  handle = handle.replace(/^https?:\/\//, "").replace(/^www\./, "");
+  if (handle.startsWith("instagram.com/")) handle = handle.slice("instagram.com/".length);
+  handle = handle.split(/[/?#]/)[0].replace(/^@/, "");
+  if (!/^[a-z0-9._]{2,30}$/.test(handle) || INSTAGRAM_RESERVED.has(handle)) return null;
+  return handle;
+}
+
+/** Domínios compartilhados não identificam empresa (muita gente no mesmo). */
+const SHARED_DOMAINS = new Set([
+  "instagram.com", "facebook.com", "fb.com", "linktr.ee", "wa.me",
+  "whatsapp.com", "api.whatsapp.com", "google.com", "maps.google.com",
+  "goo.gl", "bit.ly", "youtube.com", "tiktok.com", "threads.net",
+]);
+
+/** Domínio do site normalizado, sem www e sem caminho. */
+export function normalizeDomain(website?: string | null): string | null {
+  if (!website) return null;
+  let host = website.trim().toLowerCase();
+  host = host.replace(/^https?:\/\//, "").split(/[/?#]/)[0].replace(/^www\./, "");
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || SHARED_DOMAINS.has(host)) return null;
+  return host;
+}
+
+/** Texto comparável: sem acento, sem pontuação, sem sufixo jurídico. */
+export function normalizeText(value?: string | null): string | null {
+  if (!value) return null;
+  const text = value
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/\b(ltda|me|epp|eireli|sa|s a|mei)\b/g, " ")
+    .replace(/\s{2,}/g, " ").trim();
+  return text || null;
+}
+
+/** Chaves de identidade de um lead; bater qualquer uma = já existe. */
+export function leadIdentityKeys(lead: LeadIdentity): string[] {
+  const keys: string[] = [];
+  const phone = normalizePhone(lead.phone);
+  if (phone) keys.push(`phone:${phone}`);
+  const email = normalizeEmail(lead.email);
+  if (email) keys.push(`email:${email}`);
+  const instagram = normalizeInstagram(lead.instagramUrl);
+  if (instagram) keys.push(`ig:${instagram}`);
+  const domain = normalizeDomain(lead.website);
+  if (domain) keys.push(`domain:${domain}`);
+  const company = normalizeText(lead.companyName);
+  const city = normalizeText(lead.city);
+  if (company && city) keys.push(`company:${company}|${city}`);
+  const external = lead.externalLeadId?.trim().toLowerCase();
+  if (external) keys.push(`external:${external}`);
+  return keys;
+}
+
+/** Índice de chaves de TODOS os leads existentes, qualquer status. */
+export function buildLeadKeyIndex(leads: LeadIdentity[]): Set<string> {
+  const index = new Set<string>();
+  for (const lead of leads) leadIdentityKeys(lead).forEach((k) => index.add(k));
+  return index;
+}
+
+/** Tipos de chave que bateram (sem expor o valor) — ex.: ["phone","ig"]. */
+export function duplicateKeyTypes(lead: LeadIdentity, index: Set<string>): string[] {
+  return leadIdentityKeys(lead)
+    .filter((k) => index.has(k))
+    .map((k) => k.split(":")[0]);
+}
+
+export interface DuplicateLead<T> { lead: T; matchedKeyTypes: string[] }
+
+/**
+ * Separa candidatos novos de repetidos: repetido é quem bate com lead já
+ * existente (qualquer status) OU com candidato anterior do mesmo lote.
+ */
+export function filterNewLeads<T extends LeadIdentity>(
+  candidates: T[],
+  existing: LeadIdentity[],
+): { fresh: T[]; duplicates: DuplicateLead<T>[] } {
+  const index = buildLeadKeyIndex(existing);
+  const fresh: T[] = [];
+  const duplicates: DuplicateLead<T>[] = [];
+  for (const candidate of candidates) {
+    const matched = duplicateKeyTypes(candidate, index);
+    if (matched.length > 0) {
+      duplicates.push({ lead: candidate, matchedKeyTypes: [...new Set(matched)] });
+      continue;
+    }
+    leadIdentityKeys(candidate).forEach((k) => index.add(k));
+    fresh.push(candidate);
+  }
+  return { fresh, duplicates };
+}
+
+export function dedupeLeads(leads: Lead[]): Lead[] {
+  return filterNewLeads(leads, []).fresh;
+}
+
+/**
+ * Aprovação do lote inteiro. Bloqueada enquanto alguma fonte roda; nenhum
+ * lead entra aprovado sozinho. Anti-repetição: candidato que já existe no
+ * sistema (existingLeads, qualquer status) ou repete outro do lote é
+ * descartado como duplicado — nunca entra de novo no CRM.
+ */
 export function approveBatch(
   batch: SearchBatch,
   leads: Lead[],
   approvedBy: string,
   nowIso: string,
-): Result<{ batch: SearchBatch; leads: Lead[]; discarded: Lead[] }> {
+  existingLeads: Lead[] = [],
+): Result<{ batch: SearchBatch; leads: Lead[]; discarded: Lead[]; duplicates: DuplicateLead<Lead>[] }> {
   if (batch.status !== "aguardando_aprovacao") {
     return err(`Lote em estado "${batch.status}" não pode ser aprovado.`);
   }
   if (batch.sourcesRunning.length > 0) {
     return err(`Aprovação bloqueada: fonte ainda em execução (${batch.sourcesRunning.join(", ")}).`);
   }
+  const inBatch = leads.filter((l) => l.batchId === batch.id);
+  const pending = inBatch.filter((l) => l.status === "aguardando_aprovacao");
+  const { duplicates } = filterNewLeads(pending, existingLeads);
+  const duplicateIds = new Set(duplicates.map((d) => d.lead.id));
   const kept: Lead[] = [];
   const discarded: Lead[] = [];
-  for (const lead of leads.filter((l) => l.batchId === batch.id)) {
+  for (const lead of inBatch) {
+    if (lead.status !== "aguardando_aprovacao") { kept.push(lead); continue; }
     const eligible = lead.source === "manual" || leadEligibility(lead, nowIso).ok;
-    if (eligible && lead.status === "aguardando_aprovacao") kept.push({ ...lead, status: "frio" });
-    else if (lead.status === "aguardando_aprovacao") discarded.push(lead);
-    else kept.push(lead);
+    if (eligible && !duplicateIds.has(lead.id)) kept.push({ ...lead, status: "frio" });
+    else discarded.push(lead);
   }
   return ok({
     batch: { ...batch, status: "aprovado", approvedBy, approvedAt: nowIso },
     leads: kept,
     discarded,
+    duplicates,
   });
 }
 
 /** Trava de assumir lead: duas pessoas não chamam o mesmo cliente sem alerta. */
 export function claimLead(lead: Lead, personId: string, nowIso: string): Result<Lead> {
-  if (lead.status === "nunca_abordar" || lead.status === "bloqueado") {
+  if (isBlockedLead(lead)) {
     return err("Lead bloqueado/Nunca abordar não pode ser assumido.");
   }
   if (lead.assignedTo && lead.assignedTo !== personId) {
@@ -79,7 +222,7 @@ export function releaseLead(lead: Lead, personId: string): Result<Lead> {
 
 /** Envio manual registrado: follow-up em 2 dias. Nunca dispara mensagem. */
 export function registerManualSend(lead: Lead, sentAtIso: string): Result<Lead> {
-  if (lead.status === "nunca_abordar" || lead.status === "bloqueado") {
+  if (isBlockedLead(lead)) {
     return err("Envio proibido para lead bloqueado/Nunca abordar.");
   }
   if (lead.status === "aguardando_aprovacao") {
@@ -94,14 +237,35 @@ export function registerManualSend(lead: Lead, sentAtIso: string): Result<Lead> 
   });
 }
 
-export type LeadResponse = "respondeu" | "interessado" | "sem_interesse" | "nunca_abordar";
+export type LeadResponse = "respondeu" | "interessado" | "sem_interesse" | "nao_quis" | "nunca_abordar";
+
+/**
+ * RECUSAS (regra de Pabllo): "cliente não quis" conta recusa. 1ª e 2ª vão
+ * para reativação em 60 dias; na 3ª o lead vai para bloqueados permanente:
+ * some do Puxar leads para Pabllo e Matheus e nunca mais aparece em busca
+ * (a anti-repetição também barra, pois ele continua existindo no sistema).
+ */
+export function registerRefusal(lead: Lead, nowIso: string): Lead {
+  const refusalCount = (lead.refusalCount ?? 0) + 1;
+  if (refusalCount >= MAX_REFUSALS) {
+    return {
+      ...lead, refusalCount, lastRefusalAt: nowIso, status: "bloqueado",
+      nextContactAt: null, assignedTo: null, claimedAt: null,
+    };
+  }
+  return {
+    ...lead, refusalCount, lastRefusalAt: nowIso, status: "sem_interesse",
+    nextContactAt: addDays(nowIso, REFUSAL_REACTIVATION_DAYS),
+    assignedTo: null, claimedAt: null,
+  };
+}
+
 export function registerResponse(lead: Lead, response: LeadResponse, nowIso: string): Lead {
   if (response === "nunca_abordar") {
     return { ...lead, status: "nunca_abordar", nextContactAt: null, assignedTo: null, claimedAt: null };
   }
-  if (response === "sem_interesse") {
-    // Reativação possível após 60 dias; quem recusar explicitamente usa nunca_abordar.
-    return { ...lead, status: "morno", nextContactAt: addDays(nowIso, 60) };
+  if (response === "sem_interesse" || response === "nao_quis") {
+    return registerRefusal(lead, nowIso);
   }
   return { ...lead, status: response === "interessado" ? "quente" : "respondeu", nextContactAt: addDays(nowIso, 2) };
 }
@@ -114,11 +278,19 @@ export function isFollowUpDue(lead: Lead, nowIso: string): boolean {
   );
 }
 
-/** Reativação após 60 dias sem resposta; nunca para quem recusou/bloqueou. */
+/**
+ * Reativação após 60 dias: sem resposta, ou recusa 1ª/2ª vencida
+ * (nextContactAt é a data marcada na recusa). Bloqueado/3 recusas, nunca.
+ */
 export function isReactivationEligible(lead: Lead, nowIso: string): boolean {
-  if (["nunca_abordar", "bloqueado", "fechado", "arquivado", "aguardando_aprovacao"].includes(lead.status)) return false;
+  if (isBlockedLead(lead)) return false;
+  if (["fechado", "arquivado", "aguardando_aprovacao"].includes(lead.status)) return false;
+  if (lead.status === "sem_interesse") {
+    return Boolean(lead.nextContactAt)
+      && new Date(lead.nextContactAt as string).getTime() <= new Date(nowIso).getTime();
+  }
   if (!lead.lastContactAt) return false;
-  return daysBetween(lead.lastContactAt, nowIso) >= 60;
+  return daysBetween(lead.lastContactAt, nowIso) >= REFUSAL_REACTIVATION_DAYS;
 }
 
 /**
@@ -139,7 +311,9 @@ export function renderTemplate(
   return rendered.includes(vars.senderName) ? rendered : `${rendered}\n\n${vars.senderName}`;
 }
 
-export type LeadAction = "marcar_enviado" | "respondeu" | "interessado" | "sem_interesse" | "nunca_abordar";
+export type LeadAction =
+  | "marcar_enviado" | "respondeu" | "interessado"
+  | "sem_interesse" | "nao_quis" | "nunca_abordar" | "reativar";
 
 export interface LeadActionPatch {
   status: LeadStatus;
@@ -148,6 +322,8 @@ export interface LeadActionPatch {
   nextContactAt: string | null;
   assignedTo: string | null;
   claimedAt: string | null;
+  refusalCount: number;
+  lastRefusalAt: string | null;
   eventType: string;
 }
 
@@ -159,6 +335,8 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
     nextContactAt: lead.nextContactAt ?? null,
     assignedTo: lead.assignedTo ?? null,
     claimedAt: lead.claimedAt ?? null,
+    refusalCount: lead.refusalCount ?? 0,
+    lastRefusalAt: lead.lastRefusalAt ?? null,
   };
   if (action === "marcar_enviado") {
     const sent = registerManualSend(lead, nowIso);
@@ -167,8 +345,8 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
       lastContactAt: sent.value.lastContactAt ?? nowIso,
       nextContactAt: sent.value.nextContactAt ?? addDays(nowIso, 2), eventType: "message_sent" });
   }
-  if (lead.status === "nunca_abordar" && action !== "nunca_abordar") {
-    return err("Lead em Nunca abordar: nenhuma ação de contato é permitida.");
+  if (isBlockedLead(lead) && action !== "nunca_abordar") {
+    return err("Lead bloqueado/Nunca abordar: nenhuma ação de contato é permitida.");
   }
   switch (action) {
     case "respondeu":
@@ -176,8 +354,24 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
     case "interessado":
       return ok({ ...base, status: "interessado", nextContactAt: addDays(nowIso, 2), eventType: "interested" });
     case "sem_interesse":
-      // Sem interesse agora; reativação possível após 60 dias (recusa definitiva é nunca_abordar).
-      return ok({ ...base, status: "sem_interesse", nextContactAt: addDays(nowIso, 60), eventType: "not_interested" });
+    case "nao_quis": {
+      // "Cliente não quis": conta recusa; 1ª/2ª reativa em 60 dias, 3ª bloqueia.
+      const refused = registerRefusal(lead, nowIso);
+      return ok({ ...base, status: refused.status,
+        nextContactAt: refused.nextContactAt ?? null,
+        assignedTo: null, claimedAt: null,
+        refusalCount: refused.refusalCount ?? base.refusalCount + 1,
+        lastRefusalAt: nowIso,
+        eventType: refused.status === "bloqueado" ? "refused_blocked" : "refused" });
+    }
+    case "reativar": {
+      if (!isReactivationEligible(lead, nowIso)) {
+        return err("Reativação só após 60 dias da recusa/sem resposta (e nunca na 3ª recusa).");
+      }
+      // Volta frio e puxável; recusas e histórico (lead_events) permanecem.
+      return ok({ ...base, status: "frio", attempts: 0, lastContactAt: null,
+        nextContactAt: null, assignedTo: null, claimedAt: null, eventType: "reactivated" });
+    }
     case "nunca_abordar":
       return ok({ ...base, status: "nunca_abordar", nextContactAt: null,
         assignedTo: null, claimedAt: null, eventType: "never_contact" });

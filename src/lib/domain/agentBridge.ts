@@ -1,0 +1,140 @@
+import { filterNewLeads, type LeadIdentity } from "./leads.ts";
+
+/**
+ * Ponte das Muses — regras puras da chave de agente por pessoa.
+ * A chave da Muse de Pabllo só pega tarefas dele; a do Matheus, só as
+ * dele. Nada aqui guarda segredo: o texto puro existe uma única vez na
+ * tela de Usuários; no banco fica só o hash SHA-256.
+ */
+
+export const AGENT_KEY_PREFIX = "invx_";
+/** invx_ + 43 chars base64url (32 bytes aleatórios). */
+const AGENT_KEY_RE = /^invx_[A-Za-z0-9_-]{43}$/;
+
+export function isAgentKeyFormat(value: string | null | undefined): boolean {
+  return typeof value === "string" && AGENT_KEY_RE.test(value.trim());
+}
+
+/** Prefixo curto exibido na tela para identificar a chave (não é segredo). */
+export function agentKeyPrefix(key: string): string {
+  return key.slice(0, 12);
+}
+
+/** Extrai a chave do header Authorization: Bearer <chave>. */
+export function parseBearerKey(authorization: string | null | undefined): string | null {
+  if (!authorization) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+  if (!match || !isAgentKeyFormat(match[1])) return null;
+  return match[1];
+}
+
+export interface AgentTaskScope {
+  requestedBy: string | null;
+  status: string;
+  claimedBy: string | null;
+}
+
+/** Escopo: a chave só acessa tarefa pedida pelo dono dela. */
+export function taskBelongsToOwner(ownerProfileId: string, task: AgentTaskScope): boolean {
+  return task.requestedBy === ownerProfileId;
+}
+
+/** Quem assumiu a tarefa é esta chave (claimed_by = agent:<keyId>). */
+export function taskClaimedByKey(keyId: string, task: AgentTaskScope): boolean {
+  return task.claimedBy === `agent:${keyId}`;
+}
+
+export function canClaimTask(ownerProfileId: string, task: AgentTaskScope): boolean {
+  return taskBelongsToOwner(ownerProfileId, task) && task.status === "queued";
+}
+
+/** Devolver leads/concluir/falhar exige tarefa do dono assumida por esta chave. */
+export function canWorkTask(
+  ownerProfileId: string, keyId: string, task: AgentTaskScope,
+): boolean {
+  return taskBelongsToOwner(ownerProfileId, task)
+    && taskClaimedByKey(keyId, task)
+    && (task.status === "claimed" || task.status === "running");
+}
+
+/** Lead devolvido pela Muse (campos aceitos; o resto é ignorado). */
+export interface AgentLeadInput extends LeadIdentity {
+  niche?: string | null;
+  country?: string | null;
+  state?: string | null;
+  address?: string | null;
+  otherLinks?: Record<string, unknown> | null;
+  lastActivityAt?: string | null;
+  score?: number | null;
+  pain?: string | null;
+  notes?: string | null;
+}
+
+export interface AgentLeadValidation {
+  lead: AgentLeadInput;
+  errors: string[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Valida um lead devolvido: empresa e contato obrigatórios, atividade
+ * recente (≤7 dias; Facebook ≤48h). Sem isso, o lead é recusado na
+ * devolução — não entra nem aguardando aprovação.
+ */
+export function validateAgentLead(
+  lead: AgentLeadInput, source: string | null, nowIso: string,
+): AgentLeadValidation {
+  const errors: string[] = [];
+  if (!lead.companyName?.trim()) errors.push("empresa obrigatória");
+  const hasContact = Boolean(
+    lead.phone?.trim() || lead.email?.trim() || lead.instagramUrl?.trim(),
+  );
+  if (!hasContact) errors.push("contato obrigatório (telefone, e-mail ou Instagram)");
+  const maxAgeDays = source === "facebook" ? 2 : 7;
+  const activity = lead.lastActivityAt ? Date.parse(lead.lastActivityAt) : NaN;
+  if (Number.isNaN(activity)) {
+    errors.push("última atividade obrigatória");
+  } else if (Date.parse(nowIso) - activity > maxAgeDays * DAY_MS) {
+    errors.push(source === "facebook"
+      ? "postagem do Facebook precisa ter no máximo 48h"
+      : "perfil precisa estar ativo há no máximo 7 dias");
+  }
+  if (lead.score != null && (lead.score < 0 || lead.score > 100)) {
+    errors.push("score entre 0 e 100");
+  }
+  return { lead, errors };
+}
+
+/**
+ * Separa devolução em aceitos × recusados: inválido sai com motivo;
+ * repetido (já existe no sistema, qualquer status, ou repete outro da
+ * mesma devolução) sai como duplicado — anti-repetição obrigatória.
+ */
+export function partitionAgentLeads(
+  candidates: AgentLeadInput[],
+  existing: LeadIdentity[],
+  source: string | null,
+  nowIso: string,
+): {
+  accepted: AgentLeadInput[];
+  duplicates: { index: number; matchedKeyTypes: string[] }[];
+  invalid: { index: number; errors: string[] }[];
+} {
+  const invalid: { index: number; errors: string[] }[] = [];
+  const valid: { index: number; lead: AgentLeadInput }[] = [];
+  candidates.forEach((lead, index) => {
+    const { errors } = validateAgentLead(lead, source, nowIso);
+    if (errors.length > 0) invalid.push({ index, errors });
+    else valid.push({ index, lead });
+  });
+  const { fresh, duplicates } = filterNewLeads(valid.map((v) => v.lead), existing);
+  return {
+    accepted: fresh,
+    duplicates: duplicates.map((d) => ({
+      index: valid.find((v) => v.lead === d.lead)?.index ?? -1,
+      matchedKeyTypes: d.matchedKeyTypes,
+    })),
+    invalid,
+  };
+}
