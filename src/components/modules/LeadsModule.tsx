@@ -306,7 +306,6 @@ export function LeadsModule() {
         <p className="eyebrow">Pipeline e Controle de Envio</p>
         <h1>Leads e CRM</h1>
         <p className="lead">Trava para não chamarem o mesmo cliente, envio sempre manual e follow-up em 2 dias.</p>
-        <span className="phase-badge">Dados reais</span>
       </header>
 
       {feedback && (
