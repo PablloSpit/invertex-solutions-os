@@ -42,6 +42,8 @@ export interface LeadRow {
   refusal_count: number | null;
   last_refusal_at: string | null;
   created_at?: string | null;
+  notes?: string | null;
+  other_links?: Record<string, unknown> | null;
 }
 
 const LEAD_SOURCES = ["google_maps", "instagram", "threads", "facebook", "google", "manual", "planilha"] as const;
@@ -80,12 +82,14 @@ export function mapLeadRow(row: LeadRow): Lead {
     refusalCount: row.refusal_count ?? 0,
     lastRefusalAt: row.last_refusal_at,
     createdAt: row.created_at ?? null,
+    notes: row.notes ?? null,
+    otherLinks: row.other_links ?? null,
   };
 }
 
 const LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
-  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,created_at";
+  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,created_at,notes,other_links";
 
 
 export interface Person { id: string; fullName: string; profileId: string | null }
