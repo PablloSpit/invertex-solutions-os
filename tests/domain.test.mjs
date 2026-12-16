@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approveBatch, claimLead, dedupeLeads, isReactivationEligible, leadEligibility, registerManualSend, registerResponse, renderTemplate } from "../src/lib/domain/leads.ts";
+import { approveBatch, claimLead, dedupeLeads, isReactivationEligible, leadActionPatch, leadEligibility, registerManualSend, registerResponse, renderTemplate } from "../src/lib/domain/leads.ts";
 import { cancelTask, claimTask, createSearchTasks, facebookPostEligible, validateSearchRequest } from "../src/lib/domain/search.ts";
 import { contractTotal, generateContractMarkdown } from "../src/lib/domain/contracts.ts";
 import { generateProjectMarkdown, nextMarkdownVersion } from "../src/lib/domain/studio.ts";
@@ -165,4 +165,28 @@ test("mapLeadRow: snake_case do Supabase para o domínio, sem inventar", async (
   assert.equal(summary.sent, 1);
   assert.equal(summary.cold, 1);
   assert.deepEqual(summary.bySource, [{ source: "instagram", total: 2 }]);
+});
+
+test("ações reais de lead: patch de envio/resposta/sem interesse/nunca abordar", () => {
+  const frio = lead({ status: "frio", attempts: 0 });
+  const sent = leadActionPatch(frio, "marcar_enviado", NOW);
+  assert.equal(sent.ok, true);
+  assert.equal(sent.value.status, "enviado");
+  assert.equal(sent.value.attempts, 1);
+  assert.equal(sent.value.lastContactAt, NOW);
+  assert.equal(sent.value.nextContactAt, "2026-12-18T12:00:00.000Z");
+  assert.equal(sent.value.eventType, "message_sent");
+  assert.equal(leadActionPatch(lead(), "marcar_enviado", NOW).ok, false); // aguardando aprovação
+  const replied = leadActionPatch({ ...frio, status: "enviado", attempts: 1 }, "respondeu", NOW);
+  assert.equal(replied.value.status, "respondeu");
+  const interested = leadActionPatch(frio, "interessado", NOW);
+  assert.equal(interested.value.status, "interessado");
+  const noInterest = leadActionPatch(frio, "sem_interesse", NOW);
+  assert.equal(noInterest.value.status, "sem_interesse");
+  assert.equal(noInterest.value.nextContactAt, "2027-02-14T12:00:00.000Z"); // +60 dias
+  const never = leadActionPatch({ ...frio, assignedTo: "p1", claimedAt: NOW }, "nunca_abordar", NOW);
+  assert.equal(never.value.status, "nunca_abordar");
+  assert.equal(never.value.assignedTo, null);
+  assert.equal(never.value.nextContactAt, null);
+  assert.equal(leadActionPatch(never.value && { ...frio, status: "nunca_abordar" }, "respondeu", NOW).ok, false);
 });
