@@ -29,11 +29,11 @@ const fromInput = (value: string): number | null => {
 type FieldKey = "pablo" | "matheus" | "commission" | "reserve" | "goal";
 
 const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
-  { key: "pablo", label: "Lucro — Pablo %", placeholder: "[DEFINIR]" },
-  { key: "matheus", label: "Lucro — Matheus %", placeholder: "[DEFINIR]" },
-  { key: "commission", label: "Comissão %", placeholder: "[DEFINIR]" },
-  { key: "reserve", label: "Reserva de caixa (R$)", placeholder: "[DEFINIR] ex.: 500" },
-  { key: "goal", label: "Meta mensal (R$)", placeholder: "[DEFINIR] ex.: 1000" },
+  { key: "pablo", label: "Lucro — Pablo %", placeholder: "a definir" },
+  { key: "matheus", label: "Lucro — Matheus %", placeholder: "a definir" },
+  { key: "commission", label: "Comissão %", placeholder: "a definir" },
+  { key: "reserve", label: "Reserva de caixa (R$)", placeholder: "ex.: 500" },
+  { key: "goal", label: "Meta mensal (R$)", placeholder: "ex.: 1000" },
 ];
 
 export function SettingsModule() {
@@ -97,17 +97,17 @@ export function SettingsModule() {
     setBusy(false);
     if (result.error) { setError(result.error); return; }
     setDraft(null);
-    setMessage("Configurações financeiras gravadas no Supabase.");
+    setMessage("Configurações financeiras gravadas.");
     state.reload();
   }
 
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Integrações, sincronização e itens [DEFINIR]</p>
+        <p className="eyebrow">Integrações e sincronização</p>
         <h1>Configurações</h1>
-        <p className="lead">Percentuais, reserva de caixa em R$ e meta editáveis aqui; vazio continua [DEFINIR] e nenhum cálculo inventa valor.</p>
-        <span className="phase-badge">Dados reais do Supabase</span>
+        <p className="lead">Percentuais, reserva de caixa em R$ e meta editáveis aqui; campo vazio não entra nos cálculos.</p>
+        <span className="phase-badge">Dados reais</span>
       </header>
 
       <ModuleState {...state} />
@@ -117,7 +117,7 @@ export function SettingsModule() {
       {!state.loading && state.configured && !state.error && (
         <div className="grid">
           <section className="card">
-            <h2>Financeiro [DEFINIR]</h2>
+            <h2>Financeiro</h2>
             {legacyReservePercent != null && (
               <p className="alert alert-warn" role="status">
                 Reserva antiga gravada como {legacyReservePercent}% (formato antigo).
@@ -162,7 +162,7 @@ export function SettingsModule() {
           <section className="card">
             <h2>Integrações</h2>
             <ul className="rows">
-              <li className="row"><span>Supabase (banco/Auth)</span>
+              <li className="row"><span>Banco de dados e login</span>
                 <span className="badge">{isSupabaseConfigured ? "Conectado" : "Não conectado"}</span></li>
               <li className="row"><span>Planilhas Google<small> · fila imediata por evento; credencial só no servidor</small></span>
                 <span className="badge">Fila ativa</span></li>

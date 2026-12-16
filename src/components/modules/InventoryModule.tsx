@@ -112,8 +112,7 @@ export function InventoryModule() {
       <header className="page-head">
         <p className="eyebrow">Placas NFC e produtos físicos</p>
         <h1>Estoque</h1>
-        <p className="lead">Produtos, unidades e movimentos reais do Supabase — entrada, reserva, venda, instalação, devolução, perda e ajuste, sem baixa dupla.</p>
-        <span className="phase-badge">Dados reais do Supabase</span>
+        <p className="lead">Produtos, unidades e movimentos — entrada, reserva, venda, instalação, devolução, perda e ajuste, sem baixa dupla. A venda via contrato baixa daqui e pode deixar o saldo negativo até repor.</p>
       </header>
 
       <ModuleState {...state} />
@@ -158,7 +157,11 @@ export function InventoryModule() {
                         saldo físico {s.balance} · reservado {s.reserved}
                         {" · "}unidades cadastradas em estoque {s.unitsInStock}
                       </small>
-                      {s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
+                      {s.shortfall > 0
+                        ? <span className="badge badge-danger">
+                            Saldo negativo: faltam {s.shortfall} para repor
+                          </span>
+                        : s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
                     </article>
                   );
                 })}
@@ -188,8 +191,12 @@ export function InventoryModule() {
                 </div>
                 {summary && (
                   <p className="note">
-                    Saldo físico {summary.balance} · disponível {summary.available}.
+                    Saldo físico {summary.balance} · disponível {summary.available}
+                    {summary.shortfall > 0
+                      ? ` · faltam ${summary.shortfall} para repor (venda via contrato)` : ""}.
                     Reserva compromete sem baixar; venda/instalação baixa uma única vez.
+                    Movimento manual continua travado sem saldo — só a venda via
+                    contrato pode negativar.
                   </p>
                 )}
                 <button type="button" className="btn btn-secondary" disabled={busy}

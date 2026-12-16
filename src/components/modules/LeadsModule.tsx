@@ -306,7 +306,7 @@ export function LeadsModule() {
         <p className="eyebrow">Pipeline e Controle de Envio</p>
         <h1>Leads e CRM</h1>
         <p className="lead">Trava para não chamarem o mesmo cliente, envio sempre manual e follow-up em 2 dias.</p>
-        <span className="phase-badge">Dados reais do Supabase</span>
+        <span className="phase-badge">Dados reais</span>
       </header>
 
       {feedback && (
@@ -318,7 +318,7 @@ export function LeadsModule() {
       {!loading && !configured && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
-          <h2>Supabase não conectado neste ambiente</h2>
+          <h2>Sistema não conectado neste ambiente</h2>
           <p>Nenhum lead é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
         </section>
       )}
@@ -492,7 +492,7 @@ export function LeadsModule() {
           </>)}
           <Accordion inline title="Como a lista e o envio funcionam">
             <p className="note">
-              Lista e ações gravadas direto no Supabase. Envio continua manual pelo canal de origem:
+              Lista e ações gravadas no sistema. Envio continua manual pelo canal de origem:
               “Marcar enviado” só registra que você chamou, agenda follow-up em 2 dias e enfileira a
               sincronização para a planilha CRM. Assumir registra o usuário logado, para ninguém
               chamar o mesmo cliente sem combinar.

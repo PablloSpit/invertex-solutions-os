@@ -6,14 +6,18 @@ import {
   type LeadAttribution, type PersonCount,
 } from "@/lib/domain/dashboard";
 import {
-  BRAZIL_MAP_VIEWBOX, BRAZIL_OUTLINE_PATH, summarizeLeadMap,
-} from "@/lib/domain/brazil-map";
+  WORLD_MAP_VIEWBOX, WORLD_OUTLINE_PATHS, buildSaleEntries, summarizeWorldMap,
+  type MapEntry,
+} from "@/lib/domain/world-map";
 import { useLeads } from "@/lib/data/useLeads";
-import { createModulesData } from "@/lib/data/modules";
+import {
+  createModulesData, type ClientRow, type ContractRow,
+} from "@/lib/data/modules";
 import { createClient } from "@/lib/supabase/client";
 import { SOURCE_LABELS } from "./shared";
 
-const POINT_RED = "#D92D20"; // mesmo vermelho dos pontos do Dashboard antigo
+const POINT_RED = "#D92D20"; // prospecção: mesmo vermelho dos pontos do Dashboard antigo
+const POINT_BLUE = "#0057FF"; // vendas
 const BAR_BLUE = "#0057FF";
 const BAR_TRACK = "#EEF4FF";
 
@@ -27,8 +31,21 @@ interface AttributionState {
   loading: boolean;
   rows: LeadAttribution[] | null;
   people: { id: string; fullName: string }[];
+  /** País gravado de cada lead (coluna country), para o mapa-múndi. */
+  countryByLeadId: Record<string, string | null>;
   error: string | null;
 }
+
+interface SalesState {
+  loading: boolean;
+  contracts: ContractRow[];
+  clients: ClientRow[];
+  /** País gravado de cada cliente (coluna country), para o mapa-múndi. */
+  countryByClientId: Record<string, string | null>;
+  error: string | null;
+}
+
+type MapLayer = "prospeccao" | "vendas";
 
 function PersonRows({ title, people, unattributed }: {
   title: string; people: PersonCount[]; unattributed: number;
@@ -49,7 +66,7 @@ function PersonRows({ title, people, unattributed }: {
           ))}
           {unnamed.length > 0 && (
             <li className="row">
-              <span>Sem nome em people<small> · {unnamed.length} pessoa(s)</small></span>
+              <span>Sem nome cadastrado<small> · {unnamed.length} pessoa(s)</small></span>
               <strong>{unnamed.reduce((sum, p) => sum + p.total, 0)}</strong>
             </li>
           )}
@@ -68,61 +85,131 @@ export function DashboardModule() {
   const summary = useMemo(() => summarizeDashboard(leads, nowIso), [leads, nowIso]);
   const funnel = useMemo(() => summarizeFunnel(leads), [leads]);
   const followUps = useMemo(() => summarizeFollowUps(leads, nowIso), [leads, nowIso]);
-  const map = useMemo(() => summarizeLeadMap(leads), [leads]);
 
   const [attributionNonce, setAttributionNonce] = useState(0);
   const [attribution, setAttribution] = useState<AttributionState>({
-    loading: true, rows: null, people: [], error: null,
+    loading: true, rows: null, people: [], countryByLeadId: {}, error: null,
   });
+  const [sales, setSales] = useState<SalesState>({
+    loading: true, contracts: [], clients: [], countryByClientId: {}, error: null,
+  });
+  const [mapLayer, setMapLayer] = useState<MapLayer>("prospeccao");
 
-  // Quem prospectou/chamou/vendeu: colunas de atribuição do lead + nomes em
-  // public.people. Se a leitura falhar, a tela diz isso e mostra só a
-  // contagem honesta dos leads — nunca inventa nome.
+  // Quem prospectou/chamou/vendeu + país de cada lead (mapa-múndi) e
+  // contratos/clientes da camada de vendas, pela camada de dados existente.
+  // Se alguma leitura falhar, a tela diz isso e mostra só o que leu de
+  // verdade — nunca inventa nome, cidade ou venda.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const client = createClient();
       if (!client) {
         if (!cancelled) {
-          setAttribution({ loading: false, rows: null, people: [], error: null });
+          setAttribution({
+            loading: false, rows: null, people: [], countryByLeadId: {}, error: null,
+          });
+          setSales({
+            loading: false, contracts: [], clients: [], countryByClientId: {}, error: null,
+          });
         }
         return;
       }
       const rows: LeadAttribution[] = [];
+      const countryByLeadId: Record<string, string | null> = {};
+      let attributionError: string | null = null;
       for (let from = 0; ; from += 1000) {
         const { data, error: queryError } = await client
           .from("leads")
-          .select("prospected_by,contacted_by,sold_by")
+          .select("id,country,prospected_by,contacted_by,sold_by")
           .range(from, from + 999);
         if (cancelled) return;
         if (queryError) {
-          setAttribution({
-            loading: false, rows: null, people: [], error: queryError.message,
-          });
-          return;
+          attributionError = queryError.message;
+          break;
         }
         const page = (data ?? []) as {
+          id: string;
+          country: string | null;
           prospected_by: string | null;
           contacted_by: string | null;
           sold_by: string | null;
         }[];
-        rows.push(...page.map((row) => ({
-          prospectedBy: row.prospected_by,
-          contactedBy: row.contacted_by,
-          soldBy: row.sold_by,
-        })));
+        for (const row of page) {
+          countryByLeadId[row.id] = row.country;
+          rows.push({
+            prospectedBy: row.prospected_by,
+            contactedBy: row.contacted_by,
+            soldBy: row.sold_by,
+          });
+        }
         if (page.length < 1000) break;
       }
-      const people = await createModulesData(client).listPeople();
+      const modules = createModulesData(client);
+      const [people, contracts, clients, clientCountries] = await Promise.all([
+        modules.listPeople(), modules.listContracts(), modules.listClients(),
+        client.from("clients").select("id,country"),
+      ]);
       if (cancelled) return;
       setAttribution({
-        loading: false, rows,
+        loading: false,
+        rows: attributionError ? null : rows,
         people: people.data.map((p) => ({ id: p.id, fullName: p.fullName })),
-        error: people.error ?? null,
+        countryByLeadId,
+        error: attributionError ?? people.error ?? null,
+      });
+      const countryByClientId: Record<string, string | null> = {};
+      for (const row of (clientCountries.data ?? []) as {
+        id: string; country: string | null;
+      }[]) {
+        countryByClientId[row.id] = row.country;
+      }
+      setSales({
+        loading: false,
+        contracts: contracts.data,
+        clients: clients.data,
+        countryByClientId,
+        error: contracts.error ?? clients.error ?? null,
       });
     })();
     return () => { cancelled = true; };
   }, [attributionNonce]);
+
+  // Mapa-múndi: prospecção = todos os leads; vendas = leads fechados +
+  // contratos (sem contar a mesma venda duas vezes), por cidade exata.
+  const prospectionEntries = useMemo<MapEntry[]>(
+    () => leads.map((lead) => ({
+      id: lead.id, name: lead.companyName, city: lead.city, state: lead.state,
+      country: attribution.countryByLeadId[lead.id] ?? null,
+    })),
+    [leads, attribution.countryByLeadId],
+  );
+  const saleEntries = useMemo<MapEntry[]>(
+    () => buildSaleEntries(
+      leads.map((lead) => ({
+        id: lead.id, companyName: lead.companyName, city: lead.city,
+        state: lead.state,
+        country: attribution.countryByLeadId[lead.id] ?? null,
+        status: lead.status,
+      })),
+      sales.contracts.map((contract) => ({
+        id: contract.id, leadId: contract.lead_id, clientId: contract.client_id,
+        city: contract.city, status: contract.status,
+      })),
+      sales.clients.map((client) => ({
+        id: client.id, companyName: client.company_name, city: client.city,
+        state: client.state, country: sales.countryByClientId[client.id] ?? null,
+      })),
+    ),
+    [leads, attribution.countryByLeadId, sales.contracts, sales.clients,
+     sales.countryByClientId],
+  );
+  const prospectionMap = useMemo(
+    () => summarizeWorldMap(prospectionEntries), [prospectionEntries]);
+  const salesMap = useMemo(() => summarizeWorldMap(saleEntries), [saleEntries]);
+  const map = mapLayer === "vendas" ? salesMap : prospectionMap;
+  const mapColor = mapLayer === "vendas" ? POINT_BLUE : POINT_RED;
+  const mapUnit = mapLayer === "vendas" ? "venda(s)" : "lead(s) prospectado(s)";
+  const hasContent = summary.hasData || saleEntries.length > 0;
 
   const attributionSummary = useMemo(
     () => (attribution.rows
@@ -152,8 +239,8 @@ export function DashboardModule() {
       <header className="page-head">
         <p className="eyebrow">Visão geral do sistema</p>
         <h1>Dashboard</h1>
-        <p className="lead">Prospecção, funil, follow-ups e onde estão os leads — só dados reais.</p>
-        <span className="phase-badge">Dados reais do Supabase</span>
+        <p className="lead">Prospecção, funil, follow-ups e onde estão os leads e as vendas — só dados reais.</p>
+        <span className="phase-badge">Dados reais</span>
       </header>
 
       {loading && <p className="note" role="status">Carregando indicadores reais…</p>}
@@ -161,8 +248,8 @@ export function DashboardModule() {
       {!loading && !configured && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
-          <h2>Supabase não conectado neste ambiente</h2>
-          <p>Nenhum indicador é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+          <h2>Sistema não conectado neste ambiente</h2>
+          <p>Nenhum indicador é exibido sem a conexão real de dados. Recarregue a página ou fale com o administrador.</p>
         </section>
       )}
 
@@ -178,16 +265,20 @@ export function DashboardModule() {
         </section>
       )}
 
-      {!loading && configured && !error && !summary.hasData && (
+      {!loading && configured && !error && !hasContent && sales.loading && (
+        <p className="note" role="status">Carregando vendas…</p>
+      )}
+
+      {!loading && configured && !error && !hasContent && !sales.loading && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
-          <h2>Nenhum lead no banco ainda</h2>
+          <h2>Nenhum lead registrado ainda</h2>
           <p>Os indicadores aparecem aqui assim que houver leads reais importados ou aprovados. Nenhum número é inventado.</p>
           <Link href="/buscar" className="btn btn-secondary">Ir para Buscar</Link>
         </section>
       )}
 
-      {!loading && configured && !error && summary.hasData && (
+      {!loading && configured && !error && hasContent && (
         <>
           <section className="grid" aria-label="Indicadores principais">
             {cards.map((card) => (
@@ -249,7 +340,7 @@ export function DashboardModule() {
           <section className="card" aria-label="Quem prospectou, chamou e vendeu">
             <h2>Quem prospectou · chamou · vendeu</h2>
             {attribution.loading ? (
-              <p className="note" role="status">Lendo atribuições e nomes em people…</p>
+              <p className="note" role="status">Lendo atribuições…</p>
             ) : attributionSummary ? (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 24 }}>
                 <PersonRows title="Prospectou" people={attributionSummary.prospected}
@@ -313,80 +404,125 @@ export function DashboardModule() {
             )}
           </section>
 
-          <section className="card" aria-label="Mapa de leads por cidade">
-            <h2>Mapa — leads por cidade/UF</h2>
+          <section className="card" aria-label="Mapa-múndi de prospecção e vendas por cidade">
+            <h2>Mapa-múndi — prospecção e vendas por cidade</h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "4px 0 12px" }}
+              role="group" aria-label="Camada do mapa">
+              <button type="button" aria-pressed={mapLayer === "prospeccao"}
+                className={`btn btn-sm ${mapLayer === "prospeccao" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setMapLayer("prospeccao")}>
+                Prospecção ({prospectionMap.total})
+              </button>
+              <button type="button" aria-pressed={mapLayer === "vendas"}
+                className={`btn btn-sm ${mapLayer === "vendas" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setMapLayer("vendas")}>
+                Vendas ({salesMap.total})
+              </button>
+            </div>
             <p className="note">
-              {map.locatedTotal} lead(s) em {map.points.length} cidade(s) conhecida(s) ·{" "}
-              {map.unlocated.length} sem localização no mapa. Ponto maior = mais leads
-              na cidade; contorno simplificado, só para situar.
+              {map.locatedTotal} {mapUnit} em {map.points.length} cidade(s) conhecida(s)
+              {map.byCountry.length > 0 && ` de ${map.byCountry.length} país(es)`} ·{" "}
+              {map.unlocated.length} sem localização exata. Ponto maior = mais{" "}
+              {mapLayer === "vendas" ? "vendas" : "leads"} na cidade; contorno
+              mundial simplificado, só para situar.
             </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
-              <svg viewBox={BRAZIL_MAP_VIEWBOX} role="img"
-                aria-label={`Mapa do Brasil com ${map.points.length} cidade(s) com leads`}
-                style={{ width: "min(420px, 100%)", height: "auto", flex: "0 1 420px" }}>
-                <path d={BRAZIL_OUTLINE_PATH} fill="#EEF4FF" stroke="#0A1628"
-                  strokeWidth={1.4} strokeLinejoin="round" />
-                {map.points.map((point) => {
-                  const radius = 4 + Math.min(9, Math.sqrt(point.total) * 1.8);
-                  return (
-                    <g key={`${point.city}|${point.uf}`}>
-                      <title>{`${point.city} / ${point.uf}: ${point.total} lead(s)`}</title>
-                      <circle cx={point.x} cy={point.y} r={radius} fill={POINT_RED}
-                        fillOpacity={0.88} stroke="#fff" strokeWidth={1.2} />
-                      {radius >= 8 && (
-                        <text x={point.x} y={point.y + 3} textAnchor="middle"
-                          fontSize={9} fontWeight={700} fill="#fff">
-                          {point.total}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-                {map.points.length === 0 ? (
+            {mapLayer === "vendas" && sales.loading && (
+              <p className="note" role="status">Carregando contratos e clientes…</p>
+            )}
+            {mapLayer === "vendas" && !sales.loading && sales.error && (
+              <p className="note">
+                Não foi possível ler contratos/clientes agora ({sales.error}); a
+                camada de vendas mostra só os leads fechados.
+              </p>
+            )}
+            {mapLayer === "vendas" && !sales.loading && salesMap.total === 0 && (
+              <p className="note">
+                Nenhuma venda registrada ainda — feche um lead ou gere um contrato
+                e a cidade aparece aqui.
+              </p>
+            )}
+            <svg viewBox={WORLD_MAP_VIEWBOX} role="img"
+              aria-label={`Mapa-múndi de ${mapLayer === "vendas" ? "vendas" : "prospecção"} com ${map.points.length} cidade(s)`}
+              style={{ width: "100%", height: "auto", display: "block" }}>
+              {WORLD_OUTLINE_PATHS.map((path, index) => (
+                <path key={index} d={path} fill="#EEF4FF" stroke="#0A1628"
+                  strokeWidth={0.8} strokeLinejoin="round" />
+              ))}
+              {map.points.map((point) => {
+                const radius = 3 + Math.min(8, Math.sqrt(point.total) * 1.6);
+                const placeLabel = [point.city, point.region, point.country]
+                  .filter(Boolean).join(" / ");
+                return (
+                  <g key={point.key}>
+                    <title>{`${placeLabel}: ${point.total} ${mapUnit}`}</title>
+                    <circle cx={point.x} cy={point.y} r={radius} fill={mapColor}
+                      fillOpacity={0.88} stroke="#fff" strokeWidth={1} />
+                    {radius >= 7 && (
+                      <text x={point.x} y={point.y + 3} textAnchor="middle"
+                        fontSize={8} fontWeight={700} fill="#fff">
+                        {point.total}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start", marginTop: 8 }}>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                {map.byCountry.length === 0 ? (
                   <p className="note">
-                    Nenhum lead em cidade da tabela local do mapa ainda — nada é
-                    posicionado por chute.
+                    Nenhum registro em cidade da tabela local do mapa ainda — nada
+                    é posicionado por chute.
                   </p>
                 ) : (
-                  <ul className="rows">
-                    {map.points.map((point) => (
-                      <li key={`${point.city}|${point.uf}`} className="row">
-                        <span>
-                          <span aria-hidden="true" style={{
-                            display: "inline-block", width: 10, height: 10,
-                            borderRadius: "50%", background: POINT_RED, marginRight: 8,
-                          }} />
-                          {point.city} / {point.uf}
-                        </span>
-                        <strong>{point.total}</strong>
-                      </li>
-                    ))}
-                  </ul>
+                  map.byCountry.map((group) => (
+                    <div key={group.country} style={{ marginBottom: 12 }}>
+                      <h3 style={{ margin: "0 0 6px", fontSize: 15 }}>
+                        {group.country} <small>({group.total})</small>
+                      </h3>
+                      <ul className="rows">
+                        {group.cities.map((city) => (
+                          <li key={`${group.country}|${city.city}|${city.region ?? ""}`}
+                            className="row">
+                            <span>
+                              <span aria-hidden="true" style={{
+                                display: "inline-block", width: 10, height: 10,
+                                borderRadius: "50%", background: mapColor, marginRight: 8,
+                              }} />
+                              {city.city}{city.region ? ` / ${city.region}` : ""}
+                            </span>
+                            <strong>{city.total}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))
                 )}
-                {map.unlocated.length > 0 && (
+              </div>
+              {map.unlocated.length > 0 && (
+                <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                   <details>
                     <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
-                      Sem localização no mapa ({map.unlocated.length})
+                      Sem localização exata ({map.unlocated.length})
                     </summary>
                     <p className="note">
-                      Cidade fora da tabela local ou não informada — sem ponto inventado.
+                      Cidade fora da tabela local, ambígua ou não informada — sem
+                      ponto inventado.
                     </p>
                     <ul className="rows">
-                      {map.unlocated.slice(0, 50).map((lead) => (
-                        <li key={lead.id} className="row">
-                          <span>{lead.companyName}</span>
-                          <small>{lead.placeLabel}</small>
+                      {map.unlocated.slice(0, 50).map((entry) => (
+                        <li key={entry.id} className="row">
+                          <span>{entry.name}</span>
+                          <small>{entry.placeLabel}</small>
                         </li>
                       ))}
                     </ul>
                     {map.unlocated.length > 50 && (
-                      <p className="note">+{map.unlocated.length - 50} lead(s) na mesma situação.</p>
+                      <p className="note">+{map.unlocated.length - 50} registro(s) na mesma situação.</p>
                     )}
                   </details>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </section>
 

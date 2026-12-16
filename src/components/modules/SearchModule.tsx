@@ -167,7 +167,7 @@ export function SearchModule() {
   }
 
   async function createSchedule() {
-    if (!client) { setError("Supabase não conectado neste ambiente: nenhum agendamento foi gravado."); return; }
+    if (!client) { setError("Sistema não conectado neste ambiente: nenhum agendamento foi gravado."); return; }
     const invalid = validateScheduledSearch(scheduleForm);
     if (invalid) { setError(invalid); return; }
     setBusy("schedule-create");
@@ -507,7 +507,7 @@ export function SearchModule() {
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
-          <strong>Supabase não conectado neste ambiente.</strong>
+          <strong>Sistema não conectado neste ambiente.</strong>
           <span>Nenhuma busca é criada nem lida aqui.</span>
         </p>
       )}
