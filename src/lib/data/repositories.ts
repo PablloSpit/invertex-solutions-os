@@ -38,6 +38,8 @@ export interface LeadRow {
   attempts: number | null;
   last_contact_at: string | null;
   next_contact_at: string | null;
+  refusal_count: number | null;
+  last_refusal_at: string | null;
 }
 
 const LEAD_SOURCES = ["google_maps", "instagram", "threads", "facebook", "google", "manual", "planilha"] as const;
@@ -73,12 +75,14 @@ export function mapLeadRow(row: LeadRow): Lead {
     attempts: row.attempts ?? 0,
     lastContactAt: row.last_contact_at,
     nextContactAt: row.next_contact_at,
+    refusalCount: row.refusal_count ?? 0,
+    lastRefusalAt: row.last_refusal_at,
   };
 }
 
 const LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
-  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version";
+  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at";
 
 
 export interface Person { id: string; fullName: string; profileId: string | null }
@@ -146,6 +150,8 @@ export function createRepositories(client: SupabaseClient | null) {
         claimed_at: lead.claimedAt ?? null,
         last_contact_at: lead.lastContactAt ?? null,
         next_contact_at: lead.nextContactAt ?? null,
+        refusal_count: lead.refusalCount ?? 0,
+        last_refusal_at: lead.lastRefusalAt ?? null,
         event_type: eventType,
         version: lead.version ?? null,
       },
@@ -191,6 +197,8 @@ export function createRepositories(client: SupabaseClient | null) {
       next_contact_at: patch.nextContactAt,
       assigned_to: patch.assignedTo,
       claimed_at: patch.claimedAt,
+      refusal_count: patch.refusalCount,
+      last_refusal_at: patch.lastRefusalAt,
       ...(action === "marcar_enviado" ? { contacted_by: person.id } : {}),
       version: (lead.version ?? 1) + 1,
     }).eq("id", lead.id);
@@ -207,7 +215,7 @@ export function createRepositories(client: SupabaseClient | null) {
       event_type: patch.eventType,
       actor_profile: profileId ?? null,
       actor_person: person.id,
-      detail: { from_status: lead.status, to_status: updated.status, attempts: updated.attempts },
+      detail: { from_status: lead.status, to_status: updated.status, attempts: updated.attempts, refusal_count: updated.refusalCount ?? 0 },
     });
     if (eventError) warnings.push(`Lead gravado, mas o evento no histórico falhou: ${eventError.message}`);
     const syncWarning = await enqueueLeadSync(updated, patch.eventType);
