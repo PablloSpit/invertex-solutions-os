@@ -77,7 +77,7 @@ export function LoginForm({ next, hasError }: { next: string; hasError: boolean 
           <div className="alert alert-warn" role="status">
             <strong>Ambiente ainda não conectado.</strong>
             <span>
-              O login só funciona depois de configurar o Supabase
+              O login está indisponível neste ambiente
               (NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).
               Nenhum acesso é simulado nesta tela.
             </span>

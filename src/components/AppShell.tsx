@@ -6,6 +6,7 @@ import { Logo } from "./Logo";
 import { NAV_GROUPS, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { InstallApp } from "@/components/InstallApp";
 
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   dashboard: (
@@ -121,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
       <aside className={menuOpen ? "sidebar open" : "sidebar"} aria-label="Menu lateral">
         <div className="sidebar-head">
-          <Link href="/dashboard" className="sidebar-logo" aria-label="InVertex Solutions OS — Dashboard"
+          <Link href="/dashboard" className="sidebar-logo" aria-label="InVertex Solutions — Dashboard"
             onClick={() => setMenuOpen(false)}>
             <Logo />
           </Link>
@@ -169,7 +170,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <path d="M14 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20h-5" />
               <path d="m10 8-4 4 4 4M6 12h10" />
             </svg>
-            <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
+            <InstallApp />
+          <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
           </button>
         </div>
       </aside>
@@ -183,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <path d="M4 7h16M4 12h16M4 17h10" />
             </svg>
           </button>
-          <Link href="/dashboard" className="topbar-logo" aria-label="InVertex Solutions OS">
+          <Link href="/dashboard" className="topbar-logo" aria-label="InVertex Solutions">
             <Logo compact />
           </Link>
           <div className="topbar-spacer" />
