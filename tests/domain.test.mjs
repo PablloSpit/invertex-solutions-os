@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { approveBatch, claimLead, dedupeLeads, isReactivationEligible, leadEligibility, registerManualSend, registerResponse, renderTemplate } from "../src/lib/domain/leads.ts";
+import { cancelTask, claimTask, createSearchTasks, facebookPostEligible, validateSearchRequest } from "../src/lib/domain/search.ts";
+import { contractTotal, generateContractMarkdown } from "../src/lib/domain/contracts.ts";
+import { generateProjectMarkdown, nextMarkdownVersion } from "../src/lib/domain/studio.ts";
+import { commission, grossUp, profitSplit, projectMargin, roi } from "../src/lib/domain/finance.ts";
+import { availableStock, stockBalance, transitionUnit, validateMovement } from "../src/lib/domain/inventory.ts";
+import { can, guardLastAdminMaster, validateInvite } from "../src/lib/domain/roles.ts";
+import { enqueueSyncJob, markSyncDone, retryDelaySeconds } from "../src/lib/domain/sync.ts";
+import { summarizeDashboard } from "../src/lib/domain/dashboard.ts";
+
+const NOW = "2026-12-16T12:00:00.000Z";
+const lead = (over = {}) => ({
+  id: "l1", companyName: "Empresa Fictícia", source: "google_maps", city: "Cidade Exemplo",
+  phone: "5500000000000", lastActivityAt: "2026-12-15T12:00:00.000Z",
+  status: "aguardando_aprovacao", batchId: "b1", attempts: 0, ...over,
+});
+
+test("elegibilidade: contato, atividade ≤7 dias e nunca abordar", () => {
+  assert.equal(leadEligibility(lead(), NOW).ok, true);
+  assert.equal(leadEligibility(lead({ phone: undefined }), NOW).ok, false);
+  assert.equal(leadEligibility(lead({ lastActivityAt: "2026-12-01T12:00:00.000Z" }), NOW).ok, false);
+  assert.equal(leadEligibility(lead({ status: "nunca_abordar" }), NOW).ok, false);
+  assert.equal(facebookPostEligible("2026-12-15T12:00:00.000Z", NOW, true), true);
+  assert.equal(facebookPostEligible("2026-12-13T12:00:00.000Z", NOW, true), false);
+  assert.equal(facebookPostEligible("2026-12-15T12:00:00.000Z", NOW, false), false);
+});
+
+test("dedupe por telefone/e-mail/instagram", () => {
+  const out = dedupeLeads([lead(), lead({ id: "l2" }), lead({ id: "l3", phone: "5511111111111", companyName: "Outra Fictícia" })]);
+  assert.equal(out.length, 2);
+});
+
+test("lote: aprovação bloqueada com fonte rodando; aprovado vira frio, inelegível descartado", () => {
+  const batch = { id: "b1", status: "aguardando_aprovacao", sourcesRunning: ["instagram"], createdAt: NOW };
+  assert.equal(approveBatch(batch, [lead()], "p1", NOW).ok, false);
+  const done = approveBatch({ ...batch, sourcesRunning: [] },
+    [lead(), lead({ id: "l2", phone: undefined, companyName: "Sem Contato Fictícia" })], "p1", NOW);
+  assert.equal(done.ok, true);
+  assert.equal(done.value.batch.status, "aprovado");
+  assert.equal(done.value.leads[0].status, "frio");
+  assert.equal(done.value.discarded.length, 1);
+});
+
+test("trava de assumir, envio manual com follow-up 2 dias, reativação 60 dias", () => {
+  const claimed = claimLead(lead({ status: "frio" }), "pablo", NOW);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimLead(claimed.value, "matheus", NOW).ok, false);
+  const sent = registerManualSend(claimed.value, NOW);
+  assert.equal(sent.value.nextContactAt, "2026-12-18T12:00:00.000Z");
+  assert.equal(registerManualSend(lead(), NOW).ok, false); // aguardando aprovação
+  const old = { ...sent.value, lastContactAt: "2026-10-01T12:00:00.000Z" };
+  assert.equal(isReactivationEligible(old, NOW), true);
+  assert.equal(isReactivationEligible(registerResponse(old, "nunca_abordar", NOW), NOW), false);
+});
+
+test("modelo: assinatura somente com nome de quem chama", () => {
+  const text = renderTemplate("Olá, {{empresa}}! Posso ajudar?", { companyName: "Loja Fictícia", senderName: "Pablo" });
+  assert.match(text, /Pablo$/);
+  assert.doesNotMatch(text, /InVertex/);
+});
+
+test("busca: 1–30 por fonte, tarefas idempotentes, claim único, cancelar só na fila", () => {
+  const req = { sources: ["google_maps", "instagram"], niche: "barbearia", country: "Brasil", city: "Cidade Exemplo", quantityPerSource: 30 };
+  assert.equal(validateSearchRequest({ ...req, quantityPerSource: 31 }).ok, false);
+  const tasks = createSearchTasks(req, "b1", NOW).value;
+  assert.equal(tasks.length, 2);
+  const claimed = claimTask(tasks[0], "muse", NOW);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimTask(claimed.value, "muse", NOW).ok, false);
+  assert.equal(cancelTask(tasks[1]).ok, true);
+  assert.equal(cancelTask(claimed.value).ok, false);
+});
+
+test("contrato Markdown: total com domínio extra e termos vigentes", () => {
+  const input = {
+    companyName: "Empresa Fictícia", city: "Cidade Exemplo",
+    services: [{ name: "Site institucional", amount: 1000 }], domainYears: 3,
+    paymentMethod: "Pix", sellerName: "Pablo",
+  };
+  assert.equal(contractTotal(input), 1080);
+  const md = generateContractMarkdown(input).value;
+  assert.match(md, /Garantia de 15 dias/);
+  assert.match(md, /2 alterações gratuitas/);
+  assert.match(md, /\[preencher\]/);
+});
+
+test("Studio: somente Markdown, licença exigida, versões incrementam", () => {
+  const brief = { projectName: "Projeto Fictício", clientName: "Cliente Fictício", niche: "exemplo", objective: "testar", pages: ["Início"], features: [] };
+  assert.match(generateProjectMarkdown(brief).value, /Preview primeiro/);
+  assert.equal(generateProjectMarkdown({ ...brief, referenceRepo: "exemplo/repo" }).ok, false);
+  assert.equal(nextMarkdownVersion([{ version: 2, title: "t", content: "c", createdAt: NOW }], "t", "c2", NOW).version, 3);
+});
+
+test("financeiro: gross-up, comissão [DEFINIR], margem, ROI e divisão de lucro", () => {
+  assert.equal(grossUp(100, 10).value, 111.11);
+  assert.equal(commission(1000, null).ok, false);
+  assert.equal(commission(1000, 10).value, 100);
+  assert.deepEqual(projectMargin(1000, 400), { margin: 600, marginPercent: 60 });
+  assert.equal(roi(150, 100), 50);
+  const split = profitSplit({
+    netRevenue: 10000, costs: 2000, commissions: 500,
+    settings: { profitSharePercent: { Pablo: 50, Matheus: 50 }, commissionPercent: null, cashReservePercent: 10 },
+  });
+  assert.equal(split.ok, true);
+  assert.equal(split.value.reserve, 750);
+  assert.equal(split.value.shares.Pablo, 3375);
+  assert.equal(profitSplit({ netRevenue: 1, costs: 0, commissions: 0, settings: { profitSharePercent: {}, commissionPercent: null, cashReservePercent: null } }).ok, false);
+});
+
+test("estoque NFC: saldo, reserva, venda sem estoque e sem baixa dupla", () => {
+  const moves = [
+    { id: "m1", productSku: "NFC-X", kind: "entrada", quantity: 10, createdAt: NOW },
+    { id: "m2", productSku: "NFC-X", kind: "reserva", quantity: 3, createdAt: NOW },
+  ];
+  assert.equal(stockBalance(moves, "NFC-X"), 10);
+  assert.equal(availableStock(moves, "NFC-X"), 7);
+  assert.equal(validateMovement(moves, { id: "m3", productSku: "NFC-X", kind: "reserva", quantity: 8, createdAt: NOW }).ok, false);
+  const unit = { id: "u1", productSku: "NFC-X", status: "vendida" };
+  assert.equal(transitionUnit(unit, "vendida").ok, false);
+  assert.equal(transitionUnit(unit, "instalada").ok, true);
+});
+
+test("papéis: permissões, convite só ADM Master, último master protegido", () => {
+  assert.equal(can("admin_master", "users.manage"), true);
+  assert.equal(can("comercial", "finance.write"), false);
+  assert.equal(validateInvite("pessoa@exemplo.com", "comercial", "comercial").ok, false);
+  assert.equal(validateInvite(" Pessoa@Exemplo.com ", "comercial", "admin_master").value.email, "pessoa@exemplo.com");
+  const profiles = [{ id: "a", email: "a@exemplo.com", role: "admin_master", status: "active" }];
+  assert.equal(guardLastAdminMaster(profiles, "a").ok, false);
+});
+
+test("sync: fila idempotente, backoff e conflito não conclui", () => {
+  const first = enqueueSyncJob([], { eventType: "lead.message_sent", entityId: "l1", version: 1, payload: {} }, NOW);
+  const again = enqueueSyncJob(first.queue, { eventType: "lead.message_sent", entityId: "l1", version: 1, payload: {} }, NOW);
+  assert.equal(again.deduplicated, true);
+  assert.equal(again.queue.length, 1);
+  assert.equal(retryDelaySeconds(1), 5);
+  assert.equal(retryDelaySeconds(20), 3600);
+  assert.equal(markSyncDone({ ...first.job, status: "conflict" }).ok, false);
+});
+
+test("dashboard: resumo honesto sem dados e contagens com dados fictícios", () => {
+  assert.equal(summarizeDashboard([], NOW).hasData, false);
+  const summary = summarizeDashboard([lead(), lead({ id: "l2", status: "frio" })], NOW);
+  assert.equal(summary.awaitingApproval, 1);
+  assert.equal(summary.notCalled, 1);
+});

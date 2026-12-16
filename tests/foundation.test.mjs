@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import test from "node:test";
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("menu: Dashboard primeiro, Buscar segundo", () => {
+  const nav = read("src/lib/navigation.ts");
+  assert.ok(nav.indexOf('"/dashboard"') < nav.indexOf('"/buscar"'));
+  for (const href of ["/leads","/contratos","/studio","/projetos","/financeiro","/estoque","/usuarios","/configuracoes"]) {
+    assert.ok(nav.includes(`"${href}"`), href);
+  }
+});
+
+test("login: Google principal, e-mail alternativo, sem cadastro público", () => {
+  const login = read("src/components/LoginForm.tsx");
+  assert.match(login, /Continuar com Google/);
+  assert.match(login, /ou entrar com e-mail/);
+  assert.match(login, /shouldCreateUser: false/);
+  assert.match(login, /Não há cadastro público/);
+});
+
+test("Studio: somente Gerar texto Markdown", () => {
+  const studio = read("src/components/modules/StudioModule.tsx");
+  assert.match(studio, /Gerar texto Markdown/);
+  assert.match(studio, /Não existe botão de gerar projeto\/site automaticamente/);
+});
+
+test("PWA: manifest instalável e service worker sem cache de dados", () => {
+  const manifest = JSON.parse(read("public/manifest.webmanifest"));
+  assert.equal(manifest.display, "standalone");
+  assert.ok(manifest.icons.some((i) => i.sizes === "512x512"));
+  const sw = read("public/sw.js");
+  assert.match(sw, /Nunca cacheia HTML autenticado/);
+  assert.ok(existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));
+});
+
+test("migration: RLS e tabelas centrais presentes", () => {
+  const sql = read("supabase/migrations/202612160001_foundation.sql");
+  for (const t of ["profiles","user_invites","leads","lead_events","search_batches","search_tasks",
+    "message_templates","contracts","clients","projects","project_markdowns","domains",
+    "project_finance","payments","costs","commissions","goals","inventory_products",
+    "inventory_units","inventory_movements","sheet_sync_queue","sheet_mappings",
+    "audit_log","notifications","settings","people"]) {
+    assert.ok(sql.includes(`create table public.${t}`), t);
+  }
+  assert.match(sql, /enable row level security/);
+});
