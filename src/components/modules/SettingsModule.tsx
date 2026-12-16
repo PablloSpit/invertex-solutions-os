@@ -7,6 +7,7 @@ import {
 import { createModulesData } from "@/lib/data/modules";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ModuleState, useModuleLoad } from "./shared";
+import { NotificationsCard } from "@/components/NotificationsCard";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
@@ -107,7 +108,6 @@ export function SettingsModule() {
         <p className="eyebrow">Integrações e sincronização</p>
         <h1>Configurações</h1>
         <p className="lead">Percentuais, reserva de caixa em R$ e meta editáveis aqui; campo vazio não entra nos cálculos.</p>
-        <span className="phase-badge">Dados reais</span>
       </header>
 
       <ModuleState {...state} />
@@ -158,6 +158,8 @@ export function SettingsModule() {
               não percentuais. Percentuais de lucro precisam somar 100% para a divisão calcular.
             </p>
           </section>
+
+          <NotificationsCard />
 
           <section className="card">
             <h2>Integrações</h2>

@@ -240,7 +240,6 @@ export function DashboardModule() {
         <p className="eyebrow">Visão geral do sistema</p>
         <h1>Dashboard</h1>
         <p className="lead">Prospecção, funil, follow-ups e onde estão os leads e as vendas — só dados reais.</p>
-        <span className="phase-badge">Dados reais</span>
       </header>
 
       {loading && <p className="note" role="status">Carregando indicadores reais…</p>}
