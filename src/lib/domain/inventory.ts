@@ -46,10 +46,45 @@ export function availableStock(movements: Movement[], sku: string): number {
   return stockBalance(movements, sku) - reservedQuantity(movements, sku);
 }
 
-export function validateMovement(movements: Movement[], movement: Movement): Result<Movement> {
+export interface ContractStockSale {
+  quantity: number;
+  balanceAfter: number;
+  reservedAfter: number;
+  availableAfter: number;
+  /** Quantas unidades faltam fisicamente (saldo negativo a repor). */
+  shortfall: number;
+}
+
+/**
+ * Venda via contrato: pode passar do saldo e deixar o estoque negativo,
+ * mostrando o faltante — fechar o cliente não trava por falta de placa.
+ * A reserva é consumida pela venda (mesma regra do saldo), sem baixa dupla.
+ */
+export function contractStockSale(
+  stock: { balance: number; reserved: number },
+  quantity: number,
+): ContractStockSale {
+  const balanceAfter = stock.balance - quantity;
+  const reservedAfter = Math.max(0, stock.reserved - quantity);
+  return {
+    quantity,
+    balanceAfter,
+    reservedAfter,
+    availableAfter: balanceAfter - reservedAfter,
+    shortfall: Math.max(0, -balanceAfter),
+  };
+}
+
+export function validateMovement(
+  movements: Movement[],
+  movement: Movement,
+  options?: { allowNegativeBalance?: boolean },
+): Result<Movement> {
   if (movement.kind !== "ajuste" && !(movement.quantity > 0)) {
     return err("Quantidade do movimento deve ser positiva.");
   }
+  // Só a venda via contrato pode negativar; os demais movimentos mantêm a trava.
+  if (options?.allowNegativeBalance && movement.kind === "venda") return ok(movement);
   if ((movement.kind === "venda" || movement.kind === "instalacao" || movement.kind === "reserva")
       && availableStock(movements, movement.productSku) < movement.quantity
       && !(movement.kind !== "reserva" && stockBalance(movements, movement.productSku) >= movement.quantity)) {

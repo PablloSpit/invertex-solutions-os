@@ -207,3 +207,202 @@ export function chargeForMethod(input: {
     installmentValue: installments > 1 ? roundMoney(gross.value / installments) : null,
   });
 }
+
+export const gatewayForMethod = (method: PaymentMethodId): string | null =>
+  method === "cakto" ? "Cakto" : method === "infinity" ? "Infinity Pay" : null;
+
+/** Vencimento mensal a partir da 1ª parcela, com dia limitado ao mês (31/01 → 28/02). */
+export function addMonthsToDate(isoDate: string, months: number): string {
+  const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, lastDay);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(clampedDay)}`;
+}
+
+export interface PlannedPayment {
+  installmentNumber: number;
+  installmentsTotal: number;
+  /** Valor cobrado do cliente nesta parcela (taxa já repassada). */
+  amount: number;
+  feeAmount: number;
+  netAmount: number;
+  method: PaymentMethodId;
+  gateway: string | null;
+  paymentLink: string | null;
+  status: "previsto";
+  dueDate: string;
+}
+
+export interface ContractPaymentPlan {
+  charge: ChargeCalculation;
+  payments: PlannedPayment[];
+}
+
+/**
+ * Pagamento(s) gerados pelo fechamento do contrato: 1 linha por parcela,
+ * somando exatamente o valor cobrado (última parcela absorve o arredon-
+ * damento), com forma, link e vencimento mensal. É a única origem de
+ * cobrança do Financeiro — nada é cadastrado à mão.
+ */
+export function planContractPayments(input: {
+  /** Total líquido do contrato (o que a empresa quer receber). */
+  netAmount: number;
+  method: PaymentMethodId;
+  installments?: number;
+  manualFeePercent?: number | null;
+  paymentLink?: string | null;
+  /** Vencimento da 1ª parcela (YYYY-MM-DD). */
+  dueDate: string;
+}): Result<ContractPaymentPlan> {
+  if (!(input.netAmount > 0)) return err("Valor do contrato deve ser maior que zero.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate ?? "")) {
+    return err("Informe o vencimento da cobrança.");
+  }
+  const installments = input.installments ?? 1;
+  if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+    return err("Parcelas devem ser de 1 a 12.");
+  }
+  if (input.method === "cakto" && !input.paymentLink?.trim()) {
+    return err("Informe o link Cakto da cobrança para fechar o contrato.");
+  }
+  if (input.paymentLink && !/^https?:\/\//.test(input.paymentLink.trim())) {
+    return err("Link de pagamento inválido: cole o link completo começando com https://");
+  }
+  const charge = chargeForMethod({
+    netAmount: input.netAmount, method: input.method,
+    installments, manualFeePercent: input.manualFeePercent,
+  });
+  if (!charge.ok) return charge;
+
+  const split = (total: number): number[] => {
+    const base = roundMoney(total / installments);
+    const parts = Array.from({ length: installments }, () => base);
+    parts[installments - 1] = roundMoney(total - base * (installments - 1));
+    return parts;
+  };
+  const amounts = split(charge.value.chargeAmount);
+  const fees = split(charge.value.feeAmount);
+  const nets = amounts.map((amount, i) => roundMoney(amount - fees[i]));
+
+  return ok({
+    charge: charge.value,
+    payments: amounts.map((amount, i) => ({
+      installmentNumber: i + 1,
+      installmentsTotal: installments,
+      amount,
+      feeAmount: fees[i],
+      netAmount: nets[i],
+      method: input.method,
+      gateway: gatewayForMethod(input.method),
+      paymentLink: input.method === "cakto" ? input.paymentLink?.trim() ?? null : null,
+      status: "previsto" as const,
+      dueDate: addMonthsToDate(input.dueDate, i),
+    })),
+  });
+}
+
+// ------------------------------------------------- financeiro derivado
+export interface DerivedPaymentLike {
+  amount: number;
+  fee_amount?: number | null;
+  net_amount?: number | null;
+  status: string;
+  due_date?: string | null;
+  contract_id?: string | null;
+}
+export interface DerivedContractLike {
+  id: string;
+  total_amount?: number | null;
+  status: string;
+}
+export interface DerivedCostLike { amount: number }
+
+export interface DerivedFinance {
+  receivedGross: number;
+  receivedNet: number;
+  fees: number;
+  paidCount: number;
+  /** Parcelas previstas/atrasadas dos contratos. */
+  pendingFromPayments: number;
+  overdue: number;
+  /** Contratos (não cancelados) ainda sem pagamento gerado — legado. */
+  pendingFromContractsWithoutPayments: number;
+  contractsWithoutPayments: number;
+  /** A receber total, sem contar o mesmo contrato duas vezes. */
+  receivable: number;
+  contractedTotal: number;
+  costs: number;
+  balance: number;
+}
+
+/**
+ * Financeiro 100% derivado: recebido e a receber vêm dos pagamentos
+ * gerados pelos contratos; contrato antigo sem pagamento entra uma única
+ * vez pelo total dele; custos são os registrados pelo fechamento
+ * (ex.: domínio Registro.br). Nenhum cadastro manual alimenta estes números.
+ */
+export function deriveFinance(input: {
+  payments: DerivedPaymentLike[];
+  contracts: DerivedContractLike[];
+  costs: DerivedCostLike[];
+  todayIso: string;
+}): DerivedFinance {
+  const today = input.todayIso.slice(0, 10);
+  let receivedGross = 0, receivedNet = 0, fees = 0, paidCount = 0;
+  let pendingFromPayments = 0, overdue = 0;
+  const contractsWithPayments = new Set<string>();
+  for (const p of input.payments) {
+    if (p.contract_id) contractsWithPayments.add(p.contract_id);
+    const amount = Number(p.amount) || 0;
+    const fee = Number(p.fee_amount ?? 0) || 0;
+    if (p.status === "pago") {
+      receivedGross += amount;
+      fees += fee;
+      receivedNet += p.net_amount != null ? Number(p.net_amount) : amount - fee;
+      paidCount += 1;
+    } else if (p.status === "previsto" || p.status === "atrasado") {
+      pendingFromPayments += amount;
+      if (p.status === "atrasado" || (p.due_date && p.due_date < today)) overdue += amount;
+    }
+  }
+  let contractedTotal = 0, pendingFromContractsWithoutPayments = 0, contractsWithoutPayments = 0;
+  for (const contract of input.contracts) {
+    if (contract.status === "cancelado" || contract.status === "rascunho") continue;
+    const total = Number(contract.total_amount ?? 0) || 0;
+    contractedTotal += total;
+    if (!contractsWithPayments.has(contract.id)) {
+      pendingFromContractsWithoutPayments += total;
+      contractsWithoutPayments += 1;
+    }
+  }
+  const costs = input.costs.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  return {
+    receivedGross: roundMoney(receivedGross),
+    receivedNet: roundMoney(receivedNet),
+    fees: roundMoney(fees),
+    paidCount,
+    pendingFromPayments: roundMoney(pendingFromPayments),
+    overdue: roundMoney(overdue),
+    pendingFromContractsWithoutPayments: roundMoney(pendingFromContractsWithoutPayments),
+    contractsWithoutPayments,
+    receivable: roundMoney(pendingFromPayments + pendingFromContractsWithoutPayments),
+    contractedTotal: roundMoney(contractedTotal),
+    costs: roundMoney(costs),
+    balance: roundMoney(receivedNet - costs),
+  };
+}
+
+/**
+ * Divisão de lucro só existe com percentuais (somando 100) e reserva
+ * definidos. Fora isso, a tela mostra apenas "a definir em Configurações",
+ * sem percentual inventado.
+ */
+export function profitSplitDefined(settings: FinanceSettings): boolean {
+  const entries = Object.entries(settings.profitSharePercent);
+  if (entries.length === 0 || entries.some(([, v]) => v === null)) return false;
+  const total = entries.reduce((sum, [, v]) => sum + (v as number), 0);
+  if (Math.abs(total - 100) > 0.01) return false;
+  return settings.cashReserveAmount != null || settings.cashReservePercent != null;
+}
