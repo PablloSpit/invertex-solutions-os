@@ -5,7 +5,7 @@ import { PROJECT_STATUS_LABELS } from "@/lib/domain/modules";
 import {
   createModulesData, type ClientRow, type MarkdownRow, type ProjectRow,
 } from "@/lib/data/modules";
-import { downloadText, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, downloadText, ModuleState, useModuleLoad } from "./shared";
 
 interface StudioData { projects: ProjectRow[]; clients: ClientRow[] }
 
@@ -116,8 +116,7 @@ export function StudioModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <div className="grid">
-            <section className="card">
-              <h2>Clientes reais ({state.data.clients.length})</h2>
+            <Accordion title={`Clientes reais (${state.data.clients.length})`}>
               {state.data.clients.length === 0
                 ? <p className="note">Nenhum cliente ainda. Contrato fechado cria o cliente, ou cadastre no wizard ao lado.</p>
                 : (
@@ -131,9 +130,8 @@ export function StudioModule() {
                     ))}
                   </ul>
                 )}
-            </section>
-            <section className="card">
-              <h2>Projetos reais ({state.data.projects.length})</h2>
+            </Accordion>
+            <Accordion title={`Projetos reais (${state.data.projects.length})`}>
               {state.data.projects.length === 0
                 ? <p className="note">Nenhum projeto ainda.</p>
                 : (
@@ -151,7 +149,7 @@ export function StudioModule() {
                     ))}
                   </ul>
                 )}
-            </section>
+            </Accordion>
           </div>
 
           <section className="card" aria-labelledby="wizard">
@@ -181,7 +179,7 @@ export function StudioModule() {
             </button>
             <p className="note">A execução do site é etapa separada, fora deste botão, com preview e aprovações próprias.</p>
 
-            <h2>Novo projeto</h2>
+            <Accordion inline title="Novo projeto" hint="Crie o projeto real e depois gere o texto Markdown acima.">
             <div className="form-grid">
               <label className="field">Nome do projeto
                 <input value={newProject} onChange={(e) => setNewProject(e.target.value)} /></label>
@@ -200,11 +198,11 @@ export function StudioModule() {
               onClick={() => void createClientAndProject()}>
               Criar projeto real
             </button>
+            </Accordion>
           </section>
 
           {latest && (
-            <section className="card">
-              <h2>Markdown — versão {latest.version} de {versions.length}</h2>
+            <Accordion title={`Markdown — versão ${latest.version} de ${versions.length}`} defaultOpen>
               <div className="actions">
                 <button type="button" className="btn btn-ghost" onClick={async () => {
                   await navigator.clipboard.writeText(latest.content); setCopied(true);
@@ -220,7 +218,7 @@ export function StudioModule() {
                   Versões gravadas: {versions.map((v) => `v${v.version}`).join(", ")}.
                 </p>
               )}
-            </section>
+            </Accordion>
           )}
         </>
       )}

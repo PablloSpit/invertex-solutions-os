@@ -36,7 +36,7 @@ export function FinanceModule() {
     };
   }, {
     payments: [], costs: [], projects: [], clients: [],
-    settings: { profitSharePercent: {}, commissionPercent: null, cashReservePercent: null, monthlyGoal: null },
+    settings: { profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, cashReservePercent: null, monthlyGoal: null },
   });
 
   const [amount, setAmount] = useState(0);
@@ -113,8 +113,9 @@ export function FinanceModule() {
         <p className="eyebrow">Quem vendeu, caixa, comissões e metas</p>
         <h1>Financeiro</h1>
         <p className="lead">
-          Pagamentos e custos reais do Supabase. Percentuais e meta seguem [DEFINIR]
-          até serem preenchidos em <Link href="/configuracoes">Configurações</Link>.
+          Pagamentos e custos reais do Supabase. Percentuais, reserva de caixa em R$
+          e meta seguem [DEFINIR] até serem preenchidos em{" "}
+          <Link href="/configuracoes">Configurações</Link>.
         </p>
         <span className="phase-badge">Dados reais do Supabase</span>
       </header>
@@ -147,7 +148,21 @@ export function FinanceModule() {
             <h2>Divisão de lucro</h2>
             {split.ok ? (
               <ul className="scope-list">
-                <li>Reserva de caixa: {brl(split.value.reserve)}</li>
+                <li>
+                  Reserva de caixa: {brl(split.value.reserve)}
+                  {split.value.reserveMode === "amount" ? (
+                    <small>
+                      {" "}(valor fixo configurado: {brl(split.value.reserveConfigured)}
+                      {split.value.reserve < split.value.reserveConfigured
+                        ? "; separada até o limite do lucro do período" : ""})
+                    </small>
+                  ) : (
+                    <small>
+                      {" "}({split.value.reserveConfigured}% — formato antigo; regrave
+                      em <Link href="/configuracoes">Configurações</Link> para virar valor em R$)
+                    </small>
+                  )}
+                </li>
                 <li>Distribuível: {brl(split.value.distributable)}</li>
                 {Object.entries(split.value.shares).map(([person, value]) => (
                   <li key={person}>{person}: {brl(value)}</li>
@@ -156,7 +171,7 @@ export function FinanceModule() {
             ) : (
               <p className="note">
                 {split.error} Preencha em <Link href="/configuracoes">Configurações</Link> —
-                nenhum percentual é inventado.
+                nenhum percentual nem valor é inventado.
               </p>
             )}
           </section>

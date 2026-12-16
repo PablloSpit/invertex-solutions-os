@@ -4,7 +4,7 @@ import { approveBatch, claimLead, dedupeLeads, isReactivationEligible, leadActio
 import { cancelTask, claimTask, createSearchTasks, facebookPostEligible, validateSearchRequest } from "../src/lib/domain/search.ts";
 import { contractTotal, generateContractMarkdown } from "../src/lib/domain/contracts.ts";
 import { generateProjectMarkdown, nextMarkdownVersion } from "../src/lib/domain/studio.ts";
-import { commission, grossUp, profitSplit, projectMargin, roi } from "../src/lib/domain/finance.ts";
+import { commission, grossUp, profitSplit, projectMargin, roi, validateFinanceSettings } from "../src/lib/domain/finance.ts";
 import { availableStock, stockBalance, transitionUnit, validateMovement } from "../src/lib/domain/inventory.ts";
 import { can, guardLastAdminMaster, validateInvite } from "../src/lib/domain/roles.ts";
 import { enqueueSyncJob, markSyncDone, retryDelaySeconds } from "../src/lib/domain/sync.ts";
@@ -99,14 +99,52 @@ test("financeiro: gross-up, comissão [DEFINIR], margem, ROI e divisão de lucro
   assert.equal(commission(1000, 10).value, 100);
   assert.deepEqual(projectMargin(1000, 400), { margin: 600, marginPercent: 60 });
   assert.equal(roi(150, 100), 50);
+  // Formato antigo: só % gravado continua valendo como percentual.
   const split = profitSplit({
     netRevenue: 10000, costs: 2000, commissions: 500,
-    settings: { profitSharePercent: { Pablo: 50, Matheus: 50 }, commissionPercent: null, cashReservePercent: 10 },
+    settings: { profitSharePercent: { Pablo: 50, Matheus: 50 }, commissionPercent: null, cashReserveAmount: null, cashReservePercent: 10 },
   });
   assert.equal(split.ok, true);
   assert.equal(split.value.reserve, 750);
+  assert.equal(split.value.reserveMode, "percent-legacy");
   assert.equal(split.value.shares.Pablo, 3375);
-  assert.equal(profitSplit({ netRevenue: 1, costs: 0, commissions: 0, settings: { profitSharePercent: {}, commissionPercent: null, cashReservePercent: null } }).ok, false);
+  assert.equal(profitSplit({ netRevenue: 1, costs: 0, commissions: 0, settings: { profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, cashReservePercent: null } }).ok, false);
+});
+
+test("reserva de caixa é valor em R$: 500 aceito, sem teto percentual", () => {
+  // Caso do Pabllo: lucro 50/50, comissão 50, reserva 500, meta 1000.
+  assert.deepEqual(validateFinanceSettings({
+    profitSharePercent: { Pablo: 50, Matheus: 50 },
+    commissionPercent: 50, cashReserveAmount: 500, monthlyGoal: 1000,
+  }), {});
+  const split = profitSplit({
+    netRevenue: 10000, costs: 2000, commissions: 500,
+    settings: { profitSharePercent: { Pablo: 50, Matheus: 50 }, commissionPercent: 50, cashReserveAmount: 500, cashReservePercent: 10 },
+  });
+  assert.equal(split.ok, true);
+  assert.equal(split.value.reserveMode, "amount"); // R$ vence o % antigo
+  assert.equal(split.value.reserve, 500);
+  assert.equal(split.value.distributable, 7000);
+  assert.equal(split.value.shares.Pablo, 3500);
+  // Reserva maior que a base: separa até a base, distribuível não fica negativo.
+  const capped = profitSplit({
+    netRevenue: 300, costs: 0, commissions: 0,
+    settings: { profitSharePercent: { Pablo: 50, Matheus: 50 }, commissionPercent: null, cashReserveAmount: 500 },
+  });
+  assert.equal(capped.value.reserve, 300);
+  assert.equal(capped.value.distributable, 0);
+  // Erros por campo, não genéricos.
+  const errors = validateFinanceSettings({
+    profitSharePercent: { Pablo: 40, Matheus: 50 },
+    commissionPercent: 150, cashReserveAmount: -1, monthlyGoal: 0,
+  });
+  assert.match(errors.commission, /Comissão/);
+  assert.match(errors.reserve, /R\$/);
+  assert.match(errors.goal, /Meta mensal/);
+  assert.match(errors.profitTotal, /somam 90%/);
+  assert.equal(validateFinanceSettings({
+    profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, monthlyGoal: null,
+  }).reserve, undefined); // vazio = [DEFINIR], não erro
 });
 
 test("estoque NFC: saldo, reserva, venda sem estoque e sem baixa dupla", () => {
