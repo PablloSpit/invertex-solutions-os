@@ -103,8 +103,28 @@ export async function POST(
     return NextResponse.json({ ok: false, error: existing.error }, { status: 500 });
   }
   const candidates = rawLeads.map(asLeadInput);
+  // NFC Buscar: só entra dentro do filtro da tarefa (poucas avaliações e,
+  // se pedido, telefone/WhatsApp visível). Fora do filtro = recusado.
+  const nfc = task.filters?.nfc_placa === true;
+  const nfcInvalid: { index: number; errors: string[] }[] = [];
+  const scoped = nfc
+    ? candidates.filter((lead, index) => {
+        const errors: string[] = [];
+        const reviews = lead.otherLinks?.avaliacoes;
+        const maxReviews = task.filters?.max_avaliacoes;
+        if (typeof maxReviews === "number") {
+          if (typeof reviews !== "number") errors.push("NFC: registrar quantidade de avaliações (otherLinks.avaliacoes)");
+          else if (reviews > maxReviews) errors.push(`NFC: ${reviews} avaliações acima do máximo ${maxReviews}`);
+        }
+        if (task.filters?.somente_com_whatsapp === true && !lead.phone?.trim()) {
+          errors.push("NFC: telefone/WhatsApp visível obrigatório");
+        }
+        if (errors.length > 0) nfcInvalid.push({ index, errors });
+        return errors.length === 0;
+      })
+    : candidates;
   const { accepted, duplicates, invalid } = partitionAgentLeads(
-    candidates, existing.identities, task.source, new Date().toISOString(),
+    scoped, existing.identities, task.source, new Date().toISOString(),
   );
 
   const person = await resolveOwnerPerson(auth.client, auth.agent);
@@ -130,11 +150,15 @@ export async function POST(
       email: lead.email ?? null,
       website: lead.website ?? null,
       instagram_url: lead.instagramUrl ?? null,
-      other_links: lead.otherLinks ?? {},
+      other_links: nfc
+        ? { ...(lead.otherLinks ?? {}), origem_nfc: true, nfc_placa: true }
+        : lead.otherLinks ?? {},
       last_activity_at: lead.lastActivityAt,
       score: lead.score ?? null,
       pain: lead.pain ?? null,
-      notes: lead.notes ?? null,
+      notes: nfc
+        ? [lead.notes, "Origem: NFC Buscar (plaquinha de avaliação)"].filter(Boolean).join(" · ")
+        : lead.notes ?? null,
       status: "aguardando_aprovacao",
       search_batch_id: task.batch_id,
       prospected_by: person.personId,
@@ -159,6 +183,6 @@ export async function POST(
     inserted: inserted.length,
     leadIds: inserted.map((lead) => lead.id),
     duplicatesDiscarded: duplicates,
-    invalidDiscarded: invalid,
+    invalidDiscarded: [...invalid, ...nfcInvalid],
   });
 }

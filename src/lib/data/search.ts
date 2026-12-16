@@ -3,6 +3,9 @@ import { SEARCH_SOURCES } from "../domain/search.ts";
 import type { BatchStatus, Lead, SearchSource, TaskStatus } from "../domain/types.ts";
 import { mapLeadRow, type LeadRow } from "./repositories.ts";
 import { filterNewLeads, type LeadIdentity } from "../domain/leads.ts";
+import {
+  buildNfcTaskFilters, validateNfcSearch, type NfcSearchInput,
+} from "../domain/nfc-search.ts";
 
 /**
  * Fila real de buscas (ponte Muse) no Supabase.
@@ -26,6 +29,7 @@ export interface SearchTask {
   status: TaskStatus;
   resultCount: number | null;
   errorMessage: string | null;
+  filters: Record<string, unknown>;
   createdAt: string;
   finishedAt: string | null;
 }
@@ -78,17 +82,18 @@ interface TaskRow {
   status: string;
   result_count: number | null;
   error_message: string | null;
+  filters?: Record<string, unknown> | null;
   created_at: string;
   finished_at: string | null;
 }
 
 const TASK_COLUMNS =
-  "id,batch_id,source,niche,country,state,city,quantity,status,result_count,error_message,created_at,finished_at";
+  "id,batch_id,source,niche,country,state,city,quantity,status,result_count,error_message,created_at,finished_at,filters";
 const BATCH_COLUMNS = "id,origin,status,created_at,approved_at";
 const PENDING_LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
   "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at," +
-  "next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,search_batch_id";
+  "next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,search_batch_id,notes,other_links";
 
 const TASK_STATUSES = ["queued", "claimed", "running", "done", "partial", "error", "cancelled"] as const;
 const BATCH_STATUSES = ["em_execucao", "aguardando_aprovacao", "aprovado", "descartado", "erro"] as const;
@@ -109,6 +114,7 @@ export function mapTaskRow(row: TaskRow): SearchTask {
       : "error",
     resultCount: row.result_count,
     errorMessage: row.error_message,
+    filters: row.filters ?? {},
     createdAt: row.created_at,
     finishedAt: row.finished_at,
   };
@@ -245,6 +251,49 @@ export async function createSearch(
     return { error: `Lote criado, mas as tarefas não entraram na fila: ${tasksError.message}` };
   }
   return { batchId: batch.id, taskCount: rows.length };
+}
+
+/**
+ * NFC Buscar: lote origin=nfc_buscar + UMA tarefa google_maps na fila da
+ * Muse, com filtros de poucas avaliações/WhatsApp. Leads voltam aguardando
+ * aprovação manual, marcados origem NFC; anti-repetição igual ao Buscar.
+ */
+export async function createNfcSearch(
+  client: SupabaseClient | null,
+  input: NfcSearchInput,
+): Promise<CreateSearchResult> {
+  if (!client) return { error: NOT_CONFIGURED };
+  const invalid = validateNfcSearch(input);
+  if (invalid) return { error: invalid };
+  const { data: auth } = await client.auth.getUser();
+  if (!auth.user) return { error: "Sessão expirada. Entre de novo para criar a busca NFC." };
+
+  const { data: batch, error: batchError } = await client
+    .from("search_batches")
+    .insert({ origin: "nfc_buscar", status: "em_execucao", created_by: auth.user.id })
+    .select("id")
+    .single();
+  if (batchError) return { error: batchError.message };
+
+  const { error: taskError } = await client.from("search_tasks").insert({
+    batch_id: batch.id,
+    task_type: "search",
+    source: "google_maps",
+    niche: input.niche.trim(),
+    country: input.country.trim(),
+    state: input.state?.trim() || null,
+    city: input.city.trim(),
+    quantity: input.quantity,
+    filters: buildNfcTaskFilters(input),
+    status: "queued",
+    requested_by: auth.user.id,
+    idempotency_key: `search:${batch.id}:google_maps:nfc`,
+  });
+  if (taskError) {
+    await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
+    return { error: `Lote NFC criado, mas a tarefa não entrou na fila: ${taskError.message}` };
+  }
+  return { batchId: batch.id, taskCount: 1 };
 }
 
 /** Cancela somente tarefa ainda na fila (trava no próprio update). */

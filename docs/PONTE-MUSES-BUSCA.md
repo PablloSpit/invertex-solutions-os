@@ -116,3 +116,21 @@ Puxar leads não chamados é separado do Buscar: não cria busca nova e não
 interfere no limite de 30 por fonte. Bloqueado (inclusive 3 recusas) nunca
 é puxável. A reserva de quem puxou dura até a meia-noite do dia
 (America/Sao_Paulo); virou o dia sem chamar, volta para a piscina.
+
+## NFC Buscar (plaquinha de avaliação)
+
+Tarefa com `filters.nfc_placa = true` é da aba **NFC Buscar**: somente
+Google Maps (`source = google_maps`), Brasil inteiro, máximo 30 leads,
+mirando comércio com **poucas avaliações** (`filters.max_avaliacoes`).
+Respeitar também `filters.bairro`, `nota_minima`/`nota_maxima`, `site`
+(`qualquer|sem_site|com_site`) e `somente_com_whatsapp` (telefone/WhatsApp
+visível obrigatório, para fechar pelo WhatsApp). Na devolução, registrar
+`otherLinks.avaliacoes` (quantidade) e `otherLinks.nota`; o servidor recusa
+lead acima do teto, sem avaliações registradas ou sem telefone quando o
+filtro pede, e marca o lead com origem NFC (`other_links.origem_nfc`).
+Anti-repetição, aprovação manual e envio manual valem igual.
+
+Na devolução, registrar quando o dado existir de verdade (a mensagem
+pré-pronta usa só dado real, nunca inventado): `otherLinks.avaliacoes` e
+`otherLinks.nota` (Google Maps), `otherLinks.seguidores` e
+`otherLinks.link_na_bio` (true/false) nas fontes sociais.
