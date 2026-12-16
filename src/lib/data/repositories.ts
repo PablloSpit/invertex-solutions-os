@@ -151,7 +151,15 @@ export function createRepositories(client: SupabaseClient | null) {
       },
       p_idempotency_key: `lead:${lead.id}:${eventType}:v${lead.version ?? 0}`,
     });
-    return error ? `Lead gravado, mas a fila de sincronização da planilha falhou: ${error.message}` : undefined;
+    if (error) return `Lead gravado, mas a fila de sincronização da planilha falhou: ${error.message}`;
+    // Disparo imediato do worker (fire-and-forget, sem segredo no cliente):
+    // a rota /api/sync/kick autentica pela sessão e processa no servidor.
+    // Se o ambiente ainda não tem a ponte configurada, o job fica na fila
+    // para o cron de 2h — a ação do lead não é bloqueada por isso.
+    if (typeof window !== "undefined") {
+      void fetch("/api/sync/kick", { method: "POST", keepalive: true }).catch(() => undefined);
+    }
+    return undefined;
   }
 
   async function claimLeadReal(lead: Lead): Promise<LeadActionResult> {
