@@ -23,6 +23,14 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="m15.5 15.5 5 5" />
     </>
   ),
+  "nfc-buscar": (
+    <>
+      <path d="M6.5 12a5.5 5.5 0 0 1 11 0" />
+      <path d="M9 12a3 3 0 0 1 6 0" />
+      <circle cx="12" cy="12" r="1" />
+      <path d="M12 15.5V21" />
+    </>
+  ),
   leads: (
     <>
       <circle cx="9" cy="8" r="3.5" />
