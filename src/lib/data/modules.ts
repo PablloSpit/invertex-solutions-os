@@ -35,7 +35,7 @@ export interface ClientRow {
 export interface ContractRow {
   id: string; lead_id: string | null; client_id: string | null;
   services: { name: string; amount: number }[]; total_amount: number | null;
-  currency: string; payment_method: string | null; installments: number | null;
+  currency: string; payment_method: string | null; gateway: string | null; payment_link: string | null; installments: number | null;
   city: string | null; deadline: string | null; markdown: string | null;
   status: string; created_by: string | null; sold_by: string | null;
   created_at: string; updated_at: string;
@@ -59,7 +59,7 @@ export interface MarkdownRow {
 export interface PaymentRow {
   id: string; project_id: string | null; client_id: string | null;
   amount: number; fee_amount: number; net_amount: number | null; currency: string;
-  method: string | null; gateway: string | null; installments: number | null;
+  method: string | null; gateway: string | null; payment_link: string | null; installments: number | null;
   status: string; due_date: string | null; paid_at: string | null; created_at: string;
 }
 export interface CostRow {
@@ -172,11 +172,11 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     listClients: () => list<ClientRow>("clients",
       "id,lead_id,company_name,email,phone,city,state,status,created_at"),
     listContracts: () => list<ContractRow>("contracts",
-      "id,lead_id,client_id,services,total_amount,currency,payment_method,installments,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at"),
+      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at"),
     listProjects: () => list<ProjectRow>("projects",
       "id,client_id,lead_id,contract_id,name,product,niche,status,reference_repo,reference_license,production_url,preview_url,created_by_person,sold_by,served_by,delivered_at,created_at,updated_at"),
     listPayments: () => list<PaymentRow>("payments",
-      "id,project_id,client_id,amount,fee_amount,net_amount,currency,method,gateway,installments,status,due_date,paid_at,created_at"),
+      "id,project_id,client_id,amount,fee_amount,net_amount,currency,method,gateway,payment_link,installments,status,due_date,paid_at,created_at"),
     listCosts: () => list<CostRow>("costs",
       "id,project_id,category,description,amount,currency,incurred_at,created_at", "incurred_at"),
     listProducts: () => list<ProductRow>("inventory_products",
@@ -219,6 +219,8 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       totalAmount: number;
       city: string;
       paymentMethod: string;
+      gateway?: string;
+      paymentLink?: string;
       installments?: number;
       deadline?: string;
       markdown: string;
@@ -246,6 +248,8 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         lead_id: input.lead.id, client_id: clientId, services: input.services,
         total_amount: input.totalAmount, currency: "BRL",
         payment_method: input.paymentMethod,
+        gateway: input.gateway || null,
+        payment_link: input.paymentLink || null,
         installments: input.installments ?? null,
         city: input.city || input.lead.city, deadline: input.deadline || null,
         markdown: input.markdown, status: "gerado",
@@ -277,7 +281,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         contract_id: contract.id, lead_id: input.lead.id,
         external_lead_id: input.lead.externalLeadId,
         company_name: input.lead.companyName, services: input.services,
-        total_amount: input.totalAmount, payment_method: input.paymentMethod,
+        total_amount: input.totalAmount, payment_method: input.paymentMethod, gateway: input.gateway ?? null, payment_link: input.paymentLink ?? null,
         installments: input.installments ?? null, status: "gerado",
         sold_by: input.soldByPersonId, created_by: profile.id,
         event_type: "contract_created",
@@ -406,7 +410,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
 
     // --------------------------------------------------------- Financeiro
     createPayment: async (input: {
-      amount: number; feeAmount: number; method: string; gateway?: string;
+      amount: number; feeAmount: number; method: string; gateway?: string; paymentLink?: string;
       installments?: number; status: string; dueDate?: string;
       projectId?: string | null; clientId?: string | null;
     }): Promise<ModuleResult<PaymentRow | null>> => {
@@ -414,7 +418,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       const { data, error } = await client.from("payments").insert({
         amount: input.amount, fee_amount: input.feeAmount,
         net_amount: Math.round((input.amount - input.feeAmount) * 100) / 100,
-        currency: "BRL", method: input.method || null, gateway: input.gateway || null,
+        currency: "BRL", method: input.method || null, gateway: input.gateway || null, payment_link: input.paymentLink || null,
         installments: input.installments ?? null, status: input.status,
         due_date: input.dueDate || null,
         paid_at: input.status === "pago" ? new Date().toISOString() : null,
@@ -423,7 +427,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       }).select("*").single();
       if (error) return { data: null, configured: true, error: error.message };
       const warning = await enqueue("payment", data.id, "financeiro", {
-        payment_id: data.id, amount: input.amount, status: input.status,
+        payment_id: data.id, amount: input.amount, status: input.status, method: input.method, gateway: input.gateway ?? null, payment_link: input.paymentLink ?? null,
         event_type: "payment_created",
       }, `payment:${data.id}:created`);
       return { data: data as PaymentRow, configured: true, warning };

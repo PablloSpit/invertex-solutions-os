@@ -165,3 +165,45 @@ export function goalProgress(current: number, target: number | null): number | n
   if (target === null || !(target > 0)) return null; // meta [DEFINIR]
   return Math.min(100, roundMoney((current / target) * 100));
 }
+
+/** Métodos de cobrança reais de Pabllo — nada de cobrança genérica. */
+export type PaymentMethodId = "pix" | "cakto" | "infinity";
+export const PAYMENT_METHODS: { id: PaymentMethodId; label: string; description: string }[] = [
+  { id: "pix", label: "Pix direto no banco", description: "Sem taxa de operadora; valor cheio na conta." },
+  { id: "cakto", label: "Cartão via link Cakto", description: "Link de pagamento Cakto; taxas repassadas ao cliente (0% à vista a 35,94% em 12x)." },
+  { id: "infinity", label: "Cartão presencial Infinity Pay", description: "Maquininha presencial; gross-up com a taxa da operação repassada ao cliente." },
+];
+export const paymentMethodLabel = (id: string | null | undefined) =>
+  PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id ?? "Método não informado";
+/** Taxas Cakto confirmadas: só à vista (0%) e 12x (35,94%). Intermediárias: informar a taxa real. */
+export function caktoFeePercent(installments: number): number | null {
+  if (installments <= 1) return 0;
+  if (installments >= 12) return 35.94;
+  return null;
+}
+export interface ChargeCalculation {
+  method: PaymentMethodId; feePercent: number; chargeAmount: number;
+  feeAmount: number; netAmount: number; installmentValue: number | null;
+}
+/** Quanto cobrar para receber `netAmount`, por método. Taxa manual quando não confirmada. */
+export function chargeForMethod(input: {
+  netAmount: number; method: PaymentMethodId; installments?: number; manualFeePercent?: number | null;
+}): Result<ChargeCalculation> {
+  const installments = Math.min(12, Math.max(1, Math.round(input.installments ?? 1)));
+  let feePercent: number | null;
+  if (input.method === "pix") feePercent = 0;
+  else if (input.method === "cakto") feePercent = caktoFeePercent(installments) ?? input.manualFeePercent ?? null;
+  else feePercent = input.manualFeePercent ?? null;
+  if (feePercent === null) {
+    return err(input.method === "cakto"
+      ? `Taxa Cakto de ${installments}x não confirmada (só 0% à vista e 35,94% em 12x): informe a taxa real da Cakto para calcular sem inventar.`
+      : "Informe a taxa da Infinity Pay nesta operação para calcular o gross-up.");
+  }
+  const gross = grossUp(input.netAmount, feePercent);
+  if (!gross.ok) return gross;
+  return ok({
+    method: input.method, feePercent, chargeAmount: gross.value,
+    feeAmount: roundMoney(gross.value - input.netAmount), netAmount: input.netAmount,
+    installmentValue: installments > 1 ? roundMoney(gross.value / installments) : null,
+  });
+}

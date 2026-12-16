@@ -45,6 +45,7 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"fila" | "puxar" | "todos">("fila");
 
   useEffect(() => {
     let cancelled = false;
@@ -100,12 +101,6 @@ export function LeadsModule() {
       (pullNiche === PULL_ALL_NICHES || lead.niche?.trim() === pullNiche)).length,
     [leads, myPersonId, pullNiche],
   );
-  const pulledQueue = useMemo(
-    () => pulledIds
-      .map((id) => leads.find((lead) => lead.id === id))
-      .filter((lead): lead is Lead => Boolean(lead)),
-    [pulledIds, leads],
-  );
 
   async function runPull() {
     setPulling(true);
@@ -117,7 +112,7 @@ export function LeadsModule() {
       });
       result.pulled.forEach(applyLead);
       if (result.pulled.length > 0) {
-        setPulledIds(result.pulled.map((lead) => lead.id));
+        setPulledIds(result.pulled.map((lead) => lead.id)); setTab("fila");
         // A pessoa pode ter sido criada no primeiro claim: atualiza nomes/dono.
         const [peopleResult, me] = await Promise.all([
           createRepositories(client).listPeople(), currentPersonId(client),
@@ -144,6 +139,13 @@ export function LeadsModule() {
       setPulling(false);
     }
   }
+
+  const myQueue = useMemo(() => {
+    const ids = new Set(pulledIds);
+    return leads.filter((lead) =>
+      (ids.has(lead.id) || (myPersonId && lead.assignedTo === myPersonId)) &&
+      !isBlockedLead(lead) && lead.status !== "fechado");
+  }, [leads, pulledIds, myPersonId]);
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -179,6 +181,10 @@ export function LeadsModule() {
     const reservation = reservationLabel(lead);
     const owner = personName(lead.assignedTo);
     const facts: [string, string][] = [
+      ...(lead.niche ? [["Nicho", lead.niche] as [string, string]] : []),
+      ...(lead.city ? [["Cidade", `${lead.city}${lead.state ? `/${lead.state}` : ""}`] as [string, string]] : []),
+      ["Site", lead.website ? "Tem site" : "Sem site"],
+      ["Origem", SOURCE_LABELS[lead.source] ?? lead.source],
       ["Tentativas", String(lead.attempts)],
       ["Recusas", `${lead.refusalCount ?? 0}/${MAX_REFUSALS}`],
       ...(dateBR(lead.lastActivityAt) ? [["Última atividade", dateBR(lead.lastActivityAt)!] as [string, string]] : []),
@@ -193,13 +199,12 @@ export function LeadsModule() {
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
-                {[lead.niche, lead.city ? `${lead.city}${lead.state ? `/${lead.state}` : ""}` : null]
-                  .filter(Boolean).join(" · ") || "Nicho/cidade não informados"}
+                {lead.website ? "Tem site" : "Sem site"} · {SOURCE_LABELS[lead.source] ?? lead.source}
+                {" · "}{dateBR(lead.lastActivityAt) ? `ativo em ${dateBR(lead.lastActivityAt)}` : "sem data de atividade"}
               </span>
             </span>
             <span className="lead-badges">
               <StatusBadge status={lead.status} />
-              <span className="badge badge-neutral">{SOURCE_LABELS[lead.source] ?? lead.source}</span>
               {reservation && <span className="badge badge-warn">Reservado</span>}
             </span>
             <Chevron />
@@ -336,11 +341,42 @@ export function LeadsModule() {
             <article className="card metric-card"><p className="metric-label">Mostrando no filtro</p><p className="metric-value">{filtered.length}</p><p className="metric-hint">na lista abaixo</p></article>
           </section>
 
-          <Accordion
-            title="Puxar leads não chamados"
-            hint="Puxa do CRM para a sua fila, já assumidos por você. Não cria busca nova."
-            badge={<span className="badge">{pullAvailable} disponíveis</span>}
-          >
+          <div className="tabs" role="tablist" aria-label="Leads">
+            <button type="button" role="tab" aria-selected={tab === "fila"}
+              className={`tab${tab === "fila" ? " active" : ""}`} onClick={() => setTab("fila")}>
+              Minha fila <span className="tab-count">{myQueue.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "puxar"}
+              className={`tab${tab === "puxar" ? " active" : ""}`} onClick={() => setTab("puxar")}>
+              Puxar leads <span className="tab-count">{pullAvailable}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "todos"}
+              className={`tab${tab === "todos" ? " active" : ""}`} onClick={() => setTab("todos")}>
+              Todos <span className="tab-count">{leads.length}</span></button>
+          </div>
+
+          {tab === "fila" && (
+            myQueue.length > 0 ? (
+              <section className="card" aria-label="Minha fila de prospecção">
+                <div className="card-head">
+                  <h2>Minha fila de prospecção</h2>
+                  <span className="badge">{myQueue.length} lead(s) · reserva até meia-noite</span>
+                </div>
+                <p className="note">Toque em um lead para abrir contato e ações.</p>
+                <ul className="lead-list">{myQueue.map(renderLeadItem)}</ul>
+              </section>
+            ) : (
+              <section className="empty-state">
+                <div className="empty-line" aria-hidden="true" />
+                <h2>Sua fila está vazia</h2>
+                <p>Puxe leads não chamados na aba Puxar leads e eles entram aqui, já assumidos por você.</p>
+                <button type="button" className="btn btn-primary" onClick={() => setTab("puxar")}>Puxar leads</button>
+              </section>
+            )
+          )}
+
+          {tab === "puxar" && (
+          <section className="card" aria-label="Puxar leads não chamados">
+            <div className="card-head"><h2>Puxar leads não chamados</h2><span className="badge">{pullAvailable} disponíveis</span></div>
+            <p className="note">Puxa do CRM para a sua fila, já assumidos por você. Não cria busca nova nem interfere no Buscar.</p>
             <div className="form-grid">
               <fieldset className="field">
                 <legend>Quantos leads puxar</legend>
@@ -389,18 +425,11 @@ export function LeadsModule() {
                 só expira a reserva de quem vai chamar.
               </p>
             </Accordion>
-          </Accordion>
-
-          {pulledQueue.length > 0 && (
-            <section className="card" aria-label="Minha fila de prospecção">
-              <div className="card-head">
-                <h2>Minha fila de prospecção</h2>
-                <span className="badge">{pulledQueue.length} lead(s)</span>
-              </div>
-              <ul className="lead-list">{pulledQueue.map(renderLeadItem)}</ul>
-            </section>
+          </section>
           )}
 
+
+          {tab === "todos" && (<>
           <section className="card filter-bar" aria-label="Filtros da lista">
             <div className="filters">
               <label className="field">Buscar
@@ -460,6 +489,7 @@ export function LeadsModule() {
             <ul className="lead-list">{filtered.map(renderLeadItem)}</ul>
           )}
 
+          </>)}
           <Accordion inline title="Como a lista e o envio funcionam">
             <p className="note">
               Lista e ações gravadas direto no Supabase. Envio continua manual pelo canal de origem:
