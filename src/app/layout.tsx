@@ -3,14 +3,15 @@ import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 export const metadata: Metadata = {
-  title: { default: "InVertex Solutions OS", template: "%s · InVertex Solutions OS" },
+  title: { default: "InVertex Solutions", template: "%s · InVertex Solutions" },
   description: "Sistema interno InVertex Solutions: prospecção, Studio, financeiro e estoque.",
   manifest: "/manifest.webmanifest",
-  applicationName: "InVertex Solutions OS",
-  appleWebApp: { capable: true, title: "InVertex OS", statusBarStyle: "default" },
+  applicationName: "InVertex Solutions",
+  appleWebApp: { capable: true, title: "InVertex Solutions", statusBarStyle: "default" },
   icons: {
     icon: [
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/pwa-icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/pwa-icons/favicon-64.png", sizes: "64x64", type: "image/png" },
       { url: "/pwa-icons/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
     apple: [{ url: "/pwa-icons/apple-touch-icon.png", sizes: "180x180" }],
