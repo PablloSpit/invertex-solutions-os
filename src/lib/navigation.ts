@@ -1,22 +1,32 @@
-export type NavItem = { href: string; label: string; icon: string; hint: string };
+export type NavIcon =
+  | "dashboard"
+  | "buscar"
+  | "leads"
+  | "contratos"
+  | "studio"
+  | "projetos"
+  | "financeiro"
+  | "estoque"
+  | "usuarios"
+  | "configuracoes";
+
+export type NavItem = { href: string; label: string; icon: NavIcon; hint: string; group: string };
 
 /** Ordem oficial: Dashboard 1º, Buscar 2º. */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "◈", hint: "Visão geral" },
-  { href: "/buscar", label: "Buscar", icon: "⌕", hint: "Fontes e fila" },
-  { href: "/leads", label: "Leads e CRM", icon: "◎", hint: "Pipeline" },
-  { href: "/contratos", label: "Contratos", icon: "▤", hint: "Markdown" },
-  { href: "/studio", label: "Studio", icon: "✎", hint: "Texto Markdown" },
-  { href: "/projetos", label: "Projetos", icon: "▦", hint: "Entregas" },
-  { href: "/financeiro", label: "Financeiro", icon: "$", hint: "Caixa e metas" },
-  { href: "/estoque", label: "Estoque", icon: "▣", hint: "NFC e produtos" },
-  { href: "/usuarios", label: "Usuários", icon: "◉", hint: "Convites e papéis" },
-  { href: "/configuracoes", label: "Configurações", icon: "⚙", hint: "Integrações" },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard", hint: "Visão geral", group: "Principal" },
+  { href: "/buscar", label: "Buscar", icon: "buscar", hint: "Fontes e fila", group: "Principal" },
+  { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Principal" },
+  { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Operação" },
+  { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação" },
+  { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação" },
+  { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão" },
+  { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão" },
+  { href: "/usuarios", label: "Usuários", icon: "usuarios", hint: "Convites e papéis", group: "Gestão" },
+  { href: "/configuracoes", label: "Configurações", icon: "configuracoes", hint: "Integrações", group: "Gestão" },
 ];
 
-export const MOBILE_NAV: NavItem[] = [
-  NAV_ITEMS[0],
-  NAV_ITEMS[1],
-  { href: "/leads", label: "Leads", icon: "◎", hint: "Pipeline" },
-  NAV_ITEMS[6],
-];
+/** Grupos da softbar lateral, na ordem de exibição. */
+export const NAV_GROUPS: { label: string; items: NavItem[] }[] = ["Principal", "Operação", "Gestão"].map(
+  (label) => ({ label, items: NAV_ITEMS.filter((item) => item.group === label) }),
+);
