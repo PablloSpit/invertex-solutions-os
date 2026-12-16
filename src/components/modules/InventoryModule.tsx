@@ -4,7 +4,7 @@ import { summarizeStock } from "@/lib/domain/modules";
 import {
   createModulesData, type MovementRow, type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
-import { ModuleState, useModuleLoad } from "./shared";
+import { Accordion, ModuleState, useModuleLoad } from "./shared";
 
 interface InventoryData {
   products: ProductRow[]; units: UnitRow[]; movements: MovementRow[];
@@ -122,8 +122,7 @@ export function InventoryModule() {
 
       {!state.loading && state.configured && !state.error && (
         <>
-          <section className="card">
-            <h2>Novo produto</h2>
+          <Accordion title="Novo produto" hint="Cadastre a placa NFC ou outro produto físico.">
             <div className="form-grid">
               <label className="field">Nome
                 <input value={newName} onChange={(e) => setNewName(e.target.value)}
@@ -138,7 +137,7 @@ export function InventoryModule() {
               onClick={() => void createProduct()}>
               Criar produto
             </button>
-          </section>
+          </Accordion>
 
           {state.data.products.length === 0 ? (
             <section className="empty-state">
@@ -199,8 +198,8 @@ export function InventoryModule() {
                 </button>
               </section>
 
-              <section className="card">
-                <h2>Unidades de {product?.name} ({productUnits.length})</h2>
+              <Accordion title={`Unidades de ${product?.name ?? ""} (${productUnits.length})`}
+                hint="Série/QR de cada placa e transições de status.">
                 <div className="form-grid">
                   <label className="field">Série/QR da placa
                     <input value={unitSerial} onChange={(e) => setUnitSerial(e.target.value)} /></label>
@@ -244,10 +243,9 @@ export function InventoryModule() {
                     ))}
                   </ul>
                 )}
-              </section>
+              </Accordion>
 
-              <section className="card">
-                <h2>Movimentos recentes</h2>
+              <Accordion title="Movimentos recentes" hint="Últimos 50 movimentos registrados.">
                 {state.data.movements.length === 0
                   ? <p className="note">Nenhum movimento real ainda.</p>
                   : (
@@ -266,7 +264,7 @@ export function InventoryModule() {
                       ))}
                     </ul>
                   )}
-              </section>
+              </Accordion>
             </>
           )}
         </>

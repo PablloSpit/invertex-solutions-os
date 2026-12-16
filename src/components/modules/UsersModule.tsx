@@ -7,7 +7,7 @@ import {
 } from "@/lib/data/modules";
 import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
-import { LocalModeBanner } from "./shared";
+import { Accordion, LocalModeBanner } from "./shared";
 
 interface ProfileOption {
   id: string;
@@ -210,8 +210,8 @@ export function UsersModule() {
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {myRole === "admin_master" && (
-        <section className="card">
-          <h2>Chaves de agente das Muses</h2>
+        <Accordion title="Chaves de agente das Muses"
+          hint="Cada pessoa tem a própria chave; ela aparece uma única vez.">
           <p>
             Cada pessoa tem a própria chave: a Muse dela só pega as buscas da
             fila dela e devolve os leads dela. A chave aparece uma única vez —
@@ -266,11 +266,10 @@ export function UsersModule() {
               </li>
             ))}</ul>
           )}
-        </section>
+        </Accordion>
       )}
 
-      <section className="card">
-        <h2>Convidar pessoa</h2>
+      <Accordion title="Convidar pessoa" hint="Cadastro somente por convite, com papel definido.">
         <div className="form-grid">
           <label className="field">E-mail Google autorizado
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="pessoa@exemplo.com" /></label>
@@ -299,7 +298,7 @@ export function UsersModule() {
             </li>
           ))}</ul>
         )}
-      </section>
+      </Accordion>
 
       {myRole === "admin_master" && (
         <section className="card">
@@ -341,8 +340,7 @@ export function UsersModule() {
           <p className="note">O último ADM Master ativo não pode ser desativado nem rebaixado (trava na tela e no banco).</p>
         </section>
       )}
-      <section className="card">
-        <h2>Papéis e permissões</h2>
+      <Accordion title="Papéis e permissões" hint="O que cada papel pode fazer no sistema.">
         <ul className="rows">
           {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
             <li key={r} className="row"><span><strong>{ROLE_LABELS[r]}</strong>
@@ -352,7 +350,7 @@ export function UsersModule() {
           ))}
         </ul>
         <p className="note">Desativar usuário encerra o acesso sem apagar histórico. O último ADM Master ativo não pode ser removido nem desativado.</p>
-      </section>
+      </Accordion>
     </div>
   );
 }

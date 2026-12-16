@@ -6,7 +6,7 @@ import {
   createModulesData, type ClientRow, type ClosedLeadOption,
   type ContractRow, type PersonOption,
 } from "@/lib/data/modules";
-import { brl, downloadText, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, brl, downloadText, ModuleState, useModuleLoad } from "./shared";
 
 const SERVICES = [
   "Criação de site",
@@ -171,8 +171,7 @@ export function ContractsModule() {
           </section>
 
           {markdown && (
-            <section className="card">
-              <h2>Markdown do contrato criado</h2>
+            <Accordion title="Markdown do contrato criado" hint="Copie ou baixe para gerar o PDF." defaultOpen>
               <div className="actions">
                 <button type="button" className="btn btn-ghost" onClick={async () => {
                   await navigator.clipboard.writeText(markdown); setCopied(true);
@@ -181,7 +180,7 @@ export function ContractsModule() {
                   onClick={() => downloadText("contrato.md", markdown)}>Baixar .md</button>
               </div>
               <pre className="markdown-preview">{markdown}</pre>
-            </section>
+            </Accordion>
           )}
 
           <section className="card">

@@ -8,7 +8,7 @@ import {
   createModulesData, type ChecklistRow, type ClientRow,
   type PersonOption, type ProjectRow,
 } from "@/lib/data/modules";
-import { ModuleState, useModuleLoad } from "./shared";
+import { Accordion, ModuleState, useModuleLoad } from "./shared";
 
 interface ProjectsData {
   projects: ProjectRow[]; clients: ClientRow[]; people: PersonOption[];
@@ -152,8 +152,7 @@ export function ProjectsModule() {
           </section>
 
           {selected && (
-            <section className="card">
-              <h2>{selected.name} — checklist e links</h2>
+            <Accordion title={`${selected.name} — checklist e links`} defaultOpen>
               <ul className="rows">
                 {checklist.map((item) => (
                   <li key={item.id} className="row">
@@ -180,7 +179,7 @@ export function ProjectsModule() {
                 onClick={() => void saveUrls()}>
                 Gravar links
               </button>
-            </section>
+            </Accordion>
           )}
         </>
       )}

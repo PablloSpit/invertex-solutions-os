@@ -1,4 +1,5 @@
 "use client";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export function LocalModeBanner() {
@@ -43,7 +44,6 @@ export const SOURCE_LABELS: Record<string, string> = {
   facebook: "Facebook", google: "Google", manual: "Manual", planilha: "Planilha",
 };
 
-import { useCallback, useEffect, useState } from "react";
 
 /** Carregamento real com estado honesto: carregando / não configurado / erro / vazio. */
 export function useModuleLoad<T>(loader: () => Promise<{ data: T; configured: boolean; error?: string }>, initial: T) {
@@ -80,7 +80,7 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
   loading: boolean; configured: boolean; error: string | null; reload: () => void;
   empty?: boolean; emptyTitle?: string; emptyText?: string;
 }) {
-  if (loading) return <p className="note" role="status">Carregando dados reais…</p>;
+  if (loading) return <p className="loading-note" role="status">Carregando dados reais…</p>;
   if (!configured) {
     return (
       <section className="empty-state">
@@ -110,4 +110,57 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
     );
   }
   return null;
+}
+
+/** Chevron dos acordeões e das linhas expansíveis (gira via CSS quando aberto). */
+export function Chevron() {
+  return (
+    <span className="acc-chevron" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"
+        strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+    </span>
+  );
+}
+
+/**
+ * Seção secundária recolhível (details nativo: teclado e leitor de tela ok,
+ * sem estado no React). Fechada por padrão; `defaultOpen` para o que acabou
+ * de ser gerado/selecionado. Nada some: só sai da frente até ser aberto.
+ */
+export function Accordion({ title, hint, badge, defaultOpen = false, inline = false, children }: {
+  title: string; hint?: string; badge?: ReactNode;
+  defaultOpen?: boolean; inline?: boolean; children: ReactNode;
+}) {
+  return (
+    <details className={inline ? "acc-inline" : "acc-card"} open={defaultOpen || undefined}>
+      <summary className="acc-summary">
+        <span className="acc-summary-main">
+          <span className="acc-title">{title}</span>
+          {hint && <span className="acc-hint">{hint}</span>}
+        </span>
+        {badge}
+        <Chevron />
+      </summary>
+      <div className="acc-body">{children}</div>
+    </details>
+  );
+}
+
+const STATUS_TONES: Record<string, string> = {
+  quente: "badge-warn", interessado: "badge-ok", respondeu: "badge-ok",
+  fechado: "badge-ok", aprovado: "badge-ok", synced: "badge-ok", done: "badge-ok",
+  morno: "badge-warn", aguardando_aprovacao: "badge-warn", pending: "badge-warn",
+  conflict: "badge-warn", partial: "badge-warn",
+  nunca_abordar: "badge-danger", bloqueado: "badge-danger", error: "badge-danger",
+  descartado: "badge-danger", cancelled: "badge-neutral", frio: "badge-neutral",
+};
+
+/** Badge de status com cor por significado (rótulo continua vindo do mapa). */
+export function StatusBadge({ status }: { status: string }) {
+  const tone = STATUS_TONES[status];
+  return (
+    <span className={tone ? `badge ${tone}` : "badge"}>
+      {STATUS_LABELS[status] ?? status}
+    </span>
+  );
 }

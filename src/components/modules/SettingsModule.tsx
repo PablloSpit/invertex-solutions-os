@@ -1,19 +1,40 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
+import {
+  validateFinanceSettings, type FinanceSettingsField,
+} from "@/lib/domain/finance";
 import { createModulesData } from "@/lib/data/modules";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ModuleState, useModuleLoad } from "./shared";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
-  cashReservePercent: null, monthlyGoal: null,
+  cashReserveAmount: null, cashReservePercent: null, monthlyGoal: null,
 };
 
 const toInput = (value: number | null | undefined) =>
   value == null ? "" : String(value);
-const fromInput = (value: string): number | null =>
-  value.trim() === "" ? null : Number(value);
+
+/** Aceita "500", "500,50", "1.000,50" e "R$ 500"; texto inválido vira NaN (erro no campo). */
+const fromInput = (value: string): number | null => {
+  const clean = value.trim().replace(/^R\$\s*/i, "").replace(/\s/g, "");
+  if (clean === "") return null;
+  const normalized = clean.includes(",")
+    ? clean.replace(/\./g, "").replace(",", ".")
+    : clean;
+  return Number(normalized);
+};
+
+type FieldKey = "pablo" | "matheus" | "commission" | "reserve" | "goal";
+
+const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
+  { key: "pablo", label: "Lucro — Pablo %", placeholder: "[DEFINIR]" },
+  { key: "matheus", label: "Lucro — Matheus %", placeholder: "[DEFINIR]" },
+  { key: "commission", label: "Comissão %", placeholder: "[DEFINIR]" },
+  { key: "reserve", label: "Reserva de caixa (R$)", placeholder: "[DEFINIR] ex.: 500" },
+  { key: "goal", label: "Meta mensal (R$)", placeholder: "[DEFINIR] ex.: 1000" },
+];
 
 export function SettingsModule() {
   const db = useMemo(() => createModulesData(), []);
@@ -27,21 +48,29 @@ export function SettingsModule() {
     };
   }, { settings: emptySettings, role: null as string | null });
 
-  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [draft, setDraft] = useState<Record<FieldKey, string> | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<FinanceSettingsField, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const settings = state.data.settings;
-  const values = draft ?? {
+  // Reserva antiga só em % NÃO entra no campo em R$ (10% não vira R$ 10):
+  // o campo fica vazio e o aviso abaixo explica a migração ao regravar.
+  const legacyReservePercent =
+    settings.cashReserveAmount == null ? settings.cashReservePercent ?? null : null;
+  const values: Record<FieldKey, string> = draft ?? {
     pablo: toInput(settings.profitSharePercent.Pablo),
     matheus: toInput(settings.profitSharePercent.Matheus),
     commission: toInput(settings.commissionPercent),
-    reserve: toInput(settings.cashReservePercent),
+    reserve: toInput(settings.cashReserveAmount),
     goal: toInput(settings.monthlyGoal),
   };
-  const set = (key: string, value: string) =>
+  const set = (key: FieldKey, value: string) => {
     setDraft({ ...values, [key]: value });
+    setFieldErrors((current) => ({ ...current, [key]: undefined, profitTotal: undefined }));
+  };
   const isMaster = state.data.role === "admin_master";
 
   async function save() {
@@ -51,15 +80,16 @@ export function SettingsModule() {
         Matheus: fromInput(values.matheus),
       },
       commissionPercent: fromInput(values.commission),
-      cashReservePercent: fromInput(values.reserve),
+      cashReserveAmount: fromInput(values.reserve),
+      // Regravar aposenta o formato antigo em %: daqui em diante vale o R$.
+      cashReservePercent: null,
       monthlyGoal: fromInput(values.goal),
     };
-    const percents = [
-      value.profitSharePercent.Pablo, value.profitSharePercent.Matheus,
-      value.commissionPercent, value.cashReservePercent,
-    ];
-    if (percents.some((p) => p !== null && !(p >= 0 && p <= 100))) {
-      setError("Percentuais devem ficar entre 0 e 100, ou vazios ([DEFINIR]).");
+    const errors = validateFinanceSettings(value);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError("Corrija os campos destacados abaixo — nada foi gravado.");
+      setMessage(null);
       return;
     }
     setBusy(true); setError(null); setMessage(null);
@@ -76,7 +106,7 @@ export function SettingsModule() {
       <header className="page-head">
         <p className="eyebrow">Integrações, sincronização e itens [DEFINIR]</p>
         <h1>Configurações</h1>
-        <p className="lead">Percentuais, reserva e meta editáveis aqui; vazio continua [DEFINIR] e nenhum cálculo inventa valor.</p>
+        <p className="lead">Percentuais, reserva de caixa em R$ e meta editáveis aqui; vazio continua [DEFINIR] e nenhum cálculo inventa valor.</p>
         <span className="phase-badge">Dados reais do Supabase</span>
       </header>
 
@@ -88,23 +118,33 @@ export function SettingsModule() {
         <div className="grid">
           <section className="card">
             <h2>Financeiro [DEFINIR]</h2>
+            {legacyReservePercent != null && (
+              <p className="alert alert-warn" role="status">
+                Reserva antiga gravada como {legacyReservePercent}% (formato antigo).
+                Ela continua valendo como percentual na divisão até você digitar o
+                valor em R$ abaixo e gravar — aí passa a valer só o valor em R$.
+              </p>
+            )}
             <div className="form-grid">
-              <label className="field">Lucro — Pablo %
-                <input inputMode="decimal" value={values.pablo} disabled={!isMaster}
-                  placeholder="[DEFINIR]" onChange={(e) => set("pablo", e.target.value)} /></label>
-              <label className="field">Lucro — Matheus %
-                <input inputMode="decimal" value={values.matheus} disabled={!isMaster}
-                  placeholder="[DEFINIR]" onChange={(e) => set("matheus", e.target.value)} /></label>
-              <label className="field">Comissão %
-                <input inputMode="decimal" value={values.commission} disabled={!isMaster}
-                  placeholder="[DEFINIR]" onChange={(e) => set("commission", e.target.value)} /></label>
-              <label className="field">Reserva de caixa %
-                <input inputMode="decimal" value={values.reserve} disabled={!isMaster}
-                  placeholder="[DEFINIR]" onChange={(e) => set("reserve", e.target.value)} /></label>
-              <label className="field">Meta mensal (R$)
-                <input inputMode="decimal" value={values.goal} disabled={!isMaster}
-                  placeholder="[DEFINIR]" onChange={(e) => set("goal", e.target.value)} /></label>
+              {FIELDS.map(({ key, label, placeholder }) => (
+                <label key={key} className="field">{label}
+                  <input inputMode="decimal" value={values[key]} disabled={!isMaster}
+                    placeholder={placeholder} aria-invalid={Boolean(fieldErrors[key])}
+                    style={fieldErrors[key] ? { borderColor: "#D92D20" } : undefined}
+                    onChange={(e) => set(key, e.target.value)} />
+                  {fieldErrors[key] && (
+                    <small role="alert" style={{ color: "#D92D20", fontWeight: 600 }}>
+                      {fieldErrors[key]}
+                    </small>
+                  )}
+                </label>
+              ))}
             </div>
+            {fieldErrors.profitTotal && (
+              <p role="alert" style={{ color: "#D92D20", fontWeight: 600, fontSize: 14 }}>
+                {fieldErrors.profitTotal}
+              </p>
+            )}
             {isMaster ? (
               <button type="button" className="btn btn-secondary" disabled={busy}
                 onClick={() => void save()}>
@@ -113,7 +153,10 @@ export function SettingsModule() {
             ) : (
               <p className="note">Somente ADM Master altera estes valores.</p>
             )}
-            <p className="note">Percentuais de lucro precisam somar 100% para a divisão calcular.</p>
+            <p className="note">
+              Reserva de caixa e meta são valores em R$ (ex.: reserva 500, meta 1000),
+              não percentuais. Percentuais de lucro precisam somar 100% para a divisão calcular.
+            </p>
           </section>
 
           <section className="card">
