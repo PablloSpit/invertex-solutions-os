@@ -1,8 +1,10 @@
 # Fila de sincronização com a planilha CRM
 
-Estado em 2026-12-16: as ações reais de leads já gravam no Supabase e
-**enfileiram** a sincronização. O worker que escreve na planilha Google é a
-etapa seguinte e consome esta fila — nada aqui finge que a planilha já mudou.
+Estado em 2026-12-16: as ações reais de leads gravam no Supabase, enfileiram
+a sincronização e disparam o worker na hora. O worker que escreve na planilha
+Google está implementado (`src/lib/server/syncWorker.ts`); ele só roda com as
+variáveis de servidor configuradas — sem elas, as rotas respondem 503 honesto
+e os jobs ficam na fila, sem fingir que a planilha mudou.
 
 ## Quem enfileira
 
@@ -33,21 +35,50 @@ com papel operacional; a RLS da tabela continua sem insert direto do cliente).
   `attempts`, `assigned_to`, `claimed_at`, `last_contact_at`,
   `next_contact_at`, `event_type`, `version`
 
-## O que o worker deve fazer (etapa seguinte)
+## Worker implementado
 
-1. Ler jobs `pending` (e `error` com `next_retry_at` vencido) em ordem de
-   `created_at`, marcando `processing` com claim atômico.
-2. Localizar o lead na planilha CRM pelo `external_lead_id` (ID do Lead),
-   **nunca apagar nada, apenas editar**; um lead em uma aba só
-   (Frios/Quentes/Mornos/Bloqueados conforme o status).
-3. Refletir status, tentativas, último/próximo contato e quem chamou;
-   regenerar o Controle de Envio a partir das abas (nunca o contrário).
-4. Marcar o job `done`; em falha, `error` com `last_error`, `attempts + 1` e
-   `next_retry_at` com backoff; divergência de versão vira `conflict` para
-   revisão manual, sem sobrescrever a planilha no escuro.
-5. Credencial Google e IDs das planilhas somente em variáveis de servidor,
-   nunca no repositório nem no cliente.
+- `POST /api/sync/kick` — disparo imediato após a ação do lead, autenticado
+  pela sessão Supabase; nenhum segredo vai ao cliente.
+- `POST`/`GET /api/sync/process` — cron/ponte, exige `CRON_SECRET` ou
+  `AGENT_BRIDGE_SECRET` em `Authorization: Bearer` ou `x-sync-secret`.
+  O `vercel.json` agenda o GET a cada 2 horas como rede de segurança
+  (a Vercel envia o `CRON_SECRET` automaticamente).
+- Claim atômico por job (`pending`, `error` vencido e `processing` preso há
+  mais de 10 minutos), em ordem de `created_at`, até 20 jobs por execução.
+- O estado gravado na planilha é o **atual do banco**, não o payload antigo:
+  job atrasado nunca regride o lead.
+- Localiza pelo ID do Lead nas 4 abas; edita status, Entrou em contato,
+  tentativas, último/próximo contato, última atividade/resposta e quem
+  chamou/prospectou, resolvendo as colunas pelo cabeçalho real da aba.
+  Cadastro editado à mão na planilha não é sobrescrito.
+- Move de aba conforme o status (respondeu/interessado/fechado → Quentes;
+  sem interesse/morno → Mornos; nunca abordar/bloqueado → Bloqueados),
+  gravando a linha no destino antes de remover a de origem — um lead em uma
+  aba só, sem duplicar e sem o lead sumir no meio.
+- Lead aprovado ainda fora da planilha entra por append na aba de destino;
+  aguardando aprovação é ignorado (job fechado sem escrever).
+- Sucesso marca `done`; falha marca `error` com `last_error`, `attempts + 1`
+  e `next_retry_at` com backoff exponencial (teto de 1 hora).
+- Mapeamento puro e testado em `src/lib/domain/sheetSync.ts`
+  (`tests/sheet-sync.test.mjs`).
+
+Pendente fora deste worker: regenerar o Controle de Envio a partir das abas
+e a conferência planilha → sistema (edição manual voltando), que são a
+próxima etapa da ponte.
 
 Meta definida por Pabllo: refletir na planilha em segundos em condições
 normais (por evento), com a conferência de 2 horas apenas como rede de
 segurança. Leads aguardando aprovação não entram na CRM antes da aprovação.
+
+## Configuração necessária (uma vez)
+
+1. No Google Cloud (projeto já usado no login Google), ativar a
+   **Google Sheets API** e criar uma **service account** com chave JSON.
+2. Compartilhar a planilha CRM LEADS PROSPECT com o `client_email` da
+   service account como **editora**.
+3. Na Vercel (Production e Preview), variáveis somente de servidor:
+   `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SHEETS_CRM_ID`,
+   `GOOGLE_SERVICE_ACCOUNT_JSON` (JSON completo em uma linha) e
+   `CRON_SECRET` (valor aleatório forte). Ver `.env.example`.
+4. Redeploy e teste: marcar um lead como enviado e conferir a linha na
+   planilha em segundos; job em `sheet_sync_queue` deve fechar `done`.
