@@ -93,3 +93,68 @@ test("mapa: cidade conhecida vira ponto; desconhecida vai para sem localização
   const ma = projectBrazil(-3.12, -60.02);
   assert.ok(ma.y < sp.y && ma.x < sp.x); // Manaus acima e à esquerda de SP
 });
+
+import {
+  buildDonutSegments, buildTimeSeries, goalProgress, summarizeFinanceKpis,
+} from "../src/lib/domain/dashboard.ts";
+
+test("série 14 dias: leads, contatos e vendas por dia em SP, sem inventar", () => {
+  const now = "2026-12-16T15:00:00.000Z";
+  const series = buildTimeSeries(
+    [
+      lead({ id: "a", createdAt: "2026-12-16T12:00:00.000Z", lastContactAt: "2026-12-16T13:00:00.000Z" }),
+      lead({ id: "b", createdAt: "2026-12-15T12:00:00.000Z" }),
+      lead({ id: "sem-data" }),
+      lead({ id: "velho", createdAt: "2026-11-01T12:00:00.000Z" }),
+    ],
+    [
+      { created_at: "2026-12-16T12:00:00.000Z", status: "fechado", total_amount: 1500 },
+      { created_at: "2026-12-16T12:00:00.000Z", status: "cancelado", total_amount: 999 },
+    ],
+    now, 14,
+  );
+  assert.equal(series.length, 14);
+  assert.equal(series.at(-1).day, "2026-12-16");
+  assert.deepEqual(
+    [series.at(-1).leads, series.at(-1).contacts, series.at(-1).sales, series.at(-1).salesAmount],
+    [1, 1, 1, 1500],
+  );
+  assert.equal(series.at(-2).leads, 1);
+  assert.equal(series.reduce((s, d) => s + d.leads, 0), 2);
+});
+
+test("financeiro do painel: recebido, a receber, vencidas e mês", () => {
+  const kpis = summarizeFinanceKpis(
+    [
+      { amount: 1000, net_amount: 940, status: "pago", due_date: "2026-12-10", paid_at: "2026-12-10T15:00:00.000Z", created_at: "2026-12-01T12:00:00.000Z" },
+      { amount: 500, net_amount: null, status: "pendente", due_date: "2026-12-20", paid_at: null, created_at: "2026-12-01T12:00:00.000Z" },
+      { amount: 300, net_amount: null, status: "pendente", due_date: "2026-12-01", paid_at: null, created_at: "2026-11-20T12:00:00.000Z" },
+      { amount: 700, net_amount: null, status: "cancelado", due_date: null, paid_at: null, created_at: "2026-12-01T12:00:00.000Z" },
+    ],
+    [
+      { created_at: "2026-12-05T12:00:00.000Z", status: "fechado", total_amount: 2000 },
+      { created_at: "2026-11-05T12:00:00.000Z", status: "fechado", total_amount: 900 },
+    ],
+    "2026-12-16T15:00:00.000Z",
+  );
+  assert.equal(kpis.received, 940);
+  assert.equal(kpis.receivable, 800);
+  assert.equal(kpis.overdueCount, 1);
+  assert.equal(kpis.salesThisMonth, 1);
+  assert.equal(kpis.salesAmountThisMonth, 2000);
+  assert.equal(kpis.receivedThisMonth, 940);
+  assert.equal(summarizeFinanceKpis([], [], "2026-12-16T15:00:00.000Z").hasData, false);
+});
+
+test("donut por origem e meta só quando definida", () => {
+  const segments = buildDonutSegments([
+    { source: "instagram", total: 62 }, { source: "google_maps", total: 38 },
+  ]);
+  assert.equal(segments[0].percent, 62);
+  assert.equal(segments[1].offset, 0.62);
+  assert.deepEqual(buildDonutSegments([]), []);
+  assert.equal(goalProgress(null, 500), null);
+  assert.equal(goalProgress(0, 500), null);
+  assert.deepEqual(goalProgress(1000, 250), { goal: 1000, achieved: 250, percent: 25 });
+  assert.equal(goalProgress(1000, 1500).percent, 100);
+});
