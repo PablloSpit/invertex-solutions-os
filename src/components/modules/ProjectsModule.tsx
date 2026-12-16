@@ -90,7 +90,6 @@ export function ProjectsModule() {
         <p className="eyebrow">Entregas ligadas a contrato, Studio e financeiro</p>
         <h1>Projetos</h1>
         <p className="lead">Projetos com status e checklist.</p>
-        <span className="phase-badge">Dados reais</span>
       </header>
 
       <ModuleState {...state} />
