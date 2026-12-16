@@ -93,6 +93,10 @@ async function claimJobs(db: SupabaseClient, limit: number): Promise<SyncJobRow[
     .from("sheet_sync_queue")
     .select("*")
     .eq("destination", "crm")
+    // Só leads têm escrita implementada na planilha hoje. Jobs de contrato
+    // (aba Contratos Fechados) e financeiro ficam pendentes na fila, sem
+    // loop de erro, até o mapeamento dessas abas ser ligado.
+    .eq("entity", "lead")
     .or(
       `status.eq.pending,and(status.eq.error,next_retry_at.lte.${nowIso}),` +
       `and(status.eq.error,next_retry_at.is.null),and(status.eq.processing,updated_at.lt.${staleIso})`,
@@ -138,7 +142,7 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
     throw new Error("Lead sem ID do Lead (external_lead_id): não dá para localizar na planilha sem duplicar.");
   }
   const [calledByName, prospectedByName] = await Promise.all([
-    personName(db, lead.contacted_by ?? lead.assigned_to),
+    personName(db, lead.contacted_by), // quem chamou; reserva (assigned_to) não é contato
     personName(db, lead.prospected_by),
   ]);
   return {
