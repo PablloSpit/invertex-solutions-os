@@ -1,0 +1,23 @@
+name: Tarefa
+description: Nova tarefa do InVertex Solutions OS
+title: "[tarefa] "
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+    validations:
+      required: true
+  - type: textarea
+    id: aceite
+    attributes:
+      label: Critérios de aceite
+    validations:
+      required: true
+  - type: checkboxes
+    id: seguranca
+    attributes:
+      label: Segurança
+      options:
+        - label: Não colar segredos, dados reais ou links editáveis de planilhas nesta issue
+          required: true
