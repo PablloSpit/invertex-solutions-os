@@ -72,7 +72,15 @@ export interface FinanceSettingsValue extends FinanceSettings {
 const percentOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
 
-/** Lê o JSON de settings.finance sem inventar percentual: ausente = [DEFINIR]. */
+/** Valor em R$ (reserva/meta): sem teto de 100 — 500 e 1000 são válidos. */
+const amountOrNull = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+
+/**
+ * Lê o JSON de settings.finance sem inventar valor: ausente = [DEFINIR].
+ * Reserva atual é cashReserveAmount (R$); cashReservePercent é o formato
+ * antigo, lido só para a divisão tratar como % até regravar em R$.
+ */
 export function parseFinanceSettings(value: unknown): FinanceSettingsValue {
   const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const sharesRaw = (raw.profitSharePercent && typeof raw.profitSharePercent === "object"
@@ -84,8 +92,9 @@ export function parseFinanceSettings(value: unknown): FinanceSettingsValue {
   return {
     profitSharePercent,
     commissionPercent: percentOrNull(raw.commissionPercent),
+    cashReserveAmount: amountOrNull(raw.cashReserveAmount),
     cashReservePercent: percentOrNull(raw.cashReservePercent),
-    monthlyGoal: typeof raw.monthlyGoal === "number" && raw.monthlyGoal > 0 ? raw.monthlyGoal : null,
+    monthlyGoal: typeof raw.monthlyGoal === "number" && Number.isFinite(raw.monthlyGoal) && raw.monthlyGoal > 0 ? raw.monthlyGoal : null,
   };
 }
 

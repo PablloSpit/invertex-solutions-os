@@ -78,3 +78,204 @@ export function cancelTask(task: MuseTask): Result<MuseTask> {
   if (task.status !== "queued") return err("Somente tarefa ainda na fila pode ser cancelada.");
   return ok({ ...task, status: "cancelled" });
 }
+
+/** Regras próprias de cada fonte, resumidas para a aba da fonte no Buscar. */
+export const SEARCH_SOURCE_DETAILS: Record<SearchSource, string[]> = {
+  google_maps: [
+    "Comércios locais da cidade/estado informados, com telefone ou contato confirmado.",
+    "Só entra negócio com atividade recente (≤7 dias); sem data ou inativo é descartado antes do lote.",
+    "Prioridade para quem não tem site ou tem presença fraca no Maps.",
+    "Oferta de otimização do Google Maps e placas NFC somente em São José dos Campos e Jacareí; nas demais cidades, foco em sites.",
+  ],
+  instagram: [
+    "Perfil comercial ativo nos últimos 7 dias; inativo ou sem data é descartado.",
+    "Prioridade para perfil sem link na bio (sem site) e com contato: telefone, e-mail ou direct aberto.",
+    "Nada de disparo em massa: o contato é manual, pelo canal de origem, em horário comercial.",
+  ],
+  threads: [
+    "Posts por nicho e cidade, de perfil ativo nos últimos 7 dias.",
+    "Contato pelo Instagram do mesmo usuário (telefone, e-mail ou direct); sem contato, não entra.",
+    "Prioridade para quem não tem site/link na bio.",
+  ],
+  facebook: [
+    "Somente páginas e grupos públicos; grupo privado só se já for membro — nunca entrar em grupo nem postar oferta nele.",
+    "Somente postagem do próprio dono falando da loja/produto/serviço nas últimas 48 horas.",
+    "Sem site/link e com contato confirmado; sem DM em massa.",
+  ],
+  google: [
+    "Busca web por nicho e região, com filtros de atividade (≤7 dias), contato e duplicidade.",
+    "Prioridade para negócio sem site ou com site fraco/incompleto.",
+    "Resultado sem contato confirmado não entra no lote.",
+  ],
+};
+
+/** Regras comuns a todas as fontes (valem em qualquer aba). */
+export const SEARCH_COMMON_RULES: string[] = [
+  "Quantidade de 1 a 30 por fonte, sem somar entre fontes.",
+  "Anti-repetição total: quem já existe no sistema (telefone, e-mail, Instagram, site ou empresa+cidade, em qualquer status) nunca volta em busca nova.",
+  "Nenhum lead entra aprovado automaticamente: o lote volta aguardando aprovação manual e nada é enviado pela busca.",
+  "Aprovar/descartar fica bloqueado enquanto houver tarefa do lote na fila ou em execução.",
+];
+
+// ------------------------------------------------------------- programar (07h)
+/**
+ * Agendamento recorrente gravado em public.scheduled_searches (migration 001):
+ * sources[], nicho/região, quantity_per_source 1–30, run_time (padrão 07:00),
+ * timezone America/Sao_Paulo, is_active. Não há coluna scheduled_for em
+ * search_tasks; quem materializa o agendamento em tarefas é a rotina das 07h.
+ */
+export interface ScheduledSearchInput {
+  source: SearchSource;
+  niche: string;
+  country: string;
+  state?: string;
+  city: string;
+  quantity: number;
+  runTime: string; // "HH:MM"
+}
+
+export interface ScheduledSearch {
+  id: string;
+  sources: SearchSource[];
+  niche: string | null;
+  country: string | null;
+  state: string | null;
+  city: string | null;
+  quantityPerSource: number;
+  runTime: string;
+  timezone: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+const RUN_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function validateScheduledSearch(input: ScheduledSearchInput): string | null {
+  if (!SEARCH_SOURCES.some((s) => s.id === input.source)) return "Fonte inválida.";
+  if (!input.niche.trim()) return "Informe o nicho do agendamento.";
+  if (!input.country.trim()) return "Informe o país do agendamento.";
+  if (!input.city.trim()) return "Informe a cidade do agendamento.";
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 30) {
+    return "Quantidade deve ser de 1 a 30 por fonte.";
+  }
+  if (!RUN_TIME_RE.test(input.runTime)) return "Horário deve ser HH:MM (padrão 07:00).";
+  return null;
+}
+
+/** Linha pronta para insert em scheduled_searches (uma fonte por agendamento). */
+export function buildScheduledSearchRow(input: ScheduledSearchInput, createdBy: string) {
+  return {
+    label: `${SEARCH_SOURCES.find((s) => s.id === input.source)?.label ?? input.source} · ${input.niche.trim()} · ${input.city.trim()}`,
+    sources: [input.source],
+    niche: input.niche.trim(),
+    country: input.country.trim(),
+    state: input.state?.trim() || null,
+    city: input.city.trim(),
+    quantity_per_source: input.quantity,
+    run_time: input.runTime,
+    timezone: "America/Sao_Paulo",
+    is_active: true,
+    created_by: createdBy,
+  };
+}
+
+export function mapScheduledSearchRow(row: {
+  id: string; sources: string[] | null; niche: string | null; country: string | null;
+  state: string | null; city: string | null; quantity_per_source: number;
+  run_time: string; timezone: string; is_active: boolean; created_at: string;
+}): ScheduledSearch {
+  const valid = new Set(SEARCH_SOURCES.map((s) => s.id));
+  return {
+    id: row.id,
+    sources: (row.sources ?? []).filter((s): s is SearchSource => valid.has(s as SearchSource)),
+    niche: row.niche,
+    country: row.country,
+    state: row.state,
+    city: row.city,
+    quantityPerSource: row.quantity_per_source,
+    runTime: (row.run_time ?? "07:00").slice(0, 5),
+    timezone: row.timezone,
+    isActive: row.is_active,
+    createdAt: row.created_at,
+  };
+}
+
+/** Próxima execução de um horário diário em America/Sao_Paulo, como Date (UTC). */
+export function nextScheduledRun(runTime: string, now: Date): Date {
+  const [hour, minute] = runTime.split(":").map(Number);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  // Parede de São Paulo "agora" expressa como se fosse UTC, para medir o offset.
+  const wallNowAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second"));
+  const offsetMs = wallNowAsUtc - Math.floor(now.getTime() / 1000) * 1000;
+  let candidateWall = Date.UTC(get("year"), get("month") - 1, get("day"), hour, minute);
+  if (candidateWall <= wallNowAsUtc) candidateWall += 24 * 60 * 60 * 1000;
+  return new Date(candidateWall - offsetMs);
+}
+
+// ------------------------------------------------- lote/fila por fonte (abas)
+export interface SourceTabTask { batchId: string | null; source: SearchSource | null; status: TaskStatus }
+export interface SourceTabLead { batchId?: string; source: string }
+export interface SourceTabBatch { id: string }
+
+export interface BatchForSource {
+  batchId: string;
+  /** Leads aguardando desta fonte no lote. */
+  sourceLeadCount: number;
+  /** Leads aguardando de outras fontes no mesmo lote (lote antigo multi-fonte). */
+  otherLeadCount: number;
+  /** Fontes com tarefa neste lote. */
+  taskSources: SearchSource[];
+}
+
+/**
+ * Lotes que pertencem à aba de uma fonte: têm tarefa da fonte ou lead
+ * aguardando da fonte. Aprovar/descartar continua valendo para o lote
+ * inteiro (trava existente) — por isso otherLeadCount é exposto para aviso.
+ */
+export function batchesForSource(
+  tasks: SourceTabTask[],
+  batches: SourceTabBatch[],
+  pendingLeads: SourceTabLead[],
+  source: SearchSource,
+): BatchForSource[] {
+  const byId = new Map<string, BatchForSource>();
+  const ensure = (batchId: string) => {
+    let entry = byId.get(batchId);
+    if (!entry) {
+      entry = { batchId, sourceLeadCount: 0, otherLeadCount: 0, taskSources: [] };
+      byId.set(batchId, entry);
+    }
+    return entry;
+  };
+  for (const task of tasks) {
+    if (!task.batchId || !task.source) continue;
+    const entry = ensure(task.batchId);
+    if (!entry.taskSources.includes(task.source)) entry.taskSources.push(task.source);
+  }
+  for (const lead of pendingLeads) {
+    if (!lead.batchId) continue;
+    const entry = ensure(lead.batchId);
+    if (lead.source === source) entry.sourceLeadCount += 1;
+    else entry.otherLeadCount += 1;
+  }
+  const belongs = (entry: BatchForSource) =>
+    entry.taskSources.includes(source) || entry.sourceLeadCount > 0;
+  const ordered: BatchForSource[] = [];
+  const seen = new Set<string>();
+  for (const batch of batches) {
+    const entry = byId.get(batch.id);
+    if (entry && belongs(entry) && !seen.has(batch.id)) {
+      ordered.push(entry);
+      seen.add(batch.id);
+    }
+  }
+  for (const entry of byId.values()) {
+    if (!seen.has(entry.batchId) && belongs(entry)) ordered.push(entry);
+  }
+  return ordered;
+}

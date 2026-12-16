@@ -1,17 +1,67 @@
 import { err, ok, roundMoney, type Result } from "./types.ts";
 
-/** Percentuais ainda não definidos pelos sócios: null = [DEFINIR], nunca inventado. */
+/**
+ * Configuração financeira dos sócios: null = [DEFINIR], nunca inventado.
+ * A reserva de caixa é um VALOR FIXO em R$ (cashReserveAmount) — ex.: 500.
+ * cashReservePercent é só o formato antigo gravado: se só houver %, a
+ * divisão trata como percentual até as Configurações regravarem em R$.
+ */
 export interface FinanceSettings {
   profitSharePercent: Record<string, number | null>;
   commissionPercent: number | null;
-  cashReservePercent: number | null;
+  /** Reserva de caixa em R$ (valor fixo, sem teto de 100). */
+  cashReserveAmount: number | null;
+  /** Legado: reserva antiga em %. Ignorado quando cashReserveAmount existe. */
+  cashReservePercent?: number | null;
 }
 
 export const UNDEFINED_FINANCE_SETTINGS: FinanceSettings = {
   profitSharePercent: {},
   commissionPercent: null,
+  cashReserveAmount: null,
   cashReservePercent: null,
 };
+
+export type FinanceSettingsField =
+  | "pablo" | "matheus" | "commission" | "reserve" | "goal" | "profitTotal";
+
+/**
+ * Validação por campo das Configurações financeiras (erro aparece no campo,
+ * não um erro genérico). Vazio (null) é [DEFINIR] e não é erro. Reserva e
+ * meta são valores em R$: 500 e 1000 são válidos, sem teto percentual.
+ */
+export function validateFinanceSettings(input: {
+  profitSharePercent: Record<string, number | null>;
+  commissionPercent: number | null;
+  cashReserveAmount: number | null;
+  monthlyGoal?: number | null;
+}): Partial<Record<FinanceSettingsField, string>> {
+  const errors: Partial<Record<FinanceSettingsField, string>> = {};
+  const percent = (field: FinanceSettingsField, label: string, value: number | null | undefined) => {
+    if (value == null) return;
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      errors[field] = `${label} deve ser um percentual entre 0 e 100, ou vazio ([DEFINIR]).`;
+    }
+  };
+  percent("pablo", "Lucro — Pablo", input.profitSharePercent.Pablo);
+  percent("matheus", "Lucro — Matheus", input.profitSharePercent.Matheus);
+  percent("commission", "Comissão", input.commissionPercent);
+  if (input.cashReserveAmount != null
+      && (!Number.isFinite(input.cashReserveAmount) || input.cashReserveAmount < 0)) {
+    errors.reserve = "Reserva de caixa é um valor em R$ (ex.: 500), zero ou maior, ou vazio ([DEFINIR]).";
+  }
+  if (input.monthlyGoal != null
+      && (!Number.isFinite(input.monthlyGoal) || input.monthlyGoal <= 0)) {
+    errors.goal = "Meta mensal é um valor em R$ maior que zero (ex.: 1000), ou vazio ([DEFINIR]).";
+  }
+  const pablo = input.profitSharePercent.Pablo;
+  const matheus = input.profitSharePercent.Matheus;
+  if (pablo != null && matheus != null && Number.isFinite(pablo) && Number.isFinite(matheus)
+      && !errors.pablo && !errors.matheus && Math.abs(pablo + matheus - 100) > 0.01) {
+    errors.profitTotal = `Percentuais de lucro somam ${pablo + matheus}%, precisam somar 100%.`;
+  }
+  return errors;
+}
 
 /** Gross-up: preço cobrado para receber `netAmount` após taxa percentual da operadora. */
 export function grossUp(netAmount: number, feePercent: number): Result<number> {
@@ -53,18 +103,42 @@ export function roas(revenue: number, adSpend: number): number | null {
   return roundMoney(revenue / adSpend);
 }
 
+export interface ProfitSplit {
+  distributable: number;
+  /** Valor efetivamente separado para a reserva nesta divisão. */
+  reserve: number;
+  /** "amount" = valor fixo em R$; "percent-legacy" = % antigo ainda não regravado. */
+  reserveMode: "amount" | "percent-legacy";
+  /** Valor configurado: R$ no modo amount, % no modo percent-legacy. */
+  reserveConfigured: number;
+  shares: Record<string, number>;
+}
+
 /**
  * Divisão de lucro do mês: receita líquida − custos − comissões − reserva,
  * dividida pelos percentuais definidos. Sem percentuais definidos, não calcula.
+ * Reserva em R$ é separada até o limite da base (não deixa distribuível
+ * negativo só por causa da reserva); % antigo só vale se não houver valor.
  */
 export function profitSplit(input: {
   netRevenue: number;
   costs: number;
   commissions: number;
   settings: FinanceSettings;
-}): Result<{ distributable: number; reserve: number; shares: Record<string, number> }> {
+}): Result<ProfitSplit> {
   const { settings } = input;
-  if (settings.cashReservePercent === null) return err("Reserva de caixa ainda [DEFINIR].");
+  const amount = settings.cashReserveAmount ?? null;
+  const legacyPercent = settings.cashReservePercent ?? null;
+  if (amount === null && legacyPercent === null) {
+    return err("Reserva de caixa (R$) ainda [DEFINIR].");
+  }
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+    return err("Reserva de caixa (R$) inválida: informe um valor zero ou maior.");
+  }
+  if (amount === null && legacyPercent !== null
+      && (!Number.isFinite(legacyPercent) || legacyPercent < 0 || legacyPercent > 100)) {
+    return err("Reserva de caixa antiga (%) inválida: regrave em R$ nas Configurações.");
+  }
   const entries = Object.entries(settings.profitSharePercent);
   if (entries.length === 0 || entries.some(([, v]) => v === null)) {
     return err("Percentuais de lucro dos sócios ainda [DEFINIR].");
@@ -74,13 +148,17 @@ export function profitSplit(input: {
     return err(`Percentuais de lucro somam ${totalPercent}%, precisam somar 100%.`);
   }
   const base = roundMoney(input.netRevenue - input.costs - input.commissions);
-  const reserve = roundMoney(Math.max(0, base) * (settings.cashReservePercent / 100));
+  const reserveMode = amount !== null ? "amount" as const : "percent-legacy" as const;
+  const reserveConfigured = amount !== null ? amount : (legacyPercent as number);
+  const reserve = amount !== null
+    ? roundMoney(Math.min(amount, Math.max(0, base)))
+    : roundMoney(Math.max(0, base) * ((legacyPercent as number) / 100));
   const distributable = roundMoney(base - reserve);
   const shares: Record<string, number> = {};
   for (const [person, percent] of entries) {
     shares[person] = roundMoney(distributable * ((percent as number) / 100));
   }
-  return ok({ distributable, reserve, shares });
+  return ok({ distributable, reserve, reserveMode, reserveConfigured, shares });
 }
 
 export function goalProgress(current: number, target: number | null): number | null {
