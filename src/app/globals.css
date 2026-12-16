@@ -350,3 +350,9 @@ img,svg,video{max-width:100%}
 table{display:block;overflow-x:auto}
 @media (max-width:1100px){.grid,.cards,.kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important}}
 @media (max-width:640px){.install-app-btn{padding:13px}h1{font-size:clamp(26px,8vw,36px)}}
+
+/* PWA: aviso discreto de nova versão (sem reinstalar o aplicativo) */
+.pwa-update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:10px 12px 10px 16px;border-radius:999px;background:#0A1628;color:#fff;box-shadow:0 14px 36px rgba(10,22,40,.35);font-size:14px;font-weight:600}
+.pwa-update-btn{border:0;border-radius:999px;background:#0057FF;color:#fff;font-weight:700;padding:9px 16px;cursor:pointer;font-family:inherit}
+.pwa-update-close{border:0;background:transparent;color:#c7d3e6;font-weight:600;padding:9px 6px;cursor:pointer;font-family:inherit}
+@media (max-width:480px){.pwa-update{left:12px;right:12px;transform:none;justify-content:space-between}}
