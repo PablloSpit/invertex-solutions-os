@@ -182,3 +182,177 @@ export function summarizeAttribution(
     hasData: rows.length > 0,
   };
 }
+
+// ------------------------------------------------- séries no tempo (gráficos)
+export interface DayBucket {
+  /** Dia AAAA-MM-DD em America/Sao_Paulo. */
+  day: string;
+  /** Rótulo curto dd/MM. */
+  label: string;
+  leads: number;
+  contacts: number;
+  sales: number;
+  salesAmount: number;
+}
+
+export interface TimedContract {
+  created_at: string;
+  status: string;
+  total_amount: number | null;
+}
+
+/**
+ * Últimos N dias (SP): leads que entraram (createdAt), contatos registrados
+ * (lastContactAt) e contratos fechados/gerados. Registro sem data válida
+ * simplesmente não entra na série — nenhum ponto é inventado.
+ */
+export function buildTimeSeries(
+  leads: Lead[], contracts: TimedContract[], nowIso: string, days = 14,
+): DayBucket[] {
+  const today = saoPauloDay(nowIso);
+  if (!today || days < 1) return [];
+  const buckets: DayBucket[] = [];
+  const byDay = new Map<string, DayBucket>();
+  const base = new Date(`${today}T12:00:00Z`).getTime();
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const day = new Date(base - i * 86_400_000).toISOString().slice(0, 10);
+    const bucket: DayBucket = {
+      day, label: `${day.slice(8, 10)}/${day.slice(5, 7)}`,
+      leads: 0, contacts: 0, sales: 0, salesAmount: 0,
+    };
+    buckets.push(bucket);
+    byDay.set(day, bucket);
+  }
+  for (const lead of leads) {
+    const created = lead.createdAt ? saoPauloDay(lead.createdAt) : null;
+    if (created && byDay.has(created)) byDay.get(created)!.leads += 1;
+    const contact = lead.lastContactAt ? saoPauloDay(lead.lastContactAt) : null;
+    if (contact && byDay.has(contact)) byDay.get(contact)!.contacts += 1;
+  }
+  for (const contract of contracts) {
+    if (contract.status === "cancelado") continue;
+    const day = saoPauloDay(contract.created_at);
+    if (day && byDay.has(day)) {
+      const bucket = byDay.get(day)!;
+      bucket.sales += 1;
+      bucket.salesAmount += contract.total_amount ?? 0;
+    }
+  }
+  return buckets;
+}
+
+// ------------------------------------------------------- financeiro do painel
+export interface TimedPayment {
+  amount: number;
+  net_amount: number | null;
+  status: string;
+  due_date: string | null;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface FinanceKpis {
+  /** Recebido (parcelas pagas, líquido quando gravado). */
+  received: number;
+  paidCount: number;
+  /** A receber (parcelas pendentes/atrasadas). */
+  receivable: number;
+  pendingCount: number;
+  overdueCount: number;
+  /** Vendas do mês corrente (SP): contratos não cancelados e valor total. */
+  salesThisMonth: number;
+  salesAmountThisMonth: number;
+  /** Recebido no mês corrente (SP), para a meta mensal. */
+  receivedThisMonth: number;
+  hasData: boolean;
+}
+
+export function summarizeFinanceKpis(
+  payments: TimedPayment[], contracts: TimedContract[], nowIso: string,
+): FinanceKpis {
+  const today = saoPauloDay(nowIso);
+  const month = today?.slice(0, 7) ?? "";
+  const kpis: FinanceKpis = {
+    received: 0, paidCount: 0, receivable: 0, pendingCount: 0, overdueCount: 0,
+    salesThisMonth: 0, salesAmountThisMonth: 0, receivedThisMonth: 0,
+    hasData: payments.length > 0 || contracts.length > 0,
+  };
+  for (const payment of payments) {
+    if (payment.status === "pago" || payment.status === "paid") {
+      const value = payment.net_amount ?? payment.amount;
+      kpis.received += value;
+      kpis.paidCount += 1;
+      const paidDay = payment.paid_at ? saoPauloDay(payment.paid_at) : null;
+      if (paidDay && paidDay.startsWith(month)) kpis.receivedThisMonth += value;
+    } else if (payment.status !== "cancelado" && payment.status !== "cancelled") {
+      kpis.receivable += payment.amount;
+      kpis.pendingCount += 1;
+      if (today && payment.due_date && payment.due_date.slice(0, 10) < today) {
+        kpis.overdueCount += 1;
+      }
+    }
+  }
+  for (const contract of contracts) {
+    if (contract.status === "cancelado") continue;
+    const day = saoPauloDay(contract.created_at);
+    if (day && day.startsWith(month)) {
+      kpis.salesThisMonth += 1;
+      kpis.salesAmountThisMonth += contract.total_amount ?? 0;
+    }
+  }
+  return kpis;
+}
+
+// ------------------------------------------------------------------- donut
+/** Paleta do donut: azuis da marca + cinza-azulado + branco. Sem cor nova. */
+export const DONUT_COLORS = [
+  "#0057FF", "#5B93FF", "#9DC2FF", "#5B6B82", "#C7D3E6", "#FFFFFF",
+] as const;
+
+export interface DonutSegment {
+  key: string;
+  total: number;
+  percent: number;
+  color: string;
+  /** Fração acumulada antes deste segmento (0–1), para desenhar o arco. */
+  offset: number;
+}
+
+export function buildDonutSegments(
+  entries: { source: string; total: number }[],
+): DonutSegment[] {
+  const total = entries.reduce((sum, e) => sum + e.total, 0);
+  if (total <= 0) return [];
+  let acc = 0;
+  return entries.map((entry, index) => {
+    const fraction = entry.total / total;
+    const segment: DonutSegment = {
+      key: entry.source,
+      total: entry.total,
+      percent: Math.round(fraction * 1000) / 10,
+      color: DONUT_COLORS[index % DONUT_COLORS.length],
+      offset: acc,
+    };
+    acc += fraction;
+    return segment;
+  });
+}
+
+// --------------------------------------------------------------------- meta
+export interface GoalProgress {
+  goal: number;
+  achieved: number;
+  percent: number;
+}
+
+/** Meta só existe quando definida em Configurações; sem meta, null. */
+export function goalProgress(
+  monthlyGoal: number | null | undefined, receivedThisMonth: number,
+): GoalProgress | null {
+  if (!monthlyGoal || monthlyGoal <= 0) return null;
+  return {
+    goal: monthlyGoal,
+    achieved: receivedThisMonth,
+    percent: Math.min(100, Math.round((receivedThisMonth / monthlyGoal) * 1000) / 10),
+  };
+}
