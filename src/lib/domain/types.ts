@@ -36,6 +36,9 @@ export interface Lead {
   lastRefusalAt?: string | null;
   /** Quando o lead entrou no sistema (created_at); ausente = sem data conhecida. */
   createdAt?: string | null;
+  notes?: string | null;
+  /** Marcadores extras (ex.: origem_nfc, avaliacoes, nota do Google Maps). */
+  otherLinks?: Record<string, unknown> | null;
 }
 
 export interface SearchBatch {
