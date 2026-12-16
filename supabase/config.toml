@@ -1,0 +1,28 @@
+# Configuração local do Supabase CLI. Sem segredos: valores reais vêm do painel/cofre.
+project_id = "invertex-solutions-os"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = false
+
+# Google OAuth é configurado no painel do Supabase (Auth > Providers > Google)
+# com Client ID/Secret do Google Cloud guardados fora do repositório.
+[auth.external.google]
+enabled = false
