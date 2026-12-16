@@ -26,6 +26,8 @@ export interface Lead {
   batchId?: string;
   assignedTo?: string | null;
   claimedAt?: string | null;
+  externalLeadId?: string | null;
+  version?: number;
   attempts: number;
   lastContactAt?: string | null;
   nextContactAt?: string | null;
