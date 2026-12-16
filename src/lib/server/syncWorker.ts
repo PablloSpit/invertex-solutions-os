@@ -10,42 +10,43 @@ import {
   type SheetLeadState,
 } from "@/lib/domain/sheetSync";
 import { retryDelaySeconds } from "@/lib/domain/sync";
-import { GoogleSheetsClient, parseServiceAccount } from "./googleSheets";
+import { resolveSheetsTransport, type SheetsTransport } from "./googleSheets";
 
 /**
  * Worker sistema → planilha CRM. Consome public.sheet_sync_queue com
- * service_role (somente servidor) e escreve na planilha via service account.
- * Sem env completa, devolve "não configurado" — nunca finge sincronização.
+ * service_role (somente servidor) e escreve na planilha pelo transporte
+ * configurado: Apps Script do dono da planilha (preferencial) ou Sheets
+ * API com service account. Sem env completa, devolve "não configurado" —
+ * nunca finge sincronização.
  */
 
 export interface SyncWorkerConfig {
   supabaseUrl: string;
   serviceRoleKey: string;
-  spreadsheetId: string;
-  serviceAccountJson: string;
+  transport: SheetsTransport;
+  transportKind: "apps-script" | "service-account";
 }
 
 export function readSyncWorkerConfig(): { config?: SyncWorkerConfig; missing: string[] } {
-  const values: Record<string, string | undefined> = {
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-    GOOGLE_SHEETS_CRM_ID: process.env.GOOGLE_SHEETS_CRM_ID,
-    GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON,
-  };
-  const missing = Object.entries(values)
-    .filter(([, value]) => !value?.trim() || value.includes("exemplo.supabase.co"))
-    .map(([name]) => name);
-  if (!missing.includes("GOOGLE_SERVICE_ACCOUNT_JSON") && !parseServiceAccount(values.GOOGLE_SERVICE_ACCOUNT_JSON)) {
-    missing.push("GOOGLE_SERVICE_ACCOUNT_JSON (JSON inválido ou sem client_email/private_key)");
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const missing: string[] = [];
+  if (!supabaseUrl?.trim() || supabaseUrl.includes("exemplo.supabase.co")) {
+    missing.push("NEXT_PUBLIC_SUPABASE_URL");
   }
-  if (missing.length > 0) return { missing };
+  if (!serviceRoleKey?.trim()) missing.push("SUPABASE_SERVICE_ROLE_KEY");
+
+  const resolved = resolveSheetsTransport(process.env);
+  missing.push(...resolved.missing);
+
+  if (missing.length > 0 || !resolved.transport || !resolved.kind) return { missing };
   return {
     missing,
     config: {
-      supabaseUrl: values.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-      serviceRoleKey: values.SUPABASE_SERVICE_ROLE_KEY!.trim(),
-      spreadsheetId: values.GOOGLE_SHEETS_CRM_ID!.trim(),
-      serviceAccountJson: values.GOOGLE_SERVICE_ACCOUNT_JSON!,
+      supabaseUrl: supabaseUrl!.trim(),
+      serviceRoleKey: serviceRoleKey!.trim(),
+      transport: resolved.transport,
+      transportKind: resolved.kind,
     },
   };
 }
@@ -168,7 +169,7 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
  * novo. Duplicidade pré-existente: mantém a aba de destino e remove as
  * cópias das outras abas (um lead em uma aba só).
  */
-async function syncLeadToSheet(sheets: GoogleSheetsClient, state: SheetLeadState): Promise<"done" | "skipped"> {
+async function syncLeadToSheet(sheets: SheetsTransport, state: SheetLeadState): Promise<"done" | "skipped"> {
   const targetTab = tabForStatus(state.status);
   if (!targetTab) return "skipped"; // aguardando aprovação não entra na CRM
 
@@ -211,12 +212,9 @@ async function syncLeadToSheet(sheets: GoogleSheetsClient, state: SheetLeadState
   // Remove cópias fora da aba de destino (depois do destino gravado).
   // De baixo para cima para não deslocar índices dentro da mesma aba.
   if (elsewhere.length > 0) {
-    const ids = await sheets.sheetIds();
     const sorted = [...elsewhere].sort((a, b) => b.rowIndex - a.rowIndex);
     for (const copy of sorted) {
-      const sheetId = ids.get(copy.tab);
-      if (sheetId === undefined) throw new Error(`Aba "${copy.tab}" não encontrada para concluir o move.`);
-      await sheets.deleteRow(sheetId, copy.rowIndex);
+      await sheets.deleteRow(copy.tab, copy.rowIndex);
     }
   }
   return "done";
@@ -228,7 +226,7 @@ export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncPr
     return { configured: false, missing, claimed: 0, done: 0, failed: 0, skipped: 0, errors: [] };
   }
   const db = adminClient(config);
-  const sheets = new GoogleSheetsClient(parseServiceAccount(config.serviceAccountJson)!, config.spreadsheetId);
+  const sheets = config.transport;
 
   const jobs = await claimJobs(db, Math.min(limit, MAX_JOBS_PER_RUN));
   const result: SyncProcessResult = {

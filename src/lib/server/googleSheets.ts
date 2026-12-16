@@ -1,11 +1,36 @@
 import { createSign } from "node:crypto";
 
 /**
- * Cliente mínimo da Google Sheets API com service account (somente servidor).
- * Sem dependência nova: JWT RS256 assinado com node:crypto + fetch.
- * A credencial vive em GOOGLE_SERVICE_ACCOUNT_JSON (env de servidor);
- * nunca é exposta ao cliente nem gravada no repositório.
+ * Transportes sistema → planilha CRM (somente servidor), em ordem de
+ * preferência:
+ *
+ * 1. Google Apps Script (GOOGLE_APPS_SCRIPT_URL + GOOGLE_APPS_SCRIPT_SECRET):
+ *    POST JSON { secret, action, ... } para o Web App implantado pelo dono
+ *    da planilha (spreadsheet/apps-script/Code.gs), que executa como ele.
+ *    É a alternativa quando a política da organização Google bloqueia criar
+ *    chave de service account (iam.disableServiceAccountKeyCreation).
+ * 2. Google Sheets API direta com service account
+ *    (GOOGLE_SERVICE_ACCOUNT_JSON + GOOGLE_SHEETS_CRM_ID): JWT RS256
+ *    assinado com node:crypto + fetch, sem dependência nova.
+ *
+ * Credenciais vivem só em env de servidor; nunca são expostas ao cliente
+ * nem gravadas no repositório.
  */
+
+/** Operações que o worker precisa, iguais nos dois transportes. */
+export interface SheetsTransport {
+  /** Valores crus das abas pedidas, indexados pelo nome da aba. */
+  readTabs(tabs: readonly string[]): Promise<Map<string, string[][]>>;
+  /** Edita células pontuais em notação A1 com aba ('Leads Frios'!C5). */
+  updateCells(updates: { range: string; values: string[][] }[]): Promise<void>;
+  /** Acrescenta uma linha ao fim da aba. */
+  appendRow(tab: string, row: string[]): Promise<void>;
+  /**
+   * Remove a linha de origem (índice zero-based) depois que o lead já
+   * existe na aba de destino — segundo passo do move, nunca exclusão solta.
+   */
+  deleteRow(tab: string, rowIndexZeroBased: number): Promise<void>;
+}
 
 export interface ServiceAccount {
   client_email: string;
@@ -65,11 +90,14 @@ async function accessToken(account: ServiceAccount): Promise<string> {
   return data.access_token;
 }
 
-export class GoogleSheetsClient {
-  constructor(
-    private readonly account: ServiceAccount,
-    private readonly spreadsheetId: string,
-  ) {}
+export class GoogleSheetsClient implements SheetsTransport {
+  private readonly account: ServiceAccount;
+  private readonly spreadsheetId: string;
+
+  constructor(account: ServiceAccount, spreadsheetId: string) {
+    this.account = account;
+    this.spreadsheetId = spreadsheetId;
+  }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const token = await accessToken(this.account);
@@ -137,7 +165,9 @@ export class GoogleSheetsClient {
    * É o segundo passo do move (um lead em uma aba só); o lead nunca some:
    * a cópia de destino é gravada e conferida antes desta chamada.
    */
-  async deleteRow(sheetId: number, rowIndexZeroBased: number): Promise<void> {
+  async deleteRow(tab: string, rowIndexZeroBased: number): Promise<void> {
+    const sheetId = (await this.sheetIds()).get(tab);
+    if (sheetId === undefined) throw new Error(`Aba "${tab}" não encontrada para concluir o move.`);
     await this.request(":batchUpdate", {
       method: "POST",
       body: JSON.stringify({
@@ -154,4 +184,148 @@ export class GoogleSheetsClient {
       }),
     });
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Transporte Google Apps Script (Web App do dono da planilha)         */
+/* ------------------------------------------------------------------ */
+
+export interface AppsScriptConfig {
+  url: string;
+  secret: string;
+}
+
+export type AppsScriptAction = "readTab" | "updateCells" | "appendRow" | "deleteRow";
+
+/** Corpo do POST para o Web App: segredo + ação + parâmetros da ação. */
+export function buildAppsScriptPayload(
+  secret: string,
+  action: AppsScriptAction,
+  params: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return { secret, action, ...params };
+}
+
+type FetchFn = typeof fetch;
+
+export class AppsScriptSheetsClient implements SheetsTransport {
+  private readonly config: AppsScriptConfig;
+  private readonly fetchFn: FetchFn;
+
+  constructor(config: AppsScriptConfig, fetchFn: FetchFn = fetch) {
+    this.config = config;
+    this.fetchFn = fetchFn;
+  }
+
+  private async call<T>(action: AppsScriptAction, params: Record<string, unknown> = {}): Promise<T> {
+    let response: Response;
+    try {
+      response = await this.fetchFn(this.config.url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(buildAppsScriptPayload(this.config.secret, action, params)),
+        // O Web App responde com redirect para script.googleusercontent.com;
+        // o fetch segue e entrega o JSON final.
+        redirect: "follow",
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Apps Script inacessível na ação ${action}: ${detail}`);
+    }
+    const text = await response.text().catch(() => "");
+    let data: { ok?: unknown; result?: T; error?: unknown } | null = null;
+    try {
+      data = JSON.parse(text) as { ok?: unknown; result?: T; error?: unknown };
+    } catch {
+      data = null;
+    }
+    if (!response.ok || !data || data.ok !== true) {
+      const detail = typeof data?.error === "string" && data.error
+        ? data.error
+        : `HTTP ${response.status}, resposta não-JSON (confira a implantação do Web App e o acesso "qualquer pessoa").`;
+      throw new Error(`Apps Script recusou ${action}: ${detail}`);
+    }
+    return data.result as T;
+  }
+
+  async readTabs(tabs: readonly string[]): Promise<Map<string, string[][]>> {
+    const result = new Map<string, string[][]>();
+    // Sequencial: 4 abas, sem rajada contra o Web App.
+    for (const tab of tabs) {
+      const data = await this.call<{ values?: string[][] }>("readTab", { tab });
+      result.set(tab, data?.values ?? []);
+    }
+    return result;
+  }
+
+  async updateCells(updates: { range: string; values: string[][] }[]): Promise<void> {
+    if (updates.length === 0) return;
+    await this.call("updateCells", { updates });
+  }
+
+  async appendRow(tab: string, row: string[]): Promise<void> {
+    await this.call("appendRow", { tab, row });
+  }
+
+  async deleteRow(tab: string, rowIndexZeroBased: number): Promise<void> {
+    await this.call("deleteRow", { tab, rowIndex: rowIndexZeroBased });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Escolha do transporte a partir do ambiente                          */
+/* ------------------------------------------------------------------ */
+
+export interface SheetsTransportResolution {
+  transport?: SheetsTransport;
+  kind?: "apps-script" | "service-account";
+  missing: string[];
+}
+
+/**
+ * Apps Script é preferencial quando URL + segredo estão configurados.
+ * Par parcial (só URL ou só segredo) é erro de configuração explícito —
+ * não cai silenciosamente para a service account. Sem Apps Script, usa a
+ * service account (GOOGLE_SERVICE_ACCOUNT_JSON + GOOGLE_SHEETS_CRM_ID).
+ */
+export function resolveSheetsTransport(
+  env: Record<string, string | undefined>,
+  fetchFn: FetchFn = fetch,
+): SheetsTransportResolution {
+  const appsScriptUrl = env.GOOGLE_APPS_SCRIPT_URL?.trim();
+  const appsScriptSecret = env.GOOGLE_APPS_SCRIPT_SECRET?.trim();
+  if (appsScriptUrl || appsScriptSecret) {
+    const missing: string[] = [];
+    if (!appsScriptUrl) missing.push("GOOGLE_APPS_SCRIPT_URL");
+    else if (!appsScriptUrl.startsWith("https://")) {
+      missing.push("GOOGLE_APPS_SCRIPT_URL (precisa ser a URL https /exec do Web App)");
+    }
+    if (!appsScriptSecret) missing.push("GOOGLE_APPS_SCRIPT_SECRET");
+    if (missing.length > 0) return { missing };
+    return {
+      missing,
+      kind: "apps-script",
+      transport: new AppsScriptSheetsClient(
+        { url: appsScriptUrl!, secret: appsScriptSecret! },
+        fetchFn,
+      ),
+    };
+  }
+
+  const spreadsheetId = env.GOOGLE_SHEETS_CRM_ID?.trim();
+  const account = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+  const missing: string[] = [];
+  if (!spreadsheetId) missing.push("GOOGLE_SHEETS_CRM_ID (ou GOOGLE_APPS_SCRIPT_URL + GOOGLE_APPS_SCRIPT_SECRET)");
+  if (!env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()) {
+    missing.push("GOOGLE_SERVICE_ACCOUNT_JSON (ou GOOGLE_APPS_SCRIPT_URL + GOOGLE_APPS_SCRIPT_SECRET)");
+  } else if (!account) {
+    missing.push("GOOGLE_SERVICE_ACCOUNT_JSON (JSON inválido ou sem client_email/private_key)");
+  }
+  if (missing.length > 0) return { missing };
+  return {
+    missing,
+    kind: "service-account",
+    transport: new GoogleSheetsClient(account!, spreadsheetId!),
+  };
 }

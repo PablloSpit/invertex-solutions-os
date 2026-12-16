@@ -70,15 +70,59 @@ Meta definida por Pabllo: refletir na planilha em segundos em condições
 normais (por evento), com a conferência de 2 horas apenas como rede de
 segurança. Leads aguardando aprovação não entram na CRM antes da aprovação.
 
-## Configuração necessária (uma vez)
+## Transportes para escrever na planilha
 
-1. No Google Cloud (projeto já usado no login Google), ativar a
-   **Google Sheets API** e criar uma **service account** com chave JSON.
+O worker escolhe o transporte em `resolveSheetsTransport`
+(`src/lib/server/googleSheets.ts`), nesta ordem:
+
+1. **Google Apps Script (preferencial)** — `GOOGLE_APPS_SCRIPT_URL` +
+   `GOOGLE_APPS_SCRIPT_SECRET`. O worker envia POST JSON
+   `{ secret, action, ... }` (`readTab`, `updateCells`, `appendRow`,
+   `deleteRow`) para o Web App de `spreadsheet/apps-script/Code.gs`, que
+   executa como o dono da planilha. É a alternativa adotada porque a
+   política da organização Google bloqueou criar chave de service
+   account (`iam.disableServiceAccountKeyCreation`).
+2. **Sheets API com service account** — `GOOGLE_SERVICE_ACCOUNT_JSON` +
+   `GOOGLE_SHEETS_CRM_ID`, só quando o Apps Script não está configurado.
+
+Par parcial do Apps Script (só URL ou só segredo) é erro de configuração
+explícito: as rotas respondem 503 listando o que falta, sem cair
+silenciosamente para a service account.
+
+### Implantação do Apps Script (uma vez, na conta dona da planilha)
+
+1. Em script.google.com, criar um projeto novo e colar o conteúdo de
+   `spreadsheet/apps-script/Code.gs`.
+2. Trocar a constante `SYNC_SECRET` no código implantado por um valor
+   aleatório forte (o placeholder é recusado). O valor real **não** volta
+   para o repositório.
+3. Configurações do projeto → Propriedades do script: adicionar
+   `CRM_SPREADSHEET_ID` com o ID da planilha CRM LEADS PROSPECT. É a
+   única planilha que o script alcança, e só nas 4 abas de leads.
+4. Implantar → Nova implantação → App da Web: executar como **eu (dono
+   da planilha)**, acesso **qualquer pessoa** (a URL pública sem o
+   segredo não executa nada). Autorizar os escopos pedidos.
+5. Copiar a URL `/exec` para `GOOGLE_APPS_SCRIPT_URL` e o segredo para
+   `GOOGLE_APPS_SCRIPT_SECRET` na Vercel (Production e Preview), junto
+   de `SUPABASE_SERVICE_ROLE_KEY` e `CRON_SECRET`. Ver `.env.example`.
+6. Ao alterar o `Code.gs`, implantar **nova versão** da mesma
+   implantação para a URL `/exec` não mudar.
+
+Proteções do script: segredo obrigatório, abas fora da lista recusadas,
+cabeçalho intocável, nenhuma ação de limpar aba/planilha, `deleteRow`
+só como segundo passo do move (destino já gravado pelo worker),
+escritas serializadas com `LockService` e texto começando com `=`
+gravado como texto, nunca como fórmula.
+
+### Alternativa por service account (se a política um dia liberar)
+
+1. No Google Cloud, ativar a **Google Sheets API** e criar uma
+   **service account** com chave JSON.
 2. Compartilhar a planilha CRM LEADS PROSPECT com o `client_email` da
    service account como **editora**.
-3. Na Vercel (Production e Preview), variáveis somente de servidor:
-   `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_SHEETS_CRM_ID`,
-   `GOOGLE_SERVICE_ACCOUNT_JSON` (JSON completo em uma linha) e
-   `CRON_SECRET` (valor aleatório forte). Ver `.env.example`.
-4. Redeploy e teste: marcar um lead como enviado e conferir a linha na
-   planilha em segundos; job em `sheet_sync_queue` deve fechar `done`.
+3. Na Vercel: `GOOGLE_SHEETS_CRM_ID` e `GOOGLE_SERVICE_ACCOUNT_JSON`
+   (JSON completo em uma linha), sem as variáveis do Apps Script.
+
+Depois de qualquer transporte: redeploy e teste marcando um lead como
+enviado, conferindo a linha na planilha em segundos e o job `done` em
+`sheet_sync_queue`.
