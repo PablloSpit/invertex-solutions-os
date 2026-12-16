@@ -1,17 +1,109 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
-import { MOBILE_NAV, NAV_ITEMS } from "@/lib/navigation";
+import { NAV_GROUPS, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+
+const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+    </>
+  ),
+  buscar: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+    </>
+  ),
+  leads: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c.6-3.2 2.9-5 6-5s5.4 1.8 6 5" />
+      <path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.6 15.4c1.9.7 3 2.3 3.4 4.6" />
+    </>
+  ),
+  contratos: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19M9 13h6M9 16.5h6" />
+    </>
+  ),
+  studio: (
+    <>
+      <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" />
+      <path d="m14.5 6.5 3 3" />
+    </>
+  ),
+  projetos: (
+    <>
+      <rect x="3.5" y="4" width="5" height="16" rx="1.6" />
+      <rect x="9.5" y="4" width="5" height="10" rx="1.6" />
+      <rect x="15.5" y="4" width="5" height="13" rx="1.6" />
+    </>
+  ),
+  financeiro: (
+    <>
+      <path d="M4 20h16" />
+      <path d="M7 20v-6M12 20V9M17 20v-9" />
+      <path d="m5 11 5-4 4 2.5L19 5" />
+    </>
+  ),
+  estoque: (
+    <>
+      <path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z" />
+      <path d="m3.5 7.5 8.5 4.5 8.5-4.5M12 12v9" />
+    </>
+  ),
+  usuarios: (
+    <>
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M4 20c.6-3.2 2.9-5 6-5 1.5 0 2.8.4 3.8 1.2" />
+      <path d="M18.5 14v6M15.5 17h6" />
+    </>
+  ),
+  configuracoes: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
+    </>
+  ),
+};
+
+function NavIconSvg({ icon }: { icon: NavIcon }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {ICON_PATHS[icon]}
+    </svg>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen]);
 
   async function signOut() {
     const supabase = createClient();
@@ -22,83 +114,85 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <Link href="/dashboard" className="sidebar-logo" aria-label="InVertex Solutions OS — Dashboard">
-          <Logo />
-        </Link>
-        <nav aria-label="Módulos do sistema">
-          <ul className="nav-list">
-            {NAV_ITEMS.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} className={isActive(item.href) ? "nav-item active" : "nav-item"}
-                  aria-current={isActive(item.href) ? "page" : undefined}>
-                  <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                  <span className="nav-label">{item.label}</span>
-                  <span className="nav-hint">{item.hint}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+      <div
+        className={menuOpen ? "sidebar-overlay visible" : "sidebar-overlay"}
+        aria-hidden="true"
+        onClick={() => setMenuOpen(false)}
+      />
+      <aside className={menuOpen ? "sidebar open" : "sidebar"} aria-label="Menu lateral">
+        <div className="sidebar-head">
+          <Link href="/dashboard" className="sidebar-logo" aria-label="InVertex Solutions OS — Dashboard"
+            onClick={() => setMenuOpen(false)}>
+            <Logo />
+          </Link>
+          <button type="button" className="sidebar-close" aria-label="Fechar menu"
+            onClick={() => setMenuOpen(false)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" aria-hidden="true" focusable="false">
+              <path d="M5 5l14 14M19 5L5 19" />
+            </svg>
+          </button>
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Módulos do sistema">
+          {NAV_GROUPS.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <p className="nav-group-label">{group.label}</p>
+              <ul className="nav-list">
+                {group.items.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} onClick={() => setMenuOpen(false)}
+                      className={isActive(item.href) ? "nav-item active" : "nav-item"}
+                      aria-current={isActive(item.href) ? "page" : undefined}>
+                      <span className="nav-icon"><NavIconSvg icon={item.icon} /></span>
+                      <span className="nav-text">
+                        <span className="nav-label">{item.label}</span>
+                        <span className="nav-hint">{item.hint}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
+
         <div className="sidebar-foot">
-          <span className={isSupabaseConfigured ? "status-dot ok" : "status-dot warn"} aria-hidden="true" />
-          <span>{isSupabaseConfigured ? "Supabase conectado" : "Fundação local — sem Supabase"}</span>
+          <div className="sidebar-status" role="status"
+            aria-label={isSupabaseConfigured ? "Conectado" : "Não conectado"}
+            title={isSupabaseConfigured ? "Conectado" : "Não conectado"}>
+            <span className={isSupabaseConfigured ? "status-dot ok" : "status-dot warn"} aria-hidden="true" />
+          </div>
+          <button type="button" className="sidebar-signout" onClick={signOut}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d="M14 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20h-5" />
+              <path d="m10 8-4 4 4 4M6 12h10" />
+            </svg>
+            <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
+          </button>
         </div>
       </aside>
 
       <div className="shell-main">
         <header className="topbar">
+          <button type="button" className="menu-button" aria-label="Abrir menu"
+            aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" aria-hidden="true" focusable="false">
+              <path d="M4 7h16M4 12h16M4 17h10" />
+            </svg>
+          </button>
           <Link href="/dashboard" className="topbar-logo" aria-label="InVertex Solutions OS">
             <Logo compact />
           </Link>
-          <div className="topbar-status" role="status">
-            {isSupabaseConfigured
-              ? "Sessão protegida por Supabase Auth"
-              : "Ambiente não conectado — nenhum dado real nesta tela"}
-          </div>
-          <button type="button" className="btn btn-ghost" onClick={signOut}>
+          <div className="topbar-spacer" />
+          <button type="button" className="btn btn-ghost topbar-signout" onClick={signOut}>
             {isSupabaseConfigured ? "Sair" : "Ir para o login"}
           </button>
         </header>
         <main className="content">{children}</main>
       </div>
-
-      <nav className="bottom-nav" aria-label="Navegação principal">
-        {MOBILE_NAV.map((item) => (
-          <Link key={item.href} href={item.href}
-            className={isActive(item.href) ? "bottom-item active" : "bottom-item"}
-            aria-current={isActive(item.href) ? "page" : undefined}>
-            <span aria-hidden="true">{item.icon}</span>
-            <small>{item.label}</small>
-          </Link>
-        ))}
-        <button type="button" className="bottom-item" aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((v) => !v)}>
-          <span aria-hidden="true">···</span>
-          <small>Mais</small>
-        </button>
-      </nav>
-
-      {moreOpen && (
-        <div className="more-sheet" role="dialog" aria-label="Todos os módulos">
-          <div className="more-head">
-            <strong>Todos os módulos</strong>
-            <button type="button" className="btn btn-ghost" onClick={() => setMoreOpen(false)}>Fechar</button>
-          </div>
-          <ul className="nav-list">
-            {NAV_ITEMS.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} onClick={() => setMoreOpen(false)}
-                  className={isActive(item.href) ? "nav-item active" : "nav-item"}>
-                  <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                  <span className="nav-label">{item.label}</span>
-                  <span className="nav-hint">{item.hint}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }
