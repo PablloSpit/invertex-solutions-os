@@ -37,7 +37,8 @@ export function ContractsModule() {
   const [service, setService] = useState(SERVICES[0]);
   const [amount, setAmount] = useState(0);
   const [domainYears, setDomainYears] = useState(1);
-  const [payment, setPayment] = useState("Pix");
+  const [payment, setPayment] = useState("pix");
+  const [paymentLink, setPaymentLink] = useState("");
   const [installments, setInstallments] = useState(1);
   const [sellerId, setSellerId] = useState("");
   const [markdown, setMarkdown] = useState<string | null>(null);
@@ -60,8 +61,8 @@ export function ContractsModule() {
     companyName: lead?.companyName ?? "",
     city: lead?.city ?? "",
     services: [{ name: service, amount }],
-    domainYears, paymentMethod: payment,
-    installments: payment === "Pix" ? undefined : installments,
+    domainYears, paymentMethod: payment === "cakto" ? "Cartão via link Cakto (taxas repassadas ao cliente)" : payment === "infinity" ? "Cartão presencial Infinity Pay (taxas repassadas ao cliente)" : "Pix direto no banco",
+    installments: payment === "pix" ? undefined : installments,
     sellerName: seller?.fullName ?? "quem vendeu",
   };
 
@@ -73,7 +74,9 @@ export function ContractsModule() {
     const result = await db.createContract({
       lead, services: input.services, totalAmount: contractTotal(input),
       city: lead.city ?? "", paymentMethod: payment,
-      installments: payment === "Pix" ? undefined : installments,
+      gateway: payment === "cakto" ? "Cakto" : payment === "infinity" ? "Infinity Pay" : undefined,
+      paymentLink: payment === "cakto" ? paymentLink.trim() || undefined : undefined,
+      installments: payment === "pix" ? undefined : installments,
       markdown: generated.value, soldByPersonId: sellerId || null,
     });
     setBusy(false);
@@ -145,13 +148,19 @@ export function ContractsModule() {
                       onChange={(e) => setDomainYears(Number(e.target.value))} /></label>
                   <label className="field">Pagamento
                     <select value={payment} onChange={(e) => setPayment(e.target.value)}>
-                      <option>Pix</option><option>Cartão via link</option>
-                      <option>Cartão presencial</option><option>Boleto</option>
+                      <option value="pix">Pix direto no banco</option>
+                      <option value="cakto">Cartão via link Cakto</option>
+                      <option value="infinity">Cartão presencial Infinity Pay</option>
                     </select></label>
-                  {payment !== "Pix" && (
+                  {payment !== "pix" && (
                     <label className="field">Parcelas (1–12)
                       <input type="number" min={1} max={12} value={installments}
                         onChange={(e) => setInstallments(Number(e.target.value))} /></label>
+                  )}
+                  {payment === "cakto" && (
+                    <label className="field">Link Cakto da cobrança
+                      <input type="url" value={paymentLink} placeholder="https://pay.cakto.com.br/…"
+                        onChange={(e) => setPaymentLink(e.target.value)} /></label>
                   )}
                   <label className="field">Quem vendeu
                     <select value={sellerId} onChange={(e) => setSellerId(e.target.value)}>
@@ -196,7 +205,7 @@ export function ContractsModule() {
                       <small>
                         {" · "}{CONTRACT_STATUS_LABELS[contract.status] ?? contract.status}
                         {" · "}{contract.total_amount != null ? brl(Number(contract.total_amount)) : "sem valor"}
-                        {" · "}{contract.payment_method ?? "pagamento não informado"}
+                        {" · "}{contract.payment_method === "cakto" ? "Cartão via link Cakto" : contract.payment_method === "infinity" ? "Cartão presencial Infinity Pay" : contract.payment_method === "pix" ? "Pix direto no banco" : contract.payment_method ?? "pagamento não informado"}{contract.payment_link ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></> : ""}
                         {contract.installments ? ` em ${contract.installments}x` : ""}
                         {" · vendeu: "}{personName(contract.sold_by)}
                         {" · "}{new Date(contract.created_at).toLocaleDateString("pt-BR")}

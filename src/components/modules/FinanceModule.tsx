@@ -1,16 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { grossUp, netAfterFee, profitSplit } from "@/lib/domain/finance";
+import { chargeForMethod, PAYMENT_METHODS, paymentMethodLabel, profitSplit, type PaymentMethodId } from "@/lib/domain/finance";
 import { summarizeFinance, type FinanceSettingsValue } from "@/lib/domain/modules";
 import {
-  createModulesData, type ClientRow, type CostRow,
+  createModulesData, type ClientRow, type ContractRow, type CostRow,
   type PaymentRow, type ProjectRow,
 } from "@/lib/data/modules";
 import { brl, ModuleState, useModuleLoad } from "./shared";
 
 interface FinanceData {
-  payments: PaymentRow[]; costs: CostRow[];
+  payments: PaymentRow[]; costs: CostRow[]; contracts: ContractRow[];
   projects: ProjectRow[]; clients: ClientRow[];
   settings: FinanceSettingsValue;
 }
@@ -23,25 +23,26 @@ const PAYMENT_STATUS: Record<string, string> = {
 export function FinanceModule() {
   const db = useMemo(() => createModulesData(), []);
   const state = useModuleLoad<FinanceData>(async () => {
-    const [payments, costs, projects, clients, settings] = await Promise.all([
+    const [payments, costs, projects, clients, settings, contracts] = await Promise.all([
       db.listPayments(), db.listCosts(), db.listProjects(),
-      db.listClients(), db.getFinanceSettings(),
+      db.listClients(), db.getFinanceSettings(), db.listContracts(),
     ]);
     return {
       data: {
         payments: payments.data, costs: costs.data, projects: projects.data,
-        clients: clients.data, settings: settings.data,
+        clients: clients.data, settings: settings.data, contracts: contracts.data,
       },
       configured: payments.configured, error: payments.error ?? costs.error,
     };
   }, {
-    payments: [], costs: [], projects: [], clients: [],
+    payments: [], costs: [], projects: [], clients: [], contracts: [],
     settings: { profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, cashReservePercent: null, monthlyGoal: null },
   });
 
   const [amount, setAmount] = useState(0);
-  const [feePercent, setFeePercent] = useState(0);
-  const [method, setMethod] = useState("Pix");
+  const [manualFee, setManualFee] = useState<number | null>(null);
+  const [paymentLink, setPaymentLink] = useState("");
+  const [method, setMethod] = useState<PaymentMethodId>("pix");
   const [status, setStatus] = useState("previsto");
   const [dueDate, setDueDate] = useState("");
   const [installments, setInstallments] = useState(1);
@@ -57,7 +58,7 @@ export function FinanceModule() {
     () => summarizeFinance(state.data.payments, state.data.costs, new Date().toISOString()),
     [state.data.payments, state.data.costs],
   );
-  const gross = grossUp(amount, feePercent);
+  const charge = chargeForMethod({ netAmount: amount, method, installments, manualFeePercent: manualFee });
   const split = profitSplit({
     netRevenue: summary.receivedNet, costs: summary.costs, commissions: 0,
     settings: state.data.settings,
@@ -68,16 +69,22 @@ export function FinanceModule() {
   async function createPayment() {
     if (!(amount > 0)) { setError("Informe o valor do pagamento."); return; }
     setBusy(true); setError(null); setMessage(null);
-    const feeAmount = Math.round(amount * (feePercent / 100) * 100) / 100;
+    if (!charge.ok) { setError(charge.error); return; }
+    if (method === "cakto" && paymentLink && !/^https?:\/\//.test(paymentLink.trim())) {
+      setError("Link Cakto inválido: cole o link completo começando com https://"); return;
+    }
+    setBusy(true); setError(null); setMessage(null);
     const result = await db.createPayment({
-      amount, feeAmount, method, status,
-      dueDate: dueDate || undefined,
-      installments: method === "Pix" ? undefined : installments,
+      amount: charge.value.chargeAmount, feeAmount: charge.value.feeAmount,
+      method, gateway: method === "pix" ? undefined : method === "cakto" ? "Cakto" : "Infinity Pay",
+      paymentLink: method === "cakto" ? paymentLink.trim() || undefined : undefined,
+      status, dueDate: dueDate || undefined,
+      installments: method === "pix" ? undefined : installments,
       projectId: projectId || null,
     });
     setBusy(false);
     if (result.error) { setError(result.error); return; }
-    setMessage(`Pagamento de ${brl(amount)} gravado.` +
+    setMessage(`Cobrança de ${brl(charge.value.chargeAmount)} via ${paymentMethodLabel(method)} gravada (líquido ${brl(amount)}).` +
       (result.warning ? ` Aviso: ${result.warning}` : ""));
     state.reload();
   }
@@ -113,8 +120,9 @@ export function FinanceModule() {
         <p className="eyebrow">Quem vendeu, caixa, comissões e metas</p>
         <h1>Financeiro</h1>
         <p className="lead">
-          Pagamentos e custos reais do Supabase. Percentuais, reserva de caixa em R$
-          e meta seguem [DEFINIR] até serem preenchidos em{" "}
+          Cobrança do seu jeito: Pix direto no banco, cartão via link Cakto ou
+          presencial Infinity Pay, com taxas repassadas ao cliente. Percentuais,
+          reserva de caixa em R$ e meta seguem [DEFINIR] até serem preenchidos em{" "}
           <Link href="/configuracoes">Configurações</Link>.
         </p>
         <span className="phase-badge">Dados reais do Supabase</span>
@@ -178,23 +186,38 @@ export function FinanceModule() {
 
           <div className="grid">
             <section className="card">
-              <h2>Novo pagamento / receita</h2>
+              <h2>Nova cobrança</h2>
+              <p className="note">Como você cobra: Pix direto no banco, cartão via link Cakto
+                (0% à vista a 35,94% em 12x) ou presencial Infinity Pay. Taxas sempre repassadas ao cliente.</p>
               <div className="form-grid">
-                <label className="field">Valor cobrado (R$)
+                <label className="field">Valor que você quer receber (líquido, R$)
                   <input type="number" min={0} step="0.01" value={amount}
                     onChange={(e) => setAmount(Number(e.target.value))} /></label>
-                <label className="field">Taxa da operadora (%)
-                  <input type="number" min={0} max={99} step="0.01" value={feePercent}
-                    onChange={(e) => setFeePercent(Number(e.target.value))} /></label>
-                <label className="field">Forma
-                  <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    <option>Pix</option><option>Cartão via link</option>
-                    <option>Cartão presencial</option><option>Boleto</option>
+                <label className="field">Método de cobrança
+                  <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethodId)}>
+                    {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                   </select></label>
-                {method !== "Pix" && (
+                {method !== "pix" && (
                   <label className="field">Parcelas (1–12)
                     <input type="number" min={1} max={12} value={installments}
                       onChange={(e) => setInstallments(Number(e.target.value))} /></label>
+                )}
+                {method === "infinity" && (
+                  <label className="field">Taxa Infinity Pay nesta operação (%)
+                    <input type="number" min={0} max={99} step="0.01"
+                      value={manualFee ?? ""} placeholder="Ex.: 4,99"
+                      onChange={(e) => setManualFee(e.target.value === "" ? null : Number(e.target.value))} /></label>
+                )}
+                {method === "cakto" && installments > 1 && installments < 12 && (
+                  <label className="field">Taxa Cakto de {installments}x (%)
+                    <input type="number" min={0} max={99} step="0.01"
+                      value={manualFee ?? ""} placeholder="Taxa real da Cakto"
+                      onChange={(e) => setManualFee(e.target.value === "" ? null : Number(e.target.value))} /></label>
+                )}
+                {method === "cakto" && (
+                  <label className="field">Link Cakto da cobrança
+                    <input type="url" value={paymentLink} placeholder="https://pay.cakto.com.br/…"
+                      onChange={(e) => setPaymentLink(e.target.value)} /></label>
                 )}
                 <label className="field">Status
                   <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -213,14 +236,19 @@ export function FinanceModule() {
                     ))}
                   </select></label>
               </div>
-              <p className="note">
-                {gross.ok
-                  ? <>Para receber {brl(amount)} líquidos com essa taxa, cobrar {brl(gross.value)}; líquido de {brl(amount)} cobrados: {brl(netAfterFee(amount, feePercent))}. Juros/taxas repassados ao cliente.</>
-                  : gross.error}
+              <p className="note" aria-live="polite">
+                {charge.ok
+                  ? <>Cobrar <strong>{brl(charge.value.chargeAmount)}</strong> via {paymentMethodLabel(method)}
+                    {charge.value.installmentValue ? <> em {installments}x de {brl(charge.value.installmentValue)}</> : null}
+                    {" "}para receber {brl(amount)} líquidos
+                    {charge.value.feePercent > 0
+                      ? <> (taxa de {charge.value.feePercent}% = {brl(charge.value.feeAmount)}, repassada ao cliente)</>
+                      : <> (sem taxa)</>}.</>
+                  : charge.error}
               </p>
               <button type="button" className="btn btn-secondary" disabled={busy}
                 onClick={() => void createPayment()}>
-                {busy ? "Gravando…" : "Gravar pagamento"}
+                {busy ? "Gravando…" : "Gravar cobrança"}
               </button>
             </section>
 
@@ -245,6 +273,29 @@ export function FinanceModule() {
           </div>
 
           <section className="card">
+            <h2>Cobrança por contrato ({state.data.contracts.length})</h2>
+            {state.data.contracts.length === 0
+              ? <p className="note">Nenhum contrato ainda. Ao fechar um lead, o método escolhido aparece aqui.</p>
+              : (
+                <ul className="rows">
+                  {state.data.contracts.map((contract) => (
+                    <li key={contract.id} className="row">
+                      <span>
+                        <strong>{contract.total_amount != null ? brl(Number(contract.total_amount)) : "Sem valor"}</strong>
+                        <small>
+                          {" · "}{paymentMethodLabel(contract.payment_method)}
+                          {contract.installments ? ` em ${contract.installments}x` : ""}
+                          {" · "}{contract.status}
+                          {contract.payment_link ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></> : ""}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </section>
+
+          <section className="card">
             <h2>Pagamentos ({state.data.payments.length})</h2>
             {state.data.payments.length === 0
               ? <p className="note">Nenhum pagamento real ainda.</p>
@@ -256,10 +307,11 @@ export function FinanceModule() {
                         <strong>{brl(Number(payment.amount))}</strong>
                         <small>
                           {" · "}{PAYMENT_STATUS[payment.status] ?? payment.status}
-                          {" · "}{payment.method ?? "forma não informada"}
+                          {" · "}{paymentMethodLabel(payment.method)}{payment.gateway ? ` (${payment.gateway})` : ""}
                           {payment.installments ? ` em ${payment.installments}x` : ""}
                           {" · projeto: "}{projectName(payment.project_id)}
                           {payment.due_date ? ` · vence ${payment.due_date}` : ""}
+                          {payment.payment_link ? <> · <a href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></> : ""}
                         </small>
                       </span>
                       {payment.status !== "pago" && (
