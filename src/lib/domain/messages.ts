@@ -1,4 +1,5 @@
 import { isNfcLead, nfcReviewInfo, whatsappLink } from "./nfc-search.ts";
+import { isOtimizacaoLead, otimizacaoProfileInfo } from "./otimizacao-search.ts";
 import type { Lead } from "./types.ts";
 
 /**
@@ -16,6 +17,7 @@ import type { Lead } from "./types.ts";
  */
 
 export type MessagePain =
+  | "otimizacao_google"
   | "nfc_poucas_avaliacoes"
   | "sem_site"
   | "instagram_sem_link"
@@ -46,6 +48,7 @@ function hasBioLink(lead: LeadMessageData): boolean | null {
 
 /** Qual dor a mensagem ataca, a partir do dado real disponível. */
 export function messagePainFor(lead: LeadMessageData): MessagePain {
+  if (isOtimizacaoLead(lead)) return "otimizacao_google";
   if (isNfcLead(lead)) return "nfc_poucas_avaliacoes";
   const social = ["instagram", "threads", "facebook"].includes(lead.source);
   if (social && (hasBioLink(lead) === false || (!lead.website && lead.instagramUrl))) {
@@ -58,10 +61,16 @@ export function messagePainFor(lead: LeadMessageData): MessagePain {
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
 type Template = (d: {
-  empresa: string; cidade: string; avaliacoes: string; seguidores: string; assinatura: string;
+  empresa: string; cidade: string; avaliacoes: string; seguidores: string;
+  perfil: string; assinatura: string;
 }) => string;
 
 const TEMPLATES: Record<MessagePain, Template[]> = {
+  otimizacao_google: [
+    (d) => `Olá, ${d.empresa}! Vi o perfil de vocês no Google${d.cidade} e reparei que ${d.perfil}. Eu faço a otimização do perfil: fotos melhores da fachada e dos produtos, informações corrigidas e SEO local para aparecerem mais na busca. Quer que eu te mostre o que dá para melhorar?\n\n${d.assinatura}`,
+    (d) => `Oi, ${d.empresa}, tudo bem? Procurei vocês no Google e vi que ${d.perfil} — isso faz muita gente escolher o concorrente. Trabalho otimizando perfil de comércio local e consigo deixar o de vocês profissional. Posso te passar os detalhes?\n\n${d.assinatura}`,
+    (d) => `Olá! Sou o ${d.assinatura}. Vi a ${d.empresa} no Google${d.cidade} e ${d.perfil}. Posso otimizar o perfil de vocês (fotos, informações e busca local) e ainda deixar uma plaquinha NFC para o cliente avaliar na hora. Quer ver como ficaria?`,
+  ],
   nfc_poucas_avaliacoes: [
     (d) => `Olá, ${d.empresa}! Vi que vocês têm só ${d.avaliacoes} no Google. Trabalho com uma plaquinha NFC: o cliente encosta o celular e já cai na avaliação de vocês. Quer que eu te mostre como funciona?\n\n${d.assinatura}`,
     (d) => `Oi, ${d.empresa}, tudo bem? Reparei que vocês estão com ${d.avaliacoes} no Google${d.cidade}. Tenho uma plaquinha NFC que o cliente encosta o celular e avalia na hora, sem procurar nada. Posso te passar os detalhes?\n\n${d.assinatura}`,
@@ -83,6 +92,25 @@ const TEMPLATES: Record<MessagePain, Template[]> = {
     (d) => `Olá! Sou o ${d.assinatura}. Vi a ${d.empresa}${d.cidade} e tenho uma forma simples de vocês receberem mais clientes pelo celular. Quer que eu te mostre?`,
   ],
 };
+
+/**
+ * Observação específica do perfil mal cuidado, só com dado real registrado;
+ * sem dado, frase genérica honesta — problema nunca é inventado.
+ */
+export function perfilPhrase(lead: LeadMessageData, reviews: number | null): string {
+  const info = otimizacaoProfileInfo(lead);
+  const parts: string[] = [];
+  if (info.photos === 0) parts.push("o perfil está sem foto");
+  else if (info.photos != null && info.photos <= 5) {
+    parts.push(`o perfil tem só ${info.photos} ${info.photos === 1 ? "foto" : "fotos"}`);
+  } else if (info.outdatedPhotos) parts.push("as fotos do perfil estão desatualizadas");
+  if (info.incomplete) parts.push("faltam informações importantes no perfil");
+  if (reviews != null && reviews <= 50) {
+    parts.push(`vocês têm só ${fmt(reviews)} ${reviews === 1 ? "avaliação" : "avaliações"}`);
+  }
+  if (parts.length === 0) return "o perfil de vocês no Google está precisando de uma otimização";
+  return parts.slice(0, 2).join(" e ");
+}
 
 /** Variação estável por lead (mesmo lead = mesma variação; leads diferentes variam). */
 export function messageVariantIndex(seed: string, total: number): number {
@@ -111,6 +139,7 @@ export function buildLeadMessage(
       ? `${fmt(reviews)} ${reviews === 1 ? "avaliação" : "avaliações"}`
       : "poucas avaliações",
     seguidores: followers != null ? `, com ${fmt(followers)} seguidores` : "",
+    perfil: perfilPhrase(lead, reviews),
     assinatura: senderName,
   });
   return { text, pain, variant: index };

@@ -6,6 +6,9 @@ import { filterNewLeads, type LeadIdentity } from "../domain/leads.ts";
 import {
   buildNfcTaskFilters, validateNfcSearch, type NfcSearchInput,
 } from "../domain/nfc-search.ts";
+import {
+  buildOtimizacaoTaskFilters, validateOtimizacaoSearch, type OtimizacaoSearchInput,
+} from "../domain/otimizacao-search.ts";
 
 /**
  * Fila real de buscas (ponte Muse) no Supabase.
@@ -292,6 +295,48 @@ export async function createNfcSearch(
   if (taskError) {
     await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
     return { error: `Lote NFC criado, mas a tarefa não entrou na fila: ${taskError.message}` };
+  }
+  return { batchId: batch.id, taskCount: 1 };
+}
+
+/**
+ * Otimização Buscar: lote origin=otimizacao_buscar + UMA tarefa google_maps
+ * mirando perfil mal cuidado. Aprovação manual e anti-repetição iguais.
+ */
+export async function createOtimizacaoSearch(
+  client: SupabaseClient | null,
+  input: OtimizacaoSearchInput,
+): Promise<CreateSearchResult> {
+  if (!client) return { error: NOT_CONFIGURED };
+  const invalid = validateOtimizacaoSearch(input);
+  if (invalid) return { error: invalid };
+  const { data: auth } = await client.auth.getUser();
+  if (!auth.user) return { error: "Sessão expirada. Entre de novo para criar a busca de otimização." };
+
+  const { data: batch, error: batchError } = await client
+    .from("search_batches")
+    .insert({ origin: "otimizacao_buscar", status: "em_execucao", created_by: auth.user.id })
+    .select("id")
+    .single();
+  if (batchError) return { error: batchError.message };
+
+  const { error: taskError } = await client.from("search_tasks").insert({
+    batch_id: batch.id,
+    task_type: "search",
+    source: "google_maps",
+    niche: input.niche.trim(),
+    country: input.country.trim(),
+    state: input.state?.trim() || null,
+    city: input.city.trim(),
+    quantity: input.quantity,
+    filters: buildOtimizacaoTaskFilters(input),
+    status: "queued",
+    requested_by: auth.user.id,
+    idempotency_key: `search:${batch.id}:google_maps:otimizacao`,
+  });
+  if (taskError) {
+    await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
+    return { error: `Lote de otimização criado, mas a tarefa não entrou na fila: ${taskError.message}` };
   }
   return { batchId: batch.id, taskCount: 1 };
 }

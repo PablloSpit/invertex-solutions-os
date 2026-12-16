@@ -31,6 +31,13 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M12 15.5V21" />
     </>
   ),
+  "otimizacao-buscar": (
+    <>
+      <path d="M4 15a8 8 0 1 1 16 0" />
+      <path d="M12 15l4.5-5" />
+      <path d="M3 19h18" />
+    </>
+  ),
   leads: (
     <>
       <circle cx="9" cy="8" r="3.5" />

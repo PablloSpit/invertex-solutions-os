@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildNfcMessage, buildNfcTaskFilters, isNfcLead, nfcReviewInfo,
-  validateNfcSearch, whatsappLink,
+  starFilterValue, validateNfcSearch, whatsappLink,
 } from "../src/lib/domain/nfc-search.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
 
@@ -62,4 +62,15 @@ test("nfc buscar: menu próprio logo depois de Buscar", () => {
   const labels = NAV_ITEMS.map((item) => item.label);
   assert.equal(labels[labels.indexOf("Buscar") + 1], "NFC Buscar");
   assert.equal(NAV_ITEMS.find((item) => item.label === "NFC Buscar")?.href, "/nfc-buscar");
+});
+
+test("filtro de estrelas: clicar em N filtra até N, clicar de novo limpa", () => {
+  assert.equal(starFilterValue(null, 2), 2);
+  assert.equal(starFilterValue(2, 2), null);
+  assert.equal(starFilterValue(2, 4), 4);
+  assert.equal(starFilterValue(null, 5), 5);
+  assert.equal(starFilterValue(3, 0), 3);
+  assert.equal(starFilterValue(3, 6), 3);
+  const filters = buildNfcTaskFilters({ ...base, maxRating: starFilterValue(null, 2) });
+  assert.equal(filters.nota_maxima, 2);
 });

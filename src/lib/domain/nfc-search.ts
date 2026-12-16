@@ -142,3 +142,9 @@ export function whatsappLink(phone?: string | null): string | null {
   if (digits.length < 12 || digits.length > 13) return null;
   return `https://wa.me/${digits}`;
 }
+
+/** Filtro de estrelas: clicar em N = nota máxima N; clicar de novo limpa. */
+export function starFilterValue(current: number | null | undefined, clicked: number): number | null {
+  if (!Number.isInteger(clicked) || clicked < 1 || clicked > 5) return current ?? null;
+  return current === clicked ? null : clicked;
+}

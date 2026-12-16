@@ -2,6 +2,7 @@ export type NavIcon =
   | "dashboard"
   | "buscar"
   | "nfc-buscar"
+  | "otimizacao-buscar"
   | "leads"
   | "contratos"
   | "studio"
@@ -18,6 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", hint: "Visão geral", group: "Principal" },
   { href: "/buscar", label: "Buscar", icon: "buscar", hint: "Fontes e fila", group: "Principal" },
   { href: "/nfc-buscar", label: "NFC Buscar", icon: "nfc-buscar", hint: "Plaquinha de avaliação", group: "Principal" },
+  { href: "/otimizacao-buscar", label: "Otimização Buscar", icon: "otimizacao-buscar", hint: "Perfil do Google", group: "Principal" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Principal" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Operação" },
   { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação" },

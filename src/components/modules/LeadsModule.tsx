@@ -11,6 +11,7 @@ import {
 } from "@/lib/data/pullLeads";
 import type { LeadAction } from "@/lib/domain/leads";
 import { isNfcLead, nfcReviewInfo, whatsappLink } from "@/lib/domain/nfc-search";
+import { isOtimizacaoLead, otimizacaoProfileInfo } from "@/lib/domain/otimizacao-search";
 import type { Lead } from "@/lib/domain/types";
 import { Accordion, Chevron, LeadMessagePreview, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 
@@ -180,14 +181,18 @@ export function LeadsModule() {
   // Lista limpa: resumo sempre visível; contato, fatos e ações só ao abrir.
   const renderLeadItem = (lead: Lead) => {
     const nfc = isNfcLead(lead);
+    const otimizacao = isOtimizacaoLead(lead);
     const nfcInfo = nfcReviewInfo(lead);
+    const profileInfo = otimizacaoProfileInfo(lead);
     const reservation = reservationLabel(lead);
     const owner = personName(lead.assignedTo);
     const facts: [string, string][] = [
       ...(lead.niche ? [["Nicho", lead.niche] as [string, string]] : []),
       ...(lead.city ? [["Cidade", `${lead.city}${lead.state ? `/${lead.state}` : ""}`] as [string, string]] : []),
       ["Site", lead.website ? "Tem site" : "Sem site"],
-      ["Origem", nfc ? "NFC Buscar (plaquinha)" : SOURCE_LABELS[lead.source] ?? lead.source],
+      ["Origem", otimizacao ? "Otimização Buscar (perfil do Google)" : nfc ? "NFC Buscar (plaquinha)" : SOURCE_LABELS[lead.source] ?? lead.source],
+      ...(profileInfo.photos != null ? [["Fotos no perfil", String(profileInfo.photos)] as [string, string]] : []),
+      ...(profileInfo.problems.length > 0 ? [["Problemas do perfil", profileInfo.problems.join(", ")] as [string, string]] : []),
       ...(nfcInfo.reviews != null ? [["Avaliações no Google", String(nfcInfo.reviews)] as [string, string]] : []),
       ...(nfcInfo.rating != null ? [["Nota no Google", nfcInfo.rating.toLocaleString("pt-BR")] as [string, string]] : []),
       ...(lead.phone ? [["WhatsApp/telefone", lead.phone] as [string, string]] : []),
@@ -205,13 +210,14 @@ export function LeadsModule() {
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
-                {lead.website ? "Tem site" : "Sem site"} · {nfc ? "NFC Buscar" : SOURCE_LABELS[lead.source] ?? lead.source}
+                {lead.website ? "Tem site" : "Sem site"} · {otimizacao ? "Otimização Buscar" : nfc ? "NFC Buscar" : SOURCE_LABELS[lead.source] ?? lead.source}
                 {nfcInfo.reviews != null ? ` · ${nfcInfo.reviews} avaliações` : ""}
                 {lead.phone ? ` · ${lead.phone}` : ""}
                 {" · "}{dateBR(lead.lastActivityAt) ? `ativo em ${dateBR(lead.lastActivityAt)}` : "sem data de atividade"}
               </span>
             </span>
             <span className="lead-badges">
+              {otimizacao && <span className="badge">Otimização</span>}
               {nfc && <span className="badge">NFC</span>}
               <StatusBadge status={lead.status} />
               {reservation && <span className="badge badge-warn">Reservado</span>}
@@ -275,7 +281,7 @@ export function LeadsModule() {
                   )}
                   <button type="button" className="btn btn-ghost"
                     onClick={() => setPreview(preview === lead.id ? null : lead.id)}>
-                    {preview === lead.id ? "Fechar mensagem" : nfc ? "Ver mensagem NFC" : "Ver mensagem"}
+                    {preview === lead.id ? "Fechar mensagem" : otimizacao ? "Ver mensagem de otimização" : nfc ? "Ver mensagem NFC" : "Ver mensagem"}
                   </button>
                 </span>
                 {preview === lead.id && <LeadMessagePreview lead={lead} senderName={person} />}

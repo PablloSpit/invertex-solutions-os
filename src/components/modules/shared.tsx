@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { starFilterValue } from "@/lib/domain/nfc-search";
 
 export function LocalModeBanner() {
   if (isSupabaseConfigured) return null;
@@ -213,6 +214,48 @@ export function LeadMessagePreview({ lead, senderName }: {
           </a>
         )}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Filtro de estrelas clicável (avaliação do Google): fileira de 5 estrelas
+ * vazias; clicar na estrela N preenche até N em laranja/dourado e filtra
+ * nota máxima = N; clicar de novo na mesma limpa o filtro.
+ */
+export function StarRatingFilter({ value, onChange, label = "Nota máxima (estrelas)" }: {
+  value: number | null;
+  onChange: (value: number | null) => void;
+  label?: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const filled = hover ?? (value != null ? Math.round(value) : 0);
+  return (
+    <div className="field star-filter-field">
+      <span className="star-filter-label" id="star-filter-label">{label}</span>
+      <div className="star-filter" role="group" aria-labelledby="star-filter-label"
+        onMouseLeave={() => setHover(null)}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n} type="button"
+            className={`star-btn${n <= filled ? " star-filled" : ""}`}
+            aria-pressed={value === n}
+            aria-label={value === n ? `Limpar filtro de até ${n} estrela${n > 1 ? "s" : ""}` : `Filtrar até ${n} estrela${n > 1 ? "s" : ""}`}
+            title={`Até ${n} estrela${n > 1 ? "s" : ""}`}
+            onMouseEnter={() => setHover(n)}
+            onFocus={() => setHover(n)}
+            onBlur={() => setHover(null)}
+            onClick={() => onChange(starFilterValue(value, n))}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 2.6l2.9 5.87 6.48.94-4.69 4.57 1.11 6.45L12 17.38l-5.8 3.05 1.11-6.45L2.62 9.41l6.48-.94L12 2.6z" />
+            </svg>
+          </button>
+        ))}
+        <span className="star-filter-text" aria-live="polite">
+          {value != null ? `até ${value} estrela${value > 1 ? "s" : ""}` : "qualquer nota"}
+        </span>
+      </div>
     </div>
   );
 }

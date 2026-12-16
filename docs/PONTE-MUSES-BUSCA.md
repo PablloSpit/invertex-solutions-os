@@ -134,3 +134,22 @@ Na devolução, registrar quando o dado existir de verdade (a mensagem
 pré-pronta usa só dado real, nunca inventado): `otherLinks.avaliacoes` e
 `otherLinks.nota` (Google Maps), `otherLinks.seguidores` e
 `otherLinks.link_na_bio` (true/false) nas fontes sociais.
+
+## Otimização Buscar (perfil do Google mal cuidado)
+
+Tarefa com `filters.otimizacao_google = true` é da aba **Otimização
+Buscar**: somente Google Maps, Brasil inteiro, máximo 30 leads, mirando
+perfil mal cuidado — fotos desatualizadas/feias, sem foto ou poucas fotos
+(`filters.fotos` = `qualquer|sem_foto|poucas_fotos`, `filters.max_fotos`),
+informações erradas/incompletas (`somente_perfil_incompleto`), fotos
+desatualizadas (`somente_fotos_desatualizadas`) e poucas avaliações
+(`max_avaliacoes`, pode ser nulo = sem limite). Valem bairro, nota, site e
+`somente_com_whatsapp` iguais ao NFC Buscar. Na devolução, registrar
+`otherLinks.avaliacoes`, `nota`, `fotos` (quantidade), `perfil_incompleto`
+(bool), `fotos_desatualizadas` (bool) e `problemas` (lista curta do que
+está errado: ex. "horário errado", "sem descrição", "categoria errada").
+O servidor recusa lead fora do filtro e marca origem Otimização
+(`other_links.origem_otimizacao`). A mensagem pré-pronta oferece
+otimização do perfil (fotos, informações, SEO local) e pode mencionar a
+plaquinha NFC como complemento. Anti-repetição, aprovação manual e envio
+manual valem igual.
