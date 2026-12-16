@@ -103,23 +103,49 @@ export async function POST(
     return NextResponse.json({ ok: false, error: existing.error }, { status: 500 });
   }
   const candidates = rawLeads.map(asLeadInput);
-  // NFC Buscar: só entra dentro do filtro da tarefa (poucas avaliações e,
-  // se pedido, telefone/WhatsApp visível). Fora do filtro = recusado.
+  // NFC Buscar / Otimização Buscar: só entra dentro do filtro da tarefa.
+  // Fora do filtro = recusado e reportado, nunca entra escondido.
   const nfc = task.filters?.nfc_placa === true;
-  const nfcInvalid: { index: number; errors: string[] }[] = [];
-  const scoped = nfc
+  const otimizacao = task.filters?.otimizacao_google === true;
+  const scopedInvalid: { index: number; errors: string[] }[] = [];
+  const scoped = (nfc || otimizacao)
     ? candidates.filter((lead, index) => {
         const errors: string[] = [];
+        const label = otimizacao ? "Otimização" : "NFC";
         const reviews = lead.otherLinks?.avaliacoes;
         const maxReviews = task.filters?.max_avaliacoes;
         if (typeof maxReviews === "number") {
-          if (typeof reviews !== "number") errors.push("NFC: registrar quantidade de avaliações (otherLinks.avaliacoes)");
-          else if (reviews > maxReviews) errors.push(`NFC: ${reviews} avaliações acima do máximo ${maxReviews}`);
+          if (typeof reviews !== "number") errors.push(`${label}: registrar quantidade de avaliações (otherLinks.avaliacoes)`);
+          else if (reviews > maxReviews) errors.push(`${label}: ${reviews} avaliações acima do máximo ${maxReviews}`);
         }
         if (task.filters?.somente_com_whatsapp === true && !lead.phone?.trim()) {
-          errors.push("NFC: telefone/WhatsApp visível obrigatório");
+          errors.push(`${label}: telefone/WhatsApp visível obrigatório`);
         }
-        if (errors.length > 0) nfcInvalid.push({ index, errors });
+        if (otimizacao) {
+          const photos = lead.otherLinks?.fotos;
+          if (task.filters?.fotos === "sem_foto") {
+            if (typeof photos !== "number") errors.push("Otimização: registrar quantidade de fotos (otherLinks.fotos)");
+            else if (photos !== 0) errors.push(`Otimização: perfil tem ${photos} foto(s), filtro pede sem foto`);
+          }
+          if (task.filters?.fotos === "poucas_fotos") {
+            const maxPhotos = task.filters?.max_fotos;
+            if (typeof photos !== "number") errors.push("Otimização: registrar quantidade de fotos (otherLinks.fotos)");
+            else if (typeof maxPhotos === "number" && photos > maxPhotos) {
+              errors.push(`Otimização: ${photos} fotos acima do máximo ${maxPhotos}`);
+            }
+          }
+          if (task.filters?.somente_perfil_incompleto === true) {
+            const problems = lead.otherLinks?.problemas;
+            const incomplete = lead.otherLinks?.perfil_incompleto === true ||
+              (Array.isArray(problems) && problems.length > 0);
+            if (!incomplete) errors.push("Otimização: registrar perfil_incompleto/problemas do perfil");
+          }
+          if (task.filters?.somente_fotos_desatualizadas === true &&
+              lead.otherLinks?.fotos_desatualizadas !== true) {
+            errors.push("Otimização: confirmar fotos_desatualizadas no perfil");
+          }
+        }
+        if (errors.length > 0) scopedInvalid.push({ index, errors });
         return errors.length === 0;
       })
     : candidates;
@@ -150,15 +176,19 @@ export async function POST(
       email: lead.email ?? null,
       website: lead.website ?? null,
       instagram_url: lead.instagramUrl ?? null,
-      other_links: nfc
-        ? { ...(lead.otherLinks ?? {}), origem_nfc: true, nfc_placa: true }
-        : lead.otherLinks ?? {},
+      other_links: otimizacao
+        ? { ...(lead.otherLinks ?? {}), origem_otimizacao: true, otimizacao_google: true }
+        : nfc
+          ? { ...(lead.otherLinks ?? {}), origem_nfc: true, nfc_placa: true }
+          : lead.otherLinks ?? {},
       last_activity_at: lead.lastActivityAt,
       score: lead.score ?? null,
       pain: lead.pain ?? null,
-      notes: nfc
-        ? [lead.notes, "Origem: NFC Buscar (plaquinha de avaliação)"].filter(Boolean).join(" · ")
-        : lead.notes ?? null,
+      notes: otimizacao
+        ? [lead.notes, "Origem: Otimização Buscar (perfil do Google)"].filter(Boolean).join(" · ")
+        : nfc
+          ? [lead.notes, "Origem: NFC Buscar (plaquinha de avaliação)"].filter(Boolean).join(" · ")
+          : lead.notes ?? null,
       status: "aguardando_aprovacao",
       search_batch_id: task.batch_id,
       prospected_by: person.personId,
@@ -183,6 +213,6 @@ export async function POST(
     inserted: inserted.length,
     leadIds: inserted.map((lead) => lead.id),
     duplicatesDiscarded: duplicates,
-    invalidDiscarded: [...invalid, ...nfcInvalid],
+    invalidDiscarded: [...invalid, ...scopedInvalid],
   });
 }
