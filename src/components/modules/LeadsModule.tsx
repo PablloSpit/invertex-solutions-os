@@ -1,19 +1,67 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { renderTemplate } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
+import { createClient } from "@/lib/supabase/client";
+import { createRepositories, type Person } from "@/lib/data/repositories";
+import type { LeadAction } from "@/lib/domain/leads";
+import type { Lead } from "@/lib/domain/types";
 import { SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
 
 export function LeadsModule() {
-  const { leads, loading, configured, error, reload } = useLeads();
+  const { leads, loading, configured, error, reload, applyLead } = useLeads();
   const [person, setPerson] = useState("Pablo");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
   const [preview, setPreview] = useState<string | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    createRepositories(createClient()).listPeople().then((result) => {
+      if (!cancelled) setPeople(result.data);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const personName = (id?: string | null) =>
+    id ? people.find((person) => person.id === id)?.fullName ?? "outra pessoa" : null;
+
+  async function runAction(lead: Lead, action: LeadAction | "assumir", confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setBusy(`${lead.id}:${action}`);
+    setFeedback(null);
+    try {
+      const repos = createRepositories(createClient());
+      const result = action === "assumir" ? await repos.claimLead(lead) : await repos.applyLeadAction(lead, action);
+      if (result.lead) applyLead(result.lead);
+      if (result.error) {
+        setFeedback({ kind: "error", text: `${lead.companyName}: ${result.error}` });
+      } else if (result.warning) {
+        setFeedback({ kind: "error", text: `${lead.companyName}: ${result.warning}` });
+      } else {
+        const labels: Record<string, string> = {
+          assumir: "Lead assumido por você. Ninguém mais chama sem combinar.",
+          marcar_enviado: "Envio registrado. Follow-up em 2 dias e sincronização da planilha enfileirada.",
+          respondeu: "Resposta registrada e sincronização enfileirada.",
+          interessado: "Interesse registrado e sincronização enfileirada.",
+          sem_interesse: "Sem interesse registrado. Reativação só após 60 dias.",
+          nunca_abordar: "Lead em Nunca abordar. Não volta para lote nem reativação.",
+        };
+        setFeedback({ kind: "ok", text: `${lead.companyName}: ${labels[action]}` });
+      }
+    } catch (e) {
+      setFeedback({ kind: "error", text: `${lead.companyName}: ${e instanceof Error ? e.message : "falha inesperada ao gravar."}` });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -49,6 +97,10 @@ export function LeadsModule() {
         <p className="lead">Trava para não chamarem o mesmo cliente, envio sempre manual e follow-up em 2 dias.</p>
         <span className="phase-badge">Dados reais do Supabase</span>
       </header>
+
+      {feedback && (
+        <p className={feedback.kind === "ok" ? "alert alert-ok" : "alert alert-error"} role="status">{feedback.text}</p>
+      )}
 
       {loading && <p className="note" role="status">Carregando leads reais…</p>}
 
@@ -125,6 +177,7 @@ export function LeadsModule() {
                         {lead.attempts > 0 ? ` · ${lead.attempts} tentativa(s)` : ""}
                         {dateBR(lead.lastActivityAt) ? ` · última atividade ${dateBR(lead.lastActivityAt)}` : ""}
                         {dateBR(lead.nextContactAt) ? ` · próximo contato ${dateBR(lead.nextContactAt)}` : ""}
+                        {personName(lead.assignedTo) ? ` · assumido por ${personName(lead.assignedTo)}` : ""}
                       </small>
                     </span>
                     <span className="actions">
@@ -139,6 +192,32 @@ export function LeadsModule() {
                       {lead.website && (
                         <a className="btn btn-ghost" href={lead.website} target="_blank" rel="noreferrer">Site</a>
                       )}
+                      {!lead.assignedTo && lead.status !== "nunca_abordar" && lead.status !== "bloqueado" && (
+                        <button type="button" className="btn btn-secondary" disabled={busy !== null}
+                          onClick={() => runAction(lead, "assumir")}>
+                          {busy === `${lead.id}:assumir` ? "Assumindo…" : "Assumir lead"}
+                        </button>
+                      )}
+                      {!["aguardando_aprovacao", "nunca_abordar", "bloqueado", "fechado", "sem_interesse"].includes(lead.status) && (
+                        <button type="button" className="btn btn-secondary" disabled={busy !== null}
+                          onClick={() => runAction(lead, "marcar_enviado")}>
+                          {busy === `${lead.id}:marcar_enviado` ? "Registrando…" : "Marcar enviado"}
+                        </button>
+                      )}
+                      {lead.status !== "nunca_abordar" && (
+                        <>
+                          <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                            onClick={() => runAction(lead, "respondeu")}>Respondeu</button>
+                          <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                            onClick={() => runAction(lead, "interessado")}>Interessado</button>
+                          <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                            onClick={() => runAction(lead, "sem_interesse",
+                              `Registrar ${lead.companyName} como sem interesse? Reativação só após 60 dias.`)}>Sem interesse</button>
+                          <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                            onClick={() => runAction(lead, "nunca_abordar",
+                              `Colocar ${lead.companyName} em Nunca abordar? Ele nunca volta para lote nem reativação.`)}>Nunca abordar</button>
+                        </>
+                      )}
                       <button type="button" className="btn btn-ghost" onClick={() => setPreview(renderTemplate(
                         "Olá, {{empresa}}! Vi o trabalho de vocês em {{cidade}} e posso mostrar uma forma de captar mais clientes pelo Google e Instagram. Posso te mandar os detalhes?",
                         { companyName: lead.companyName, city: lead.city, senderName: person },
@@ -150,8 +229,10 @@ export function LeadsModule() {
             )}
             {preview && <pre className="markdown-preview" aria-label="Prévia da mensagem">{preview}</pre>}
             <p className="note">
-              Lista lida direto do Supabase. Envio continua manual pelo canal de origem; registrar
-              envio/resposta gravando no banco e na planilha é a próxima etapa da sincronização.
+              Lista e ações gravadas direto no Supabase. Envio continua manual pelo canal de origem:
+              “Marcar enviado” só registra que você chamou, agenda follow-up em 2 dias e enfileira a
+              sincronização para a planilha CRM. Assumir registra o usuário logado, para ninguém
+              chamar o mesmo cliente sem combinar.
             </p>
           </section>
         </>

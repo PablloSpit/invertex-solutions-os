@@ -1,4 +1,4 @@
-import { addDays, daysBetween, err, ok, type Lead, type Result, type SearchBatch } from "./types.ts";
+import { addDays, daysBetween, err, ok, type Lead, type LeadStatus, type Result, type SearchBatch } from "./types.ts";
 
 /** Elegibilidade antes do lote: atividade ≤7 dias (Facebook ≤48h tratado em search.ts), contato e não bloqueado. */
 export function leadEligibility(lead: Lead, nowIso: string): Result<Lead> {
@@ -137,4 +137,49 @@ export function renderTemplate(
     .replace(/\s{2,}/g, " ")
     .trim();
   return rendered.includes(vars.senderName) ? rendered : `${rendered}\n\n${vars.senderName}`;
+}
+
+export type LeadAction = "marcar_enviado" | "respondeu" | "interessado" | "sem_interesse" | "nunca_abordar";
+
+export interface LeadActionPatch {
+  status: LeadStatus;
+  attempts: number;
+  lastContactAt: string | null;
+  nextContactAt: string | null;
+  assignedTo: string | null;
+  claimedAt: string | null;
+  eventType: string;
+}
+
+/** Patch puro de cada ação real de lead (a gravação fica na camada de dados). */
+export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string): Result<LeadActionPatch> {
+  const base = {
+    attempts: lead.attempts,
+    lastContactAt: lead.lastContactAt ?? null,
+    nextContactAt: lead.nextContactAt ?? null,
+    assignedTo: lead.assignedTo ?? null,
+    claimedAt: lead.claimedAt ?? null,
+  };
+  if (action === "marcar_enviado") {
+    const sent = registerManualSend(lead, nowIso);
+    if (!sent.ok) return sent;
+    return ok({ ...base, status: "enviado", attempts: sent.value.attempts,
+      lastContactAt: sent.value.lastContactAt ?? nowIso,
+      nextContactAt: sent.value.nextContactAt ?? addDays(nowIso, 2), eventType: "message_sent" });
+  }
+  if (lead.status === "nunca_abordar" && action !== "nunca_abordar") {
+    return err("Lead em Nunca abordar: nenhuma ação de contato é permitida.");
+  }
+  switch (action) {
+    case "respondeu":
+      return ok({ ...base, status: "respondeu", nextContactAt: addDays(nowIso, 2), eventType: "replied" });
+    case "interessado":
+      return ok({ ...base, status: "interessado", nextContactAt: addDays(nowIso, 2), eventType: "interested" });
+    case "sem_interesse":
+      // Sem interesse agora; reativação possível após 60 dias (recusa definitiva é nunca_abordar).
+      return ok({ ...base, status: "sem_interesse", nextContactAt: addDays(nowIso, 60), eventType: "not_interested" });
+    case "nunca_abordar":
+      return ok({ ...base, status: "nunca_abordar", nextContactAt: null,
+        assignedTo: null, claimedAt: null, eventType: "never_contact" });
+  }
 }

@@ -10,6 +10,8 @@ export interface LeadsState {
   configured: boolean;
   error: string | null;
   reload: () => void;
+  /** Substitui um lead na lista após escrita real, sem recarregar tudo. */
+  applyLead: (updated: Lead) => void;
 }
 
 /** Lê os leads reais do Supabase (RLS: só usuário ativo autenticado). */
@@ -35,5 +37,8 @@ export function useLeads(): LeadsState {
   }, [nonce]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return { leads, loading, configured, error, reload };
+  const applyLead = useCallback((updated: Lead) => {
+    setLeads((current) => current.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+  }, []);
+  return { leads, loading, configured, error, reload, applyLead };
 }
