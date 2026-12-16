@@ -79,8 +79,12 @@ test("contrato Markdown: total com domínio extra e termos vigentes", () => {
     services: [{ name: "Site institucional", amount: 1000 }], domainYears: 3,
     paymentMethod: "Pix", sellerName: "Pablo",
   };
-  assert.equal(contractTotal(input), 1080);
+  // Domínio 3 anos: Registro.br R$ 112 no total, 1º ano (R$ 40) incluso,
+  // cliente paga a diferença de R$ 72.
+  assert.equal(contractTotal(input), 1072);
   const md = generateContractMarkdown(input).value;
+  assert.match(md, /Registro\.br R\$\s?112,00/);
+  assert.match(md, /Adicional pago pelo cliente.*R\$\s?72,00/);
   assert.match(md, /Garantia de 15 dias/);
   assert.match(md, /2 alterações gratuitas/);
   assert.match(md, /\[preencher\]/);

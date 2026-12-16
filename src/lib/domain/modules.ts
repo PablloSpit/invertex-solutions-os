@@ -114,6 +114,8 @@ export interface StockSummary {
   available: number;
   unitsInStock: number;
   lowStock: boolean;
+  /** Unidades faltantes quando o saldo está negativo (venda via contrato). */
+  shortfall: number;
 }
 
 /**
@@ -143,14 +145,22 @@ export function summarizeStock(
     available,
     unitsInStock: units.filter((u) => u.product_id === product.id && u.status === "em_estoque").length,
     lowStock: available <= product.min_stock,
+    shortfall: Math.max(0, -balance),
   };
 }
 
-/** Movimento de saída/reserva não pode passar do disponível (sem baixa dupla). */
+/**
+ * Movimento de saída/reserva não pode passar do disponível (sem baixa
+ * dupla) — com uma única exceção: venda via contrato
+ * (`contractSale: true`) pode deixar o saldo negativo e mostrar o
+ * faltante, para não travar o fechamento do cliente. Reserva, perda,
+ * instalação, ajuste e venda manual mantêm a trava.
+ */
 export function validateStockMovement(
   summary: StockSummary,
   movementType: string,
   quantity: number,
+  options?: { contractSale?: boolean },
 ): { ok: true } | { ok: false; error: string } {
   if (!Number.isInteger(quantity) || quantity === 0) {
     return { ok: false, error: "Quantidade deve ser um número inteiro diferente de zero." };
@@ -158,6 +168,7 @@ export function validateStockMovement(
   if (movementType !== "ajuste" && quantity < 0) {
     return { ok: false, error: "Quantidade negativa só em ajuste." };
   }
+  if (options?.contractSale && movementType === "venda") return { ok: true };
   if (movementType === "reserva" && quantity > summary.available) {
     return { ok: false, error: `Disponível insuficiente para reservar: ${summary.available}.` };
   }

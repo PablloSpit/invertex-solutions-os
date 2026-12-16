@@ -1,8 +1,8 @@
 /* Service worker mínimo e seguro.
    Cacheia apenas o shell estático público. Nunca cacheia HTML autenticado,
    respostas de API, Supabase ou qualquer dado do negócio. */
-const CACHE = "invertex-shell-v1";
-const SHELL = ["/manifest.webmanifest", "/pwa-icons/icon-192.png", "/pwa-icons/icon-512.png", "/icons/icon.svg", "/offline.html"];
+const CACHE = "invertex-shell-v2";
+const SHELL = ["/manifest.webmanifest", "/pwa-icons/icon-192.png", "/pwa-icons/icon-512.png", "/pwa-icons/icon-maskable-512.png", "/pwa-icons/apple-touch-icon.png", "/brand/icon.png", "/offline.html"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

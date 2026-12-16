@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { chargeForMethod, PAYMENT_METHODS, paymentMethodLabel, profitSplit, type PaymentMethodId } from "@/lib/domain/finance";
-import { summarizeFinance, type FinanceSettingsValue } from "@/lib/domain/modules";
+import {
+  deriveFinance, paymentMethodLabel, profitSplit, profitSplitDefined,
+} from "@/lib/domain/finance";
+import type { FinanceSettingsValue } from "@/lib/domain/modules";
 import {
   createModulesData, type ClientRow, type ContractRow, type CostRow,
   type PaymentRow, type ProjectRow,
 } from "@/lib/data/modules";
-import { brl, ModuleState, useModuleLoad } from "./shared";
+import { brl, useModuleLoad } from "./shared";
 
 interface FinanceData {
   payments: PaymentRow[]; costs: CostRow[]; contracts: ContractRow[];
@@ -19,7 +21,20 @@ const PAYMENT_STATUS: Record<string, string> = {
   previsto: "Previsto", pago: "Pago", atrasado: "Atrasado",
   cancelado: "Cancelado", estornado: "Estornado",
 };
+const CONTRACT_STATUS: Record<string, string> = {
+  rascunho: "Rascunho", gerado: "Gerado", fechado: "Fechado", cancelado: "Cancelado",
+};
+const dateBr = (iso: string | null) => {
+  if (!iso) return null;
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
 
+/**
+ * Financeiro derivado: nada é cadastrado à mão aqui. Recebido, a receber e
+ * custos nascem do fechamento do contrato em Contratos (pagamento por
+ * parcela, custo do domínio); aqui só se acompanha e marca parcela paga.
+ */
 export function FinanceModule() {
   const db = useMemo(() => createModulesData(), []);
   const state = useModuleLoad<FinanceData>(async () => {
@@ -32,103 +47,84 @@ export function FinanceModule() {
         payments: payments.data, costs: costs.data, projects: projects.data,
         clients: clients.data, settings: settings.data, contracts: contracts.data,
       },
-      configured: payments.configured, error: payments.error ?? costs.error,
+      configured: payments.configured, error: payments.error ?? costs.error ?? contracts.error,
     };
   }, {
     payments: [], costs: [], projects: [], clients: [], contracts: [],
     settings: { profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, cashReservePercent: null, monthlyGoal: null },
   });
 
-  const [amount, setAmount] = useState(0);
-  const [manualFee, setManualFee] = useState<number | null>(null);
-  const [paymentLink, setPaymentLink] = useState("");
-  const [method, setMethod] = useState<PaymentMethodId>("pix");
-  const [status, setStatus] = useState("previsto");
-  const [dueDate, setDueDate] = useState("");
-  const [installments, setInstallments] = useState(1);
-  const [projectId, setProjectId] = useState("");
-  const [costCategory, setCostCategory] = useState("");
-  const [costAmount, setCostAmount] = useState(0);
-  const [costDescription, setCostDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const summary = useMemo(
-    () => summarizeFinance(state.data.payments, state.data.costs, new Date().toISOString()),
-    [state.data.payments, state.data.costs],
+    () => deriveFinance({
+      payments: state.data.payments, contracts: state.data.contracts,
+      costs: state.data.costs, todayIso: new Date().toISOString(),
+    }),
+    [state.data.payments, state.data.contracts, state.data.costs],
   );
-  const charge = chargeForMethod({ netAmount: amount, method, installments, manualFeePercent: manualFee });
-  const split = profitSplit({
-    netRevenue: summary.receivedNet, costs: summary.costs, commissions: 0,
-    settings: state.data.settings,
-  });
-  const projectName = (id: string | null) =>
-    id ? state.data.projects.find((p) => p.id === id)?.name ?? "Projeto" : "—";
+  const splitDefined = profitSplitDefined(state.data.settings);
+  const split = splitDefined
+    ? profitSplit({
+      netRevenue: summary.receivedNet, costs: summary.costs, commissions: 0,
+      settings: state.data.settings,
+    })
+    : null;
 
-  async function createPayment() {
-    if (!(amount > 0)) { setError("Informe o valor do pagamento."); return; }
-    setBusy(true); setError(null); setMessage(null);
-    if (!charge.ok) { setError(charge.error); return; }
-    if (method === "cakto" && paymentLink && !/^https?:\/\//.test(paymentLink.trim())) {
-      setError("Link Cakto inválido: cole o link completo começando com https://"); return;
-    }
-    setBusy(true); setError(null); setMessage(null);
-    const result = await db.createPayment({
-      amount: charge.value.chargeAmount, feeAmount: charge.value.feeAmount,
-      method, gateway: method === "pix" ? undefined : method === "cakto" ? "Cakto" : "Infinity Pay",
-      paymentLink: method === "cakto" ? paymentLink.trim() || undefined : undefined,
-      status, dueDate: dueDate || undefined,
-      installments: method === "pix" ? undefined : installments,
-      projectId: projectId || null,
-    });
-    setBusy(false);
-    if (result.error) { setError(result.error); return; }
-    setMessage(`Cobrança de ${brl(charge.value.chargeAmount)} via ${paymentMethodLabel(method)} gravada (líquido ${brl(amount)}).` +
-      (result.warning ? ` Aviso: ${result.warning}` : ""));
-    state.reload();
-  }
+  const clientName = (contract: ContractRow) =>
+    state.data.clients.find((c) => c.id === contract.client_id)?.company_name ?? "Cliente";
+  const projectName = (id: string | null) =>
+    id ? state.data.projects.find((p) => p.id === id)?.name ?? "Projeto" : null;
+  const paymentClientName = (payment: PaymentRow) =>
+    state.data.clients.find((c) => c.id === payment.client_id)?.company_name
+    ?? projectName(payment.project_id);
+  const contractPayments = (contractId: string) =>
+    state.data.payments.filter((p) => p.contract_id === contractId);
 
   async function changePaymentStatus(payment: PaymentRow, next: string) {
-    setBusy(true);
+    setBusy(true); setError(null); setMessage(null);
     const result = await db.updatePaymentStatus(payment, next);
     setBusy(false);
     if (result.error) setError(result.error);
-    else { setMessage("Pagamento atualizado."); state.reload(); }
-  }
-
-  async function createCost() {
-    if (!costCategory.trim() || !(costAmount > 0)) {
-      setError("Informe categoria e valor do custo."); return;
+    else {
+      setMessage(next === "pago" ? "Parcela marcada como paga." : "Pagamento atualizado.");
+      state.reload();
     }
-    setBusy(true); setError(null); setMessage(null);
-    const result = await db.createCost({
-      category: costCategory.trim(), description: costDescription || undefined,
-      amount: costAmount, projectId: projectId || null,
-    });
-    setBusy(false);
-    if (result.error) { setError(result.error); return; }
-    setMessage(`Custo de ${brl(costAmount)} gravado.` +
-      (result.warning ? ` Aviso: ${result.warning}` : ""));
-    setCostCategory(""); setCostAmount(0); setCostDescription("");
-    state.reload();
   }
 
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Quem vendeu, caixa, comissões e metas</p>
+        <p className="eyebrow">Caixa derivado dos contratos fechados</p>
         <h1>Financeiro</h1>
         <p className="lead">
-          Cobrança do seu jeito: Pix direto no banco, cartão via link Cakto ou
-          presencial Infinity Pay, com taxas repassadas ao cliente. Percentuais,
-          reserva de caixa em R$ e meta seguem [DEFINIR] até serem preenchidos em{" "}
-          <Link href="/configuracoes">Configurações</Link>.
+          Sem cadastro manual: ao fechar um cliente em{" "}
+          <Link href="/contratos">Contratos</Link>, a cobrança nasce aqui —
+          Pix direto no banco, cartão via link Cakto ou presencial Infinity
+          Pay, com parcelas, vencimento e taxas repassadas ao cliente.
         </p>
-        <span className="phase-badge">Dados reais do Supabase</span>
       </header>
 
-      <ModuleState {...state} />
+      {state.loading && <p className="loading-note" role="status">Carregando…</p>}
+      {!state.loading && !state.configured && (
+        <section className="empty-state">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Conexão não configurada neste ambiente</h2>
+          <p>Nada é exibido nem salvo sem a conexão real.</p>
+        </section>
+      )}
+      {!state.loading && state.configured && state.error && (
+        <section className="empty-state" role="alert">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Não foi possível carregar</h2>
+          <p>{state.error}</p>
+          <button type="button" className="btn btn-secondary" onClick={state.reload}>
+            Tentar de novo
+          </button>
+        </section>
+      )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
@@ -137,24 +133,34 @@ export function FinanceModule() {
           <section className="grid" aria-label="Indicadores financeiros">
             <article className="card"><p className="metric-label">Recebido (líquido)</p>
               <p className="metric-value">{brl(summary.receivedNet)}</p>
-              <small>{summary.paidCount} pagamento(s) · taxas {brl(summary.fees)}</small></article>
+              <small>{summary.paidCount} parcela(s) paga(s) · taxas {brl(summary.fees)}</small></article>
             <article className="card"><p className="metric-label">A receber</p>
-              <p className="metric-value">{brl(summary.pending)}</p>
+              <p className="metric-value">{brl(summary.receivable)}</p>
+              <small>
+                {brl(summary.pendingFromPayments)} em parcelas de contratos
+                {summary.pendingFromContractsWithoutPayments > 0 && (
+                  <> · {brl(summary.pendingFromContractsWithoutPayments)} de{" "}
+                    {summary.contractsWithoutPayments} contrato(s) sem cobrança gerada</>
+                )}
+              </small>
               {summary.overdue > 0 && <span className="badge badge-warn">
                 {brl(summary.overdue)} vencido</span>}</article>
             <article className="card"><p className="metric-label">Custos</p>
-              <p className="metric-value">{brl(summary.costs)}</p></article>
+              <p className="metric-value">{brl(summary.costs)}</p>
+              <small>Derivados dos contratos (ex.: domínio Registro.br)</small></article>
             <article className="card"><p className="metric-label">Saldo (recebido − custos)</p>
               <p className="metric-value">{brl(summary.balance)}</p>
               <small>
-                Meta mensal: {state.data.settings.monthlyGoal != null
-                  ? brl(state.data.settings.monthlyGoal) : "[DEFINIR]"}
+                Contratos fechados: {brl(summary.contractedTotal)}
+                {state.data.settings.monthlyGoal != null && (
+                  <> · meta mensal {brl(state.data.settings.monthlyGoal)}</>
+                )}
               </small></article>
           </section>
 
           <section className="card">
             <h2>Divisão de lucro</h2>
-            {split.ok ? (
+            {split?.ok ? (
               <ul className="scope-list">
                 <li>
                   Reserva de caixa: {brl(split.value.reserve)}
@@ -178,119 +184,61 @@ export function FinanceModule() {
               </ul>
             ) : (
               <p className="note">
-                {split.error} Preencha em <Link href="/configuracoes">Configurações</Link> —
-                nenhum percentual nem valor é inventado.
+                Divisão de lucro a definir em{" "}
+                <Link href="/configuracoes">Configurações</Link>.
               </p>
             )}
           </section>
 
-          <div className="grid">
-            <section className="card">
-              <h2>Nova cobrança</h2>
-              <p className="note">Como você cobra: Pix direto no banco, cartão via link Cakto
-                (0% à vista a 35,94% em 12x) ou presencial Infinity Pay. Taxas sempre repassadas ao cliente.</p>
-              <div className="form-grid">
-                <label className="field">Valor que você quer receber (líquido, R$)
-                  <input type="number" min={0} step="0.01" value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))} /></label>
-                <label className="field">Método de cobrança
-                  <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethodId)}>
-                    {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </select></label>
-                {method !== "pix" && (
-                  <label className="field">Parcelas (1–12)
-                    <input type="number" min={1} max={12} value={installments}
-                      onChange={(e) => setInstallments(Number(e.target.value))} /></label>
-                )}
-                {method === "infinity" && (
-                  <label className="field">Taxa Infinity Pay nesta operação (%)
-                    <input type="number" min={0} max={99} step="0.01"
-                      value={manualFee ?? ""} placeholder="Ex.: 4,99"
-                      onChange={(e) => setManualFee(e.target.value === "" ? null : Number(e.target.value))} /></label>
-                )}
-                {method === "cakto" && installments > 1 && installments < 12 && (
-                  <label className="field">Taxa Cakto de {installments}x (%)
-                    <input type="number" min={0} max={99} step="0.01"
-                      value={manualFee ?? ""} placeholder="Taxa real da Cakto"
-                      onChange={(e) => setManualFee(e.target.value === "" ? null : Number(e.target.value))} /></label>
-                )}
-                {method === "cakto" && (
-                  <label className="field">Link Cakto da cobrança
-                    <input type="url" value={paymentLink} placeholder="https://pay.cakto.com.br/…"
-                      onChange={(e) => setPaymentLink(e.target.value)} /></label>
-                )}
-                <label className="field">Status
-                  <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                    {Object.entries(PAYMENT_STATUS).map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                  </select></label>
-                <label className="field">Vencimento
-                  <input type="date" value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)} /></label>
-                <label className="field">Projeto
-                  <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                    <option value="">Sem projeto</option>
-                    {state.data.projects.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select></label>
-              </div>
-              <p className="note" aria-live="polite">
-                {charge.ok
-                  ? <>Cobrar <strong>{brl(charge.value.chargeAmount)}</strong> via {paymentMethodLabel(method)}
-                    {charge.value.installmentValue ? <> em {installments}x de {brl(charge.value.installmentValue)}</> : null}
-                    {" "}para receber {brl(amount)} líquidos
-                    {charge.value.feePercent > 0
-                      ? <> (taxa de {charge.value.feePercent}% = {brl(charge.value.feeAmount)}, repassada ao cliente)</>
-                      : <> (sem taxa)</>}.</>
-                  : charge.error}
-              </p>
-              <button type="button" className="btn btn-secondary" disabled={busy}
-                onClick={() => void createPayment()}>
-                {busy ? "Gravando…" : "Gravar cobrança"}
-              </button>
-            </section>
-
-            <section className="card">
-              <h2>Novo custo</h2>
-              <div className="form-grid">
-                <label className="field">Categoria
-                  <input value={costCategory} onChange={(e) => setCostCategory(e.target.value)}
-                    placeholder="Ex.: domínio, placa NFC, anúncio" /></label>
-                <label className="field">Valor (R$)
-                  <input type="number" min={0} step="0.01" value={costAmount}
-                    onChange={(e) => setCostAmount(Number(e.target.value))} /></label>
-                <label className="field">Descrição
-                  <input value={costDescription}
-                    onChange={(e) => setCostDescription(e.target.value)} /></label>
-              </div>
-              <button type="button" className="btn btn-secondary" disabled={busy}
-                onClick={() => void createCost()}>
-                {busy ? "Gravando…" : "Gravar custo"}
-              </button>
-            </section>
-          </div>
-
           <section className="card">
             <h2>Cobrança por contrato ({state.data.contracts.length})</h2>
             {state.data.contracts.length === 0
-              ? <p className="note">Nenhum contrato ainda. Ao fechar um lead, o método escolhido aparece aqui.</p>
+              ? <p className="note">
+                  Nenhum contrato ainda. Ao fechar um cliente em Contratos, a
+                  cobrança aparece aqui com método, parcelas e link.
+                </p>
               : (
                 <ul className="rows">
-                  {state.data.contracts.map((contract) => (
-                    <li key={contract.id} className="row">
-                      <span>
-                        <strong>{contract.total_amount != null ? brl(Number(contract.total_amount)) : "Sem valor"}</strong>
-                        <small>
-                          {" · "}{paymentMethodLabel(contract.payment_method)}
-                          {contract.installments ? ` em ${contract.installments}x` : ""}
-                          {" · "}{contract.status}
-                          {contract.payment_link ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></> : ""}
-                        </small>
-                      </span>
-                    </li>
-                  ))}
+                  {state.data.contracts.map((contract) => {
+                    const payments = contractPayments(contract.id);
+                    const paid = payments.filter((p) => p.status === "pago");
+                    const pending = payments.filter(
+                      (p) => p.status === "previsto" || p.status === "atrasado");
+                    const received = paid.reduce(
+                      (sum, p) => sum + Number(p.net_amount ?? p.amount), 0);
+                    const receivable = pending.reduce(
+                      (sum, p) => sum + Number(p.amount), 0);
+                    return (
+                      <li key={contract.id} className="row">
+                        <span>
+                          <strong>{clientName(contract)}</strong>
+                          {" · "}{contract.total_amount != null
+                            ? brl(Number(contract.total_amount)) : "sem valor"}
+                          <small>
+                            {" · "}{paymentMethodLabel(contract.payment_method)}
+                            {contract.gateway ? ` (${contract.gateway})` : ""}
+                            {contract.installments && contract.installments > 1
+                              ? ` em ${contract.installments}x` : " à vista"}
+                            {" · "}{CONTRACT_STATUS[contract.status] ?? contract.status}
+                            {contract.domain_years
+                              ? ` · domínio ${contract.domain_years} ano(s)` : ""}
+                            {contract.items && contract.items.length > 0
+                              ? ` · ${contract.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}`
+                              : ""}
+                            {contract.payment_link
+                              ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
+                              : ""}
+                          </small>
+                          <small>
+                            {payments.length === 0
+                              ? "Sem cobrança gerada (contrato anterior à integração)."
+                              : `${paid.length}/${payments.length} parcela(s) paga(s) · ` +
+                                `recebido ${brl(received)} · a receber ${brl(receivable)}`}
+                          </small>
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
           </section>
@@ -298,7 +246,10 @@ export function FinanceModule() {
           <section className="card">
             <h2>Pagamentos ({state.data.payments.length})</h2>
             {state.data.payments.length === 0
-              ? <p className="note">Nenhum pagamento real ainda.</p>
+              ? <p className="note">
+                  Nenhum pagamento ainda. Eles são gerados ao fechar um
+                  contrato — não há cadastro manual aqui.
+                </p>
               : (
                 <ul className="rows">
                   {state.data.payments.map((payment) => (
@@ -307,14 +258,25 @@ export function FinanceModule() {
                         <strong>{brl(Number(payment.amount))}</strong>
                         <small>
                           {" · "}{PAYMENT_STATUS[payment.status] ?? payment.status}
-                          {" · "}{paymentMethodLabel(payment.method)}{payment.gateway ? ` (${payment.gateway})` : ""}
-                          {payment.installments ? ` em ${payment.installments}x` : ""}
-                          {" · projeto: "}{projectName(payment.project_id)}
-                          {payment.due_date ? ` · vence ${payment.due_date}` : ""}
-                          {payment.payment_link ? <> · <a href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></> : ""}
+                          {payment.installment_number && payment.installments
+                            ? ` · parcela ${payment.installment_number}/${payment.installments}`
+                            : payment.installments && payment.installments > 1
+                              ? ` · em ${payment.installments}x` : ""}
+                          {" · "}{paymentMethodLabel(payment.method)}
+                          {payment.gateway ? ` (${payment.gateway})` : ""}
+                          {paymentClientName(payment)
+                            ? ` · ${paymentClientName(payment)}` : ""}
+                          {payment.due_date
+                            ? ` · vence ${dateBr(payment.due_date)}` : ""}
+                          {Number(payment.fee_amount) > 0
+                            ? ` · taxa ${brl(Number(payment.fee_amount))} repassada ao cliente`
+                            : ""}
+                          {payment.payment_link
+                            ? <> · <a href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
+                            : ""}
                         </small>
                       </span>
-                      {payment.status !== "pago" && (
+                      {payment.status !== "pago" && payment.status !== "cancelado" && (
                         <button type="button" className="btn btn-ghost" disabled={busy}
                           onClick={() => void changePaymentStatus(payment, "pago")}>
                           Marcar pago
@@ -329,7 +291,10 @@ export function FinanceModule() {
           <section className="card">
             <h2>Custos ({state.data.costs.length})</h2>
             {state.data.costs.length === 0
-              ? <p className="note">Nenhum custo real ainda.</p>
+              ? <p className="note">
+                  Nenhum custo ainda. O custo do domínio é registrado ao
+                  fechar o contrato.
+                </p>
               : (
                 <ul className="rows">
                   {state.data.costs.map((cost) => (
@@ -337,9 +302,10 @@ export function FinanceModule() {
                       <span>
                         <strong>{cost.category}</strong> · {brl(Number(cost.amount))}
                         <small>
-                          {" · "}{cost.incurred_at}
+                          {" · "}{dateBr(cost.incurred_at)}
                           {cost.description ? ` · ${cost.description}` : ""}
-                          {" · projeto: "}{projectName(cost.project_id)}
+                          {projectName(cost.project_id)
+                            ? ` · projeto: ${projectName(cost.project_id)}` : ""}
                         </small>
                       </span>
                     </li>

@@ -9,6 +9,12 @@ import {
   type FinanceSettingsValue,
 } from "@/lib/domain/modules";
 import type { AppRole } from "@/lib/domain/types";
+import {
+  buildContractSyncPayload, type ContractBreakdown, type ContractItem,
+  type ContractService,
+} from "@/lib/domain/contracts";
+import type { PlannedPayment } from "@/lib/domain/finance";
+import { contractStockSale } from "@/lib/domain/inventory";
 
 /**
  * Camada de dados dos módulos Contratos, Studio, Projetos, Financeiro,
@@ -24,7 +30,7 @@ export interface ModuleResult<T> {
   warning?: string;
 }
 
-const NOT_CONFIGURED = "Supabase não conectado neste ambiente: nada foi lido nem salvo.";
+const NOT_CONFIGURED = "Conexão não configurada neste ambiente: nada foi lido nem salvo.";
 
 export interface PersonOption { id: string; fullName: string; profileId: string | null }
 export interface ClientRow {
@@ -36,6 +42,9 @@ export interface ContractRow {
   id: string; lead_id: string | null; client_id: string | null;
   services: { name: string; amount: number }[]; total_amount: number | null;
   currency: string; payment_method: string | null; gateway: string | null; payment_link: string | null; installments: number | null;
+  domain_years: number | null; domain_amount: number | null;
+  domain_additional_amount: number | null;
+  items: ContractItem[] | null;
   city: string | null; deadline: string | null; markdown: string | null;
   status: string; created_by: string | null; sold_by: string | null;
   created_at: string; updated_at: string;
@@ -58,6 +67,7 @@ export interface MarkdownRow {
 }
 export interface PaymentRow {
   id: string; project_id: string | null; client_id: string | null;
+  contract_id: string | null; installment_number: number | null;
   amount: number; fee_amount: number; net_amount: number | null; currency: string;
   method: string | null; gateway: string | null; payment_link: string | null; installments: number | null;
   status: string; due_date: string | null; paid_at: string | null; created_at: string;
@@ -77,7 +87,7 @@ export interface UnitRow {
 }
 export interface MovementRow {
   id: string; product_id: string; unit_id: string | null; movement_type: string;
-  quantity: number; note: string | null; created_at: string;
+  quantity: number; note: string | null; contract_id: string | null; created_at: string;
 }
 export interface ProfileRow {
   id: string; full_name: string | null; email: string; role: AppRole;
@@ -172,11 +182,11 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     listClients: () => list<ClientRow>("clients",
       "id,lead_id,company_name,email,phone,city,state,status,created_at"),
     listContracts: () => list<ContractRow>("contracts",
-      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at"),
+      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at"),
     listProjects: () => list<ProjectRow>("projects",
       "id,client_id,lead_id,contract_id,name,product,niche,status,reference_repo,reference_license,production_url,preview_url,created_by_person,sold_by,served_by,delivered_at,created_at,updated_at"),
     listPayments: () => list<PaymentRow>("payments",
-      "id,project_id,client_id,amount,fee_amount,net_amount,currency,method,gateway,payment_link,installments,status,due_date,paid_at,created_at"),
+      "id,project_id,client_id,contract_id,installment_number,amount,fee_amount,net_amount,currency,method,gateway,payment_link,installments,status,due_date,paid_at,created_at"),
     listCosts: () => list<CostRow>("costs",
       "id,project_id,category,description,amount,currency,incurred_at,created_at", "incurred_at"),
     listProducts: () => list<ProductRow>("inventory_products",
@@ -184,18 +194,18 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     listUnits: () => list<UnitRow>("inventory_units",
       "id,product_id,batch,serial,uid,status,client_id,contract_id,project_id,created_at"),
     listMovements: () => list<MovementRow>("inventory_movements",
-      "id,product_id,unit_id,movement_type,quantity,note,created_at"),
+      "id,product_id,unit_id,movement_type,quantity,note,contract_id,created_at"),
     listProfiles: () => list<ProfileRow>("profiles",
       "id,full_name,email,role,status,created_at", "email"),
     listInvites: () => list<InviteRow>("user_invites",
       "id,email,role,status,invited_by,expires_at,created_at"),
 
-    /** Leads que podem virar contrato: fechados ou em negociação avançada. */
+    /** Leads que podem fechar contrato: interessado, em negociação ou fechado. */
     listContractLeads: async (): Promise<ModuleResult<ClosedLeadOption[]>> => {
       if (!client) return { data: [], configured: false };
       const { data, error } = await client.from("leads")
         .select("id,company_name,niche,city,state,status,email,phone,external_lead_id,version")
-        .in("status", ["fechado", "em_negociacao", "interessado", "respondeu"])
+        .in("status", ["interessado", "em_negociacao", "fechado"])
         .order("company_name").limit(500);
       if (error) return { data: [], configured: true, error: error.message };
       return {
@@ -209,30 +219,44 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     },
 
     /**
-     * Contrato a partir do lead: cliente sem duplicar (lead_id único),
-     * projeto criado se ainda não existir para o contrato, lead marcado
-     * fechado com sold_by, e job na fila da planilha (aba Contratos).
+     * Fechar o cliente a partir do lead (interessado/em negociação/fechado),
+     * tudo interligado e idempotente pelo contractId gerado na tela:
+     * cliente sem duplicar, contrato, lead fechado, projeto, pagamento(s)
+     * no financeiro (1 por parcela), custo do domínio Registro.br, baixa
+     * de estoque dos produtos adicionais (pode negativar, com faltante) e
+     * job na fila da planilha (entidade contract). Repetir a mesma chamada
+     * não duplica cobrança nem baixa estoque duas vezes.
      */
     createContract: async (input: {
+      contractId: string;
       lead: ClosedLeadOption;
-      services: { name: string; amount: number }[];
-      totalAmount: number;
+      services: ContractService[];
+      items: ContractItem[];
+      breakdown: ContractBreakdown;
       city: string;
       paymentMethod: string;
-      gateway?: string;
+      gateway?: string | null;
       paymentLink?: string;
-      installments?: number;
+      installments: number;
+      chargeAmount: number;
+      feeAmount: number;
+      dueDate: string;
+      payments: PlannedPayment[];
       deadline?: string;
       markdown: string;
       soldByPersonId: string | null;
-    }): Promise<ModuleResult<ContractRow | null>> => {
-      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+    }): Promise<ModuleResult<ContractRow | null> & {
+      stockShortfalls: { name: string; quantity: number; balanceAfter: number; shortfall: number }[];
+    }> => {
+      const empty = { stockShortfalls: [] as { name: string; quantity: number; balanceAfter: number; shortfall: number }[] };
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED, ...empty };
       const profile = await currentProfile();
-      if (!profile) return { data: null, configured: true, error: "Sessão expirada. Entre de novo." };
+      if (!profile) return { data: null, configured: true, error: "Sessão expirada. Entre de novo.", ...empty };
+      const warnings: string[] = [];
 
       const { data: existingClient, error: clientReadError } = await client
         .from("clients").select("id").eq("lead_id", input.lead.id).maybeSingle();
-      if (clientReadError) return { data: null, configured: true, error: clientReadError.message };
+      if (clientReadError) return { data: null, configured: true, error: clientReadError.message, ...empty };
       let clientId = existingClient?.id as string | undefined;
       if (!clientId) {
         const { data: createdClient, error: clientError } = await client.from("clients").insert({
@@ -240,57 +264,188 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           email: input.lead.email, phone: input.lead.phone,
           city: input.city || input.lead.city, state: input.lead.state,
         }).select("id").single();
-        if (clientError) return { data: null, configured: true, error: clientError.message };
+        if (clientError) return { data: null, configured: true, error: clientError.message, ...empty };
         clientId = createdClient.id;
       }
 
-      const { data: contract, error: contractError } = await client.from("contracts").insert({
+      const contractValues = {
+        id: input.contractId,
         lead_id: input.lead.id, client_id: clientId, services: input.services,
-        total_amount: input.totalAmount, currency: "BRL",
+        items: input.items,
+        total_amount: input.breakdown.total, currency: "BRL",
         payment_method: input.paymentMethod,
         gateway: input.gateway || null,
         payment_link: input.paymentLink || null,
-        installments: input.installments ?? null,
+        installments: input.installments,
+        domain_years: input.breakdown.domain.years,
+        domain_amount: input.breakdown.domain.totalAmount,
+        domain_additional_amount: input.breakdown.domain.clientAdditionalAmount,
         city: input.city || input.lead.city, deadline: input.deadline || null,
         markdown: input.markdown, status: "gerado",
         created_by: profile.id, sold_by: input.soldByPersonId,
-      }).select("*").single();
-      if (contractError) return { data: null, configured: true, error: contractError.message };
+      };
+      let contract: ContractRow;
+      const { data: createdContract, error: contractError } = await client
+        .from("contracts").insert(contractValues).select("*").single();
+      if (contractError) {
+        // Retry da mesma intenção: reaproveita o contrato já gravado.
+        if (contractError.code !== "23505") {
+          return { data: null, configured: true, error: contractError.message, ...empty };
+        }
+        const { data: existingContract, error: readError } = await client
+          .from("contracts").select("*").eq("id", input.contractId).maybeSingle();
+        if (readError || !existingContract) {
+          return { data: null, configured: true, error: readError?.message ?? contractError.message, ...empty };
+        }
+        if (existingContract.lead_id !== input.lead.id) {
+          return { data: null, configured: true, error: "Este fechamento já foi registrado para outro lead.", ...empty };
+        }
+        contract = existingContract as ContractRow;
+      } else {
+        contract = createdContract as ContractRow;
+      }
 
-      const warnings: string[] = [];
       const { error: leadError } = await client.from("leads").update({
         status: "fechado", sold_by: input.soldByPersonId,
         version: input.lead.version + 1,
       }).eq("id", input.lead.id).eq("version", input.lead.version);
       if (leadError) warnings.push(`Contrato gravado, mas marcar o lead como fechado falhou: ${leadError.message}`);
 
+      let projectId: string | null = null;
       const { data: existingProject } = await client.from("projects")
         .select("id").eq("contract_id", contract.id).maybeSingle();
-      if (!existingProject) {
-        const { error: projectError } = await client.from("projects").insert({
+      if (existingProject) {
+        projectId = existingProject.id;
+      } else {
+        const { data: createdProject, error: projectError } = await client.from("projects").insert({
           client_id: clientId, lead_id: input.lead.id, contract_id: contract.id,
           name: input.lead.companyName,
-          product: input.services.map((s) => s.name).join(", "),
+          product: [...input.services.map((s) => s.name), ...input.items.map((i) => i.name)].join(", "),
           niche: input.lead.niche, status: "aguardando_criacao",
           sold_by: input.soldByPersonId,
-        });
+        }).select("id").single();
         if (projectError) warnings.push(`Contrato gravado, mas criar o projeto falhou: ${projectError.message}`);
+        else projectId = createdProject.id;
       }
 
-      const syncWarning = await enqueue("contract", contract.id, "crm", {
-        contract_id: contract.id, lead_id: input.lead.id,
-        external_lead_id: input.lead.externalLeadId,
-        company_name: input.lead.companyName, services: input.services,
-        total_amount: input.totalAmount, payment_method: input.paymentMethod, gateway: input.gateway ?? null, payment_link: input.paymentLink ?? null,
-        installments: input.installments ?? null, status: "gerado",
-        sold_by: input.soldByPersonId, created_by: profile.id,
-        event_type: "contract_created",
-      }, `contract:${contract.id}:created`);
+      // Financeiro derivado: 1 pagamento por parcela, chave idempotente.
+      const { error: paymentsError } = await client.from("payments").upsert(
+        input.payments.map((payment) => ({
+          contract_id: contract.id, project_id: projectId, client_id: clientId,
+          amount: payment.amount, fee_amount: payment.feeAmount,
+          net_amount: payment.netAmount, currency: "BRL",
+          method: payment.method, gateway: payment.gateway,
+          payment_link: payment.paymentLink,
+          installments: payment.installmentsTotal,
+          installment_number: payment.installmentNumber,
+          status: payment.status, due_date: payment.dueDate,
+          idempotency_key: `payment:contract:${contract.id}:${payment.installmentNumber}`,
+        })),
+        { onConflict: "idempotency_key", ignoreDuplicates: true },
+      );
+      if (paymentsError) {
+        warnings.push(`Contrato gravado, mas gerar o(s) pagamento(s) no financeiro falhou: ${paymentsError.message}`);
+      }
+
+      // Custo derivado: domínio Registro.br pelo preço total do período
+      // (o cliente já pagou a diferença no total do contrato).
+      const { error: costError } = await client.from("costs").upsert({
+        project_id: projectId, category: "Domínio Registro.br",
+        description: `Domínio de ${input.breakdown.domain.years} ano(s) — ${input.lead.companyName} (1º ano incluso no contrato)`,
+        amount: input.breakdown.domain.totalAmount, currency: "BRL",
+        incurred_at: new Date().toISOString().slice(0, 10),
+        idempotency_key: `cost:contract:${contract.id}:domain`,
+      }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+      if (costError) {
+        warnings.push(`Contrato gravado, mas registrar o custo do domínio falhou: ${costError.message}`);
+      }
+
+      // Estoque: baixa dos produtos adicionais. Só esta venda pode deixar
+      // o saldo negativo (faltante devolvido para a tela mostrar).
+      const stockShortfalls: typeof empty.stockShortfalls = [];
+      const stockItems = input.items.filter((item) => item.productId && item.quantity > 0);
+      if (stockItems.length > 0) {
+        const [productsResult, movementsResult, unitsResult] = await Promise.all([
+          list<ProductRow>("inventory_products", "id,sku,name,kind,model,min_stock,status,created_at", "name"),
+          list<MovementRow>("inventory_movements", "id,product_id,unit_id,movement_type,quantity,note,contract_id,created_at"),
+          list<UnitRow>("inventory_units", "id,product_id,batch,serial,uid,status,client_id,contract_id,project_id,created_at"),
+        ]);
+        if (movementsResult.error) {
+          warnings.push(`Contrato gravado, mas ler o estoque para a baixa falhou: ${movementsResult.error}`);
+        } else {
+          for (const item of stockItems) {
+            const productId = item.productId as string;
+            const key = `movement:contract:${contract.id}:${productId}`;
+            const alreadyMoved = movementsResult.data.some(
+              (m) => m.contract_id === contract.id && m.product_id === productId
+                && m.movement_type === "venda");
+            if (!alreadyMoved) {
+              const product = productsResult.data.find((p) => p.id === productId);
+              if (product) {
+                const summary = summarizeStock(product, movementsResult.data, unitsResult.data);
+                const sale = contractStockSale(summary, item.quantity);
+                if (sale.shortfall > 0) {
+                  stockShortfalls.push({
+                    name: item.name, quantity: item.quantity,
+                    balanceAfter: sale.balanceAfter, shortfall: sale.shortfall,
+                  });
+                }
+              }
+              const { error: movementError } = await client.from("inventory_movements").upsert({
+                product_id: productId, unit_id: null, movement_type: "venda",
+                quantity: item.quantity, actor_profile: profile.id,
+                contract_id: contract.id,
+                note: `Venda via contrato — ${input.lead.companyName}`,
+                idempotency_key: key,
+              }, { onConflict: "idempotency_key", ignoreDuplicates: true });
+              if (movementError) {
+                warnings.push(`Contrato gravado, mas baixar ${item.name} do estoque falhou: ${movementError.message}`);
+                continue;
+              }
+            }
+            // Unidades físicas disponíveis viram vendidas e vinculadas;
+            // o que faltar fica só no saldo negativo (sem inventar unidade).
+            const alreadyLinked = unitsResult.data.filter(
+              (u) => u.product_id === productId && u.contract_id === contract.id).length;
+            const remaining = item.quantity - alreadyLinked;
+            if (remaining > 0) {
+              const availableUnits = unitsResult.data
+                .filter((u) => u.product_id === productId
+                  && (u.status === "em_estoque" || u.status === "reservado"))
+                .slice(0, remaining);
+              for (const unit of availableUnits) {
+                await client.from("inventory_units").update({
+                  status: "vendido", client_id: clientId,
+                  contract_id: contract.id, project_id: projectId,
+                }).eq("id", unit.id).eq("status", unit.status);
+              }
+            }
+          }
+        }
+      }
+
+      const syncWarning = await enqueue("contract", contract.id, "crm",
+        buildContractSyncPayload({
+          contractId: contract.id, leadId: input.lead.id,
+          externalLeadId: input.lead.externalLeadId,
+          companyName: input.lead.companyName,
+          city: input.city || input.lead.city,
+          services: input.services, items: input.items,
+          breakdown: input.breakdown,
+          paymentMethod: input.paymentMethod, gateway: input.gateway ?? null,
+          paymentLink: input.paymentLink ?? null,
+          installments: input.installments,
+          chargeAmount: input.chargeAmount, feeAmount: input.feeAmount,
+          dueDate: input.dueDate, status: "gerado",
+          soldBy: input.soldByPersonId, createdBy: profile.id,
+        }),
+        `contract:${contract.id}:created`);
       if (syncWarning) warnings.push(syncWarning);
 
       return {
-        data: contract as ContractRow, configured: true,
+        data: contract, configured: true,
         warning: warnings.join(" ") || undefined,
+        stockShortfalls,
       };
     },
 
@@ -408,31 +563,9 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       return { data: null, configured: true };
     },
 
-    // --------------------------------------------------------- Financeiro
-    createPayment: async (input: {
-      amount: number; feeAmount: number; method: string; gateway?: string; paymentLink?: string;
-      installments?: number; status: string; dueDate?: string;
-      projectId?: string | null; clientId?: string | null;
-    }): Promise<ModuleResult<PaymentRow | null>> => {
-      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
-      const { data, error } = await client.from("payments").insert({
-        amount: input.amount, fee_amount: input.feeAmount,
-        net_amount: Math.round((input.amount - input.feeAmount) * 100) / 100,
-        currency: "BRL", method: input.method || null, gateway: input.gateway || null, payment_link: input.paymentLink || null,
-        installments: input.installments ?? null, status: input.status,
-        due_date: input.dueDate || null,
-        paid_at: input.status === "pago" ? new Date().toISOString() : null,
-        project_id: input.projectId ?? null, client_id: input.clientId ?? null,
-        idempotency_key: `payment:${crypto.randomUUID()}`,
-      }).select("*").single();
-      if (error) return { data: null, configured: true, error: error.message };
-      const warning = await enqueue("payment", data.id, "financeiro", {
-        payment_id: data.id, amount: input.amount, status: input.status, method: input.method, gateway: input.gateway ?? null, payment_link: input.paymentLink ?? null,
-        event_type: "payment_created",
-      }, `payment:${data.id}:created`);
-      return { data: data as PaymentRow, configured: true, warning };
-    },
-
+    // ------------------------------------------- Financeiro (derivado)
+    // Sem cadastro manual: cobrança e custo nascem do fechamento do
+    // contrato (createContract). Aqui só muda o status do pagamento.
     updatePaymentStatus: async (payment: PaymentRow, status: string): Promise<ModuleResult<null>> => {
       if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
       const { error } = await client.from("payments").update({
@@ -443,25 +576,6 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         payment_id: payment.id, status, event_type: "payment_status",
       }, `payment:${payment.id}:status:${status}:${Date.now()}`);
       return { data: null, configured: true, warning };
-    },
-
-    createCost: async (input: {
-      category: string; description?: string; amount: number;
-      incurredAt?: string; projectId?: string | null;
-    }): Promise<ModuleResult<CostRow | null>> => {
-      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
-      const { data, error } = await client.from("costs").insert({
-        category: input.category, description: input.description || null,
-        amount: input.amount, currency: "BRL",
-        incurred_at: input.incurredAt || new Date().toISOString().slice(0, 10),
-        project_id: input.projectId ?? null,
-      }).select("*").single();
-      if (error) return { data: null, configured: true, error: error.message };
-      const warning = await enqueue("cost", data.id, "financeiro", {
-        cost_id: data.id, category: input.category, amount: input.amount,
-        event_type: "cost_created",
-      }, `cost:${data.id}:created`);
-      return { data: data as CostRow, configured: true, warning };
     },
 
     getFinanceSettings: async (): Promise<ModuleResult<FinanceSettingsValue>> => {
@@ -507,7 +621,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     }): Promise<ModuleResult<MovementRow | null>> => {
       if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
       const [movements, units] = await Promise.all([
-        list<MovementRow>("inventory_movements", "id,product_id,unit_id,movement_type,quantity,note,created_at"),
+        list<MovementRow>("inventory_movements", "id,product_id,unit_id,movement_type,quantity,note,contract_id,created_at"),
         list<UnitRow>("inventory_units", "id,product_id,batch,serial,uid,status,client_id,contract_id,project_id,created_at"),
       ]);
       if (movements.error) return { data: null, configured: true, error: movements.error };

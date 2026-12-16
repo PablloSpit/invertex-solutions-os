@@ -6,7 +6,7 @@ export function LocalModeBanner() {
   if (isSupabaseConfigured) return null;
   return (
     <p className="alert alert-warn" role="status">
-      <strong>Modo local sem Supabase.</strong>
+      <strong>Modo local.</strong>
       <span>
         As interações abaixo funcionam nesta tela para validar regras e fluxo, mas
         nada é salvo, enviado ou sincronizado. Empresas e valores exibidos são
@@ -31,7 +31,7 @@ export const brl = (v: number) =>
 export const STATUS_LABELS: Record<string, string> = {
   aguardando_aprovacao: "Aguardando aprovação",
   frio: "Frio", morno: "Morno", quente: "Quente", enviado: "Mensagem enviada",
-  respondeu: "Respondeu", interessado: "Interessado", fechado: "Fechado",
+  respondeu: "Respondeu", interessado: "Interessado", em_negociacao: "Em negociação", fechado: "Fechado",
   nunca_abordar: "Nunca abordar", bloqueado: "Bloqueado",
   queued: "Na fila", claimed: "Assumida", running: "Executando",
   done: "Concluída", partial: "Parcial/sem resultado", error: "Erro", cancelled: "Cancelada",
@@ -85,7 +85,7 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
     return (
       <section className="empty-state">
         <div className="empty-line" aria-hidden="true" />
-        <h2>Supabase não conectado neste ambiente</h2>
+        <h2>Sistema não conectado neste ambiente</h2>
         <p>Nada é exibido nem salvo sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
       </section>
     );
