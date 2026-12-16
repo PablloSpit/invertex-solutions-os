@@ -11,7 +11,7 @@ import {
 } from "@/lib/data/pullLeads";
 import type { LeadAction } from "@/lib/domain/leads";
 import type { Lead } from "@/lib/domain/types";
-import { SOURCE_LABELS, STATUS_LABELS } from "./shared";
+import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
@@ -35,7 +35,7 @@ export function LeadsModule() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ leadId: string; text: string } | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -171,77 +171,129 @@ export function LeadsModule() {
   const notCalled = leads.filter((l) => l.status === "frio" && l.attempts === 0).length;
   const sent = leads.filter((l) => l.attempts > 0 || l.status === "enviado").length;
 
-  const renderLeadRow = (lead: Lead) => (
-    <li key={lead.id} className="row row-stack">
-    <span>
-      <strong>{lead.companyName}</strong>
-      <small>
-        {lead.niche ? ` · ${lead.niche}` : ""}
-        {lead.city ? ` · ${lead.city}${lead.state ? `/${lead.state}` : ""}` : ""}
-        {` · ${SOURCE_LABELS[lead.source] ?? lead.source}`}
-        {` · ${STATUS_LABELS[lead.status] ?? lead.status}`}
-        {lead.attempts > 0 ? ` · ${lead.attempts} tentativa(s)` : ""}
-        {(lead.refusalCount ?? 0) > 0 ? ` · recusou ${lead.refusalCount}/${MAX_REFUSALS}` : ""}
-        {dateBR(lead.lastActivityAt) ? ` · última atividade ${dateBR(lead.lastActivityAt)}` : ""}
-        {dateBR(lead.nextContactAt) ? ` · próximo contato ${dateBR(lead.nextContactAt)}` : ""}
-        {personName(lead.assignedTo) ? ` · assumido por ${personName(lead.assignedTo)}` : ""}
-        {reservationLabel(lead) ? ` · ${reservationLabel(lead)}` : ""}
-      </small>
-    </span>
-    <span className="actions">
-      {lead.phone && (
-        <a className="btn btn-ghost" href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
-          target="_blank" rel="noreferrer">WhatsApp {lead.phone}</a>
-      )}
-      {lead.email && <a className="btn btn-ghost" href={`mailto:${lead.email}`}>{lead.email}</a>}
-      {lead.instagramUrl && (
-        <a className="btn btn-ghost" href={lead.instagramUrl} target="_blank" rel="noreferrer">Instagram</a>
-      )}
-      {lead.website && (
-        <a className="btn btn-ghost" href={lead.website} target="_blank" rel="noreferrer">Site</a>
-      )}
-      {!lead.assignedTo && !isBlockedLead(lead) && (
-        <button type="button" className="btn btn-secondary" disabled={busy !== null}
-          onClick={() => runAction(lead, "assumir")}>
-          {busy === `${lead.id}:assumir` ? "Assumindo…" : "Assumir lead"}
-        </button>
-      )}
-      {!isBlockedLead(lead) && !["aguardando_aprovacao", "fechado", "sem_interesse"].includes(lead.status) && (
-        <button type="button" className="btn btn-secondary" disabled={busy !== null}
-          onClick={() => runAction(lead, "marcar_enviado")}>
-          {busy === `${lead.id}:marcar_enviado` ? "Registrando…" : "Marcar enviado"}
-        </button>
-      )}
-      {!isBlockedLead(lead) && (
-        <>
-          <button type="button" className="btn btn-ghost" disabled={busy !== null}
-            onClick={() => runAction(lead, "respondeu")}>Respondeu</button>
-          <button type="button" className="btn btn-ghost" disabled={busy !== null}
-            onClick={() => runAction(lead, "interessado")}>Interessado</button>
-          <button type="button" className="btn btn-ghost" disabled={busy !== null}
-            onClick={() => runAction(lead, "nao_quis",
-              (lead.refusalCount ?? 0) + 1 >= MAX_REFUSALS
-                ? `É a ${MAX_REFUSALS}ª recusa de ${lead.companyName}: ele vai para bloqueados, some do Puxar leads e nunca mais aparece em busca. Confirmar?`
-                : `Registrar que ${lead.companyName} não quis? É a recusa ${(lead.refusalCount ?? 0) + 1}/${MAX_REFUSALS}: reativação só após 60 dias.`)}
-          >Não quis ({lead.refusalCount ?? 0}/{MAX_REFUSALS})</button>
-          {isReactivationEligible(lead, new Date().toISOString()) && (
-            <button type="button" className="btn btn-secondary" disabled={busy !== null}
-              onClick={() => runAction(lead, "reativar")}>
-              {busy === `${lead.id}:reativar` ? "Reativando…" : "Reativar (60 dias)"}
-            </button>
-          )}
-          <button type="button" className="btn btn-ghost" disabled={busy !== null}
-            onClick={() => runAction(lead, "nunca_abordar",
-              `Colocar ${lead.companyName} em Nunca abordar? Ele nunca volta para lote nem reativação.`)}>Nunca abordar</button>
-        </>
-      )}
-      <button type="button" className="btn btn-ghost" onClick={() => setPreview(renderTemplate(
-        "Olá, {{empresa}}! Vi o trabalho de vocês em {{cidade}} e posso mostrar uma forma de captar mais clientes pelo Google e Instagram. Posso te mandar os detalhes?",
-        { companyName: lead.companyName, city: lead.city, senderName: person },
-      ))}>Ver mensagem</button>
-      </span>
-    </li>
-  );
+  const filtersActive = query.trim() !== "" || status !== "todos" || source !== "todas";
+  const clearFilters = () => { setQuery(""); setStatus("todos"); setSource("todas"); };
+
+  // Lista limpa: resumo sempre visível; contato, fatos e ações só ao abrir.
+  const renderLeadItem = (lead: Lead) => {
+    const reservation = reservationLabel(lead);
+    const owner = personName(lead.assignedTo);
+    const facts: [string, string][] = [
+      ["Tentativas", String(lead.attempts)],
+      ["Recusas", `${lead.refusalCount ?? 0}/${MAX_REFUSALS}`],
+      ...(dateBR(lead.lastActivityAt) ? [["Última atividade", dateBR(lead.lastActivityAt)!] as [string, string]] : []),
+      ...(dateBR(lead.nextContactAt) ? [["Próximo contato", dateBR(lead.nextContactAt)!] as [string, string]] : []),
+      ...(owner ? [["Assumido por", owner] as [string, string]] : []),
+      ...(reservation ? [["Reserva", reservation] as [string, string]] : []),
+    ];
+    return (
+      <li key={lead.id}>
+        <details className="lead-item">
+          <summary className="lead-summary">
+            <span className="lead-summary-main">
+              <span className="lead-name">{lead.companyName}</span>
+              <span className="lead-meta">
+                {[lead.niche, lead.city ? `${lead.city}${lead.state ? `/${lead.state}` : ""}` : null]
+                  .filter(Boolean).join(" · ") || "Nicho/cidade não informados"}
+              </span>
+            </span>
+            <span className="lead-badges">
+              <StatusBadge status={lead.status} />
+              <span className="badge badge-neutral">{SOURCE_LABELS[lead.source] ?? lead.source}</span>
+              {reservation && <span className="badge badge-warn">Reservado</span>}
+            </span>
+            <Chevron />
+          </summary>
+          <div className="lead-detail">
+            <dl className="lead-facts">
+              {facts.map(([label, value]) => (
+                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+
+            {(lead.phone || lead.email || lead.instagramUrl || lead.website) && (
+              <div className="action-group">
+                <p className="action-group-label">Contato (envio manual)</p>
+                <span className="actions">
+                  {lead.phone && (
+                    <a className="btn btn-ghost" href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
+                      target="_blank" rel="noreferrer">WhatsApp {lead.phone}</a>
+                  )}
+                  {lead.email && <a className="btn btn-ghost" href={`mailto:${lead.email}`}>{lead.email}</a>}
+                  {lead.instagramUrl && (
+                    <a className="btn btn-ghost" href={lead.instagramUrl} target="_blank" rel="noreferrer">Instagram</a>
+                  )}
+                  {lead.website && (
+                    <a className="btn btn-ghost" href={lead.website} target="_blank" rel="noreferrer">Site</a>
+                  )}
+                </span>
+              </div>
+            )}
+
+            <div className="action-group">
+                <p className="action-group-label">Pipeline</p>
+                <span className="actions">
+                  {!lead.assignedTo && !isBlockedLead(lead) && (
+                    <button type="button" className="btn btn-secondary" disabled={busy !== null}
+                      onClick={() => runAction(lead, "assumir")}>
+                      {busy === `${lead.id}:assumir` ? "Assumindo…" : "Assumir lead"}
+                    </button>
+                  )}
+                  {!isBlockedLead(lead) && !["aguardando_aprovacao", "fechado", "sem_interesse"].includes(lead.status) && (
+                    <button type="button" className="btn btn-primary" disabled={busy !== null}
+                      onClick={() => runAction(lead, "marcar_enviado")}>
+                      {busy === `${lead.id}:marcar_enviado` ? "Registrando…" : "Marcar enviado"}
+                    </button>
+                  )}
+                  {!isBlockedLead(lead) && (
+                    <>
+                      <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                        onClick={() => runAction(lead, "respondeu")}>Respondeu</button>
+                      <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                        onClick={() => runAction(lead, "interessado")}>Interessado</button>
+                    </>
+                  )}
+                  {!isBlockedLead(lead) && isReactivationEligible(lead, new Date().toISOString()) && (
+                    <button type="button" className="btn btn-secondary" disabled={busy !== null}
+                      onClick={() => runAction(lead, "reativar")}>
+                      {busy === `${lead.id}:reativar` ? "Reativando…" : "Reativar (60 dias)"}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-ghost"
+                    onClick={() => setPreview(preview?.leadId === lead.id ? null : {
+                      leadId: lead.id,
+                      text: renderTemplate(
+                        "Olá, {{empresa}}! Vi o trabalho de vocês em {{cidade}} e posso mostrar uma forma de captar mais clientes pelo Google e Instagram. Posso te mandar os detalhes?",
+                        { companyName: lead.companyName, city: lead.city, senderName: person },
+                      ),
+                    })}>{preview?.leadId === lead.id ? "Fechar mensagem" : "Ver mensagem"}</button>
+                </span>
+                {preview?.leadId === lead.id && (
+                  <pre className="markdown-preview" aria-label="Prévia da mensagem">{preview.text}</pre>
+                )}
+            </div>
+
+            {!isBlockedLead(lead) && (
+              <div className="action-group">
+                <p className="action-group-label">Encerrar abordagem</p>
+                <span className="actions">
+                  <button type="button" className="btn btn-ghost btn-danger" disabled={busy !== null}
+                    onClick={() => runAction(lead, "nao_quis",
+                      (lead.refusalCount ?? 0) + 1 >= MAX_REFUSALS
+                        ? `É a ${MAX_REFUSALS}ª recusa de ${lead.companyName}: ele vai para bloqueados, some do Puxar leads e nunca mais aparece em busca. Confirmar?`
+                        : `Registrar que ${lead.companyName} não quis? É a recusa ${(lead.refusalCount ?? 0) + 1}/${MAX_REFUSALS}: reativação só após 60 dias.`)}
+                  >Não quis ({lead.refusalCount ?? 0}/{MAX_REFUSALS})</button>
+                  <button type="button" className="btn btn-ghost btn-danger" disabled={busy !== null}
+                    onClick={() => runAction(lead, "nunca_abordar",
+                      `Colocar ${lead.companyName} em Nunca abordar? Ele nunca volta para lote nem reativação.`)}>Nunca abordar</button>
+                </span>
+              </div>
+            )}
+          </div>
+        </details>
+      </li>
+    );
+  };
 
   return (
     <div className="page">
@@ -256,7 +308,7 @@ export function LeadsModule() {
         <p className={feedback.kind === "ok" ? "alert alert-ok" : "alert alert-error"} role="status">{feedback.text}</p>
       )}
 
-      {loading && <p className="note" role="status">Carregando leads reais…</p>}
+      {loading && <p className="loading-note" role="status">Carregando leads reais…</p>}
 
       {!loading && !configured && (
         <section className="empty-state">
@@ -277,35 +329,35 @@ export function LeadsModule() {
 
       {!loading && configured && !error && (
         <>
-          <section className="grid" aria-label="Contagens de leads">
-            <article className="card"><p className="metric-label">Total</p><p className="metric-value">{leads.length}</p></article>
-            <article className="card"><p className="metric-label">Não chamados (frios)</p><p className="metric-value">{notCalled}</p></article>
-            <article className="card"><p className="metric-label">Enviados</p><p className="metric-value">{sent}</p></article>
-            <article className="card"><p className="metric-label">Mostrando no filtro</p><p className="metric-value">{filtered.length}</p></article>
+          <section className="grid stats-grid" aria-label="Contagens de leads">
+            <article className="card metric-card"><p className="metric-label">Total</p><p className="metric-value">{leads.length}</p><p className="metric-hint">leads no CRM</p></article>
+            <article className="card metric-card"><p className="metric-label">Não chamados (frios)</p><p className="metric-value">{notCalled}</p><p className="metric-hint">prontos para puxar</p></article>
+            <article className="card metric-card"><p className="metric-label">Enviados</p><p className="metric-value">{sent}</p><p className="metric-hint">já prospectados</p></article>
+            <article className="card metric-card"><p className="metric-label">Mostrando no filtro</p><p className="metric-value">{filtered.length}</p><p className="metric-hint">na lista abaixo</p></article>
           </section>
 
-          <section className="card" aria-label="Puxar leads não chamados">
-            <h2>Puxar leads não chamados</h2>
-            <p>
-              Diferente do Buscar: aqui você puxa leads que já estão no CRM e ainda não foram
-              chamados, direto para a sua fila de prospecção. Não cria busca nova e não interfere
-              no Buscar (até 30 por fonte). Cada um puxa para si, com a própria conta.
-            </p>
+          <Accordion
+            title="Puxar leads não chamados"
+            hint="Puxa do CRM para a sua fila, já assumidos por você. Não cria busca nova."
+            badge={<span className="badge">{pullAvailable} disponíveis</span>}
+          >
             <div className="form-grid">
               <fieldset className="field">
                 <legend>Quantos leads puxar</legend>
-                <span className="actions">
+                <span className="qty-row">
                   {PULL_QUANTITY_PRESETS.map((preset) => (
                     <button key={preset} type="button"
-                      className={pullQuantity === preset ? "btn btn-secondary" : "btn btn-ghost"}
+                      className="btn btn-ghost"
                       aria-pressed={pullQuantity === preset}
                       onClick={() => setPullQuantity(preset)}>{preset}</button>
                   ))}
+                  <span className="qty-custom">
+                    <input type="number" min={1} max={PULL_QUANTITY_MAX} step={1}
+                      aria-label={`Outra quantidade, até ${PULL_QUANTITY_MAX}`}
+                      value={Number.isNaN(pullQuantity) ? "" : pullQuantity}
+                      onChange={(e) => setPullQuantity(e.target.valueAsNumber)} />
+                  </span>
                 </span>
-                <input type="number" min={1} max={PULL_QUANTITY_MAX} step={1}
-                  aria-label={`Outra quantidade, até ${PULL_QUANTITY_MAX}`}
-                  value={Number.isNaN(pullQuantity) ? "" : pullQuantity}
-                  onChange={(e) => setPullQuantity(e.target.valueAsNumber)} />
               </fieldset>
               <label className="field">Nicho
                 <select value={pullNiche} onChange={(e) => setPullNiche(e.target.value)}>
@@ -320,26 +372,37 @@ export function LeadsModule() {
               {pullAvailable} lead(s) não chamado(s) disponível(is)
               {pullNiche === PULL_ALL_NICHES ? " em todos os nichos" : ` em ${pullNiche}`}.
               Se pedir mais do que houver, puxo o que houver e aviso quantos vieram.
-              Lead assumido por outra pessoa só é puxado se a reserva vencer: ela dura
-              até a meia-noite do dia em que puxou; virou o dia e não chamou, volta
-              para a piscina de não chamados. Quem prospectou continua registrado —
-              só expira a reserva de quem vai chamar.
             </p>
-            <button type="button" className="btn btn-secondary"
+            <button type="button" className="btn btn-primary"
               disabled={pulling || busy !== null || pullAvailable === 0}
               onClick={runPull}>
               {pulling ? "Puxando…" : "Puxar leads"}
             </button>
-            {pulledQueue.length > 0 && (
-              <>
-                <h3>Minha fila de prospecção ({pulledQueue.length})</h3>
-                <ul className="rows">{pulledQueue.map(renderLeadRow)}</ul>
-              </>
-            )}
-          </section>
+            <Accordion inline title="Como funciona a reserva">
+              <p className="note">
+                Diferente do Buscar: aqui você puxa leads que já estão no CRM e ainda não foram
+                chamados, direto para a sua fila de prospecção. Não cria busca nova e não interfere
+                no Buscar (até 30 por fonte). Cada um puxa para si, com a própria conta.
+                Lead assumido por outra pessoa só é puxado se a reserva vencer: ela dura
+                até a meia-noite do dia em que puxou; virou o dia e não chamou, volta
+                para a piscina de não chamados. Quem prospectou continua registrado —
+                só expira a reserva de quem vai chamar.
+              </p>
+            </Accordion>
+          </Accordion>
 
-          <section className="card">
-            <div className="form-grid">
+          {pulledQueue.length > 0 && (
+            <section className="card" aria-label="Minha fila de prospecção">
+              <div className="card-head">
+                <h2>Minha fila de prospecção</h2>
+                <span className="badge">{pulledQueue.length} lead(s)</span>
+              </div>
+              <ul className="lead-list">{pulledQueue.map(renderLeadItem)}</ul>
+            </section>
+          )}
+
+          <section className="card filter-bar" aria-label="Filtros da lista">
+            <div className="filters">
               <label className="field">Buscar
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
                   placeholder="Empresa, nicho, cidade, telefone ou e-mail" />
@@ -366,22 +429,45 @@ export function LeadsModule() {
                 </select>
               </label>
             </div>
+          </section>
 
-            {leads.length === 0 ? (
-              <p>Nenhum lead no banco ainda. Importe ou aprove um lote para a lista aparecer aqui.</p>
-            ) : filtered.length === 0 ? (
-              <p>Nenhum lead bate com a busca e os filtros atuais.</p>
-            ) : (
-              <ul className="rows">{filtered.map(renderLeadRow)}</ul>
+          <div className="list-toolbar">
+            <h2>Leads</h2>
+            <span className="list-count">
+              {filtered.length} de {leads.length} · toque em um lead para abrir detalhes e ações
+            </span>
+            {filtersActive && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+                Limpar filtros
+              </button>
             )}
-            {preview && <pre className="markdown-preview" aria-label="Prévia da mensagem">{preview}</pre>}
+          </div>
+
+          {leads.length === 0 ? (
+            <section className="empty-state">
+              <div className="empty-line" aria-hidden="true" />
+              <h2>Nenhum lead no banco ainda</h2>
+              <p>Importe ou aprove um lote para a lista aparecer aqui.</p>
+            </section>
+          ) : filtered.length === 0 ? (
+            <section className="empty-state">
+              <div className="empty-line" aria-hidden="true" />
+              <h2>Nenhum lead bate com os filtros</h2>
+              <p>Ajuste a busca, o status ou a origem — ou limpe os filtros para ver todos.</p>
+              <button type="button" className="btn btn-secondary" onClick={clearFilters}>Limpar filtros</button>
+            </section>
+          ) : (
+            <ul className="lead-list">{filtered.map(renderLeadItem)}</ul>
+          )}
+
+          <Accordion inline title="Como a lista e o envio funcionam">
             <p className="note">
               Lista e ações gravadas direto no Supabase. Envio continua manual pelo canal de origem:
               “Marcar enviado” só registra que você chamou, agenda follow-up em 2 dias e enfileira a
               sincronização para a planilha CRM. Assumir registra o usuário logado, para ninguém
               chamar o mesmo cliente sem combinar.
             </p>
-          </section>
+          </Accordion>
         </>
       )}
     </div>
