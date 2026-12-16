@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lead, LeadStatus, SearchBatch, SearchSource } from "@/lib/domain/types";
 import type { MuseTask } from "@/lib/domain/search";
 import type { SyncJob } from "@/lib/domain/sync";
+import { leadActionPatch, type LeadAction } from "../domain/leads.ts";
 
 /**
  * Camada de dados preparada para o Supabase real.
@@ -32,6 +33,8 @@ export interface LeadRow {
   status: string;
   assigned_to: string | null;
   claimed_at: string | null;
+  external_lead_id: string | null;
+  version: number | null;
   attempts: number | null;
   last_contact_at: string | null;
   next_contact_at: string | null;
@@ -65,6 +68,8 @@ export function mapLeadRow(row: LeadRow): Lead {
       : "frio",
     assignedTo: row.assigned_to,
     claimedAt: row.claimed_at,
+    externalLeadId: row.external_lead_id,
+    version: row.version ?? undefined,
     attempts: row.attempts ?? 0,
     lastContactAt: row.last_contact_at,
     nextContactAt: row.next_contact_at,
@@ -73,7 +78,17 @@ export function mapLeadRow(row: LeadRow): Lead {
 
 const LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
-  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at";
+  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version";
+
+
+export interface Person { id: string; fullName: string; profileId: string | null }
+export interface LeadActionResult {
+  lead?: Lead;
+  configured: boolean;
+  error?: string;
+  /** Lead gravado, mas evento/fila falhou: a tela mostra sem fingir sucesso total. */
+  warning?: string;
+}
 
 const NOT_CONFIGURED = "Supabase não conectado neste ambiente: nada foi lido nem salvo.";
 
@@ -95,6 +110,103 @@ export function createRepositories(client: SupabaseClient | null) {
       : { data: null, configured: true };
   }
 
+
+  /** Pessoa (public.people) do usuário logado; cria na primeira ação, sem inventar sócio. */
+  async function ensureCurrentPerson(): Promise<{ person?: Person; profileId?: string; error?: string }> {
+    if (!client) return { error: NOT_CONFIGURED };
+    const { data: auth } = await client.auth.getUser();
+    const user = auth.user;
+    if (!user) return { error: "Sessão expirada. Entre de novo para registrar a ação." };
+    const { data: existing, error: readError } = await client
+      .from("people").select("id,full_name,profile_id").eq("profile_id", user.id).maybeSingle();
+    if (readError) return { error: readError.message };
+    if (existing) return { person: { id: existing.id, fullName: existing.full_name, profileId: existing.profile_id }, profileId: user.id };
+    const { data: profile } = await client.from("profiles").select("full_name,email").eq("id", user.id).maybeSingle();
+    const fullName = profile?.full_name || user.user_metadata?.full_name || profile?.email || user.email || "Equipe";
+    const { data: created, error: insertError } = await client
+      .from("people").insert({ profile_id: user.id, full_name: fullName }).select("id,full_name,profile_id").single();
+    if (insertError) return { error: insertError.message };
+    return { person: { id: created.id, fullName: created.full_name, profileId: created.profile_id }, profileId: user.id };
+  }
+
+  /** Enfileira a sincronização para a planilha CRM (worker é etapa seguinte). */
+  async function enqueueLeadSync(lead: Lead, eventType: string): Promise<string | undefined> {
+    if (!client) return NOT_CONFIGURED;
+    const { error } = await client.rpc("enqueue_sheet_sync", {
+      p_entity: "lead",
+      p_entity_id: lead.externalLeadId ?? lead.id,
+      p_destination: "crm",
+      p_payload: {
+        external_lead_id: lead.externalLeadId ?? null,
+        lead_id: lead.id,
+        company_name: lead.companyName,
+        status: lead.status,
+        attempts: lead.attempts,
+        assigned_to: lead.assignedTo ?? null,
+        claimed_at: lead.claimedAt ?? null,
+        last_contact_at: lead.lastContactAt ?? null,
+        next_contact_at: lead.nextContactAt ?? null,
+        event_type: eventType,
+        version: lead.version ?? null,
+      },
+      p_idempotency_key: `lead:${lead.id}:${eventType}:v${lead.version ?? 0}`,
+    });
+    return error ? `Lead gravado, mas a fila de sincronização da planilha falhou: ${error.message}` : undefined;
+  }
+
+  async function claimLeadReal(lead: Lead): Promise<LeadActionResult> {
+    if (!client) return { configured: false, error: NOT_CONFIGURED };
+    const { person, error } = await ensureCurrentPerson();
+    if (!person) return { configured: true, error };
+    const { data, error: rpcError } = await client.rpc("claim_lead", {
+      p_lead_id: lead.id, p_person_id: person.id,
+    });
+    if (rpcError) return { configured: true, error: rpcError.message };
+    const updated = mapLeadRow(data as LeadRow);
+    const warning = await enqueueLeadSync(updated, "claimed");
+    return { lead: updated, configured: true, warning };
+  }
+
+  async function applyLeadAction(lead: Lead, action: LeadAction): Promise<LeadActionResult> {
+    if (!client) return { configured: false, error: NOT_CONFIGURED };
+    const nowIso = new Date().toISOString();
+    const patchResult = leadActionPatch(lead, action, nowIso);
+    if (!patchResult.ok) return { configured: true, error: patchResult.error };
+    const patch = patchResult.value;
+    const { person, profileId, error: personError } = await ensureCurrentPerson();
+    if (!person) return { configured: true, error: personError };
+
+    let query = client.from("leads").update({
+      status: patch.status,
+      attempts: patch.attempts,
+      last_contact_at: patch.lastContactAt,
+      next_contact_at: patch.nextContactAt,
+      assigned_to: patch.assignedTo,
+      claimed_at: patch.claimedAt,
+      ...(action === "marcar_enviado" ? { contacted_by: person.id } : {}),
+      version: (lead.version ?? 1) + 1,
+    }).eq("id", lead.id);
+    // Trava otimista: se outra pessoa alterou no meio, não sobrescreve.
+    if (lead.version != null) query = query.eq("version", lead.version);
+    const { data, error } = await query.select(LEAD_COLUMNS).maybeSingle();
+    if (error) return { configured: true, error: error.message };
+    if (!data) return { configured: true, error: "Este lead foi alterado por outra pessoa agora. Recarregue a lista e tente de novo." };
+    const updated = mapLeadRow(data as unknown as LeadRow);
+
+    const warnings: string[] = [];
+    const { error: eventError } = await client.from("lead_events").insert({
+      lead_id: lead.id,
+      event_type: patch.eventType,
+      actor_profile: profileId ?? null,
+      actor_person: person.id,
+      detail: { from_status: lead.status, to_status: updated.status, attempts: updated.attempts },
+    });
+    if (eventError) warnings.push(`Lead gravado, mas o evento no histórico falhou: ${eventError.message}`);
+    const syncWarning = await enqueueLeadSync(updated, patch.eventType);
+    if (syncWarning) warnings.push(syncWarning);
+    return { lead: updated, configured: true, warning: warnings.join(" ") || undefined };
+  }
+
   return {
     configured,
     listLeads: async (): Promise<DataResult<Lead[]>> => {
@@ -114,6 +226,14 @@ export function createRepositories(client: SupabaseClient | null) {
       }
       return { data: leads, configured: true };
     },
+    listPeople: async (): Promise<DataResult<Person[]>> => {
+      if (!client) return { data: [], configured: false };
+      const { data, error } = await client.from("people").select("id,full_name,profile_id").order("full_name");
+      if (error) return { data: [], configured: true, error: error.message };
+      return { data: (data ?? []).map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })), configured: true };
+    },
+    claimLead: claimLeadReal,
+    applyLeadAction,
     listBatches: () => list<SearchBatch[]>("search_batches", []),
     listSearchTasks: () => list<MuseTask[]>("search_tasks", []),
     listSyncQueue: () => list<SyncJob[]>("sheet_sync_queue", []),
