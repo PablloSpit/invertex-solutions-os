@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { isBlockedLead, isReactivationEligible, renderTemplate, MAX_REFUSALS } from "@/lib/domain/leads";
+import { isBlockedLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import { createRepositories, type Person } from "@/lib/data/repositories";
@@ -10,8 +10,9 @@ import {
   PULL_ALL_NICHES, PULL_QUANTITY_MAX, PULL_QUANTITY_PRESETS,
 } from "@/lib/data/pullLeads";
 import type { LeadAction } from "@/lib/domain/leads";
+import { isNfcLead, nfcReviewInfo, whatsappLink } from "@/lib/domain/nfc-search";
 import type { Lead } from "@/lib/domain/types";
-import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
+import { Accordion, Chevron, LeadMessagePreview, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
@@ -35,7 +36,7 @@ export function LeadsModule() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
-  const [preview, setPreview] = useState<{ leadId: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -178,13 +179,18 @@ export function LeadsModule() {
 
   // Lista limpa: resumo sempre visível; contato, fatos e ações só ao abrir.
   const renderLeadItem = (lead: Lead) => {
+    const nfc = isNfcLead(lead);
+    const nfcInfo = nfcReviewInfo(lead);
     const reservation = reservationLabel(lead);
     const owner = personName(lead.assignedTo);
     const facts: [string, string][] = [
       ...(lead.niche ? [["Nicho", lead.niche] as [string, string]] : []),
       ...(lead.city ? [["Cidade", `${lead.city}${lead.state ? `/${lead.state}` : ""}`] as [string, string]] : []),
       ["Site", lead.website ? "Tem site" : "Sem site"],
-      ["Origem", SOURCE_LABELS[lead.source] ?? lead.source],
+      ["Origem", nfc ? "NFC Buscar (plaquinha)" : SOURCE_LABELS[lead.source] ?? lead.source],
+      ...(nfcInfo.reviews != null ? [["Avaliações no Google", String(nfcInfo.reviews)] as [string, string]] : []),
+      ...(nfcInfo.rating != null ? [["Nota no Google", nfcInfo.rating.toLocaleString("pt-BR")] as [string, string]] : []),
+      ...(lead.phone ? [["WhatsApp/telefone", lead.phone] as [string, string]] : []),
       ["Tentativas", String(lead.attempts)],
       ["Recusas", `${lead.refusalCount ?? 0}/${MAX_REFUSALS}`],
       ...(dateBR(lead.lastActivityAt) ? [["Última atividade", dateBR(lead.lastActivityAt)!] as [string, string]] : []),
@@ -199,11 +205,14 @@ export function LeadsModule() {
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
-                {lead.website ? "Tem site" : "Sem site"} · {SOURCE_LABELS[lead.source] ?? lead.source}
+                {lead.website ? "Tem site" : "Sem site"} · {nfc ? "NFC Buscar" : SOURCE_LABELS[lead.source] ?? lead.source}
+                {nfcInfo.reviews != null ? ` · ${nfcInfo.reviews} avaliações` : ""}
+                {lead.phone ? ` · ${lead.phone}` : ""}
                 {" · "}{dateBR(lead.lastActivityAt) ? `ativo em ${dateBR(lead.lastActivityAt)}` : "sem data de atividade"}
               </span>
             </span>
             <span className="lead-badges">
+              {nfc && <span className="badge">NFC</span>}
               <StatusBadge status={lead.status} />
               {reservation && <span className="badge badge-warn">Reservado</span>}
             </span>
@@ -221,7 +230,7 @@ export function LeadsModule() {
                 <p className="action-group-label">Contato (envio manual)</p>
                 <span className="actions">
                   {lead.phone && (
-                    <a className="btn btn-ghost" href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
+                    <a className="btn btn-ghost" href={whatsappLink(lead.phone) ?? `tel:${lead.phone}`}
                       target="_blank" rel="noreferrer">WhatsApp {lead.phone}</a>
                   )}
                   {lead.email && <a className="btn btn-ghost" href={`mailto:${lead.email}`}>{lead.email}</a>}
@@ -265,17 +274,11 @@ export function LeadsModule() {
                     </button>
                   )}
                   <button type="button" className="btn btn-ghost"
-                    onClick={() => setPreview(preview?.leadId === lead.id ? null : {
-                      leadId: lead.id,
-                      text: renderTemplate(
-                        "Olá, {{empresa}}! Vi o trabalho de vocês em {{cidade}} e posso mostrar uma forma de captar mais clientes pelo Google e Instagram. Posso te mandar os detalhes?",
-                        { companyName: lead.companyName, city: lead.city, senderName: person },
-                      ),
-                    })}>{preview?.leadId === lead.id ? "Fechar mensagem" : "Ver mensagem"}</button>
+                    onClick={() => setPreview(preview === lead.id ? null : lead.id)}>
+                    {preview === lead.id ? "Fechar mensagem" : nfc ? "Ver mensagem NFC" : "Ver mensagem"}
+                  </button>
                 </span>
-                {preview?.leadId === lead.id && (
-                  <pre className="markdown-preview" aria-label="Prévia da mensagem">{preview.text}</pre>
-                )}
+                {preview === lead.id && <LeadMessagePreview lead={lead} senderName={person} />}
             </div>
 
             {!isBlockedLead(lead) && (

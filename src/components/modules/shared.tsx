@@ -164,3 +164,55 @@ export function StatusBadge({ status }: { status: string }) {
     </span>
   );
 }
+
+import {
+  buildLeadMessage, leadMessageVariants, whatsappMessageLink, type LeadMessageData,
+} from "@/lib/domain/messages";
+
+/**
+ * Mensagem pré-pronta curta do lead: 3 variações da dor, copiar ou abrir o
+ * WhatsApp já com o texto. Envio sempre manual — nada dispara sozinho.
+ */
+export function LeadMessagePreview({ lead, senderName }: {
+  lead: LeadMessageData & { id?: string };
+  senderName: string;
+}) {
+  const variants = leadMessageVariants(lead, senderName);
+  const [variant, setVariant] = useState(() => buildLeadMessage(lead, senderName).variant);
+  const [copied, setCopied] = useState(false);
+  const text = variants[variant] ?? variants[0];
+  const wa = whatsappMessageLink(lead.phone, text);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div>
+      <pre className="markdown-preview" aria-label="Mensagem pré-pronta">{text}</pre>
+      <span className="actions">
+        {variants.map((_, index) => (
+          <button
+            key={index} type="button"
+            className={`btn ${index === variant ? "btn-secondary" : "btn-ghost"}`}
+            onClick={() => setVariant(index)}
+          >
+            Variação {index + 1}
+          </button>
+        ))}
+        <button type="button" className="btn btn-ghost" onClick={() => void copy()}>
+          {copied ? "Copiado" : "Copiar mensagem"}
+        </button>
+        {wa && (
+          <a className="btn btn-secondary" href={wa} target="_blank" rel="noreferrer">
+            Abrir WhatsApp com a mensagem
+          </a>
+        )}
+      </span>
+    </div>
+  );
+}
