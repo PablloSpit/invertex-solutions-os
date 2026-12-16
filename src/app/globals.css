@@ -37,7 +37,8 @@ p{line-height:1.6}
 .btn-ghost{background:transparent;color:var(--navy);border-color:var(--border);padding:9px 14px;min-height:40px}
 .btn-ghost:hover{border-color:var(--blue);color:var(--blue)}
 .logo{display:inline-flex;align-items:center;gap:10px}
-.logo-mark{width:40px;height:40px;flex:none}
+.logo-mark{width:44px;height:44px;flex:none;object-fit:contain}
+.logo-wordmark{width:150px;height:auto;object-fit:contain}
 .logo-text{display:flex;flex-direction:column;line-height:1.05;color:var(--navy)}
 .logo-text strong{letter-spacing:.08em;font-size:16px}
 .logo-text small{letter-spacing:.28em;font-size:10px;color:var(--muted);font-weight:700}
