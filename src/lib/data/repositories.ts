@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Lead, SearchBatch } from "@/lib/domain/types";
+import type { Lead, LeadStatus, SearchBatch, SearchSource } from "@/lib/domain/types";
 import type { MuseTask } from "@/lib/domain/search";
 import type { SyncJob } from "@/lib/domain/sync";
 
@@ -13,6 +13,67 @@ export interface DataResult<T> {
   configured: boolean;
   error?: string;
 }
+
+
+/** Linha da tabela public.leads (snake_case), conforme migration 202612160001. */
+export interface LeadRow {
+  id: string;
+  company_name: string;
+  niche: string | null;
+  source: string | null;
+  state: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  instagram_url: string | null;
+  last_activity_at: string | null;
+  score: number | null;
+  status: string;
+  assigned_to: string | null;
+  claimed_at: string | null;
+  attempts: number | null;
+  last_contact_at: string | null;
+  next_contact_at: string | null;
+}
+
+const LEAD_SOURCES = ["google_maps", "instagram", "threads", "facebook", "google", "manual", "planilha"] as const;
+const LEAD_STATUSES = [
+  "aguardando_aprovacao", "frio", "morno", "quente", "enviado", "respondeu", "interessado",
+  "em_negociacao", "fechado", "sem_interesse", "bloqueado", "nunca_abordar", "arquivado",
+] as const;
+
+/** Converte a linha do Supabase para o tipo Lead do domínio, sem inventar valores. */
+export function mapLeadRow(row: LeadRow): Lead {
+  return {
+    id: row.id,
+    companyName: row.company_name,
+    niche: row.niche ?? undefined,
+    source: (LEAD_SOURCES as readonly string[]).includes(row.source ?? "")
+      ? (row.source as SearchSource | "manual" | "planilha")
+      : "planilha",
+    city: row.city ?? undefined,
+    state: row.state ?? undefined,
+    phone: row.phone ?? undefined,
+    email: row.email ?? undefined,
+    instagramUrl: row.instagram_url ?? undefined,
+    website: row.website ?? undefined,
+    lastActivityAt: row.last_activity_at,
+    score: row.score ?? undefined,
+    status: (LEAD_STATUSES as readonly string[]).includes(row.status)
+      ? (row.status as LeadStatus)
+      : "frio",
+    assignedTo: row.assigned_to,
+    claimedAt: row.claimed_at,
+    attempts: row.attempts ?? 0,
+    lastContactAt: row.last_contact_at,
+    nextContactAt: row.next_contact_at,
+  };
+}
+
+const LEAD_COLUMNS =
+  "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
+  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at";
 
 const NOT_CONFIGURED = "Supabase não conectado neste ambiente: nada foi lido nem salvo.";
 
@@ -36,7 +97,23 @@ export function createRepositories(client: SupabaseClient | null) {
 
   return {
     configured,
-    listLeads: () => list<Lead[]>("leads", []),
+    listLeads: async (): Promise<DataResult<Lead[]>> => {
+      if (!client) return { data: [], configured: false };
+      const pageSize = 1000;
+      const leads: Lead[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await client
+          .from("leads")
+          .select(LEAD_COLUMNS)
+          .order("company_name", { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) return { data: [], configured: true, error: error.message };
+        const rows = (data ?? []) as unknown as LeadRow[];
+        leads.push(...rows.map(mapLeadRow));
+        if (rows.length < pageSize) break;
+      }
+      return { data: leads, configured: true };
+    },
     listBatches: () => list<SearchBatch[]>("search_batches", []),
     listSearchTasks: () => list<MuseTask[]>("search_tasks", []),
     listSyncQueue: () => list<SyncJob[]>("sheet_sync_queue", []),

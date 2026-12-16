@@ -10,6 +10,8 @@ export interface DashboardSummary {
   reactivations: number;
   interested: number;
   closed: number;
+  cold: number;
+  bySource: { source: string; total: number }[];
   hasData: boolean;
 }
 
@@ -20,11 +22,15 @@ export function summarizeDashboard(leads: Lead[], nowIso: string): DashboardSumm
     totalLeads: leads.length,
     awaitingApproval: count((l) => l.status === "aguardando_aprovacao"),
     notCalled: count((l) => ["frio", "morno", "quente"].includes(l.status) && l.attempts === 0),
-    sent: count((l) => l.attempts > 0),
+    sent: count((l) => l.attempts > 0 || l.status === "enviado"),
     followUpsDue: count((l) => isFollowUpDue(l, nowIso)),
     reactivations: count((l) => isReactivationEligible(l, nowIso)),
     interested: count((l) => l.status === "interessado" || l.status === "quente"),
     closed: count((l) => l.status === "fechado"),
+    cold: count((l) => l.status === "frio"),
+    bySource: [...leads.reduce((acc, l) => acc.set(l.source, (acc.get(l.source) ?? 0) + 1), new Map<string, number>())]
+      .map(([source, total]) => ({ source, total }))
+      .sort((a, b) => b.total - a.total),
     hasData: leads.length > 0,
   };
 }

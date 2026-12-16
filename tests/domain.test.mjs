@@ -147,3 +147,22 @@ test("dashboard: resumo honesto sem dados e contagens com dados fictícios", () 
   assert.equal(summary.awaitingApproval, 1);
   assert.equal(summary.notCalled, 1);
 });
+
+test("mapLeadRow: snake_case do Supabase para o domínio, sem inventar", async () => {
+  const { mapLeadRow } = await import("../src/lib/data/repositories.ts");
+  const mapped = mapLeadRow({
+    id: "uuid-1", company_name: "Empresa Real", niche: "barbearia", source: "instagram",
+    state: "SP", city: "São Paulo", phone: "5511999999999", email: null, website: null,
+    instagram_url: "https://instagram.com/empresa", last_activity_at: "2026-12-15T12:00:00.000Z",
+    score: 80, status: "enviado", assigned_to: null, claimed_at: null, attempts: 1,
+    last_contact_at: "2026-12-16T12:00:00.000Z", next_contact_at: "2026-12-18T12:00:00.000Z",
+  });
+  assert.equal(mapped.companyName, "Empresa Real");
+  assert.equal(mapped.instagramUrl, "https://instagram.com/empresa");
+  assert.equal(mapped.email, undefined);
+  assert.equal(mapped.status, "enviado");
+  const summary = summarizeDashboard([mapped, lead({ id: "l9", status: "frio", source: "instagram" })], NOW);
+  assert.equal(summary.sent, 1);
+  assert.equal(summary.cold, 1);
+  assert.deepEqual(summary.bySource, [{ source: "instagram", total: 2 }]);
+});

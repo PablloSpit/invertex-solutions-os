@@ -37,3 +37,8 @@ export const STATUS_LABELS: Record<string, string> = {
   pending: "Pendente", syncing: "Sincronizando", synced: "Sincronizado", conflict: "Conflito",
   aprovado: "Aprovado", em_execucao: "Em execução", descartado: "Descartado",
 };
+
+export const SOURCE_LABELS: Record<string, string> = {
+  google_maps: "Google Maps", instagram: "Instagram", threads: "Threads",
+  facebook: "Facebook", google: "Google", manual: "Manual", planilha: "Planilha",
+};
