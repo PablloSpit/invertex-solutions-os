@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { notifyLeadStatus, notifySale } from "@/lib/server/pushNotifications";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Disparo de notificação a partir de uma ação na tela (venda fechada,
+ * lead respondeu/interessado). O navegador só informa o fato e o id;
+ * o servidor relê o registro real, monta o texto e deduplica — texto
+ * livre do cliente nunca vira notificação. Falha de push não desfaz a
+ * ação: a resposta diz quantos aparelhos receberam ou o motivo.
+ *
+ * Body: { type: "venda", contractId } |
+ *       { type: "lead", leadId, status: "respondeu" | "interessado" }
+ */
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  if (!supabase) {
+    return NextResponse.json(
+      { ok: false, error: "Supabase não conectado neste ambiente." }, { status: 503 });
+  }
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) {
+    return NextResponse.json({ ok: false, error: "Sessão expirada." }, { status: 401 });
+  }
+  const { data: profile } = await supabase.from("profiles")
+    .select("status").eq("id", auth.user.id).maybeSingle();
+  if (!profile || profile.status !== "active") {
+    return NextResponse.json({ ok: false, error: "Usuário sem acesso ativo." }, { status: 403 });
+  }
+
+  const body = await request.json().catch(() => ({})) as {
+    type?: string; contractId?: string; leadId?: string; status?: string;
+  };
+  if (body.type === "venda" && body.contractId) {
+    const result = await notifySale(body.contractId);
+    return NextResponse.json({ ok: true, ...result });
+  }
+  if (body.type === "lead" && body.leadId
+    && (body.status === "respondeu" || body.status === "interessado")) {
+    const result = await notifyLeadStatus(body.leadId, body.status);
+    return NextResponse.json({ ok: true, ...result });
+  }
+  return NextResponse.json({ ok: false, error: "Evento de notificação inválido." }, { status: 400 });
+}

@@ -3,6 +3,7 @@ import type { Lead, LeadStatus, SearchBatch, SearchSource } from "@/lib/domain/t
 import type { MuseTask } from "@/lib/domain/search";
 import type { SyncJob } from "@/lib/domain/sync";
 import { leadActionPatch, type LeadAction } from "../domain/leads.ts";
+import { fireNotificationEvent } from "../client/pushClient.ts";
 
 /**
  * Camada de dados preparada para o Supabase real.
@@ -220,6 +221,9 @@ export function createRepositories(client: SupabaseClient | null) {
     if (eventError) warnings.push(`Lead gravado, mas o evento no histórico falhou: ${eventError.message}`);
     const syncWarning = await enqueueLeadSync(updated, patch.eventType);
     if (syncWarning) warnings.push(syncWarning);
+    if (updated.status === "respondeu" || updated.status === "interessado") {
+      fireNotificationEvent({ type: "lead", leadId: updated.id, status: updated.status });
+    }
     return { lead: updated, configured: true, warning: warnings.join(" ") || undefined };
   }
 

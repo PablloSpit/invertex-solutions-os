@@ -1,0 +1,160 @@
+/**
+ * Notificações push (Web Push) — domínio puro, sem rede nem banco.
+ *
+ * Eventos que avisam no celular/computador:
+ * - busca pronta para aprovação (dono da busca);
+ * - venda fechada por contrato, dizendo quem vendeu (Pabllo/Matheus);
+ * - lead respondeu ou ficou interessado.
+ *
+ * O payload é pequeno de propósito: título, corpo curto, destino e tipo.
+ * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
+ */
+
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado";
+
+export interface PushPayload {
+  type: PushEventType;
+  title: string;
+  body: string;
+  /** Caminho interno aberto ao tocar na notificação. */
+  url: string;
+  /** Agrupa/substitui notificações do mesmo assunto no aparelho. */
+  tag: string;
+}
+
+const clean = (value: string | null | undefined, fallback: string): string => {
+  const text = (value ?? "").trim().replace(/\s+/g, " ");
+  return text ? text.slice(0, 80) : fallback;
+};
+
+const brl = (value: number | null | undefined): string | null => {
+  if (value == null || !Number.isFinite(value) || value <= 0) return null;
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+};
+
+/** Busca automática/manual terminou: lote aguardando aprovação do dono. */
+export function searchReadyPayload(input: {
+  batchId: string;
+  leadCount: number;
+  niche?: string | null;
+  city?: string | null;
+}): PushPayload {
+  const where = [clean(input.niche, ""), clean(input.city, "")].filter(Boolean).join(" · ");
+  const count = Math.max(0, Math.floor(input.leadCount));
+  return {
+    type: "busca_pronta",
+    title: "Busca pronta para aprovação",
+    body: `${count} lead(s) aguardando sua aprovação${where ? ` — ${where}` : ""}. Nada foi enviado.`,
+    url: "/buscar",
+    tag: `busca:${input.batchId}`,
+  };
+}
+
+/** Venda fechada (contrato gerado): diz quem vendeu. */
+export function salePayload(input: {
+  contractId: string;
+  sellerName?: string | null;
+  companyName?: string | null;
+  totalAmount?: number | null;
+}): PushPayload {
+  const seller = clean(input.sellerName, "A equipe");
+  const company = clean(input.companyName, "");
+  const amount = brl(input.totalAmount);
+  const detail = [company, amount].filter(Boolean).join(" · ");
+  return {
+    type: "venda",
+    title: `Venda fechada — ${seller} vendeu`,
+    body: detail ? `${detail}. Contrato gerado no sistema.` : "Contrato gerado no sistema.",
+    url: "/contratos",
+    tag: `venda:${input.contractId}`,
+  };
+}
+
+/** Lead respondeu ou ficou interessado (registrado manualmente na tela). */
+export function leadStatusPayload(input: {
+  leadId: string;
+  companyName?: string | null;
+  status: "respondeu" | "interessado";
+}): PushPayload {
+  const company = clean(input.companyName, "Um lead");
+  const interested = input.status === "interessado";
+  return {
+    type: interested ? "lead_interessado" : "lead_respondeu",
+    title: interested ? "Lead interessado" : "Lead respondeu",
+    body: interested
+      ? `${company} está interessado. Veja o próximo passo em Leads.`
+      : `${company} respondeu. Veja a conversa e registre o próximo passo.`,
+    url: "/leads",
+    tag: `lead:${input.leadId}:${input.status}`,
+  };
+}
+
+/** Chave de deduplicação do evento (uma notificação por fato, sem repetir). */
+export function pushEventKey(payload: PushPayload, discriminator = ""): string {
+  return discriminator ? `${payload.tag}:${discriminator}` : payload.tag;
+}
+
+export interface PushSubscriptionInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  userAgent?: string;
+  deviceLabel?: string;
+}
+
+const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
+
+/**
+ * Valida a assinatura que o navegador devolve (PushSubscription.toJSON()).
+ * Endpoint precisa ser HTTPS de um serviço de push; chaves em base64url
+ * com tamanhos plausíveis (p256dh = ponto EC de 65 bytes, auth = 16 bytes).
+ */
+export function validatePushSubscription(raw: unknown):
+  | { ok: true; value: PushSubscriptionInput }
+  | { ok: false; error: string } {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const keys = (body.keys ?? {}) as Record<string, unknown>;
+  const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+  const p256dh = typeof keys.p256dh === "string" ? keys.p256dh.trim()
+    : typeof body.p256dh === "string" ? body.p256dh.trim() : "";
+  const auth = typeof keys.auth === "string" ? keys.auth.trim()
+    : typeof body.auth === "string" ? body.auth.trim() : "";
+
+  let url: URL;
+  try { url = new URL(endpoint); } catch {
+    return { ok: false, error: "Endpoint de notificação inválido." };
+  }
+  if (url.protocol !== "https:" || endpoint.length > 2048) {
+    return { ok: false, error: "Endpoint de notificação inválido." };
+  }
+  // 65 bytes -> 87/88 chars base64url; 16 bytes -> 22/24 chars.
+  if (!BASE64URL.test(p256dh) || p256dh.length < 80 || p256dh.length > 120) {
+    return { ok: false, error: "Chave do aparelho inválida." };
+  }
+  if (!BASE64URL.test(auth) || auth.length < 16 || auth.length > 64) {
+    return { ok: false, error: "Segredo do aparelho inválido." };
+  }
+  const userAgent = typeof body.userAgent === "string"
+    ? body.userAgent.slice(0, 300) : undefined;
+  const deviceLabel = typeof body.deviceLabel === "string"
+    ? body.deviceLabel.trim().slice(0, 80) || undefined : undefined;
+  return { ok: true, value: { endpoint, p256dh, auth, userAgent, deviceLabel } };
+}
+
+/** Rótulo amigável do aparelho a partir do user agent (sem rastrear nada). */
+export function deviceLabelFromUserAgent(userAgent: string | null | undefined): string {
+  const ua = userAgent ?? "";
+  if (/iphone/i.test(ua)) return "iPhone";
+  if (/ipad/i.test(ua)) return "iPad";
+  if (/android/i.test(ua)) return "Celular Android";
+  if (/macintosh|mac os/i.test(ua)) return "Mac";
+  if (/windows/i.test(ua)) return "Windows";
+  if (/linux/i.test(ua)) return "Linux";
+  return "Este aparelho";
+}
+
+/** Preferência do som de venda neste aparelho (localStorage). */
+export const SALE_SOUND_PREF_KEY = "invertex:som-venda";
+export function saleSoundEnabled(stored: string | null | undefined): boolean {
+  return stored !== "off"; // padrão: ligado
+}

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { fireNotificationEvent } from "../client/pushClient.ts";
 import { CHECKLIST_ITEMS } from "@/lib/domain/studio";
 import {
   nextProjectMarkdownVersion,
@@ -441,6 +442,10 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         }),
         `contract:${contract.id}:created`);
       if (syncWarning) warnings.push(syncWarning);
+
+      // Venda fechada: avisa celular/computador dizendo quem vendeu.
+      // O servidor relê o contrato e deduplica; falha aqui não desfaz a venda.
+      fireNotificationEvent({ type: "venda", contractId: contract.id });
 
       return {
         data: contract, configured: true,

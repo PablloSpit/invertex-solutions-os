@@ -170,9 +170,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <path d="M14 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20h-5" />
               <path d="m10 8-4 4 4 4M6 12h10" />
             </svg>
-            <InstallApp />
-          <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
+            <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
           </button>
+          <InstallApp />
         </div>
       </aside>
 

@@ -3,6 +3,7 @@ import { canWorkTask } from "@/lib/domain/agentBridge";
 import {
   authenticateAgent, fetchOwnedTask, settleBatch,
 } from "@/lib/server/agentAuth";
+import { notifySearchReady } from "@/lib/server/pushNotifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,6 +74,8 @@ export async function POST(
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
   await settleBatch(auth.client, task.batch_id);
+  // Lote pronto para aprovação avisa o dono no celular/computador.
+  if (task.batch_id) await notifySearchReady(task.batch_id);
   return NextResponse.json({
     ok: true, status: partial ? "partial" : "done", resultCount: resultCount ?? 0,
   });
