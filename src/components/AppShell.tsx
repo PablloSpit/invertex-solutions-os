@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
+import { UserAvatar } from "@/components/UserAvatar";
+import { googleAvatarUrl } from "@/lib/domain/avatar";
 
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   dashboard: (
@@ -114,7 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
+  const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
   const today = new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", year: "numeric",
   }).format(new Date());
@@ -133,6 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setProfile({
         name: String(meta.full_name ?? meta.name ?? user.email?.split("@")[0] ?? "InVertex"),
         email: user.email ?? "",
+        avatarUrl: googleAvatarUrl(meta),
       });
     }).catch(() => undefined);
   }, []);
@@ -203,11 +206,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="sidebar-foot">
-          <div className="sidebar-status" role="status"
-            aria-label={isSupabaseConfigured ? "Conectado" : "Não conectado"}
-            title={isSupabaseConfigured ? "Conectado" : "Não conectado"}>
-            <span className={isSupabaseConfigured ? "status-dot ok" : "status-dot warn"} aria-hidden="true" />
-          </div>
+          {profile && (
+            <div className="sidebar-profile" role="status"
+              aria-label={isSupabaseConfigured ? "Online" : "Não conectado"}>
+              <span className="sidebar-avatar-wrap">
+                <UserAvatar className="sidebar-avatar" name={profile.name}
+                  avatarUrl={profile.avatarUrl} />
+                <span className={isSupabaseConfigured ? "status-dot ok sidebar-online-dot" : "status-dot warn sidebar-online-dot"}
+                  aria-hidden="true" />
+              </span>
+              <span className="sidebar-profile-text">
+                <strong>{profile.name}</strong>
+                <small>{isSupabaseConfigured ? "Online" : "Não conectado"}</small>
+              </span>
+            </div>
+          )}
           <button type="button" className="sidebar-signout" onClick={signOut}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -255,10 +268,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="topbar-date">{today}</span>
           {profile && (
             <span className="topbar-profile" title={profile.email}>
-              <span className="topbar-avatar" aria-hidden="true">
-                {profile.name.trim().split(/\s+/).slice(0, 2)
-                  .map((part) => part[0]?.toUpperCase() ?? "").join("") || "IN"}
-              </span>
+              <UserAvatar name={profile.name} avatarUrl={profile.avatarUrl} />
               <span className="topbar-profile-text">
                 <strong>{profile.name}</strong><small>ADM Master</small>
               </span>
