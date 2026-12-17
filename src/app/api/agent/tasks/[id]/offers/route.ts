@@ -5,7 +5,7 @@ import {
   type PriceBand,
 } from "@/lib/domain/low-ticket";
 import {
-  notifyFavoriteEscalando, notifyFavoriteStopped,
+  notifyFavoriteEscalando, notifyFavoritePriceChanged, notifyFavoriteStopped,
 } from "@/lib/server/pushNotifications";
 import { authenticateAgent, fetchOwnedTask } from "@/lib/server/agentAuth";
 
@@ -176,7 +176,7 @@ export async function POST(
     const score = scoreOffer(offer);
     const now = new Date().toISOString();
     const { data: existing } = await auth.client
-      .from("low_ticket_offers").select("id,active_ads").eq("dedupe_key", dedupeKey).maybeSingle();
+      .from("low_ticket_offers").select("id,active_ads,price").eq("dedupe_key", dedupeKey).maybeSingle();
 
     const row = {
       dedupe_key: dedupeKey,
@@ -210,6 +210,8 @@ export async function POST(
       await notifyFavoriteEscalando(upserted.id, existing.active_ads, row.active_ads)
         .catch(() => undefined);
       await notifyFavoriteStopped(upserted.id, existing.active_ads, row.active_ads)
+        .catch(() => undefined);
+      await notifyFavoritePriceChanged(upserted.id, existing.price, row.price)
         .catch(() => undefined);
     }
 

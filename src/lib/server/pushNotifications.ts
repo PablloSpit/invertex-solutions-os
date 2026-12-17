@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  leadStatusPayload, offerEscalandoPayload, offerStoppedPayload, pushEventKey, salePayload,
+  leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
   searchReadyPayload, type PushPayload,
 } from "@/lib/domain/notifications";
 import { agentServiceClient } from "./agentAuth";
@@ -206,6 +206,35 @@ export async function notifyFavoriteEscalando(
   return notifyProfiles(
     favorites.map((f) => f.profile_id), payload,
     pushEventKey(payload, `ads${activeAds}`),
+  );
+}
+
+/**
+ * Mudança de preço em favorita: avisa quem favoritou quando o preço novo
+ * conferido difere do anterior (ambos reais). A chave inclui o par
+ * anterior→novo, então cada mudança distinta avisa uma vez.
+ */
+export async function notifyFavoritePriceChanged(
+  offerId: string, previousPrice: number | null, price: number | null,
+): Promise<NotifyResult> {
+  if (previousPrice == null || price == null || previousPrice <= 0 || price <= 0
+    || Math.abs(previousPrice - price) < 0.005) {
+    return { sent: 0, skipped: "Preço não mudou entre conferências reais." };
+  }
+  const { client, result } = serviceClientOrSkip();
+  if (!client) return result as NotifyResult;
+  const { data: favorites, error } = await client.from("low_ticket_favorites")
+    .select("profile_id").eq("offer_id", offerId);
+  if (error) return { sent: 0, error: error.message };
+  if (!favorites?.length) return { sent: 0, skipped: "Ninguém favoritou esta oferta." };
+  const { data: offer } = await client.from("low_ticket_offers")
+    .select("name").eq("id", offerId).maybeSingle();
+  const payload = offerPriceChangedPayload({
+    offerId, offerName: offer?.name, previousPrice, price,
+  });
+  return notifyProfiles(
+    favorites.map((f) => f.profile_id), payload,
+    pushEventKey(payload, `${previousPrice}->${price}`),
   );
 }
 
