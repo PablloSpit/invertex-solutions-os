@@ -61,6 +61,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M13.5 3.5V8.5H19M9 13h6M9 16.5h6" />
     </>
   ),
+  "otimizacao-google": (
+    <>
+      <path d="M12 21s-6.5-5.1-6.5-10A6.5 6.5 0 0 1 12 4.5 6.5 6.5 0 0 1 18.5 11c0 4.9-6.5 10-6.5 10z" />
+      <circle cx="12" cy="11" r="2.4" />
+    </>
+  ),
   studio: (
     <>
       <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" />
