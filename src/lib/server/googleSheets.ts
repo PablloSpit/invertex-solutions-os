@@ -17,19 +17,37 @@ import { createSign } from "node:crypto";
  * nem gravadas no repositório.
  */
 
+/**
+ * Planilhas cérebro alcançáveis pela ponte. A chave viaja no pedido; o ID
+ * real nunca sai do servidor (Apps Script: propriedade do script;
+ * service account: env GOOGLE_SHEETS_*_ID).
+ */
+export type SpreadsheetKey = "crm" | "otimizacao" | "financeiro";
+
 /** Operações que o worker precisa, iguais nos dois transportes. */
 export interface SheetsTransport {
   /** Valores crus das abas pedidas, indexados pelo nome da aba. */
-  readTabs(tabs: readonly string[]): Promise<Map<string, string[][]>>;
+  readTabs(tabs: readonly string[], spreadsheet?: SpreadsheetKey): Promise<Map<string, string[][]>>;
   /** Edita células pontuais em notação A1 com aba ('Leads Frios'!C5). */
-  updateCells(updates: { range: string; values: string[][] }[]): Promise<void>;
+  updateCells(
+    updates: { range: string; values: string[][] }[],
+    spreadsheet?: SpreadsheetKey,
+  ): Promise<void>;
   /** Acrescenta uma linha ao fim da aba. */
-  appendRow(tab: string, row: string[]): Promise<void>;
+  appendRow(tab: string, row: string[], spreadsheet?: SpreadsheetKey): Promise<void>;
+  /** Acrescenta várias linhas de uma vez ao fim da aba. */
+  appendRows(tab: string, rows: string[][], spreadsheet?: SpreadsheetKey): Promise<void>;
+  /**
+   * Garante aba + linha de cabeçalho: cria a aba se não existe e grava os
+   * cabeçalhos só se a primeira linha estiver vazia. Nunca sobrescreve
+   * cabeçalho nem dado existente.
+   */
+  ensureTab(tab: string, headers: string[], spreadsheet?: SpreadsheetKey): Promise<void>;
   /**
    * Remove a linha de origem (índice zero-based) depois que o lead já
    * existe na aba de destino — segundo passo do move, nunca exclusão solta.
    */
-  deleteRow(tab: string, rowIndexZeroBased: number): Promise<void>;
+  deleteRow(tab: string, rowIndexZeroBased: number, spreadsheet?: SpreadsheetKey): Promise<void>;
 }
 
 export interface ServiceAccount {
@@ -92,17 +110,40 @@ async function accessToken(account: ServiceAccount): Promise<string> {
 
 export class GoogleSheetsClient implements SheetsTransport {
   private readonly account: ServiceAccount;
-  private readonly spreadsheetId: string;
+  private readonly spreadsheetIds: Partial<Record<SpreadsheetKey, string>>;
 
-  constructor(account: ServiceAccount, spreadsheetId: string) {
+  constructor(
+    account: ServiceAccount,
+    spreadsheetIds: Partial<Record<SpreadsheetKey, string>>,
+  ) {
     this.account = account;
-    this.spreadsheetId = spreadsheetId;
+    this.spreadsheetIds = spreadsheetIds;
   }
 
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+  private spreadsheetId(spreadsheet: SpreadsheetKey = "crm"): string {
+    const id = this.spreadsheetIds[spreadsheet]?.trim();
+    if (!id) {
+      const envName = spreadsheet === "crm"
+        ? "GOOGLE_SHEETS_CRM_ID"
+        : spreadsheet === "otimizacao"
+          ? "GOOGLE_SHEETS_OTIMIZACAO_ID"
+          : "GOOGLE_SHEETS_FINANCE_ID";
+      throw new Error(
+        `Planilha "${spreadsheet}" sem ID configurado: defina ${envName} no servidor ` +
+        "(ou use a ponte Apps Script com a propriedade correspondente).",
+      );
+    }
+    return id;
+  }
+
+  private async request<T>(
+    path: string,
+    init?: RequestInit,
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<T> {
     const token = await accessToken(this.account);
     const response = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${this.spreadsheetId}${path}`,
+      `https://sheets.googleapis.com/v4/spreadsheets/${this.spreadsheetId(spreadsheet)}${path}`,
       {
         ...init,
         headers: {
@@ -123,10 +164,15 @@ export class GoogleSheetsClient implements SheetsTransport {
   }
 
   /** Valores crus de várias abas de uma vez (1 chamada). */
-  async readTabs(tabs: readonly string[]): Promise<Map<string, string[][]>> {
+  async readTabs(
+    tabs: readonly string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<Map<string, string[][]>> {
     const ranges = tabs.map((tab) => `ranges=${encodeURIComponent(`'${tab}'`)}`).join("&");
     const data = await this.request<{ valueRanges: { range: string; values?: string[][] }[] }>(
       `/values:batchGet?${ranges}&majorDimension=ROWS`,
+      undefined,
+      spreadsheet,
     );
     const result = new Map<string, string[][]>();
     data.valueRanges.forEach((valueRange, index) => {
@@ -136,27 +182,65 @@ export class GoogleSheetsClient implements SheetsTransport {
   }
 
   /** Edita células pontuais (nunca apaga linha). */
-  async updateCells(updates: { range: string; values: string[][] }[]): Promise<void> {
+  async updateCells(
+    updates: { range: string; values: string[][] }[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
     if (updates.length === 0) return;
     await this.request("/values:batchUpdate", {
       method: "POST",
       body: JSON.stringify({ valueInputOption: "USER_ENTERED", data: updates }),
-    });
+    }, spreadsheet);
   }
 
   /** Acrescenta uma linha ao fim da aba (lead novo aprovado / destino de move). */
-  async appendRow(tab: string, row: string[]): Promise<void> {
+  async appendRow(tab: string, row: string[], spreadsheet: SpreadsheetKey = "crm"): Promise<void> {
+    await this.appendRows(tab, [row], spreadsheet);
+  }
+
+  async appendRows(
+    tab: string,
+    rows: string[][],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    if (rows.length === 0) return;
     await this.request(
       `/values/${encodeURIComponent(`'${tab}'`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      { method: "POST", body: JSON.stringify({ values: [row] }) },
+      { method: "POST", body: JSON.stringify({ values: rows }) },
+      spreadsheet,
     );
   }
 
+  async ensureTab(
+    tab: string,
+    headers: string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    const ids = await this.sheetIds(spreadsheet);
+    if (!ids.has(tab)) {
+      await this.request(":batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({ requests: [{ addSheet: { properties: { title: tab } } }] }),
+      }, spreadsheet);
+    }
+    const current = await this.readTabs([tab], spreadsheet);
+    const firstRow = (current.get(tab) ?? [])[0] ?? [];
+    if (firstRow.every((cell) => !cell.trim())) {
+      await this.request("/values:batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({
+          valueInputOption: "USER_ENTERED",
+          data: [{ range: `'${tab}'!A1`, values: [headers] }],
+        }),
+      }, spreadsheet);
+    }
+  }
+
   /** sheetId numérico de cada aba (necessário para remover linha de origem no move). */
-  async sheetIds(): Promise<Map<string, number>> {
+  async sheetIds(spreadsheet: SpreadsheetKey = "crm"): Promise<Map<string, number>> {
     const data = await this.request<{
       sheets: { properties: { sheetId: number; title: string } }[];
-    }>("?fields=sheets.properties(sheetId,title)");
+    }>("?fields=sheets.properties(sheetId,title)", undefined, spreadsheet);
     return new Map(data.sheets.map((s) => [s.properties.title, s.properties.sheetId]));
   }
 
@@ -165,8 +249,12 @@ export class GoogleSheetsClient implements SheetsTransport {
    * É o segundo passo do move (um lead em uma aba só); o lead nunca some:
    * a cópia de destino é gravada e conferida antes desta chamada.
    */
-  async deleteRow(tab: string, rowIndexZeroBased: number): Promise<void> {
-    const sheetId = (await this.sheetIds()).get(tab);
+  async deleteRow(
+    tab: string,
+    rowIndexZeroBased: number,
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    const sheetId = (await this.sheetIds(spreadsheet)).get(tab);
     if (sheetId === undefined) throw new Error(`Aba "${tab}" não encontrada para concluir o move.`);
     await this.request(":batchUpdate", {
       method: "POST",
@@ -182,7 +270,7 @@ export class GoogleSheetsClient implements SheetsTransport {
           },
         }],
       }),
-    });
+    }, spreadsheet);
   }
 }
 
@@ -195,7 +283,8 @@ export interface AppsScriptConfig {
   secret: string;
 }
 
-export type AppsScriptAction = "readTab" | "updateCells" | "appendRow" | "deleteRow";
+export type AppsScriptAction =
+  | "readTab" | "updateCells" | "appendRow" | "appendRows" | "ensureTab" | "deleteRow";
 
 /** Corpo do POST para o Web App: segredo + ação + parâmetros da ação. */
 export function buildAppsScriptPayload(
@@ -249,27 +338,54 @@ export class AppsScriptSheetsClient implements SheetsTransport {
     return data.result as T;
   }
 
-  async readTabs(tabs: readonly string[]): Promise<Map<string, string[][]>> {
+  async readTabs(
+    tabs: readonly string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<Map<string, string[][]>> {
     const result = new Map<string, string[][]>();
-    // Sequencial: 4 abas, sem rajada contra o Web App.
+    // Sequencial: poucas abas, sem rajada contra o Web App.
     for (const tab of tabs) {
-      const data = await this.call<{ values?: string[][] }>("readTab", { tab });
+      const data = await this.call<{ values?: string[][] }>("readTab", { tab, spreadsheet });
       result.set(tab, data?.values ?? []);
     }
     return result;
   }
 
-  async updateCells(updates: { range: string; values: string[][] }[]): Promise<void> {
+  async updateCells(
+    updates: { range: string; values: string[][] }[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
     if (updates.length === 0) return;
-    await this.call("updateCells", { updates });
+    await this.call("updateCells", { updates, spreadsheet });
   }
 
-  async appendRow(tab: string, row: string[]): Promise<void> {
-    await this.call("appendRow", { tab, row });
+  async appendRow(tab: string, row: string[], spreadsheet: SpreadsheetKey = "crm"): Promise<void> {
+    await this.call("appendRow", { tab, row, spreadsheet });
   }
 
-  async deleteRow(tab: string, rowIndexZeroBased: number): Promise<void> {
-    await this.call("deleteRow", { tab, rowIndex: rowIndexZeroBased });
+  async appendRows(
+    tab: string,
+    rows: string[][],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    await this.call("appendRows", { tab, rows, spreadsheet });
+  }
+
+  async ensureTab(
+    tab: string,
+    headers: string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    await this.call("ensureTab", { tab, headers, spreadsheet });
+  }
+
+  async deleteRow(
+    tab: string,
+    rowIndexZeroBased: number,
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<void> {
+    await this.call("deleteRow", { tab, rowIndex: rowIndexZeroBased, spreadsheet });
   }
 }
 
@@ -326,6 +442,10 @@ export function resolveSheetsTransport(
   return {
     missing,
     kind: "service-account",
-    transport: new GoogleSheetsClient(account!, spreadsheetId!),
+    transport: new GoogleSheetsClient(account!, {
+      crm: spreadsheetId!,
+      otimizacao: env.GOOGLE_SHEETS_OTIMIZACAO_ID?.trim() || undefined,
+      financeiro: env.GOOGLE_SHEETS_FINANCE_ID?.trim() || undefined,
+    }),
   };
 }

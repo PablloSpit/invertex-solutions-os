@@ -23,7 +23,12 @@ pasta própria por cliente, pedidos por ele na mesma data.
   operação; ID fora do repo), com aba, cabeçalhos, chave CL-0001 e dados
   da linha — onboarding leva `linha_planilha` montada na ordem das
   perguntas. Esquema saneado: `spreadsheet/schema/OTIMIZACAO-GOOGLE.md`.
-  Cobrança mensal também gera job financeiro.
+  Cobrança mensal também gera job financeiro. O worker de sincronização
+  grava a ficha inteira na mestre (todas as abas, upsert por CL-0001,
+  aba/cabeçalho criados se faltarem) e a cobrança mensal em Pagamentos
+  da planilha financeira — ver `docs/FILA-SINCRONIZACAO-PLANILHA.md`,
+  incluindo o passo de reimplantar o Apps Script com as três
+  propriedades de planilha.
 - **Buscar/mensagens**: ficha tem mensagens prontas (boas-vindas,
   instrução de gerenciador, perguntas pendentes) para copiar ou abrir no
   WhatsApp já com texto; envio sempre manual, assinatura só com o nome de

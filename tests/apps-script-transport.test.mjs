@@ -89,6 +89,7 @@ test("sem Apps Script, cai para service account; sem nada, lista o que falta", (
 });
 
 test("cliente Apps Script: readTab por aba, updateCells, appendRow e deleteRow", async () => {
+  // spreadsheet padrão = crm (compatível com a implantação existente).
   const { calls, fetchFn } = fakeFetch(({ body }) => {
     if (body.action === "readTab") {
       return jsonResponse({ ok: true, result: { values: [["ID do Lead"], [`lead-${body.tab}`]] } });
@@ -113,6 +114,7 @@ test("cliente Apps Script: readTab por aba, updateCells, appendRow e deleteRow",
   assert.deepEqual(calls[2].body.updates, [{ range: "'Leads Frios'!K2", values: [["Aguardando resposta"]] }]);
   assert.deepEqual(calls[3].body.row, ["01/01/2027", "Empresa fictícia"]);
   assert.equal(calls[4].body.rowIndex, 4);
+  assert.ok(calls.every((c) => c.body.spreadsheet === "crm"));
 });
 
 test("cliente Apps Script: erro do script e resposta não-JSON viram erro claro", async () => {
@@ -127,4 +129,30 @@ test("cliente Apps Script: erro do script e resposta não-JSON viram erro claro"
     async () => new Response("<html>login</html>", { status: 200 }),
   );
   await assert.rejects(() => html.appendRow("Leads Frios", ["x"]), /não-JSON/);
+});
+
+test("cliente Apps Script: planilha mestre/financeiro, ensureTab e appendRows", async () => {
+  const { calls, fetchFn } = fakeFetch(({ body }) => {
+    if (body.action === "readTab") {
+      return jsonResponse({ ok: true, result: { values: [["ID do cliente"]] } });
+    }
+    return jsonResponse({ ok: true, result: { done: true } });
+  });
+  const client = new AppsScriptSheetsClient({ url: FAKE_URL, secret: FAKE_SECRET }, fetchFn);
+
+  await client.ensureTab("CLIENTES", ["ID do cliente", "Empresa"], "otimizacao");
+  await client.readTabs(["CLIENTES"], "otimizacao");
+  await client.appendRows("CHECKLIST DE OTIMIZACAO", [["CL-0001", "Etapa 1"]], "otimizacao");
+  await client.appendRows("Pagamentos", [], "financeiro"); // vazio não chama
+  await client.updateCells(
+    [{ range: "'Pagamentos'!A2", values: [["pag-1"]] }], "financeiro");
+
+  assert.deepEqual(calls.map((c) => [c.body.action, c.body.spreadsheet]), [
+    ["ensureTab", "otimizacao"],
+    ["readTab", "otimizacao"],
+    ["appendRows", "otimizacao"],
+    ["updateCells", "financeiro"],
+  ]);
+  assert.deepEqual(calls[0].body.headers, ["ID do cliente", "Empresa"]);
+  assert.deepEqual(calls[2].body.rows, [["CL-0001", "Etapa 1"]]);
 });

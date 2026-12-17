@@ -1,4 +1,4 @@
-# Fila de sincronização com a planilha CRM
+# Fila de sincronização com as planilhas cérebro
 
 Estado em 2026-12-16: as ações reais de leads gravam no Supabase, enfileiram
 a sincronização e disparam o worker na hora. O worker que escreve na planilha
@@ -62,6 +62,27 @@ com papel operacional; a RLS da tabela continua sem insert direto do cliente).
 - Mapeamento puro e testado em `src/lib/domain/sheetSync.ts`
   (`tests/sheet-sync.test.mjs`).
 
+## Contratos, financeiro e Otimização Google (worker ligado)
+
+O mesmo worker consome também:
+
+- `contract` → aba **Contratos Fechados** da CRM (chave: ID do contrato)
+  e as parcelas na aba **Pagamentos** da planilha financeira.
+- `payment` → aba **Pagamentos** da planilha financeira (chave: ID do
+  pagamento).
+- `otimizacao_google` → planilha mestre **CRM — OTIMIZACAO PERFIL DA
+  EMPRESA NO GOOGLE** inteira para a ficha: LEADS, PROPOSTAS E VENDAS,
+  CLIENTES, ONBOARDING, ACESSO GOOGLE, AUDITORIA, METRICAS INICIAIS,
+  CHECKLIST DE OTIMIZACAO, FINANCEIRO e MENSAL RECORRENTE (upsert por
+  CL-0001; checklist por CL-0001+etapa+tarefa; mensal por CL-0001+período),
+  mais as cobranças mensais em Pagamentos.
+
+Tudo a partir do estado atual do banco (job atrasado não regride a
+planilha), casando colunas pelo cabeçalho real da aba. Aba ou cabeçalho
+que falta é criado (`ensureTab`) sem sobrescrever o que existe; linha
+nunca é apagada nem duplicada. Mapeamento puro em
+`src/lib/domain/sheetRows.ts` (`tests/sheet-rows.test.mjs`).
+
 Pendente fora deste worker: regenerar o Controle de Envio a partir das abas
 e a conferência planilha → sistema (edição manual voltando), que são a
 próxima etapa da ponte.
@@ -77,13 +98,17 @@ O worker escolhe o transporte em `resolveSheetsTransport`
 
 1. **Google Apps Script (preferencial)** — `GOOGLE_APPS_SCRIPT_URL` +
    `GOOGLE_APPS_SCRIPT_SECRET`. O worker envia POST JSON
-   `{ secret, action, ... }` (`readTab`, `updateCells`, `appendRow`,
-   `deleteRow`) para o Web App de `spreadsheet/apps-script/Code.gs`, que
-   executa como o dono da planilha. É a alternativa adotada porque a
-   política da organização Google bloqueou criar chave de service
-   account (`iam.disableServiceAccountKeyCreation`).
+   `{ secret, action, spreadsheet, ... }` (`readTab`, `updateCells`,
+   `appendRow`, `appendRows`, `ensureTab`, `deleteRow`; `spreadsheet` é
+   `crm`, `otimizacao` ou `financeiro`) para o Web App de
+   `spreadsheet/apps-script/Code.gs`, que executa como o dono das
+   planilhas. É a alternativa adotada porque a política da organização
+   Google bloqueou criar chave de service account
+   (`iam.disableServiceAccountKeyCreation`).
 2. **Sheets API com service account** — `GOOGLE_SERVICE_ACCOUNT_JSON` +
-   `GOOGLE_SHEETS_CRM_ID`, só quando o Apps Script não está configurado.
+   `GOOGLE_SHEETS_CRM_ID` (+ `GOOGLE_SHEETS_OTIMIZACAO_ID` e
+   `GOOGLE_SHEETS_FINANCE_ID` para as outras planilhas), só quando o
+   Apps Script não está configurado.
 
 Par parcial do Apps Script (só URL ou só segredo) é erro de configuração
 explícito: as rotas respondem 503 listando o que falta, sem cair
@@ -96,9 +121,13 @@ silenciosamente para a service account.
 2. Trocar a constante `SYNC_SECRET` no código implantado por um valor
    aleatório forte (o placeholder é recusado). O valor real **não** volta
    para o repositório.
-3. Configurações do projeto → Propriedades do script: adicionar
-   `CRM_SPREADSHEET_ID` com o ID da planilha CRM LEADS PROSPECT. É a
-   única planilha que o script alcança, e só nas 4 abas de leads.
+3. Configurações do projeto → Propriedades do script: adicionar os IDs
+   das três planilhas cérebro — `CRM_SPREADSHEET_ID` (CRM LEADS
+   PROSPECT), `OTIMIZACAO_SPREADSHEET_ID` (CRM — OTIMIZACAO PERFIL DA
+   EMPRESA NO GOOGLE) e `FINANCEIRO_SPREADSHEET_ID` (Dashboard
+   Financeiro). Só essas planilhas, e só nas abas permitidas de cada uma
+   (lista fechada no `Code.gs`); propriedade que faltar recusa só a
+   ação daquela planilha, com erro claro no job.
 4. Implantar → Nova implantação → App da Web: executar como **eu (dono
    da planilha)**, acesso **qualquer pessoa** (a URL pública sem o
    segredo não executa nada). Autorizar os escopos pedidos.
@@ -106,10 +135,16 @@ silenciosamente para a service account.
    `GOOGLE_APPS_SCRIPT_SECRET` na Vercel (Production e Preview), junto
    de `SUPABASE_SERVICE_ROLE_KEY` e `CRON_SECRET`. Ver `.env.example`.
 6. Ao alterar o `Code.gs`, implantar **nova versão** da mesma
-   implantação para a URL `/exec` não mudar.
+   implantação para a URL `/exec` não mudar. **Reimplantar é obrigatório**
+   para a escrita de contratos/financeiro/Otimização Google funcionar:
+   a versão antiga só conhece as 4 abas de leads da CRM e recusa as
+   demais. Passo: colar o `Code.gs` novo no projeto, conferir as três
+   propriedades do item 3, Implantar → Gerenciar implantações → editar
+   → Nova versão → Implantar (mesma URL, mesmo segredo).
 
-Proteções do script: segredo obrigatório, abas fora da lista recusadas,
-cabeçalho intocável, nenhuma ação de limpar aba/planilha, `deleteRow`
+Proteções do script: segredo obrigatório, planilha/aba fora da lista
+recusadas, cabeçalho existente nunca sobrescrito (`ensureTab` só cria o
+que falta), nenhuma ação de limpar aba/planilha, `deleteRow`
 só como segundo passo do move (destino já gravado pelo worker),
 escritas serializadas com `LockService` e texto começando com `=`
 gravado como texto, nunca como fórmula.
@@ -118,9 +153,10 @@ gravado como texto, nunca como fórmula.
 
 1. No Google Cloud, ativar a **Google Sheets API** e criar uma
    **service account** com chave JSON.
-2. Compartilhar a planilha CRM LEADS PROSPECT com o `client_email` da
+2. Compartilhar as três planilhas cérebro com o `client_email` da
    service account como **editora**.
-3. Na Vercel: `GOOGLE_SHEETS_CRM_ID` e `GOOGLE_SERVICE_ACCOUNT_JSON`
+3. Na Vercel: `GOOGLE_SHEETS_CRM_ID`, `GOOGLE_SHEETS_OTIMIZACAO_ID`,
+   `GOOGLE_SHEETS_FINANCE_ID` e `GOOGLE_SERVICE_ACCOUNT_JSON`
    (JSON completo em uma linha), sem as variáveis do Apps Script.
 
 Depois de qualquer transporte: redeploy e teste marcando um lead como
