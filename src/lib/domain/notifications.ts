@@ -10,7 +10,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "oferta_escalando" | "oferta_parou";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "oferta_escalando" | "oferta_parou" | "oferta_preco";
 
 export interface PushPayload {
   type: PushEventType;
@@ -174,6 +174,26 @@ export function offerEscalandoPayload(input: {
     body: `${name} começou a escalar.${ads}`,
     url: "/espiao-ticket",
     tag: `oferta-escalando:${input.offerId}`,
+  };
+}
+
+/** Oferta favorita mudou de preço conferido (comparação só com preço real anterior). */
+export function offerPriceChangedPayload(input: {
+  offerId: string;
+  offerName?: string | null;
+  previousPrice?: number | null;
+  price?: number | null;
+}): PushPayload {
+  const name = clean(input.offerName, "Uma oferta favorita");
+  const before = brl(input.previousPrice);
+  const now = brl(input.price);
+  const detail = before && now ? `: de ${before} para ${now}.` : now ? `: agora ${now}.` : ".";
+  return {
+    type: "oferta_preco",
+    title: "Preço de oferta favorita mudou",
+    body: `${name} mudou de preço${detail}`,
+    url: "/espiao-ticket",
+    tag: `oferta-preco:${input.offerId}`,
   };
 }
 
