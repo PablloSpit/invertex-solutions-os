@@ -272,20 +272,22 @@ export function NfcSearchModule() {
             </select>
           </label>
         </div>
-        <label className="field" style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14 }}>
+        <label className="check-row">
           <input
             type="checkbox" checked={form.onlyWhatsapp}
             onChange={(e) => patch({ onlyWhatsapp: e.target.checked })}
           />
           <span>Somente com WhatsApp/telefone visível (para fechar pelo WhatsApp)</span>
         </label>
-        <button
-          type="button" className="btn btn-secondary"
-          disabled={busy !== null || !data.configured}
-          onClick={() => void queueSearch()}
-        >
-          {busy === "create" ? "Criando tarefa…" : "Buscar plaquinha NFC no Maps"}
-        </button>
+        <div className="search-actions">
+          <button
+            type="button" className="btn btn-primary search-submit"
+            disabled={busy !== null || !data.configured}
+            onClick={() => void queueSearch()}
+          >
+            {busy === "create" ? "Criando tarefa…" : "Buscar plaquinha NFC no Maps"}
+          </button>
+        </div>
       </section>
 
       <section className="card" aria-labelledby="nfc-fila">

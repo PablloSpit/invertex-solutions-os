@@ -593,11 +593,11 @@ export function LowTicketModule() {
               onChange={(e) => setQuery(e.target.value)} aria-label="Buscar ofertas" />
             <label className="check-inline">
               <input type="checkbox" checked={onlyEscalando}
-                onChange={(e) => setOnlyEscalando(e.target.checked)} /> Só escalando
+                onChange={(e) => setOnlyEscalando(e.target.checked)} /><span>Só escalando</span>
             </label>
             <label className="check-inline">
               <input type="checkbox" checked={onlyFavorites}
-                onChange={(e) => setOnlyFavorites(e.target.checked)} /> Só favoritas
+                onChange={(e) => setOnlyFavorites(e.target.checked)} /><span>Só favoritas</span>
             </label>
             {nicheFilter ? (
               <button type="button" className="btn btn-secondary btn-sm"
@@ -608,12 +608,12 @@ export function LowTicketModule() {
             : visible.length ? (
               <div className="lt-grid">{visible.map(offerCard)}</div>
             ) : (
-              <div className="card">
-                <p className="empty-line">
-                  {data.offers.length
-                    ? "Nenhuma oferta com esses filtros."
-                    : "Nenhuma oferta espionada ainda. Vá em Buscar e espione as primeiras — padrão 15 ofertas, todos os nichos."}
-                </p>
+              <div className="empty-state">
+                <div className="empty-line" aria-hidden="true" />
+                <h2>{data.offers.length ? "Nenhuma oferta com esses filtros" : "Nenhuma oferta espionada ainda"}</h2>
+                <p>{data.offers.length
+                  ? "Ajuste a busca ou limpe os filtros para ver as ofertas salvas."
+                  : "Vá em Buscar e espione as primeiras — padrão 15 ofertas, todos os nichos."}</p>
               </div>
             )}
         </>

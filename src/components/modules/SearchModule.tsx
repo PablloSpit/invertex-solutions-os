@@ -294,13 +294,15 @@ export function SearchModule() {
             </ul>
           </details>
           {regionFields(form, (patch) => patchForm(source, patch), source)}
-          <button
-            type="button" className="btn btn-secondary"
-            disabled={busy !== null || !data.configured}
-            onClick={() => void queueSearch(source)}
-          >
-            {busy === `create-${source}` ? "Criando tarefa…" : `Buscar no ${meta.label}`}
-          </button>
+          <div className="search-actions">
+            <button
+              type="button" className="btn btn-primary search-submit"
+              disabled={busy !== null || !data.configured}
+              onClick={() => void queueSearch(source)}
+            >
+              {busy === `create-${source}` ? "Criando tarefa…" : `Buscar no ${meta.label}`}
+            </button>
+          </div>
         </section>
 
         <section className="card" aria-labelledby={`fila-${source}`}>
@@ -435,13 +437,15 @@ export function SearchModule() {
             </label>
           </div>
           {regionFields(scheduleForm, (patch) => setScheduleForm((c) => ({ ...c, ...patch })), "programar")}
-          <button
-            type="button" className="btn btn-secondary"
-            disabled={busy !== null || !data.configured}
-            onClick={() => void createSchedule()}
-          >
-            {busy === "schedule-create" ? "Gravando…" : "Gravar agendamento"}
-          </button>
+          <div className="search-actions">
+            <button
+              type="button" className="btn btn-primary search-submit"
+              disabled={busy !== null || !data.configured}
+              onClick={() => void createSchedule()}
+            >
+              {busy === "schedule-create" ? "Gravando…" : "Gravar agendamento"}
+            </button>
+          </div>
           <p className="note" style={{ marginTop: 12 }}>
             Todo dia às 07h (São Paulo) os agendamentos ativos viram tarefas na fila da Muse do dono;
             os leads voltam aguardando a sua aprovação — nada é enviado automaticamente.
