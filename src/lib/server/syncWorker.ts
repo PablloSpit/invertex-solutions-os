@@ -10,10 +10,19 @@ import {
   type SheetLeadState,
 } from "@/lib/domain/sheetSync";
 import { retryDelaySeconds } from "@/lib/domain/sync";
-import { resolveSheetsTransport, type SheetsTransport } from "./googleSheets";
+import {
+  contractSheetSpec, monthlyChargePayments, otimizacaoSheetSpecs,
+  paymentsSheetSpec, planTabUpserts,
+  type OtimizacaoSheetState, type PaymentSheetState, type SheetTabSpec,
+} from "@/lib/domain/sheetRows";
+import { OTIMIZACAO_CHECKLIST } from "@/lib/domain/otimizacao-google";
+import {
+  resolveSheetsTransport, type SheetsTransport, type SpreadsheetKey,
+} from "./googleSheets";
 
 /**
- * Worker sistema → planilha CRM. Consome public.sheet_sync_queue com
+ * Worker sistema → planilhas cérebro (CRM, mestre da Otimização Google e
+ * financeiro). Consome public.sheet_sync_queue com
  * service_role (somente servidor) e escreve na planilha pelo transporte
  * configurado: Apps Script do dono da planilha (preferencial) ou Sheets
  * API com service account. Sem env completa, devolve "não configurado" —
@@ -92,11 +101,10 @@ async function claimJobs(db: SupabaseClient, limit: number): Promise<SyncJobRow[
   const { data: candidates, error } = await db
     .from("sheet_sync_queue")
     .select("*")
-    .eq("destination", "crm")
-    // Só leads têm escrita implementada na planilha hoje. Jobs de contrato
-    // (aba Contratos Fechados) e financeiro ficam pendentes na fila, sem
-    // loop de erro, até o mapeamento dessas abas ser ligado.
-    .eq("entity", "lead")
+    // Todas as entidades com escrita ligada: lead (abas da CRM), contract
+    // (Contratos Fechados + Pagamentos), payment (Pagamentos financeiro)
+    // e otimizacao_google (planilha mestre inteira da ficha).
+    .in("entity", ["lead", "contract", "payment", "otimizacao_google"])
     .or(
       `status.eq.pending,and(status.eq.error,next_retry_at.lte.${nowIso}),` +
       `and(status.eq.error,next_retry_at.is.null),and(status.eq.processing,updated_at.lt.${staleIso})`,
@@ -224,6 +232,288 @@ async function syncLeadToSheet(sheets: SheetsTransport, state: SheetLeadState): 
   return "done";
 }
 
+
+/**
+ * Executa specs de aba numa planilha: garante aba/cabeçalho, lê o estado
+ * atual e faz upsert por chave estável (edita ou acrescenta; nunca apaga
+ * nem duplica). Edições em lotes de 150 células.
+ */
+async function syncSpecs(
+  sheets: SheetsTransport,
+  spreadsheet: SpreadsheetKey,
+  specs: SheetTabSpec[],
+): Promise<void> {
+  const withRows = specs.filter((spec) => spec.rows.length > 0);
+  for (const spec of withRows) {
+    await sheets.ensureTab(spec.tab, spec.headers, spreadsheet);
+  }
+  if (withRows.length === 0) return;
+  const tabs = await sheets.readTabs(withRows.map((spec) => spec.tab), spreadsheet);
+  for (const spec of withRows) {
+    const plan = planTabUpserts(tabs.get(spec.tab) ?? [], spec);
+    const updates = plan.updates.map((update) => ({
+      range: `'${spec.tab}'!${columnLetter(update.column)}${update.rowIndex + 1}`,
+      values: [[update.value]],
+    }));
+    for (let i = 0; i < updates.length; i += 150) {
+      await sheets.updateCells(updates.slice(i, i + 150), spreadsheet);
+    }
+    await sheets.appendRows(spec.tab, plan.appends, spreadsheet);
+  }
+}
+
+async function companyNameFor(
+  db: SupabaseClient,
+  clientId: unknown,
+  leadId: unknown,
+): Promise<string> {
+  if (typeof clientId === "string" && clientId) {
+    const { data } = await db.from("clients").select("company_name").eq("id", clientId).maybeSingle();
+    if (data?.company_name) return data.company_name;
+  }
+  if (typeof leadId === "string" && leadId) {
+    const { data } = await db.from("leads").select("company_name").eq("id", leadId).maybeSingle();
+    if (data?.company_name) return data.company_name;
+  }
+  return "";
+}
+
+function paymentState(row: Record<string, unknown>, companyName: string): PaymentSheetState {
+  return {
+    id: String(row.id),
+    contractId: (row.contract_id as string | null) ?? null,
+    companyName,
+    installmentNumber: (row.installment_number as number | null) ?? null,
+    installments: (row.installments as number | null) ?? null,
+    amount: Number(row.amount ?? 0),
+    feeAmount: row.fee_amount === null ? null : Number(row.fee_amount),
+    netAmount: row.net_amount === null ? null : Number(row.net_amount),
+    method: (row.method as string | null) ?? null,
+    gateway: (row.gateway as string | null) ?? null,
+    paymentLink: (row.payment_link as string | null) ?? null,
+    status: String(row.status ?? ""),
+    dueDate: (row.due_date as string | null) ?? null,
+    paidAt: (row.paid_at as string | null) ?? null,
+    origin: "Contrato",
+  };
+}
+
+const PAYMENT_COLUMNS =
+  "id,contract_id,client_id,installment_number,installments,amount,fee_amount,net_amount,method,gateway,payment_link,status,due_date,paid_at";
+
+/** Contrato → Contratos Fechados (CRM) + parcelas em Pagamentos (financeiro). */
+async function syncContract(db: SupabaseClient, sheets: SheetsTransport, job: SyncJobRow): Promise<void> {
+  const contractId = typeof job.payload?.contract_id === "string"
+    ? job.payload.contract_id : job.entity_id;
+  const { data: contract, error } = await db.from("contracts").select(
+    "id,lead_id,client_id,services,items,total_amount,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,city,deadline,status,sold_by,created_at",
+  ).eq("id", contractId).maybeSingle();
+  if (error) throw new Error(`Contrato do job ilegível: ${error.message}`);
+  if (!contract) throw new Error("Contrato do job não existe mais no banco; job para revisão manual.");
+
+  const [companyName, soldByName, lead, payments] = await Promise.all([
+    companyNameFor(db, contract.client_id, contract.lead_id),
+    personName(db, contract.sold_by),
+    contract.lead_id
+      ? db.from("leads").select("external_lead_id").eq("id", contract.lead_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    db.from("payments").select(PAYMENT_COLUMNS).eq("contract_id", contract.id)
+      .order("installment_number", { ascending: true }),
+  ]);
+  if (payments.error) throw new Error(`Pagamentos do contrato ilegíveis: ${payments.error.message}`);
+  const paymentRows = (payments.data ?? []) as Record<string, unknown>[];
+  const chargeAmount = paymentRows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+  const feeAmount = paymentRows.reduce((sum, row) => sum + Number(row.fee_amount ?? 0), 0);
+
+  await syncSpecs(sheets, "crm", [contractSheetSpec({
+    id: contract.id,
+    companyName,
+    city: contract.city,
+    externalLeadId: lead.data?.external_lead_id ?? null,
+    services: Array.isArray(contract.services) ? contract.services : [],
+    items: (Array.isArray(contract.items) ? contract.items : []).map(
+      (item: Record<string, unknown>) => ({
+        name: String(item.name ?? ""),
+        quantity: Number(item.quantity ?? 0),
+        unitAmount: Number(item.unitAmount ?? item.unit_amount ?? 0),
+      })),
+    totalAmount: contract.total_amount === null ? null : Number(contract.total_amount),
+    chargeAmount: paymentRows.length > 0 ? chargeAmount : null,
+    feeAmount: paymentRows.length > 0 ? feeAmount : null,
+    paymentMethod: contract.payment_method,
+    gateway: contract.gateway,
+    paymentLink: contract.payment_link,
+    installments: contract.installments,
+    domainYears: contract.domain_years,
+    domainAmount: contract.domain_amount === null ? null : Number(contract.domain_amount),
+    domainAdditionalAmount: contract.domain_additional_amount === null
+      ? null : Number(contract.domain_additional_amount),
+    dueDate: (paymentRows[0]?.due_date as string | null) ?? null,
+    deadline: contract.deadline,
+    status: contract.status,
+    soldByName,
+    createdAt: contract.created_at,
+  })]);
+  if (paymentRows.length > 0) {
+    await syncSpecs(sheets, "financeiro", [
+      paymentsSheetSpec(paymentRows.map((row) => paymentState(row, companyName))),
+    ]);
+  }
+}
+
+/** Pagamento → Pagamentos (planilha financeira). */
+async function syncPayment(db: SupabaseClient, sheets: SheetsTransport, job: SyncJobRow): Promise<void> {
+  const paymentId = typeof job.payload?.payment_id === "string"
+    ? job.payload.payment_id : job.entity_id;
+  const { data: payment, error } = await db.from("payments")
+    .select(PAYMENT_COLUMNS).eq("id", paymentId).maybeSingle();
+  if (error) throw new Error(`Pagamento do job ilegível: ${error.message}`);
+  if (!payment) throw new Error("Pagamento do job não existe mais no banco; job para revisão manual.");
+  const companyName = await companyNameFor(db, payment.client_id, null);
+  await syncSpecs(sheets, "financeiro", [
+    paymentsSheetSpec([paymentState(payment as Record<string, unknown>, companyName)]),
+  ]);
+}
+
+/**
+ * Ficha da Otimização Google → planilha mestre inteira (LEADS, PROPOSTAS
+ * E VENDAS, CLIENTES, ONBOARDING, ACESSO GOOGLE, AUDITORIA, METRICAS,
+ * CHECKLIST, FINANCEIRO, MENSAL) + cobranças mensais em Pagamentos.
+ * Estado atual do banco, upsert por CL-0001: qualquer evento ressincroniza
+ * a ficha toda, sem depender do payload.
+ */
+async function syncOtimizacao(db: SupabaseClient, sheets: SheetsTransport, job: SyncJobRow): Promise<void> {
+  const projectId = typeof job.payload?.project_id === "string"
+    ? job.payload.project_id : job.entity_id;
+  const { data: project, error } = await db.from("otimizacao_google_projects")
+    .select("*").eq("id", projectId).maybeSingle();
+  if (error) throw new Error(`Ficha de otimização ilegível: ${error.message}`);
+  if (!project) throw new Error("Ficha de otimização do job não existe mais; job para revisão manual.");
+
+  const [onboarding, access, audit, checklist, monthlyTasks, monthlyCharges, responsibleName] =
+    await Promise.all([
+      db.from("otimizacao_google_onboarding").select("*").eq("project_id", project.id).maybeSingle(),
+      db.from("otimizacao_google_access").select("*").eq("project_id", project.id).maybeSingle(),
+      db.from("otimizacao_google_audits").select("*").eq("project_id", project.id).maybeSingle(),
+      db.from("otimizacao_google_checklist").select("*").eq("project_id", project.id)
+        .order("created_at", { ascending: true }),
+      db.from("otimizacao_google_monthly_tasks").select("period,status").eq("project_id", project.id),
+      db.from("otimizacao_google_monthly_charges").select("*").eq("project_id", project.id)
+        .order("period", { ascending: true }),
+      personName(db, project.responsible_person),
+    ]);
+  for (const part of [onboarding, access, audit, checklist, monthlyTasks, monthlyCharges]) {
+    if (part.error) throw new Error(`Parte da ficha de otimização ilegível: ${part.error.message}`);
+  }
+
+  let contractPayments: PaymentSheetState[] = [];
+  if (project.contract_id) {
+    const { data, error: paymentsError } = await db.from("payments")
+      .select(PAYMENT_COLUMNS).eq("contract_id", project.contract_id)
+      .order("installment_number", { ascending: true });
+    if (paymentsError) throw new Error(`Pagamentos do contrato da ficha ilegíveis: ${paymentsError.message}`);
+    contractPayments = ((data ?? []) as Record<string, unknown>[])
+      .map((row) => paymentState(row, project.company_name));
+  }
+
+  const stageTitles = new Map(OTIMIZACAO_CHECKLIST.map((stage) => [stage.key, stage.title]));
+  const state: OtimizacaoSheetState = {
+    project: {
+      code: project.code,
+      companyName: project.company_name,
+      officialName: project.official_name,
+      legalName: project.legal_name,
+      document: project.document,
+      contactName: project.contact_name,
+      whatsapp: project.whatsapp,
+      email: project.email,
+      city: project.city,
+      state: project.state,
+      niche: project.niche,
+      mapsUrl: project.maps_url,
+      website: project.website,
+      instagram: project.instagram,
+      origin: project.origin,
+      status: project.status,
+      paymentStatus: project.payment_status,
+      proposedAmount: project.proposed_amount === null ? null : Number(project.proposed_amount),
+      discountAmount: project.discount_amount === null ? null : Number(project.discount_amount),
+      contractedAmount: project.contracted_amount === null ? null : Number(project.contracted_amount),
+      paymentMethod: project.payment_method,
+      startedAt: project.started_at,
+      deadline: project.deadline,
+      nextContactAt: project.next_contact_at,
+      driveFolderUrl: project.drive_folder_url,
+      reportUrl: project.report_url,
+      notes: project.notes,
+      responsibleName,
+      createdAt: project.created_at,
+      monthlyPlanStatus: project.monthly_plan_status,
+      monthlyAmount: project.monthly_amount === null ? null : Number(project.monthly_amount),
+      monthlyDay: project.monthly_day,
+    },
+    onboarding: onboarding.data ? {
+      answers: (onboarding.data.answers ?? {}) as Record<string, string>,
+      completeness: onboarding.data.completeness,
+      submittedAt: onboarding.data.submitted_at,
+    } : null,
+    access: access.data ? {
+      status: access.data.status,
+      mapsUrl: access.data.maps_url,
+      profileVerified: access.data.profile_verified,
+      ownerKnown: access.data.owner_known,
+      inviteSent: access.data.invite_sent,
+      inviteAccepted: access.data.invite_accepted,
+      managerConfirmed: access.data.manager_confirmed,
+      confirmedAt: access.data.confirmed_at,
+      duplicated: access.data.duplicated,
+      suspended: access.data.suspended,
+      pendingNote: access.data.pending_note,
+      instructionSentAt: access.data.instruction_sent_at,
+      updatedAt: access.data.updated_at,
+    } : null,
+    audit: audit.data ? {
+      criteria: (audit.data.criteria ?? {}) as Record<string, string>,
+      score: audit.data.score,
+      priorities: audit.data.priorities,
+      competitors: audit.data.competitors,
+      metrics: (audit.data.metrics ?? {}) as Record<string, unknown>,
+      notes: audit.data.notes,
+      auditedAt: audit.data.audited_at,
+    } : null,
+    checklist: ((checklist.data ?? []) as Record<string, unknown>[]).map((item) => ({
+      stage: stageTitles.get(String(item.stage)) ?? String(item.stage),
+      label: String(item.label),
+      status: String(item.status),
+      evidenceUrl: (item.evidence_url as string | null) ?? null,
+      note: (item.note as string | null) ?? null,
+      dueDate: (item.due_date as string | null) ?? null,
+      completedAt: (item.completed_at as string | null) ?? null,
+      createdAt: (item.created_at as string | null) ?? null,
+    })),
+    monthlyCharges: ((monthlyCharges.data ?? []) as Record<string, unknown>[]).map((charge) => ({
+      period: String(charge.period),
+      amount: Number(charge.amount ?? 0),
+      dueDate: (charge.due_date as string | null) ?? null,
+      paidAt: (charge.paid_at as string | null) ?? null,
+      method: (charge.method as string | null) ?? null,
+      paymentLink: (charge.payment_link as string | null) ?? null,
+      status: String(charge.status ?? ""),
+    })),
+    monthlyTasks: ((monthlyTasks.data ?? []) as Record<string, unknown>[]).map((task) => ({
+      period: String(task.period),
+      status: String(task.status),
+    })),
+    contractPayments,
+  };
+
+  await syncSpecs(sheets, "otimizacao", otimizacaoSheetSpecs(state));
+  const mensal = monthlyChargePayments(state);
+  if (mensal.length > 0) {
+    await syncSpecs(sheets, "financeiro", [paymentsSheetSpec(mensal)]);
+  }
+}
+
 export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncProcessResult> {
   const { config, missing } = readSyncWorkerConfig();
   if (!config) {
@@ -239,11 +529,19 @@ export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncPr
 
   for (const job of jobs) {
     try {
-      if (job.entity !== "lead") {
+      let outcome: "done" | "skipped" = "done";
+      if (job.entity === "lead") {
+        const state = await loadLeadState(db, job);
+        outcome = await syncLeadToSheet(sheets, state);
+      } else if (job.entity === "contract") {
+        await syncContract(db, sheets, job);
+      } else if (job.entity === "payment") {
+        await syncPayment(db, sheets, job);
+      } else if (job.entity === "otimizacao_google") {
+        await syncOtimizacao(db, sheets, job);
+      } else {
         throw new Error(`Entidade "${job.entity}" ainda sem worker; job mantido para revisão.`);
       }
-      const state = await loadLeadState(db, job);
-      const outcome = await syncLeadToSheet(sheets, state);
       const { error } = await db
         .from("sheet_sync_queue")
         .update({ status: "done", last_error: null, next_retry_at: null, updated_at: new Date().toISOString() })
