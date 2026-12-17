@@ -19,6 +19,15 @@ interface ProfileOption {
   status: string;
 }
 
+interface AuthAttemptRow {
+  id: string; ip: string; email: string | null; method: string;
+  reason: string; created_at: string;
+}
+interface BlockedIpRow {
+  ip: string; reason: string; attempts_count: number;
+  blocked_until: string; unblocked_at: string | null;
+}
+
 interface AgentKeyRow {
   id: string;
   profile_id: string;
@@ -65,6 +74,8 @@ export function UsersModule() {
   const [keyName, setKeyName] = useState("Muse");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [keysError, setKeysError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState<AuthAttemptRow[]>([]);
+  const [blockedIps, setBlockedIps] = useState<BlockedIpRow[]>([]);
   const [keysBusy, setKeysBusy] = useState(false);
 
   const loadKeys = useCallback(async () => {
@@ -93,6 +104,18 @@ export function UsersModule() {
     ]);
     setAllProfiles(profilesResult.data);
     setInvites(invitesResult.data);
+    const [{ data: attemptRows }, { data: blockedRows }] = await Promise.all([
+      client.from("auth_attempts")
+        .select("id,ip,email,method,reason,created_at")
+        .order("created_at", { ascending: false }).limit(50),
+      client.from("blocked_ips")
+        .select("ip,reason,attempts_count,blocked_until,unblocked_at")
+        .order("blocked_until", { ascending: false }).limit(50),
+    ]);
+    setAttempts((attemptRows ?? []) as AuthAttemptRow[]);
+    const now = Date.now();
+    setBlockedIps(((blockedRows ?? []) as BlockedIpRow[])
+      .filter((row) => new Date(row.blocked_until).getTime() > now));
     if (keysRpcError) {
       setKeysError(`Chaves de agente indisponíveis: ${keysRpcError.message}`);
     } else {
@@ -135,6 +158,25 @@ export function UsersModule() {
     if (rpcError) setKeysError(rpcError.message);
     await loadKeys();
     setKeysBusy(false);
+  }
+
+  async function unblockIp(ip: string) {
+    const client = clientRef.current;
+    if (!client) return;
+    if (!window.confirm(`Desbloquear o IP ${ip}?`)) return;
+    setUsersBusy(true);
+    const { data: auth } = await client.auth.getUser();
+    const { error: unblockError } = await client.from("blocked_ips").update({
+      blocked_until: new Date().toISOString(),
+      unblocked_by: auth.user?.id ?? null,
+      unblocked_at: new Date().toISOString(),
+    }).eq("ip", ip);
+    setUsersBusy(false);
+    if (unblockError) setError(unblockError.message);
+    else {
+      setMessage(`IP ${ip} desbloqueado.`);
+      await loadKeys();
+    }
   }
 
   async function invite() {
@@ -346,6 +388,52 @@ export function UsersModule() {
           <p className="note">O último ADM Master ativo não pode ser desativado nem rebaixado (trava na tela e no banco).</p>
         </section>
       )}
+      {myRole === "admin_master" && (
+        <Accordion title="Tentativas de acesso e IPs bloqueados"
+          hint="Conta sem autorização é recusada e registrada; 3 tentativas em 24h bloqueiam o IP por 24h">
+          <p>
+            Ninguém cria conta nem entra sem convite. Perfil ativo nunca é
+            barrado pelo bloqueio — ele vale para tentativa não autorizada.
+          </p>
+          {blockedIps.length === 0
+            ? <p className="note">Nenhum IP bloqueado agora.</p>
+            : (
+              <ul className="rows">
+                {blockedIps.map((row) => (
+                    <li key={row.ip} className="row">
+                      <span>
+                        <strong>{row.ip}</strong>
+                        <small> · {row.attempts_count} tentativa(s) · bloqueado até{" "}
+                          {new Date(row.blocked_until).toLocaleString("pt-BR")}</small>
+                      </span>
+                      <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                        onClick={() => void unblockIp(row.ip)}>
+                        Desbloquear
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          {attempts.length === 0
+            ? <p className="note">Nenhuma tentativa não autorizada registrada.</p>
+            : (
+              <ul className="rows">
+                {attempts.map((attempt) => (
+                  <li key={attempt.id} className="row">
+                    <span>
+                      <strong>{attempt.email ?? "sem e-mail"}</strong>
+                      <small> · IP {attempt.ip} · {attempt.method} · {attempt.reason}</small>
+                    </span>
+                    <span className="badge badge-neutral">
+                      {new Date(attempt.created_at).toLocaleString("pt-BR")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </Accordion>
+      )}
+
       <Accordion title="Papéis e permissões" hint="O que cada papel pode fazer no sistema.">
         <ul className="rows">
           {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (

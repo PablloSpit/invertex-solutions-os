@@ -19,6 +19,7 @@ import { Accordion, brl, downloadText, STATUS_LABELS, useModuleLoad } from "./sh
 
 const SERVICES = [
   "Criação de site",
+  "Otimização do Perfil da Empresa no Google",
   "Otimização do Google Maps (São José dos Campos e Jacareí)",
   "Placa NFC (São José dos Campos e Jacareí)",
   "Mini app / solução para empresa",

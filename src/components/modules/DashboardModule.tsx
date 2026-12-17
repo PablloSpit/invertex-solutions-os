@@ -16,6 +16,12 @@ import {
 } from "@/lib/data/modules";
 import { createClient } from "@/lib/supabase/client";
 import { Accordion, SOURCE_LABELS, brl } from "./shared";
+import {
+  OTIMIZACAO_STATUS_LABELS, summarizeOtimizacao,
+} from "@/lib/domain/otimizacao-google";
+import {
+  createOtimizacaoData, type OtimizacaoProjectRow,
+} from "@/lib/data/otimizacaoGoogle";
 
 const POINT_RED = "#D92D20"; // vermelho só aqui: prospecção no mapa
 const POINT_BLUE = "#0057FF"; // vendas no mapa
@@ -241,6 +247,9 @@ export function DashboardModule() {
     countryByClientId: {}, error: null,
   });
   const [mapLayer, setMapLayer] = useState<MapLayer>("prospeccao");
+  const [otimizacao, setOtimizacao] = useState<{
+    loading: boolean; projects: OtimizacaoProjectRow[]; error: string | null;
+  }>({ loading: true, projects: [], error: null });
 
   useEffect(() => {
     let cancelled = false;
@@ -253,6 +262,7 @@ export function DashboardModule() {
             loading: false, contracts: [], clients: [], payments: [],
             monthlyGoal: null, countryByClientId: {}, error: null,
           });
+          setOtimizacao({ loading: false, projects: [], error: null });
         }
         return;
       }
@@ -324,6 +334,14 @@ export function DashboardModule() {
         countryByClientId,
         error: contracts.error ?? clients.error ?? payments.error ?? null,
       });
+      const otimizacaoResult = await createOtimizacaoData(client).listProjects();
+      if (!cancelled) {
+        setOtimizacao({
+          loading: false,
+          projects: otimizacaoResult.data,
+          error: otimizacaoResult.error ?? null,
+        });
+      }
     })();
     return () => { cancelled = true; };
   }, [attributionNonce]);
@@ -852,6 +870,95 @@ export function DashboardModule() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="dash-card" aria-label="Otimização Google">
+            <div className="dash-card-head">
+              <div>
+                <h2>Otimização Google</h2>
+                <p className="dash-card-sub">
+                  Perfil da Empresa no Google: onboarding, acesso, execução,
+                  prazos e plano mensal — interligado à operação
+                </p>
+              </div>
+              <Link href="/otimizacao-google" className="btn btn-ghost btn-sm">
+                Abrir operação
+              </Link>
+            </div>
+            {otimizacao.loading ? (
+              <p className="dash-note" role="status">Carregando operação de otimização…</p>
+            ) : otimizacao.error ? (
+              <p className="dash-note">
+                Não foi possível ler a operação de otimização agora ({otimizacao.error}).
+              </p>
+            ) : otimizacao.projects.length === 0 ? (
+              <p className="dash-note">
+                Nenhum cliente de otimização ainda. Lead interessado no
+                Otimização Buscar ou contrato de otimização fechado cria a
+                ficha automaticamente.
+              </p>
+            ) : (() => {
+              const op = summarizeOtimizacao(
+                otimizacao.projects.map((p) => ({
+                  status: p.status, paymentStatus: p.payment_status,
+                  contractedAmount: p.contracted_amount, deadline: p.deadline,
+                  deliveredAt: p.delivered_at, createdAt: p.created_at,
+                  monthlyPlanStatus: p.monthly_plan_status,
+                  monthlyAmount: p.monthly_amount,
+                })), nowIso);
+              const urgent = otimizacao.projects
+                .filter((p) => p.deadline &&
+                  p.deadline.slice(0, 10) < nowIso.slice(0, 10) &&
+                  !["entregue", "concluido", "cancelado"].includes(p.status))
+                .slice(0, 5);
+              return (
+                <>
+                  <ul className="dash-rows">
+                    <li className="dash-row">
+                      <span>Clientes na operação</span>
+                      <strong>{op.total} · {op.interessados} interessado(s)</strong>
+                    </li>
+                    <li className="dash-row">
+                      <span>Onboarding / aguardando acesso Google</span>
+                      <strong>{op.emOnboarding} / {op.aguardandoAcesso}</strong>
+                    </li>
+                    <li className="dash-row">
+                      <span>Em execução · concluídos no mês</span>
+                      <strong>{op.emExecucao} · {op.concluidosNoMes}</strong>
+                    </li>
+                    <li className="dash-row">
+                      <span>Vendido no mês · ticket médio</span>
+                      <strong>{brl(op.vendidoNoMes)}
+                        {op.ticketMedio != null ? ` · ${brl(op.ticketMedio)}` : ""}</strong>
+                    </li>
+                    <li className="dash-row">
+                      <span>Plano mensal recorrente</span>
+                      <strong>{op.mensalAtivos} ativo(s) · {brl(op.mensalRecorrente)}/mês</strong>
+                    </li>
+                    {op.atrasados > 0 && (
+                      <li className="dash-row">
+                        <span>Entregas com prazo vencido</span>
+                        <span className="dash-badge">{op.atrasados} atrasado(s)</span>
+                      </li>
+                    )}
+                  </ul>
+                  {urgent.length > 0 && (
+                    <ul className="dash-rows">
+                      {urgent.map((project) => (
+                        <li key={project.id} className="dash-row">
+                          <span>{project.code} · {project.official_name || project.company_name}
+                            <small> · {OTIMIZACAO_STATUS_LABELS[project.status] ?? project.status}</small>
+                          </span>
+                          <span className="dash-badge">
+                            prazo {dateOnly.format(new Date(`${project.deadline!.slice(0, 10)}T12:00:00`))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              );
+            })()}
           </section>
 
           <Accordion title="Detalhes e próximas ações">
