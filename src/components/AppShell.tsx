@@ -38,6 +38,13 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M3 19h18" />
     </>
   ),
+  "espiao-ticket": (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m15.8 15.8 4.7 4.7" />
+      <path d="M8.5 11h5M11 8.5v5" />
+    </>
+  ),
   leads: (
     <>
       <circle cx="9" cy="8" r="3.5" />
