@@ -12,9 +12,13 @@
  *   2. Troque SYNC_SECRET abaixo por um valor aleatório forte. O MESMO
  *      valor vai na env GOOGLE_APPS_SCRIPT_SECRET da Vercel. Nunca
  *      commite o valor real neste arquivo no repositório.
- *   3. Configurações do projeto → Propriedades do script → adicione
- *      CRM_SPREADSHEET_ID = ID da planilha CRM LEADS PROSPECT
- *      (trecho da URL do Google Sheets). É a ÚNICA planilha acessível.
+ *   3. Configurações do projeto → Propriedades do script → adicione os
+ *      IDs (trecho da URL do Google Sheets) das planilhas cérebro:
+ *      CRM_SPREADSHEET_ID = CRM LEADS PROSPECT (leads + Contratos Fechados)
+ *      OTIMIZACAO_SPREADSHEET_ID = CRM — OTIMIZACAO PERFIL DA EMPRESA
+ *      FINANCEIRO_SPREADSHEET_ID = planilha do Dashboard Financeiro
+ *      Só essas planilhas (e só as abas da lista) são acessíveis; ID que
+ *      não estiver configurado recusa a ação daquela planilha.
  *   4. Implantar → Nova implantação → App da Web:
  *      - Executar como: Eu (dono da planilha)
  *      - Quem pode acessar: Qualquer pessoa
@@ -27,7 +31,9 @@
  * Segurança:
  *   - Segredo obrigatório e comparado sem vazamento de tempo útil;
  *     o placeholder abaixo é recusado até ser trocado.
- *   - Só a planilha do ID em CRM_SPREADSHEET_ID e só as 4 abas de leads.
+ *   - Só as planilhas dos IDs nas propriedades e só as abas permitidas
+ *     de cada uma (lista fechada abaixo). ensureTab cria aba/cabeçalho
+ *     que falta, sem sobrescrever cabeçalho ou dado existente.
  *   - Nenhuma ação apaga dados fora do move: deleteRow só remove a linha
  *     de origem depois que o worker já gravou o lead na aba de destino,
  *     e nunca a linha de cabeçalho. Não há ação de limpar aba/planilha.
@@ -36,8 +42,25 @@
 
 var SYNC_SECRET = 'PREENCHER_NA_IMPLANTACAO_COM_VALOR_ALEATORIO_FORTE';
 
-var ALLOWED_TABS = ['Leads Frios', 'Leads Quentes', 'Leads Mornos', 'Leads Bloqueados'];
-var MAX_UPDATES = 200;
+var SPREADSHEETS = {
+  crm: {
+    property: 'CRM_SPREADSHEET_ID',
+    tabs: ['Leads Frios', 'Leads Quentes', 'Leads Mornos', 'Leads Bloqueados',
+      'Contratos Fechados', 'Dashboard_Financeiro'],
+  },
+  otimizacao: {
+    property: 'OTIMIZACAO_SPREADSHEET_ID',
+    tabs: ['DASHBOARD', 'LEADS', 'PROPOSTAS E VENDAS', 'CLIENTES', 'ONBOARDING',
+      'ACESSO GOOGLE', 'AUDITORIA', 'CHECKLIST DE OTIMIZACAO',
+      'METRICAS INICIAIS', 'FINANCEIRO', 'MENSAL RECORRENTE'],
+  },
+  financeiro: {
+    property: 'FINANCEIRO_SPREADSHEET_ID',
+    tabs: ['Pagamentos', 'Lancamentos', 'Projetos', 'Custos', 'Comissoes'],
+  },
+};
+var MAX_UPDATES = 500;
+var MAX_APPEND_ROWS = 200;
 var MAX_ROW_COLUMNS = 100;
 var MAX_CELL_LENGTH = 10000;
 
@@ -52,13 +75,17 @@ function doPost(e) {
     assertSecret_(body.secret);
     var action = String(body.action || '');
     var result;
+    var spreadsheet = String(body.spreadsheet || 'crm');
     if (action === 'readTab') {
-      result = readTab_(body.tab);
-    } else if (action === 'updateCells' || action === 'appendRow' || action === 'deleteRow') {
+      result = readTab_(spreadsheet, body.tab);
+    } else if (action === 'updateCells' || action === 'appendRow' ||
+        action === 'appendRows' || action === 'ensureTab' || action === 'deleteRow') {
       result = withWriteLock_(function () {
-        if (action === 'updateCells') return updateCells_(body.updates);
-        if (action === 'appendRow') return appendRow_(body.tab, body.row);
-        return deleteRow_(body.tab, body.rowIndex);
+        if (action === 'updateCells') return updateCells_(spreadsheet, body.updates);
+        if (action === 'appendRow') return appendRow_(spreadsheet, body.tab, body.row);
+        if (action === 'appendRows') return appendRows_(spreadsheet, body.tab, body.rows);
+        if (action === 'ensureTab') return ensureTab_(spreadsheet, body.tab, body.headers);
+        return deleteRow_(spreadsheet, body.tab, body.rowIndex);
       });
     } else {
       throw new Error('Ação desconhecida: ' + action);
@@ -74,8 +101,8 @@ function doPost(e) {
 
 /* ------------------------- ações ------------------------- */
 
-function readTab_(tab) {
-  var sheet = getAllowedSheet_(tab);
+function readTab_(spreadsheet, tab) {
+  var sheet = getAllowedSheet_(spreadsheet, tab);
   var values = sheet.getDataRange().getDisplayValues();
   // Remove linhas finais totalmente vazias (payload menor, sem perder dado).
   while (values.length > 0 && values[values.length - 1].every(function (cell) { return cell === ''; })) {
@@ -84,7 +111,7 @@ function readTab_(tab) {
   return { values: values };
 }
 
-function updateCells_(updates) {
+function updateCells_(spreadsheet, updates) {
   if (!Array.isArray(updates) || updates.length === 0) {
     throw new Error('updateCells exige uma lista de atualizações.');
   }
@@ -94,7 +121,7 @@ function updateCells_(updates) {
   updates.forEach(function (update) {
     var parsed = parseRange_(update && update.range);
     var values = sanitizeValues_(update && update.values);
-    var sheet = getAllowedSheet_(parsed.tab);
+    var sheet = getAllowedSheet_(spreadsheet, parsed.tab);
     sheet
       .getRange(parsed.row, parsed.column, values.length, values[0].length)
       .setValues(values);
@@ -102,15 +129,51 @@ function updateCells_(updates) {
   return { updated: updates.length };
 }
 
-function appendRow_(tab, row) {
-  var sheet = getAllowedSheet_(tab);
-  var clean = sanitizeRow_(row);
-  sheet.appendRow(clean);
-  return { appended: true, row: sheet.getLastRow() };
+function appendRow_(spreadsheet, tab, row) {
+  return appendRows_(spreadsheet, tab, [row]);
 }
 
-function deleteRow_(tab, rowIndex) {
-  var sheet = getAllowedSheet_(tab);
+function appendRows_(spreadsheet, tab, rows) {
+  var sheet = getAllowedSheet_(spreadsheet, tab);
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_APPEND_ROWS) {
+    throw new Error('appendRows exige de 1 a ' + MAX_APPEND_ROWS + ' linhas.');
+  }
+  var clean = rows.map(sanitizeRow_);
+  var width = Math.max.apply(null, clean.map(function (row) { return row.length; }));
+  clean = clean.map(function (row) {
+    while (row.length < width) row.push('');
+    return row;
+  });
+  sheet.getRange(sheet.getLastRow() + 1, 1, clean.length, width).setValues(clean);
+  return { appended: clean.length, row: sheet.getLastRow() };
+}
+
+/**
+ * Garante aba + cabeçalho (planilha mestre nasce vazia): cria a aba se não
+ * existe e grava os cabeçalhos só com a primeira linha vazia. Cabeçalho
+ * existente nunca é sobrescrito.
+ */
+function ensureTab_(spreadsheet, tab, headers) {
+  assertAllowedTab_(spreadsheet, tab);
+  var cleanHeaders = sanitizeRow_(headers);
+  var book = getSpreadsheet_(spreadsheet);
+  var sheet = book.getSheetByName(tab);
+  var created = false;
+  if (!sheet) {
+    sheet = book.insertSheet(tab);
+    created = true;
+  }
+  var firstRow = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getDisplayValues()[0];
+  var empty = firstRow.every(function (cell) { return cell === ''; });
+  if (empty) {
+    sheet.getRange(1, 1, 1, cleanHeaders.length).setValues([cleanHeaders]);
+    sheet.setFrozenRows(1);
+  }
+  return { ensured: true, created: created, headersWritten: empty };
+}
+
+function deleteRow_(spreadsheet, tab, rowIndex) {
+  var sheet = getAllowedSheet_(spreadsheet, tab);
   // rowIndex é zero-based (como no worker). Linha 0 = cabeçalho: intocável.
   if (typeof rowIndex !== 'number' || rowIndex % 1 !== 0 || rowIndex < 1) {
     throw new Error('deleteRow exige rowIndex inteiro >= 1 (cabeçalho nunca é removido).');
@@ -156,20 +219,35 @@ function constantTimeEquals_(a, b) {
   return diff === 0;
 }
 
-function getSpreadsheet_() {
-  var id = PropertiesService.getScriptProperties().getProperty('CRM_SPREADSHEET_ID');
+function spreadsheetConfig_(spreadsheet) {
+  var config = SPREADSHEETS[spreadsheet];
+  if (!config) throw new Error('Planilha não permitida: ' + String(spreadsheet));
+  return config;
+}
+
+function assertAllowedTab_(spreadsheet, tab) {
+  if (spreadsheetConfig_(spreadsheet).tabs.indexOf(tab) === -1) {
+    throw new Error('Aba não permitida na planilha ' + spreadsheet + ': ' + String(tab));
+  }
+}
+
+function getSpreadsheet_(spreadsheet) {
+  var property = spreadsheetConfig_(spreadsheet).property;
+  var id = PropertiesService.getScriptProperties().getProperty(property);
   if (!id) {
-    throw new Error('Propriedade do script CRM_SPREADSHEET_ID não configurada.');
+    throw new Error('Propriedade do script ' + property + ' não configurada: ' +
+      'adicione o ID da planilha ' + spreadsheet + ' nas propriedades e reimplante.');
   }
   return SpreadsheetApp.openById(id);
 }
 
-function getAllowedSheet_(tab) {
-  if (ALLOWED_TABS.indexOf(tab) === -1) {
-    throw new Error('Aba não permitida: ' + String(tab));
+function getAllowedSheet_(spreadsheet, tab) {
+  assertAllowedTab_(spreadsheet, tab);
+  var sheet = getSpreadsheet_(spreadsheet).getSheetByName(tab);
+  if (!sheet) {
+    throw new Error('Aba "' + tab + '" não encontrada na planilha ' + spreadsheet +
+      ' (o worker cria com ensureTab antes de escrever).');
   }
-  var sheet = getSpreadsheet_().getSheetByName(tab);
-  if (!sheet) throw new Error('Aba "' + tab + '" não encontrada na planilha CRM.');
   return sheet;
 }
 
