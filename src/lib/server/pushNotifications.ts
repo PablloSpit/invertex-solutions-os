@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  leadStatusPayload, pushEventKey, salePayload, searchReadyPayload,
-  type PushPayload,
+  leadStatusPayload, offerEscalandoPayload, offerStoppedPayload, pushEventKey, salePayload,
+  searchReadyPayload, type PushPayload,
 } from "@/lib/domain/notifications";
 import { agentServiceClient } from "./agentAuth";
 import { sendWebPush, vapidConfigFromEnv, VAPID_ENV_HINT } from "./webPush";
@@ -179,4 +179,54 @@ export async function notifySearchReady(batchId: string): Promise<NotifyResult> 
     batchId, leadCount: count ?? 0, niche: task?.niche, city: task?.city,
   });
   return notifyProfiles([batch.created_by], payload);
+}
+
+/**
+ * Oferta favorita começou a escalar: avisa quem favoritou (push existente).
+ * Só dispara na travessia para 5+ anúncios; a chave do fato inclui a
+ * contagem, então escalar de novo depois de cair avisa de novo.
+ */
+export async function notifyFavoriteEscalando(
+  offerId: string, previousAds: number | null, activeAds: number | null,
+): Promise<NotifyResult> {
+  if ((activeAds ?? 0) < 5 || (previousAds ?? 0) >= 5) {
+    return { sent: 0, skipped: "Oferta não cruzou para escalando agora." };
+  }
+  const { client, result } = serviceClientOrSkip();
+  if (!client) return result as NotifyResult;
+  const { data: favorites, error } = await client.from("low_ticket_favorites")
+    .select("profile_id").eq("offer_id", offerId);
+  if (error) return { sent: 0, error: error.message };
+  if (!favorites?.length) return { sent: 0, skipped: "Ninguém favoritou esta oferta." };
+  const { data: offer } = await client.from("low_ticket_offers")
+    .select("name,active_ads").eq("id", offerId).maybeSingle();
+  const payload = offerEscalandoPayload({
+    offerId, offerName: offer?.name, activeAds: offer?.active_ads ?? activeAds,
+  });
+  return notifyProfiles(
+    favorites.map((f) => f.profile_id), payload,
+    pushEventKey(payload, `ads${activeAds}`),
+  );
+}
+
+/** Alerta de queda: favorita que tinha anúncios e ficou com zero. */
+export async function notifyFavoriteStopped(
+  offerId: string, previousAds: number | null, activeAds: number | null,
+): Promise<NotifyResult> {
+  if ((previousAds ?? 0) < 1 || (activeAds ?? 0) !== 0) {
+    return { sent: 0, skipped: "Oferta não parou de anunciar agora." };
+  }
+  const { client, result } = serviceClientOrSkip();
+  if (!client) return result as NotifyResult;
+  const { data: favorites, error } = await client.from("low_ticket_favorites")
+    .select("profile_id").eq("offer_id", offerId);
+  if (error) return { sent: 0, error: error.message };
+  if (!favorites?.length) return { sent: 0, skipped: "Ninguém favoritou esta oferta." };
+  const { data: offer } = await client.from("low_ticket_offers")
+    .select("name,last_seen_at").eq("id", offerId).maybeSingle();
+  const payload = offerStoppedPayload({ offerId, offerName: offer?.name });
+  return notifyProfiles(
+    favorites.map((f) => f.profile_id), payload,
+    pushEventKey(payload, `parou-${(offer?.last_seen_at ?? "").slice(0, 10)}`),
+  );
 }
