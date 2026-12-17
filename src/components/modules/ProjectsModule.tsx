@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   PROJECT_STATUSES, PROJECT_STATUS_LABELS,
@@ -112,8 +111,8 @@ export function ProjectsModule() {
             {state.data.projects.length === 0 ? (
               <p className="note">
                 Nenhum projeto real ainda. Ele nasce ao criar um contrato em{" "}
-                <Link href="/contratos">Contratos</Link> ou no wizard do{" "}
-                <Link href="/studio">Studio</Link>.
+                <strong>Contratos</strong> ou no wizard do{" "}
+                <strong>Studio</strong>.
               </p>
             ) : (
               <ul className="rows">

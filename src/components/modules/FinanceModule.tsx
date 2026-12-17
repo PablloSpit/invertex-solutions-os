@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   deriveFinance, paymentMethodLabel, profitSplit, profitSplitDefined,
@@ -101,7 +100,7 @@ export function FinanceModule() {
         <h1>Financeiro</h1>
         <p className="lead">
           Sem cadastro manual: ao fechar um cliente em{" "}
-          <Link href="/contratos">Contratos</Link>, a cobrança nasce aqui —
+          <strong>Contratos</strong>, a cobrança nasce aqui —
           Pix direto no banco, cartão via link Cakto ou presencial Infinity
           Pay, com parcelas, vencimento e taxas repassadas ao cliente.
         </p>
@@ -173,7 +172,7 @@ export function FinanceModule() {
                   ) : (
                     <small>
                       {" "}({split.value.reserveConfigured}% — formato antigo; regrave
-                      em <Link href="/configuracoes">Configurações</Link> para virar valor em R$)
+                      em <strong>Configurações</strong> para virar valor em R$)
                     </small>
                   )}
                 </li>
@@ -185,7 +184,7 @@ export function FinanceModule() {
             ) : (
               <p className="note">
                 Divisão de lucro a definir em{" "}
-                <Link href="/configuracoes">Configurações</Link>.
+                <strong>Configurações</strong>.
               </p>
             )}
           </section>
@@ -226,7 +225,7 @@ export function FinanceModule() {
                               ? ` · ${contract.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}`
                               : ""}
                             {contract.payment_link
-                              ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
+                              ? <> · <a className="btn btn-ghost btn-sm" href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
                               : ""}
                           </small>
                           <small>
@@ -272,7 +271,7 @@ export function FinanceModule() {
                             ? ` · taxa ${brl(Number(payment.fee_amount))} repassada ao cliente`
                             : ""}
                           {payment.payment_link
-                            ? <> · <a href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
+                            ? <> · <a className="btn btn-ghost btn-sm" href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
                             : ""}
                         </small>
                       </span>

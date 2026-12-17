@@ -163,14 +163,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div
         className={menuOpen ? "sidebar-overlay visible" : "sidebar-overlay"}
         aria-hidden="true"
-        onClick={() => setMenuOpen(false)}
       />
       <aside className={menuOpen ? "sidebar open" : "sidebar"} aria-label="Menu lateral">
         <div className="sidebar-head">
-          <Link href="/dashboard" className="sidebar-logo" aria-label="InVertex Solutions — Dashboard"
-            onClick={() => setMenuOpen(false)}>
+          <div className="sidebar-logo" aria-label="InVertex Solutions">
             <Logo />
-          </Link>
+          </div>
           <button type="button" className="sidebar-close" aria-label="Fechar menu"
             onClick={() => setMenuOpen(false)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -230,9 +228,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <path d="M4 7h16M4 12h16M4 17h10" />
             </svg>
           </button>
-          <Link href="/dashboard" className="topbar-logo" aria-label="InVertex Solutions">
+          <div className="topbar-logo" aria-label="InVertex Solutions">
             <Logo compact />
-          </Link>
+          </div>
           <div className="topbar-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" aria-hidden="true" focusable="false">

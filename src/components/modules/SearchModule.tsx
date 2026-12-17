@@ -24,7 +24,7 @@ import {
   type SearchState,
 } from "@/lib/data/search";
 import { createClient } from "@/lib/supabase/client";
-import { SOURCE_LABELS, STATUS_LABELS } from "./shared";
+import { Accordion, SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 const SCHEDULE_COLUMNS =
@@ -284,15 +284,12 @@ export function SearchModule() {
         <section className="card" aria-labelledby={`nova-${source}`}>
           <h2 id={`nova-${source}`}>Buscar no {meta.label}</h2>
           <p className="note">{meta.rule}</p>
-          <details style={{ marginBottom: 14 }}>
-            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
-              Regras do {meta.label} e regras comuns
-            </summary>
+          <Accordion inline title={`Regras do ${meta.label} e regras comuns`}>
             <ul style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.55, fontSize: 14 }}>
               {SEARCH_SOURCE_DETAILS[source].map((rule) => <li key={rule}>{rule}</li>)}
               {SEARCH_COMMON_RULES.map((rule) => <li key={rule}>{rule}</li>)}
             </ul>
-          </details>
+          </Accordion>
           {regionFields(form, (patch) => patchForm(source, patch), source)}
           <div className="search-actions">
             <button
@@ -371,12 +368,9 @@ export function SearchModule() {
                       ({[...new Set(otherLeads.map((l) => SOURCE_LABELS[l.source] ?? l.source))].join(", ")}).
                       Aprovar ou descartar vale para o lote inteiro.
                     </p>
-                    <details style={{ marginBottom: 12 }}>
-                      <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
-                        Ver leads das outras fontes ({otherLeads.length})
-                      </summary>
+                    <Accordion inline title={`Ver leads das outras fontes (${otherLeads.length})`}>
                       <ul className="rows">{otherLeads.map(leadRow)}</ul>
-                    </details>
+                    </Accordion>
                   </>
                 )}
                 <div className="actions">

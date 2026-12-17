@@ -13,14 +13,14 @@
  * Push: recebe a notificação, mostra na barra do celular/computador e
  * avisa as janelas abertas (venda toca o som de caixa registradora).
  */
-const CACHE = "invertex-shell-v5";
+const CACHE = "invertex-shell-v6";
 const SHELL = [
   "/manifest.webmanifest",
-  "/pwa-icons/icon-192.png?v=3",
-  "/pwa-icons/icon-512.png?v=3",
-  "/pwa-icons/icon-maskable-512.png?v=3",
-  "/pwa-icons/apple-touch-icon.png?v=3",
-  "/brand/icon.png?v=3",
+  "/pwa-icons/icon-192.png?v=4",
+  "/pwa-icons/icon-512.png?v=4",
+  "/pwa-icons/icon-maskable-512.png?v=4",
+  "/pwa-icons/apple-touch-icon.png?v=4",
+  "/brand/icon.png?v=4",
   "/offline.html",
 ];
 
@@ -88,8 +88,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "InVertex Solutions";
   const options = {
     body: data.body || "",
-    icon: "/pwa-icons/icon-192.png?v=3",
-    badge: "/pwa-icons/icon-192.png?v=3",
+    icon: "/pwa-icons/icon-192.png?v=4",
+    badge: "/pwa-icons/icon-192.png?v=4",
     tag: data.tag || "invertex",
     renotify: true,
     data: { url: data.url || "/dashboard", type: data.type || "" },

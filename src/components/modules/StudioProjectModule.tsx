@@ -158,7 +158,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
   if (!state.configured || state.error || !data || !currentBrief) {
     return (
       <div className="page">
-        <p><Link href="/studio">← Voltar ao Studio</Link></p>
+        <p><Link href="/studio" className="btn btn-ghost btn-sm">← Voltar ao Studio</Link></p>
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>{state.configured ? "Projeto não carregado" : "Sistema não conectado neste ambiente"}</h2>
@@ -173,7 +173,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
 
   return (
     <div className="page">
-      <p><Link href="/studio">← Voltar ao Studio</Link></p>
+      <p><Link href="/studio" className="btn btn-ghost btn-sm">← Voltar ao Studio</Link></p>
       <header className="page-head">
         <p className="eyebrow">Criação do site · página do projeto</p>
         <h1>{data.project.name}</h1>

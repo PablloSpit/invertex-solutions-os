@@ -15,7 +15,7 @@ import {
   createModulesData, type ClientRow, type ContractRow, type PaymentRow,
 } from "@/lib/data/modules";
 import { createClient } from "@/lib/supabase/client";
-import { SOURCE_LABELS, brl } from "./shared";
+import { Accordion, SOURCE_LABELS, brl } from "./shared";
 
 const POINT_RED = "#D92D20"; // vermelho só aqui: prospecção no mapa
 const POINT_BLUE = "#0057FF"; // vendas no mapa
@@ -502,12 +502,12 @@ export function DashboardModule() {
         <>
           <section className="dash-grid dash-kpis" aria-label="Indicadores principais">
             {kpis.map((kpi) => (
-              <Link key={kpi.label} href={kpi.href} className="dash-card dash-kpi">
+              <article key={kpi.label} className="dash-card dash-kpi">
                 <p className="dash-kpi-label">{kpi.label}</p>
                 <p className="dash-kpi-value">{kpi.value}</p>
                 <p className="dash-kpi-detail">{kpi.detail}</p>
                 <Sparkline values={kpi.spark} label={kpi.sparkLabel} />
-              </Link>
+              </article>
             ))}
           </section>
 
@@ -540,7 +540,7 @@ export function DashboardModule() {
                   <h2>Origens dos leads</h2>
                   <p className="dash-card-sub">Canal segue a origem; envio sempre manual</p>
                 </div>
-                <Link href="/leads" className="dash-link">Ver leads</Link>
+                <Link href="/leads" className="btn btn-ghost btn-sm">Ver leads</Link>
               </div>
               {donut.length === 0 ? (
                 <p className="dash-note">Nenhum lead com origem registrada ainda.</p>
@@ -594,7 +594,7 @@ export function DashboardModule() {
                   <h2>Meta do mês</h2>
                   <p className="dash-card-sub">Recebido no mês corrente</p>
                 </div>
-                <Link href="/configuracoes" className="dash-link">Configurações</Link>
+                <Link href="/configuracoes" className="btn btn-ghost btn-sm">Configurações</Link>
               </div>
               {goal ? (
                 <>
@@ -733,10 +733,7 @@ export function DashboardModule() {
               </div>
               {map.unlocated.length > 0 && (
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-                  <details>
-                    <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>
-                      Sem localização exata ({map.unlocated.length})
-                    </summary>
+                  <Accordion inline title={`Sem localização exata (${map.unlocated.length})`}>
                     <p className="dash-note">
                       Cidade fora da tabela local, ambígua ou não informada — sem
                       ponto inventado.
@@ -752,7 +749,7 @@ export function DashboardModule() {
                     {map.unlocated.length > 50 && (
                       <p className="dash-note">+{map.unlocated.length - 50} registro(s) na mesma situação.</p>
                     )}
-                  </details>
+                  </Accordion>
                 </div>
               )}
             </div>
@@ -787,7 +784,7 @@ export function DashboardModule() {
             <section className="dash-card" aria-label="Follow-ups vencidos e de hoje">
               <div className="dash-card-head">
                 <h2>Follow-ups</h2>
-                <Link href="/leads" className="dash-link">Abrir Leads</Link>
+                <Link href="/leads" className="btn btn-ghost btn-sm">Abrir Leads</Link>
               </div>
               {followUpTotal === 0 ? (
                 <p className="dash-note">Nenhum follow-up vencido nem marcado para hoje.</p>
@@ -812,7 +809,7 @@ export function DashboardModule() {
                 </ul>
               )}
               {followUpTotal > 8 && (
-                <p className="dash-note">+{followUpTotal - 8} em <Link href="/leads">Leads e CRM</Link>.</p>
+                <p className="dash-note">+{followUpTotal - 8} em Leads e CRM.</p>
               )}
             </section>
           </div>
@@ -823,7 +820,7 @@ export function DashboardModule() {
                 <h2>Contratos e pagamentos recentes</h2>
                 <p className="dash-card-sub">Nasce do contrato fechado, interligado ao Financeiro</p>
               </div>
-              <Link href="/financeiro" className="dash-link">Ver Financeiro</Link>
+              <Link href="/financeiro" className="btn btn-ghost btn-sm">Ver Financeiro</Link>
             </div>
             {sales.loading ? (
               <p className="dash-note" role="status">Carregando contratos e pagamentos…</p>
@@ -840,9 +837,7 @@ export function DashboardModule() {
                     <span className="dash-person">
                       <span className="dash-avatar" aria-hidden="true">{initials(item.title)}</span>
                       <span style={{ minWidth: 0 }}>
-                        <Link href={item.href} style={{ color: "#fff", textDecoration: "none", fontWeight: 700 }}>
-                          {item.title}
-                        </Link>
+                        <strong>{item.title}</strong>
                         <small style={{ display: "block" }}>
                           {item.kind} · {item.detail} · {dateOnly.format(new Date(item.at))}
                         </small>
@@ -859,19 +854,18 @@ export function DashboardModule() {
             )}
           </section>
 
-          <details className="dash-card">
-            <summary>Detalhes e próximas ações</summary>
+          <Accordion title="Detalhes e próximas ações">
             <ul className="scope-list" style={{ marginTop: 12 }}>
               <li>
                 {summary.cold} frio(s) · {summary.interested} interessado(s)/quente(s) ·{" "}
                 {summary.reactivations} reativação(ões) de 60 dias disponíveis.
               </li>
-              <li><Link href="/buscar">Buscar</Link>: programar fontes e acompanhar a fila da Muse; lote sempre aguarda aprovação manual.</li>
-              <li><Link href="/leads">Leads e CRM</Link>: puxar não chamados, registrar envio manual e follow-up.</li>
-              <li><Link href="/financeiro">Financeiro</Link>: Pix direto, cartão via link Cakto e presencial Infinity Pay, nascendo do contrato.</li>
-              <li><Link href="/studio">Studio</Link>: criar site e gerar somente texto Markdown versionado.</li>
+              <li><strong>Buscar</strong>: programar fontes e acompanhar a fila da Muse; lote sempre aguarda aprovação manual.</li>
+              <li><strong>Leads e CRM</strong>: puxar não chamados, registrar envio manual e follow-up.</li>
+              <li><strong>Financeiro</strong>: Pix direto, cartão via link Cakto e presencial Infinity Pay, nascendo do contrato.</li>
+              <li><strong>Studio</strong>: criar site e gerar somente texto Markdown versionado.</li>
             </ul>
-          </details>
+          </Accordion>
         </>
       )}
     </div>
