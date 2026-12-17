@@ -53,8 +53,22 @@ export function LoginForm({ next, hasError }: { next: string; hasError: boolean 
     });
     setBusy(null);
     if (error) {
+      // Tentativa sem autorização fica registrada no servidor (IP/e-mail);
+      // repetição bloqueia o IP. Resposta continua genérica.
+      let blocked = false;
+      try {
+        const response = await fetch("/api/auth/attempt", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const payload = await response.json().catch(() => ({})) as { blocked?: boolean };
+        blocked = payload.blocked === true;
+      } catch { /* registro é complementar; a recusa já vale */ }
       setIsError(true);
-      setMessage("Não enviamos o link. O acesso é somente para e-mails convidados; confira o endereço ou peça um convite ao administrador.");
+      setMessage(blocked
+        ? "Acesso bloqueado após tentativas repetidas sem autorização. Peça um convite ao administrador."
+        : "Não enviamos o link. O acesso é somente para e-mails convidados; confira o endereço ou peça um convite ao administrador.");
     } else {
       setMessage("Se este e-mail estiver autorizado, o link de acesso chega em instantes. Confira também a caixa de spam.");
     }

@@ -6,6 +6,7 @@ export type NavIcon =
   | "espiao-ticket"
   | "leads"
   | "contratos"
+  | "otimizacao-google"
   | "studio"
   | "projetos"
   | "financeiro"
@@ -24,6 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/espiao-ticket", label: "Espião Ticket", icon: "espiao-ticket", hint: "Ofertas validadas", group: "Principal" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Principal" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Operação" },
+  { href: "/otimizacao-google", label: "Otimização Google", icon: "otimizacao-google", hint: "Perfil da Empresa", group: "Operação" },
   { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação" },
   { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão" },

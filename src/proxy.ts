@@ -1,8 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supabase/config";
+import { extractClientIp, isAuthorizedProfile } from "@/lib/domain/access-guard";
+import { recordUnauthorizedAttempt } from "@/lib/server/accessGuard";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/manifest.webmanifest", "/sw.js", "/offline.html"];
+const PUBLIC_PATHS = [
+  "/login", "/acesso-negado", "/auth/callback",
+  "/manifest.webmanifest", "/sw.js", "/offline.html",
+];
 
 /**
  * Rotas de API sem sessão de navegador: a autenticação é feita na própria
@@ -11,7 +16,7 @@ const PUBLIC_PATHS = ["/login", "/auth/callback", "/manifest.webmanifest", "/sw.
  * para a tela de login (HTML) e a chave nunca era validada.
  */
 const TOKEN_API_PREFIXES = ["/api/agent/", "/api/cron/"];
-const TOKEN_API_PATHS = ["/api/sync/process"];
+const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt"];
 
 /**
  * Com Supabase configurado: renova a sessão e protege as telas internas.
@@ -56,6 +61,30 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
+
+  // Segurança: sessão sozinha não basta — perfil precisa estar ativo no
+  // banco. Conta sem autorização/inativa é encerrada, registrada e vai
+  // para a tela de acesso negado. Perfil ativo nunca é barrado.
+  const { data: profile } = await supabase
+    .from("profiles").select("status").eq("id", user.id).maybeSingle();
+  if (!isAuthorizedProfile(profile)) {
+    const attempt = await recordUnauthorizedAttempt({
+      ip: extractClientIp(request.headers),
+      email: user.email,
+      method: "sessao",
+      reason: profile ? "inativo" : "sem_convite",
+      userAgent: request.headers.get("user-agent"),
+    });
+    await supabase.auth.signOut();
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { ok: false, error: "Acesso não autorizado." }, { status: 403 });
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/acesso-negado";
+    url.search = attempt.ipBlocked ? "?motivo=ip-bloqueado" : "?motivo=nao-autorizado";
     return NextResponse.redirect(url);
   }
   return response;
