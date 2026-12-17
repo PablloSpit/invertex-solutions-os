@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import {
-  deviceLabelFromUserAgent, leadStatusPayload, pushEventKey, salePayload,
+  deviceLabelFromUserAgent, leadStatusPayload, offerPriceChangedPayload, pushEventKey, salePayload,
   saleSoundEnabled, searchReadyPayload, validatePushSubscription,
 } from "../src/lib/domain/notifications.ts";
 import {
@@ -190,4 +190,15 @@ test("envio: POST cifrado com VAPID; 410 marca assinatura morta", async () => {
     async () => { throw new Error("rede caiu"); });
   assert.equal(offline.ok, false);
   assert.equal(offline.gone, false);
+});
+
+test("payload: oferta favorita mudou de preço (de/para em R$)", () => {
+  const payload = offerPriceChangedPayload({
+    offerId: "o1", offerName: "E-book X", previousPrice: 47, price: 37,
+  });
+  assert.equal(payload.type, "oferta_preco");
+  assert.equal(payload.title, "Preço de oferta favorita mudou");
+  assert.match(payload.body, /E-book X mudou de preço: de R\$\s?47,00 para R\$\s?37,00\./);
+  assert.equal(payload.url, "/espiao-ticket");
+  assert.equal(pushEventKey(payload, "47->37"), "oferta-preco:o1:47->37");
 });
