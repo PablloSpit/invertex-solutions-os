@@ -8,6 +8,8 @@ import {
 import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
 import { Accordion, LocalModeBanner } from "./shared";
+import { UserAvatar } from "@/components/UserAvatar";
+import { googleAvatarUrl } from "@/lib/domain/avatar";
 
 interface ProfileOption {
   id: string;
@@ -56,6 +58,7 @@ export function UsersModule() {
 
   const clientRef = useRef(createClient());
   const [myRole, setMyRole] = useState<AppRole | null>(null);
+  const [me, setMe] = useState<{ id: string; avatarUrl: string | null } | null>(null);
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [keys, setKeys] = useState<AgentKeyRow[]>([]);
   const [keyOwner, setKeyOwner] = useState("");
@@ -74,6 +77,7 @@ export function UsersModule() {
       .eq("id", auth.user.id).maybeSingle();
     if (!me) return;
     setMyRole(me.role as AppRole);
+    setMe({ id: auth.user.id, avatarUrl: googleAvatarUrl(auth.user.user_metadata) });
     setKeyOwner((current) => current || me.id);
     if (me.role !== "admin_master") return;
     const [{ data: allProfiles }, { data: keyRows, error: keysRpcError }] =
@@ -308,7 +312,10 @@ export function UsersModule() {
               <ul className="rows">
                 {allProfiles.map((profile) => (
                   <li key={profile.id} className="row">
-                    <span>
+                    <span className="user-row-name">
+                      <UserAvatar className="user-avatar"
+                        name={profile.full_name ?? profile.email}
+                        avatarUrl={me?.id === profile.id ? me.avatarUrl : null} />
                       <strong>{profile.full_name ?? profile.email}</strong>
                       <small> · {profile.email} · {profile.status === "active" ? "ativo" : profile.status}</small>
                     </span>

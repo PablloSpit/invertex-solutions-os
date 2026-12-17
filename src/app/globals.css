@@ -721,3 +721,45 @@ img,svg{-webkit-user-drag:none;user-select:none}
 /* Correção Pabllo 2026-12-17: logo sem fundo (PNG transparente), sem placa branca */
 .sidebar-logo,.topbar-logo,.login-logo-mobile,.logo{background:transparent!important;box-shadow:none!important;border:0!important}
 .logo-mark,.logo-wordmark{background:transparent!important;filter:none!important}
+
+/* Pop-up pós-login (Pabllo 2026-12-17): ativar notificações e som,
+   uma vez por aparelho, no padrão claro do sistema. Só botões clicam. */
+.notif-prompt-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;
+  justify-content:center;padding:20px;background:rgba(10,22,40,.45);cursor:default}
+.notif-prompt{width:min(420px,100%);background:#fff;border:1px solid #e8edf5;
+  border-radius:24px;box-shadow:0 24px 60px rgba(10,22,40,.28);padding:28px 26px 22px;
+  text-align:center;color:var(--navy)}
+.notif-prompt-icon{display:inline-flex;align-items:center;justify-content:center;
+  width:64px;height:64px;border-radius:20px;background:var(--blue-soft);color:var(--blue)}
+.notif-prompt-icon svg{width:32px;height:32px}
+.notif-prompt h2{margin:16px 0 8px;font-size:21px;line-height:1.25}
+.notif-prompt p{margin:0 auto;font-size:15px;line-height:1.55;color:#3d4c63;max-width:340px}
+.notif-prompt .alert{margin-top:14px;text-align:left}
+.notif-prompt-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
+.notif-prompt-actions .btn{min-height:50px;padding:13px 26px;font-size:15px;font-weight:800}
+.notif-prompt .note{margin-top:14px;font-size:13px;color:var(--muted)}
+@media (max-width:640px){
+  .notif-prompt{padding:24px 20px 18px;border-radius:20px}
+  .notif-prompt-actions .btn{flex:1 1 100%}
+}
+
+/* Avatar: foto da conta Google, iniciais só como reserva */
+.user-avatar-photo{overflow:hidden;padding:0}
+.user-avatar-photo img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+.user-avatar{width:36px;height:36px;border-radius:50%;display:inline-grid;place-items:center;flex:none;
+  color:#fff;font-weight:800;font-size:13px;background:linear-gradient(135deg,var(--blue),var(--navy))}
+.user-row-name{display:flex;align-items:center;gap:10px;min-width:0}
+.account-profile{display:flex;align-items:center;gap:14px}
+.account-avatar{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;flex:none;
+  color:#fff;font-weight:800;font-size:20px;background:linear-gradient(135deg,var(--blue),var(--navy))}
+.account-profile-text{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.account-profile-text strong{font-size:17px;color:var(--navy)}
+.account-profile-text small{color:var(--muted);overflow-wrap:anywhere}
+.sidebar-profile{display:flex;align-items:center;gap:11px;padding:4px 6px;min-width:0}
+.sidebar-avatar-wrap{position:relative;flex:none;line-height:0}
+.sidebar-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+  color:#fff;font-weight:800;font-size:15px;background:linear-gradient(135deg,var(--blue),var(--navy))}
+.sidebar-online-dot{position:absolute;right:-1px;bottom:-1px;border:2px solid #eef1f6}
+.sidebar-profile-text{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.sidebar-profile-text strong{font-size:14.5px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar-profile-text small{font-size:12.5px;color:#12b76a;font-weight:700}

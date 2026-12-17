@@ -6,7 +6,8 @@ import {
 } from "node:crypto";
 import {
   deviceLabelFromUserAgent, leadStatusPayload, offerPriceChangedPayload, pushEventKey, salePayload,
-  saleSoundEnabled, searchReadyPayload, validatePushSubscription,
+  notificationPromptSnoozeUntil, saleSoundEnabled, searchReadyPayload,
+  shouldShowNotificationPrompt, validatePushSubscription,
 } from "../src/lib/domain/notifications.ts";
 import {
   buildVapidAuthorization, encryptPushPayload, generateVapidKeys,
@@ -201,4 +202,22 @@ test("payload: oferta favorita mudou de preço (de/para em R$)", () => {
   assert.match(payload.body, /E-book X mudou de preço: de R\$\s?47,00 para R\$\s?37,00\./);
   assert.equal(payload.url, "/espiao-ticket");
   assert.equal(pushEventKey(payload, "47->37"), "oferta-preco:o1:47->37");
+});
+
+test("pop-up pós-login: uma vez por aparelho, Depois lembra em 3 dias", () => {
+  const now = Date.UTC(2026, 11, 17, 12, 0, 0);
+  const base = { deviceRegistered: false, activatedStored: null, snoozedUntilStored: null, nowMs: now };
+  assert.equal(shouldShowNotificationPrompt(base), true);
+  // Já ativado neste aparelho: nunca repete.
+  assert.equal(shouldShowNotificationPrompt({ ...base, deviceRegistered: true }), false);
+  assert.equal(shouldShowNotificationPrompt({ ...base, activatedStored: String(now) }), false);
+  // Depois: some por 3 dias e volta quando o prazo passa.
+  const until = notificationPromptSnoozeUntil(now);
+  assert.equal(until - now, 3 * 24 * 60 * 60 * 1000);
+  assert.equal(shouldShowNotificationPrompt({ ...base, snoozedUntilStored: String(until) }), false);
+  assert.equal(shouldShowNotificationPrompt({
+    ...base, snoozedUntilStored: String(until), nowMs: until + 1,
+  }), true);
+  // Valor inválido no storage não trava o pop-up.
+  assert.equal(shouldShowNotificationPrompt({ ...base, snoozedUntilStored: "lixo" }), true);
 });

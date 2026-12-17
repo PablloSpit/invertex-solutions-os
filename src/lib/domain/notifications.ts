@@ -159,6 +159,36 @@ export function saleSoundEnabled(stored: string | null | undefined): boolean {
   return stored !== "off"; // padrão: ligado
 }
 
+/**
+ * Pop-up pós-login (Pabllo 2026-12-17): ao instalar/abrir o PWA, primeiro
+ * login; depois do login, pop-up para ativar notificações e som — uma vez
+ * por aparelho. Se já ativado, nunca repete; se adiar ("Depois"), lembra
+ * de novo depois de alguns dias.
+ */
+export const NOTIF_PROMPT_ACTIVATED_KEY = "invertex:notif-prompt-ativado";
+export const NOTIF_PROMPT_SNOOZED_KEY = "invertex:notif-prompt-adiado-ate";
+export const NOTIF_PROMPT_SNOOZE_DAYS = 3;
+
+export function notificationPromptSnoozeUntil(nowMs: number): number {
+  return nowMs + NOTIF_PROMPT_SNOOZE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+export function shouldShowNotificationPrompt(input: {
+  /** Aparelho já recebe push (assinatura registrada no servidor). */
+  deviceRegistered: boolean;
+  /** Marca local de que já ativou pelo pop-up neste aparelho. */
+  activatedStored: string | null | undefined;
+  /** Até quando o "Depois" adia o pop-up (timestamp em texto). */
+  snoozedUntilStored: string | null | undefined;
+  nowMs: number;
+}): boolean {
+  if (input.deviceRegistered) return false;
+  if (input.activatedStored) return false;
+  const snoozedUntil = Number(input.snoozedUntilStored);
+  if (Number.isFinite(snoozedUntil) && snoozedUntil > input.nowMs) return false;
+  return true;
+}
+
 /** Oferta favorita começou a escalar (5+ anúncios ativos). */
 export function offerEscalandoPayload(input: {
   offerId: string;
