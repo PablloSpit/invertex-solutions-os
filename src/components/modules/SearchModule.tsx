@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  DEFAULT_NICHE_ROTATION,
   SEARCH_COMMON_RULES,
   SEARCH_SOURCES,
   SEARCH_SOURCE_DETAILS,
@@ -8,6 +9,9 @@ import {
   buildScheduledSearchRow,
   mapScheduledSearchRow,
   nextScheduledRun,
+  nicheForDate,
+  parseNicheRotation,
+  todayInSaoPaulo,
   validateScheduledSearch,
   type ScheduledSearch,
 } from "@/lib/domain/search";
@@ -28,7 +32,7 @@ import { Accordion, SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 const SCHEDULE_COLUMNS =
-  "id,sources,niche,country,state,city,quantity_per_source,run_time,timezone,is_active,created_at";
+  "id,sources,niche,niche_rotation,region,region_cities,rotation_start_date,country,state,city,quantity_per_source,run_time,timezone,is_active,created_at";
 
 type Tab = SearchSource | "programar";
 interface SourceForm { niche: string; country: string; state: string; city: string; quantity: number }
@@ -49,7 +53,11 @@ export function SearchModule() {
     facebook: emptyForm(), google: emptyForm(),
   });
   const [scheduleForm, setScheduleForm] = useState({
-    source: "google_maps" as SearchSource, ...emptyForm(), runTime: "07:00",
+    source: "google_maps" as SearchSource,
+    sources: SEARCH_SOURCES.map((x) => x.id) as SearchSource[],
+    nicheRotationText: "",
+    region: "vale_do_paraiba" as "cidade" | "vale_do_paraiba",
+    ...emptyForm(), state: "SP", city: "São José dos Campos", runTime: "07:00",
   });
   const [schedules, setSchedules] = useState<ScheduledSearch[]>([]);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
@@ -169,7 +177,11 @@ export function SearchModule() {
 
   async function createSchedule() {
     if (!client) { setError("Sistema não conectado neste ambiente: nenhum agendamento foi gravado."); return; }
-    const invalid = validateScheduledSearch(scheduleForm);
+    const scheduleInput = {
+      ...scheduleForm,
+      nicheRotation: parseNicheRotation(scheduleForm.nicheRotationText),
+    };
+    const invalid = validateScheduledSearch(scheduleInput);
     if (invalid) { setError(invalid); return; }
     setBusy("schedule-create");
     setError(null);
@@ -178,12 +190,15 @@ export function SearchModule() {
     if (!auth.user) { setBusy(null); setError("Sessão expirada. Entre de novo para programar a busca."); return; }
     const { error: err } = await client
       .from("scheduled_searches")
-      .insert(buildScheduledSearchRow(scheduleForm, auth.user.id));
+      .insert(buildScheduledSearchRow(scheduleInput, auth.user.id));
     setBusy(null);
     if (err) { setError(err.message); return; }
+    const rotation = parseNicheRotation(scheduleForm.nicheRotationText);
     setMessage(
-      `Agendamento gravado: ${SOURCE_LABELS[scheduleForm.source]} · ${scheduleForm.niche} em ${scheduleForm.city}, ` +
-      `todo dia às ${scheduleForm.runTime} (America/Sao_Paulo), até ${scheduleForm.quantity} leads.`,
+      `Agendamento gravado: ${scheduleForm.sources.map((x) => SOURCE_LABELS[x]).join(", ")} · ` +
+      `${rotation.length > 1 ? `rodízio de ${rotation.length} nichos (um por dia)` : scheduleForm.niche} · ` +
+      `${scheduleForm.region === "vale_do_paraiba" ? "São José dos Campos e Vale do Paraíba inteiro" : scheduleForm.city}, ` +
+      `todo dia às ${scheduleForm.runTime} (America/Sao_Paulo), até ${scheduleForm.quantity} leads por fonte.`,
     );
     await reloadSchedules();
   }
@@ -217,9 +232,11 @@ export function SearchModule() {
     setBusy(`schedule-run-${schedule.id}`);
     setError(null);
     setMessage(null);
+    const today = todayInSaoPaulo();
     const result = await createSearch(client, {
       sources: schedule.sources.map((source) => ({ source, quantity: schedule.quantityPerSource })),
-      niche: schedule.niche ?? "", country: schedule.country ?? "Brasil",
+      niche: nicheForDate(schedule.nicheRotation, schedule.niche, today, schedule.rotationStartDate),
+      country: schedule.country ?? "Brasil",
       state: schedule.state ?? "", city: schedule.city ?? "",
     });
     setBusy(null);
@@ -410,27 +427,83 @@ export function SearchModule() {
         <section className="card" aria-labelledby="programar-nova">
           <h2 id="programar-nova">Programar busca diária</h2>
           <p className="note">
-            Grava o agendamento recorrente (fonte, nicho, cidade, quantidade e horário — padrão 07:00,
-            America/Sao_Paulo). Os leads de cada execução voltam aguardando aprovação manual na aba da
-            fonte; nada é enviado automaticamente.
+            Grava o agendamento recorrente (fontes, nichos em rodízio — um por dia —, região,
+            quantidade por fonte e horário — padrão 07:00, America/Sao_Paulo). Os leads de cada
+            execução voltam aguardando aprovação manual na aba da fonte; nada é enviado
+            automaticamente.
           </p>
           <div className="form-grid">
-            <label className="field">Fonte
-              <select
-                value={scheduleForm.source}
-                onChange={(e) => setScheduleForm((c) => ({ ...c, source: e.target.value as SearchSource }))}
-              >
-                {SEARCH_SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-            </label>
+            <fieldset className="field">
+              <legend>Fontes (30 de cada, sem somar)</legend>
+              {SEARCH_SOURCES.map((s) => (
+                <label key={s.id} className="check-inline">
+                  <input
+                    type="checkbox"
+                    checked={scheduleForm.sources.includes(s.id)}
+                    onChange={(e) => setScheduleForm((c) => ({
+                      ...c,
+                      sources: e.target.checked
+                        ? [...c.sources, s.id]
+                        : c.sources.filter((x) => x !== s.id),
+                    }))}
+                  />
+                  {s.label}
+                </label>
+              ))}
+            </fieldset>
             <label className="field">Horário (America/Sao_Paulo)
               <input
                 type="time" value={scheduleForm.runTime}
                 onChange={(e) => setScheduleForm((c) => ({ ...c, runTime: e.target.value }))}
               />
             </label>
+            <label className="field">Região
+              <select
+                value={scheduleForm.region}
+                onChange={(e) => setScheduleForm((c) => ({
+                  ...c, region: e.target.value as "cidade" | "vale_do_paraiba",
+                }))}
+              >
+                <option value="vale_do_paraiba">São José dos Campos e Vale do Paraíba inteiro</option>
+                <option value="cidade">Uma cidade só</option>
+              </select>
+            </label>
           </div>
-          {regionFields(scheduleForm, (patch) => setScheduleForm((c) => ({ ...c, ...patch })), "programar")}
+          <label className="field">Nichos em rodízio (um por dia, um por linha)
+            <textarea
+              rows={5} value={scheduleForm.nicheRotationText}
+              onChange={(e) => setScheduleForm((c) => ({ ...c, nicheRotationText: e.target.value }))}
+              placeholder={"barbearia\nsalão de beleza\nrestaurante"}
+            />
+          </label>
+          <div className="actions">
+            <button
+              type="button" className="btn btn-ghost"
+              onClick={() => setScheduleForm((c) => ({
+                ...c,
+                sources: SEARCH_SOURCES.map((x) => x.id),
+                nicheRotationText: DEFAULT_NICHE_ROTATION.join("\n"),
+                region: "vale_do_paraiba", country: "Brasil", state: "SP",
+                city: "São José dos Campos", quantity: 30, runTime: "07:00",
+              }))}
+            >
+              Preencher padrão: todas as fontes, 30 de cada, Vale inteiro, 07h
+            </button>
+          </div>
+          {scheduleForm.region === "vale_do_paraiba" ? (
+            <div className="form-grid">
+              <label className="field">Quantidade por fonte (1–30)
+                <input
+                  type="number" min={1} max={30} value={scheduleForm.quantity}
+                  onChange={(e) => setScheduleForm((c) => ({ ...c, quantity: Number(e.target.value) }))}
+                />
+              </label>
+              <p className="note">
+                Cobertura das 39 cidades do Vale, com uma cidade prioritária por dia em rodízio
+                (começando por São José dos Campos).
+              </p>
+            </div>
+          ) : regionFields(scheduleForm, (patch) => setScheduleForm((c) => ({ ...c, ...patch })), "programar")}
           <div className="search-actions">
             <button
               type="button" className="btn btn-primary search-submit"
@@ -457,10 +530,14 @@ export function SearchModule() {
                   <span>
                     <strong>
                       {schedule.sources.map((s) => SOURCE_LABELS[s] ?? s).join(", ") || "Sem fonte"}
-                      {" · "}{schedule.niche ?? "sem nicho"}
+                      {" · "}{schedule.nicheRotation.length > 1
+                        ? `rodízio de ${schedule.nicheRotation.length} nichos (hoje: ${nicheForDate(schedule.nicheRotation, schedule.niche, todayInSaoPaulo(), schedule.rotationStartDate)})`
+                        : schedule.niche ?? "sem nicho"}
                     </strong>
                     <small>
-                      {" "}· {[schedule.city, schedule.state, schedule.country].filter(Boolean).join(", ") || "sem região"}
+                      {" "}· {schedule.region === "vale_do_paraiba"
+                        ? "São José dos Campos e Vale do Paraíba inteiro"
+                        : [schedule.city, schedule.state, schedule.country].filter(Boolean).join(", ") || "sem região"}
                       {" "}· até {schedule.quantityPerSource}/fonte · todo dia às {schedule.runTime}
                       {schedule.isActive
                         ? ` · próxima: ${formatDateTime(nextScheduledRun(schedule.runTime, new Date()).toISOString())}`
