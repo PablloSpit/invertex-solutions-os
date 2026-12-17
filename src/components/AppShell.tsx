@@ -7,6 +7,7 @@ import { NAV_GROUPS, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
+import { NotificationPrompt } from "@/components/NotificationPrompt";
 
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   dashboard: (
@@ -269,6 +270,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="content">{children}</main>
       </div>
+      {/* Pós-login: pop-up uma vez por aparelho p/ notificações + som */}
+      <NotificationPrompt />
     </div>
   );
 }
