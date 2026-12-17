@@ -42,8 +42,8 @@ test("PWA: manifest instalável e service worker sem cache de dados", () => {
     "public/pwa-icons/icon-maskable-512.png"]) {
     assert.ok(existsSync(new URL(`../${icon}`, import.meta.url)), icon);
   }
-  assert.ok(manifest.icons.every((i) => i.src.includes("?v=2")));
-  assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=2/);
+  assert.ok(manifest.icons.every((i) => i.src.includes("?v=3")));
+  assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=3/);
 });
 
 test("migration: RLS e tabelas centrais presentes", () => {
