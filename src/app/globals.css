@@ -763,3 +763,58 @@ img,svg{-webkit-user-drag:none;user-select:none}
 .sidebar-profile-text{display:flex;flex-direction:column;line-height:1.25;min-width:0}
 .sidebar-profile-text strong{font-size:14.5px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidebar-profile-text small{font-size:12.5px;color:#12b76a;font-weight:700}
+
+/* ================================================================
+   Vistoria completa Pabllo 2026-12-17: sem quebra de layout, sem
+   texto bugado, botões ajustados em celular/tablet/desktop em todo
+   o sistema, incluindo Otimização Google e Acesso negado.
+   ================================================================ */
+h1,h2,h3,.field,.card p,.acc-body p,.lead-name,.lead-meta{overflow-wrap:anywhere}
+.btn{white-space:normal;line-height:1.3;min-width:0}
+.badge,.dash-badge{white-space:normal;text-align:center;line-height:1.4}
+.lt-grid{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
+.markdown-preview{overflow-wrap:anywhere}
+.nav-item{min-height:48px}
+.login-card>.btn{width:100%}
+/* Linhas com controles (checklist, mensal, usuários): campo estilizado,
+   sem vazar e com área de toque confortável em qualquer largura */
+.row>span:first-child{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.row input[type="url"],.row input[type="text"],.row input:not([type]){
+  border:1px solid var(--border-strong);border-radius:10px;padding:9px 12px;
+  font-size:14.5px;font-family:inherit;background:#fff;color:var(--text);
+  min-height:42px;min-width:0;flex:1 1 180px;max-width:100%}
+.row input:focus{border-color:var(--blue);outline:none;box-shadow:var(--ring)}
+.row .actions{align-items:center}
+.row .actions select{flex:0 1 auto}
+.acc-summary{min-width:0}
+.acc-summary .badge{flex:none}
+.lead-summary{text-align:left;font-family:inherit;color:inherit}
+.lead-badges .badge{max-width:100%}
+/* Tablet: sidebar mais enxuta e topbar sem apertar */
+@media (max-width:1100px){
+  .sidebar{width:248px}
+  .content{padding:24px 20px 48px}
+  .topbar{padding:12px 20px}
+  .topbar-profile-text{display:none}
+}
+@media (max-width:860px){
+  .sidebar{width:min(320px,86vw)}
+  .content{padding:20px 14px 44px}
+  .row .actions{width:100%}
+  .row .actions select,.row .actions input{flex:1 1 100%}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric-value{font-size:clamp(20px,6vw,26px)}
+  .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+  .check-grid{grid-template-columns:1fr}
+  .card-head .btn{flex:1 1 auto}
+  .dash-row{align-items:flex-start}
+}
+@media (max-width:420px){
+  .stats-grid{grid-template-columns:1fr 1fr;gap:10px}
+  .metric-card{padding:14px}
+  .actions .btn{flex:1 1 100%}
+  .tab{padding:10px 13px}
+  .login-card{padding:24px 18px}
+  .acc-summary{padding:15px 14px}
+  .acc-body{padding:2px 14px 16px}
+}
