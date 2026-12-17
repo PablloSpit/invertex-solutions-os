@@ -686,3 +686,38 @@ input[type="checkbox"],input[type="radio"],
 .lt-filters .check-inline{flex:0 0 auto;white-space:nowrap}
 .lt-filters .check-inline span{white-space:nowrap}
 @media (max-width:640px){.lt-filters .check-inline{flex:0 1 auto}}
+
+/* ================================================================
+   Regra Pabllo 2026-12-17: além das caixas de preencher e dos
+   botões, NADA mais é clicável nem copiável. Texto, cards, KPIs,
+   gráficos, mapa e listas: cursor padrão, sem hover de clique e
+   sem seleção/cópia. Seleção liberada só em input/textarea/select.
+   Menu de navegação e botões de ação (incl. copiar/WhatsApp
+   explícitos) continuam funcionando como botões.
+   ================================================================ */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
+input,textarea,select,[contenteditable="true"]{
+  -webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img,svg{-webkit-user-drag:none;user-select:none}
+/* Cards/KPIs/gráficos/listas não são clicáveis: sem hover de clique */
+.dash-kpi{cursor:default}
+.dash-kpi:hover{border-color:#e8edf5;transform:none;box-shadow:var(--shadow-sm)}
+.dash-kpis .dash-kpi:first-child:hover{border-color:#0A1628}
+.card:hover,.dash-card:hover,.lt-card:hover,.lead-item:hover{transform:none}
+.lead-item:hover{border-color:var(--border)}
+.dash-map-svg,.dash-chart,.markdown-preview{cursor:default}
+/* Cabeçalhos recolhíveis agora são botões de verdade */
+.acc-summary,.lead-summary{appearance:none;width:100%;background:transparent;border:0;
+  font-family:inherit;text-align:left;color:inherit;cursor:pointer}
+.acc-card.is-open{border-color:var(--blue-border)}
+.acc-card.is-open>.acc-summary .acc-chevron,
+.lead-item.is-open>.lead-summary .acc-chevron{transform:rotate(180deg);color:var(--blue);border-color:var(--blue-border)}
+.lead-item.is-open{border-color:var(--blue-border);box-shadow:var(--shadow-sm)}
+/* Logo e fundo do menu não clicam (só menu e botões) */
+.sidebar-logo,.topbar-logo,.sidebar-overlay{cursor:default}
+.card-link:hover,.metric-card:hover,.lt-card:hover{transform:none;box-shadow:var(--shadow-sm);border-color:#e8edf5;cursor:default}
+.metric-card,.lt-card,.card-link{cursor:default}
+
+/* Correção Pabllo 2026-12-17: logo sem fundo (PNG transparente), sem placa branca */
+.sidebar-logo,.topbar-logo,.login-logo-mobile,.logo{background:transparent!important;box-shadow:none!important;border:0!important}
+.logo-mark,.logo-wordmark{background:transparent!important;filter:none!important}

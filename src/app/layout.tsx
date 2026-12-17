@@ -5,19 +5,19 @@ import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 export const metadata: Metadata = {
   title: { default: "InVertex Solutions", template: "%s · InVertex Solutions" },
   description: "Sistema interno InVertex Solutions: prospecção, Studio, financeiro e estoque.",
-  manifest: "/manifest.webmanifest?v=3",
+  manifest: "/manifest.webmanifest?v=4",
   applicationName: "InVertex Solutions",
   appleWebApp: { capable: true, title: "InVertex Solutions", statusBarStyle: "default" },
   icons: {
     icon: [
-      { url: "/favicon.ico?v=3", sizes: "16x16 32x32 48x48 64x64", type: "image/x-icon" },
-      { url: "/pwa-icons/favicon-32.png?v=3", sizes: "32x32", type: "image/png" },
-      { url: "/pwa-icons/favicon-64.png?v=3", sizes: "64x64", type: "image/png" },
-      { url: "/pwa-icons/icon-192.png?v=3", sizes: "192x192", type: "image/png" },
-      { url: "/pwa-icons/icon-512.png?v=3", sizes: "512x512", type: "image/png" },
+      { url: "/favicon.ico?v=4", sizes: "16x16 32x32 48x48 64x64", type: "image/x-icon" },
+      { url: "/pwa-icons/favicon-32.png?v=4", sizes: "32x32", type: "image/png" },
+      { url: "/pwa-icons/favicon-64.png?v=4", sizes: "64x64", type: "image/png" },
+      { url: "/pwa-icons/icon-192.png?v=4", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-icons/icon-512.png?v=4", sizes: "512x512", type: "image/png" },
     ],
-    shortcut: [{ url: "/favicon.ico?v=3", type: "image/x-icon" }],
-    apple: [{ url: "/pwa-icons/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" }],
+    shortcut: [{ url: "/favicon.ico?v=4", type: "image/x-icon" }],
+    apple: [{ url: "/pwa-icons/apple-touch-icon.png?v=4", sizes: "180x180", type: "image/png" }],
   },
   robots: { index: false, follow: false },
 };
