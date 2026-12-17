@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
 import {
   validateFinanceSettings, type FinanceSettingsField,
@@ -8,6 +8,11 @@ import { createModulesData } from "@/lib/data/modules";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ModuleState, useModuleLoad } from "./shared";
 import { NotificationsCard } from "@/components/NotificationsCard";
+import { UserAvatar } from "@/components/UserAvatar";
+import { googleAvatarUrl } from "@/lib/domain/avatar";
+import { ROLE_LABELS } from "@/lib/domain/roles";
+import type { AppRole } from "@/lib/domain/types";
+import { createClient } from "@/lib/supabase/client";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
@@ -55,6 +60,24 @@ export function SettingsModule() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useState<{
+    name: string; email: string; avatarUrl: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    supabase.auth.getUser().then(({ data }) => {
+      const user = data.user;
+      if (!user) return;
+      const meta = user.user_metadata ?? {};
+      setAccount({
+        name: String(meta.full_name ?? meta.name ?? user.email?.split("@")[0] ?? "InVertex"),
+        email: user.email ?? "",
+        avatarUrl: googleAvatarUrl(meta),
+      });
+    }).catch(() => undefined);
+  }, []);
 
   const settings = state.data.settings;
   // Reserva antiga só em % NÃO entra no campo em R$ (10% não vira R$ 10):
@@ -116,6 +139,24 @@ export function SettingsModule() {
 
       {!state.loading && state.configured && !state.error && (
         <div className="grid">
+          {account && (
+            <section className="card">
+              <h2>Minha conta</h2>
+              <div className="account-profile">
+                <UserAvatar className="account-avatar" name={account.name}
+                  avatarUrl={account.avatarUrl} />
+                <span className="account-profile-text">
+                  <strong>{account.name}</strong>
+                  <small>{account.email}
+                    {state.data.role
+                      ? ` · ${ROLE_LABELS[state.data.role as AppRole] ?? state.data.role}`
+                      : ""}
+                  </small>
+                </span>
+              </div>
+              <p className="note">Foto puxada da sua conta Google.</p>
+            </section>
+          )}
           <section className="card">
             <h2>Financeiro</h2>
             {legacyReservePercent != null && (
