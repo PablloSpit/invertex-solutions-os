@@ -601,3 +601,17 @@ body{background:#f4f6fa}
   .content{padding:20px 14px 44px}
   .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Correção Pabllo 2026-12-17: softbar cinza claro, logo PNG original sem filtro */
+.sidebar{background:linear-gradient(180deg,#f2f4f8,#e8ecf2);color:#334155;box-shadow:inset -1px 0 0 #dde3ec}
+.sidebar-logo{background:transparent;box-shadow:none;padding:4px 2px}
+.sidebar-logo .logo-wordmark{filter:none}
+.nav-group-label{color:#7c8aa0}
+.nav-item{color:#3d4c63}
+.nav-item:hover{background:#fff;color:#0A1628}
+.nav-item.active{background:rgba(0,87,255,.12);color:#0A1628;box-shadow:inset 0 0 0 1px rgba(0,87,255,.35)}
+.nav-icon{color:#64748f}
+.sidebar-close{background:#fff;border-color:#d7dee9;color:#0A1628}
+.sidebar-foot{border-top-color:#d7dee9}
+.sidebar-signout{background:#fff;border-color:#d7dee9;color:#0A1628}
+.sidebar-signout:hover{background:#f8fafc;border-color:#c3cedd}
