@@ -112,6 +112,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [profile, setProfile] = useState<{ name: string; email: string } | null>(null);
+  const today = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", year: "numeric",
+  }).format(new Date());
+  const matches = query.trim()
+    ? NAV_GROUPS.flatMap((g) => g.items).filter((item) =>
+        `${item.label} ${item.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : [];
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    supabase.auth.getUser().then(({ data }) => {
+      const user = data.user;
+      if (!user) return;
+      const meta = user.user_metadata ?? {};
+      setProfile({
+        name: String(meta.full_name ?? meta.name ?? user.email?.split("@")[0] ?? "InVertex"),
+        email: user.email ?? "",
+      });
+    }).catch(() => undefined);
+  }, []);
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   useEffect(() => {
@@ -210,7 +233,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="topbar-logo" aria-label="InVertex Solutions">
             <Logo compact />
           </Link>
+          <div className="topbar-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" aria-hidden="true" focusable="false">
+              <circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" />
+            </svg>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar módulo…" aria-label="Buscar módulo do sistema" />
+            {matches.length > 0 && (
+              <ul className="topbar-search-results">
+                {matches.slice(0, 6).map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} onClick={() => setQuery("")}>
+                      <strong>{item.label}</strong><small>{item.hint}</small>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <div className="topbar-spacer" />
+          <span className="topbar-date">{today}</span>
+          {profile && (
+            <span className="topbar-profile" title={profile.email}>
+              <span className="topbar-avatar" aria-hidden="true">
+                {profile.name.trim().split(/\s+/).slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase() ?? "").join("") || "IN"}
+              </span>
+              <span className="topbar-profile-text">
+                <strong>{profile.name}</strong><small>ADM Master</small>
+              </span>
+            </span>
+          )}
           <button type="button" className="btn btn-ghost topbar-signout" onClick={signOut}>
             {isSupabaseConfigured ? "Sair" : "Ir para o login"}
           </button>
