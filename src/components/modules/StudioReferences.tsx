@@ -107,12 +107,12 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
                 <strong>{ref.niche}</strong>
                 <small>
                   {" · "}
-                  <a href={ref.repo_url} target="_blank" rel="noreferrer">
+                  <a className="btn btn-ghost btn-sm" href={ref.repo_url} target="_blank" rel="noreferrer">
                     {ref.repo_url.replace("https://github.com/", "")}
                   </a>
                   {` · licença ${ref.license}${ref.license_verified ? " verificada" : " NÃO verificada"}`}
                   {ref.tech ? ` · ${ref.tech}` : ""}
-                  {ref.demo_url ? <>{" · "}<a href={ref.demo_url} target="_blank" rel="noreferrer">demo</a></> : ""}
+                  {ref.demo_url ? <>{" · "}<a className="btn btn-ghost btn-sm" href={ref.demo_url} target="_blank" rel="noreferrer">demo</a></> : ""}
                   {ref.notes ? ` · ${ref.notes}` : ""}
                 </small>
               </span>

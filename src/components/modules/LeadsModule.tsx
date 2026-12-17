@@ -38,6 +38,7 @@ export function LeadsModule() {
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
   const [preview, setPreview] = useState<string | null>(null);
+  const [openLead, setOpenLead] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -205,8 +206,9 @@ export function LeadsModule() {
     ];
     return (
       <li key={lead.id}>
-        <details className="lead-item">
-          <summary className="lead-summary">
+        <div className={`lead-item${openLead === lead.id ? " is-open" : ""}`}>
+          <button type="button" className="lead-summary" aria-expanded={openLead === lead.id}
+            onClick={() => setOpenLead(openLead === lead.id ? null : lead.id)}>
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
@@ -223,7 +225,8 @@ export function LeadsModule() {
               {reservation && <span className="badge badge-warn">Reservado</span>}
             </span>
             <Chevron />
-          </summary>
+          </button>
+          {openLead === lead.id && (
           <div className="lead-detail">
             <dl className="lead-facts">
               {facts.map(([label, value]) => (
@@ -304,7 +307,8 @@ export function LeadsModule() {
               </div>
             )}
           </div>
-        </details>
+          )}
+        </div>
       </li>
     );
   };

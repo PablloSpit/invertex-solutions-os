@@ -124,26 +124,28 @@ export function Chevron() {
 }
 
 /**
- * Seção secundária recolhível (details nativo: teclado e leitor de tela ok,
- * sem estado no React). Fechada por padrão; `defaultOpen` para o que acabou
- * de ser gerado/selecionado. Nada some: só sai da frente até ser aberto.
+ * Seção secundária recolhível. Regra do Pabllo (2026-12-17): só caixas de
+ * preencher e botões são clicáveis — por isso o cabeçalho é um <button>
+ * de verdade (não details/summary nem card clicável).
  */
 export function Accordion({ title, hint, badge, defaultOpen = false, inline = false, children }: {
   title: string; hint?: string; badge?: ReactNode;
   defaultOpen?: boolean; inline?: boolean; children: ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <details className={inline ? "acc-inline" : "acc-card"} open={defaultOpen || undefined}>
-      <summary className="acc-summary">
+    <section className={`${inline ? "acc-inline" : "acc-card"}${open ? " is-open" : ""}`}>
+      <button type="button" className="acc-summary" aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}>
         <span className="acc-summary-main">
           <span className="acc-title">{title}</span>
           {hint && <span className="acc-hint">{hint}</span>}
         </span>
         {badge}
         <Chevron />
-      </summary>
-      <div className="acc-body">{children}</div>
-    </details>
+      </button>
+      {open && <div className="acc-body">{children}</div>}
+    </section>
   );
 }
 

@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
   contractBreakdown, DOMAIN_OPTIONS, domainPricing,
@@ -328,7 +327,7 @@ export function ContractsModule() {
                 {state.data.products.length === 0 ? (
                   <p className="note">
                     Nenhum produto cadastrado. Cadastre a placa NFC em{" "}
-                    <Link href="/estoque">Estoque</Link> para vender junto no contrato.
+                    <strong>Estoque</strong> para vender junto no contrato.
                   </p>
                 ) : (
                   state.data.products.map((product) => {
@@ -474,7 +473,7 @@ export function ContractsModule() {
                           ? ` · ${contract.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}`
                           : ""}
                         {contract.payment_link
-                          ? <> · <a href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
+                          ? <> · <a className="btn btn-ghost btn-sm" href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
                           : ""}
                         {" · vendeu: "}{personName(contract.sold_by)}
                         {" · "}{new Date(contract.created_at).toLocaleDateString("pt-BR")}
