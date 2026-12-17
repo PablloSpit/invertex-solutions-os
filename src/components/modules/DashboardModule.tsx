@@ -42,6 +42,22 @@ function greeting(now: Date): string {
 const initials = (name: string) => name.trim().split(/\s+/)
   .slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
 
+/** Curva suave (Catmull-Rom → Bézier) no padrão da referência. */
+function smoothPath(points: readonly (readonly [number, number])[]): string {
+  if (points.length < 3) {
+    return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  }
+  let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)]; const p1 = points[i];
+    const p2 = points[i + 1]; const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6; const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6; const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
 /** Mini-gráfico de área; sem movimento no período, linha reta honesta. */
 function Sparkline({ values, label }: { values: number[]; label: string }) {
   const width = 220; const height = 38; const pad = 3;
@@ -50,7 +66,7 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
   const points = values.map((value, i) => [
     pad + i * step, height - pad - (value / max) * (height - pad * 2),
   ] as const);
-  const line = points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const line = smoothPath(points);
   const area = `${line} L${(width - pad).toFixed(1)},${height} L${pad},${height} Z`;
   const last = points[points.length - 1];
   return (
@@ -75,8 +91,11 @@ function ActivityChart({ series }: { series: DayBucket[] }) {
   const barW = Math.min(26, slot * 0.52);
   const x = (i: number) => padL + slot * i + slot / 2;
   const y = (value: number) => padT + innerH - (value / max) * innerH;
-  const contactLine = series.map((d, i) =>
-    `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.contacts).toFixed(1)}`).join(" ");
+  const contactPoints = series.map((d, i) => [x(i), y(d.contacts)] as const);
+  const contactLine = smoothPath(contactPoints);
+  const contactArea = series.length > 1
+    ? `${contactLine} L${x(series.length - 1).toFixed(1)},${(padT + innerH).toFixed(1)} L${x(0).toFixed(1)},${(padT + innerH).toFixed(1)} Z`
+    : "";
   const ticks = [0, Math.ceil(max / 2), max].filter((v, i, a) => a.indexOf(v) === i);
   return (
     <svg className="dash-chart" viewBox={`0 0 ${width} ${height}`} role="img"
@@ -107,7 +126,8 @@ function ActivityChart({ series }: { series: DayBucket[] }) {
           )}
         </g>
       ))}
-      <path d={contactLine} fill="none" stroke="#0A1628" strokeWidth={2.2}
+      {contactArea && <path d={contactArea} fill="rgba(0,87,255,.10)" />}
+      <path d={contactLine} fill="none" stroke="#0057FF" strokeWidth={2.4}
         strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
       {series.map((day, i) => day.contacts > 0 && (
         <circle key={`c-${day.day}`} cx={x(i)} cy={y(day.contacts)} r={3.2} fill="#fff" />
