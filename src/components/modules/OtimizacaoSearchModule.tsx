@@ -178,7 +178,7 @@ export function OtimizacaoSearchModule() {
   const check = (
     label: string, checked: boolean, onChange: (value: boolean) => void,
   ) => (
-    <label className="field" style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
+    <label className="check-row">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
@@ -309,13 +309,15 @@ export function OtimizacaoSearchModule() {
           form.onlyOutdatedPhotos, (v) => patch({ onlyOutdatedPhotos: v }))}
         {check("Somente com WhatsApp/telefone visível (para fechar pelo WhatsApp)",
           form.onlyWhatsapp, (v) => patch({ onlyWhatsapp: v }))}
-        <button
-          type="button" className="btn btn-secondary"
-          disabled={busy !== null || !data.configured}
-          onClick={() => void queueSearch()}
-        >
-          {busy === "create" ? "Criando tarefa…" : "Buscar perfil para otimizar no Maps"}
-        </button>
+        <div className="search-actions">
+          <button
+            type="button" className="btn btn-primary search-submit"
+            disabled={busy !== null || !data.configured}
+            onClick={() => void queueSearch()}
+          >
+            {busy === "create" ? "Criando tarefa…" : "Buscar perfil para otimizar no Maps"}
+          </button>
+        </div>
       </section>
 
       <section className="card" aria-labelledby="otim-fila">

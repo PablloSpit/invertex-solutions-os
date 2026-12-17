@@ -615,3 +615,74 @@ body{background:#f4f6fa}
 .sidebar-foot{border-top-color:#d7dee9}
 .sidebar-signout{background:#fff;border-color:#d7dee9;color:#0A1628}
 .sidebar-signout:hover{background:#f8fafc;border-color:#c3cedd}
+
+/* Correção Pabllo 2026-12-17: checkbox pequeno alinhado e botão de busca organizado */
+.field input[type="checkbox"],.field input[type="radio"]{width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--blue)}
+.check-row{display:flex;align-items:center;gap:10px;margin:4px 0 12px;padding:12px 14px;border:1px solid #e8edf5;border-radius:14px;background:#fbfcfe;cursor:pointer;font-size:14px;font-weight:600;color:var(--navy);line-height:1.45}
+.check-row:hover{border-color:#c3cedd}
+.check-row:has(input:checked){border-color:rgba(0,87,255,.45);background:var(--blue-soft)}
+.check-row input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--blue);cursor:pointer}
+.check-row span{min-width:0;overflow-wrap:anywhere}
+.search-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.search-submit{min-height:50px;padding:13px 26px;font-size:15px;font-weight:800}
+@media (max-width:640px){.search-submit{width:100%}}
+
+/* ================================================================
+   Varredura geral Pabllo 2026-12-17: checkboxes/botões/campos
+   alinhados em TODAS as telas (Dashboard, Buscar, NFC, Otimização,
+   Espião Ticket, Leads, Contratos, Studio, Projetos, Financeiro,
+   Estoque, Usuários, Configurações e login).
+   ================================================================ */
+/* Checkbox/radio NUNCA estica como campo de texto, em nenhum contexto
+   (o .lt-filters/.lt-form do Espião Ticket ainda esticava os filtros) */
+input[type="checkbox"],input[type="radio"],
+.field input[type="checkbox"],.field input[type="radio"],
+.lt-form input[type="checkbox"],.lt-form input[type="radio"],
+.lt-filters input[type="checkbox"],.lt-filters input[type="radio"],
+.login-card input[type="checkbox"],.login-card input[type="radio"],
+.filters input[type="checkbox"],.filters input[type="radio"]{
+  width:20px;height:20px;min-height:0;max-width:20px;margin:0;padding:0;
+  flex:none;accent-color:var(--blue);cursor:pointer;vertical-align:middle}
+/* Linha de checkbox: pequeno, colado no texto, área de toque confortável */
+.check-inline{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 2px;
+  font-size:14.5px;font-weight:600;color:var(--navy);line-height:1.45;cursor:pointer}
+.check-inline span{min-width:0;overflow-wrap:anywhere}
+.check-inline:has(input:checked){color:var(--blue-dark)}
+/* Filtros do Espião Ticket: checkbox vira pílula limpa ao lado do texto */
+.lt-filters .check-inline{border:1px solid #e8edf5;border-radius:999px;background:#fbfcfe;
+  padding:9px 16px 9px 12px;min-height:46px}
+.lt-filters .check-inline:hover{border-color:#c3cedd}
+.lt-filters .check-inline:has(input:checked){border-color:rgba(0,87,255,.45);background:var(--blue-soft)}
+.lt-filters select{flex:0 1 220px;width:auto}
+.lt-filters>input{flex:1 1 220px;min-width:0}
+/* Checklist (Espião/Projetos/Studio): linhas espaçadas e alinhadas */
+.lt-ideas .check-inline{padding:8px 10px;border-radius:12px}
+.lt-ideas .check-inline:hover{background:#f7faff}
+.row .check-inline{flex:1 1 auto;min-width:0}
+.check-card{align-items:center;border-radius:14px;background:#fbfcfe}
+.check-card input{margin-top:0}
+/* Botões: mesmo padrão bonito em todo o sistema */
+.btn-sm{border-radius:999px;padding:8px 16px}
+.btn-ghost{border-radius:999px}
+.install-app-btn{border-radius:999px;min-height:48px;font-family:inherit;font-size:15px}
+.install-app-help{color:var(--muted)}
+.dash-seg button{border-radius:999px;min-height:38px;padding:8px 16px;font-family:inherit;font-weight:700;cursor:pointer}
+.form-grid>.btn{align-self:end;margin-bottom:14px}
+.actions .btn{min-width:0}
+@media (max-width:640px){
+  .actions .btn{flex:1 1 calc(50% - 8px)}
+  .lt-filters .check-inline{flex:1 1 calc(50% - 12px);justify-content:flex-start}
+  .lt-filters select{flex:1 1 100%}
+}
+/* Campos: sem esticar errado nem vazar no celular */
+.lt-form{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.lt-form label{min-width:0}
+.lt-form textarea{min-height:96px;resize:vertical;line-height:1.55}
+.field input,.field select,.field textarea{min-width:0}
+.row select{flex:0 1 auto;min-width:0}
+.qty-custom{max-width:100%}
+.login-card input{min-height:50px}
+/* Espião Ticket: filtro nunca quebra letra por letra */
+.lt-filters .check-inline{flex:0 0 auto;white-space:nowrap}
+.lt-filters .check-inline span{white-space:nowrap}
+@media (max-width:640px){.lt-filters .check-inline{flex:0 1 auto}}
