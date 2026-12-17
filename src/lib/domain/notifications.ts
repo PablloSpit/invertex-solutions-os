@@ -10,7 +10,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "oferta_escalando" | "oferta_parou";
 
 export interface PushPayload {
   type: PushEventType;
@@ -157,4 +157,37 @@ export function deviceLabelFromUserAgent(userAgent: string | null | undefined): 
 export const SALE_SOUND_PREF_KEY = "invertex:som-venda";
 export function saleSoundEnabled(stored: string | null | undefined): boolean {
   return stored !== "off"; // padrão: ligado
+}
+
+/** Oferta favorita começou a escalar (5+ anúncios ativos). */
+export function offerEscalandoPayload(input: {
+  offerId: string;
+  offerName?: string | null;
+  activeAds?: number | null;
+}): PushPayload {
+  const name = clean(input.offerName, "Uma oferta favorita");
+  const ads = input.activeAds != null && input.activeAds > 0
+    ? ` Agora são ${Math.floor(input.activeAds)} anúncios ativos.` : "";
+  return {
+    type: "oferta_escalando",
+    title: "Oferta favorita escalando",
+    body: `${name} começou a escalar.${ads}`,
+    url: "/espiao-ticket",
+    tag: `oferta-escalando:${input.offerId}`,
+  };
+}
+
+/** Oferta favorita parou de anunciar (queda). */
+export function offerStoppedPayload(input: {
+  offerId: string;
+  offerName?: string | null;
+}): PushPayload {
+  const name = clean(input.offerName, "Uma oferta favorita");
+  return {
+    type: "oferta_parou",
+    title: "Oferta favorita parou de anunciar",
+    body: `${name} não tem mais anúncios ativos na última conferência.`,
+    url: "/espiao-ticket",
+    tag: `oferta-parou:${input.offerId}`,
+  };
 }
