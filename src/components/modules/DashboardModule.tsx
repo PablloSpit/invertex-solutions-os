@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { SOURCE_LABELS, brl } from "./shared";
 
 const POINT_RED = "#D92D20"; // vermelho só aqui: prospecção no mapa
-const POINT_BLUE = "#5B93FF"; // vendas no mapa
+const POINT_BLUE = "#0057FF"; // vendas no mapa
 
 const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit",
@@ -84,8 +84,8 @@ function ActivityChart({ series }: { series: DayBucket[] }) {
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)}
-            stroke="rgba(157,194,255,.14)" strokeDasharray="3 5" />
-          <text x={padL - 8} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="#9db8dc">
+            stroke="rgba(10,22,40,.09)" strokeDasharray="3 5" />
+          <text x={padL - 8} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="#5B6B82">
             {tick}
           </text>
         </g>
@@ -101,13 +101,13 @@ function ActivityChart({ series }: { series: DayBucket[] }) {
             <circle cx={x(i)} cy={padT + 6} r={5} fill="#fff" stroke="#0057FF" strokeWidth={2.5} />
           )}
           {(i % 2 === 0 || i === series.length - 1) && (
-            <text x={x(i)} y={height - 12} textAnchor="middle" fontSize={11} fill="#9db8dc">
+            <text x={x(i)} y={height - 12} textAnchor="middle" fontSize={11} fill="#5B6B82">
               {day.label}
             </text>
           )}
         </g>
       ))}
-      <path d={contactLine} fill="none" stroke="#fff" strokeWidth={2.2}
+      <path d={contactLine} fill="none" stroke="#0A1628" strokeWidth={2.2}
         strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
       {series.map((day, i) => day.contacts > 0 && (
         <circle key={`c-${day.day}`} cx={x(i)} cy={y(day.contacts)} r={3.2} fill="#fff" />
@@ -124,7 +124,7 @@ function Donut({ segments, total }: {
     <svg className="dash-donut" viewBox="0 0 168 168" role="img"
       aria-label={`Donut de leads por origem, total ${total}`}>
       <circle cx={84} cy={84} r={radius} fill="none"
-        stroke="rgba(157,194,255,.14)" strokeWidth={22} />
+        stroke="rgba(10,22,40,.09)" strokeWidth={22} />
       {segments.map((segment) => (
         <circle key={segment.key} cx={84} cy={84} r={radius} fill="none"
           stroke={segment.color} strokeWidth={22}
@@ -132,10 +132,10 @@ function Donut({ segments, total }: {
           strokeDashoffset={-segment.offset * circumference}
           transform="rotate(-90 84 84)" />
       ))}
-      <text x={84} y={80} textAnchor="middle" fontSize={30} fontWeight={800} fill="#fff">
+      <text x={84} y={80} textAnchor="middle" fontSize={30} fontWeight={800} fill="#0A1628">
         {total}
       </text>
-      <text x={84} y={102} textAnchor="middle" fontSize={12} fill="#9db8dc">leads</text>
+      <text x={84} y={102} textAnchor="middle" fontSize={12} fill="#5B6B82">leads</text>
     </svg>
   );
 }
@@ -655,8 +655,8 @@ export function DashboardModule() {
             <svg viewBox={WORLD_MAP_VIEWBOX} role="img" className="dash-map-svg"
               aria-label={`Mapa-múndi de ${mapLayer === "vendas" ? "vendas" : "prospecção"} com ${map.points.length} cidade(s)`}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (
-                <path key={index} d={path} fill="rgba(0,87,255,.13)"
-                  stroke="rgba(157,194,255,.45)" strokeWidth={0.8} strokeLinejoin="round" />
+                <path key={index} d={path} fill="rgba(0,87,255,.07)"
+                  stroke="rgba(10,22,40,.28)" strokeWidth={0.8} strokeLinejoin="round" />
               ))}
               {map.points.map((point) => {
                 const radius = 3 + Math.min(8, Math.sqrt(point.total) * 1.6);

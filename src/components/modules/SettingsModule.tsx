@@ -130,10 +130,10 @@ export function SettingsModule() {
                 <label key={key} className="field">{label}
                   <input inputMode="decimal" value={values[key]} disabled={!isMaster}
                     placeholder={placeholder} aria-invalid={Boolean(fieldErrors[key])}
-                    style={fieldErrors[key] ? { borderColor: "#ff8a7a" } : undefined}
+                    style={fieldErrors[key] ? { borderColor: "#b42318" } : undefined}
                     onChange={(e) => set(key, e.target.value)} />
                   {fieldErrors[key] && (
-                    <small role="alert" style={{ color: "#ff8a7a", fontWeight: 600 }}>
+                    <small role="alert" style={{ color: "#b42318", fontWeight: 600 }}>
                       {fieldErrors[key]}
                     </small>
                   )}
@@ -141,7 +141,7 @@ export function SettingsModule() {
               ))}
             </div>
             {fieldErrors.profitTotal && (
-              <p role="alert" style={{ color: "#ff8a7a", fontWeight: 600, fontSize: 14 }}>
+              <p role="alert" style={{ color: "#b42318", fontWeight: 600, fontSize: 14 }}>
                 {fieldErrors.profitTotal}
               </p>
             )}
