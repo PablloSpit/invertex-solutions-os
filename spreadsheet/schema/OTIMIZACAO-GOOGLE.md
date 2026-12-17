@@ -9,10 +9,11 @@ O sistema (aba Otimização Google) grava nela via jobs em `sheet_sync_queue`
 (entidade `otimizacao_google`), no mesmo padrão do restante do sistema:
 cada mudança relevante enfileira um job idempotente com `planilha`,
 `aba_planilha`, `cabecalhos_aba`, `chave_linha` (código CL-0001) e os dados
-da linha. O worker de planilha consome a fila; jobs de entidades ainda sem
-escrita ligada ficam pendentes, sem loop de erro, até o mapeamento ser
-ativado no servidor. Nunca apagar linhas; um cliente em uma linha por aba,
-chave estável = código CL-0001.
+da linha. O worker de planilha consome a fila e grava a ficha inteira do
+estado atual do banco (todas as abas abaixo) por upsert de chave estável:
+edita a linha do CL-0001 se existe, acrescenta se não existe, cria aba e
+cabeçalho que faltarem — nunca apaga nem duplica. Cobrança mensal também
+entra na aba Pagamentos da planilha financeira.
 
 ## Abas e cabeçalhos
 
