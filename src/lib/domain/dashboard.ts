@@ -306,7 +306,7 @@ export function summarizeFinanceKpis(
 // ------------------------------------------------------------------- donut
 /** Paleta do donut: azuis da marca + cinza-azulado + branco. Sem cor nova. */
 export const DONUT_COLORS = [
-  "#0057FF", "#5B93FF", "#9DC2FF", "#5B6B82", "#C7D3E6", "#FFFFFF",
+  "#0057FF", "#5B93FF", "#9DC2FF", "#5B6B82", "#C7D3E6", "#0A1628",
 ] as const;
 
 export interface DonutSegment {
