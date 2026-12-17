@@ -153,3 +153,20 @@ O servidor recusa lead fora do filtro e marca origem Otimização
 otimização do perfil (fotos, informações, SEO local) e pode mencionar a
 plaquinha NFC como complemento. Anti-repetição, aprovação manual e envio
 manual valem igual.
+
+## Low Ticket Espião (Biblioteca de Anúncios da Meta)
+
+Tarefa `source=meta_ads_library` (lote `origin=low_ticket_espiao`, filtros
+`low_ticket_espiao: true`): espionar a Biblioteca de Anúncios da Meta
+(URL nos filtros), várias buscas curtas combinando as palavras dos filtros.
+Entra produto digital low ticket com anúncio ativo há 15+ dias; sai físico,
+serviço, clínica, mentoria, curso acima de R$ 197 e anúncio com menos de
+15 dias. Preço conferido na página/checkout, nunca o do anúncio; sem preço
+visível, `price: null`. Nunca inventar número.
+
+Devolução: `POST /api/agent/tasks/:id/offers` com `{ offers: [...] }`
+(campos nos filtros da tarefa, incl. `daysActive`, `activeAds`,
+`sameCreativeCount`, `sameOfferAdvertisers`, `pageUrl`, `libraryUrl`,
+prints e até 3 `ideas` por oferta — trocar público/ângulo/formato, preço
+R$ 19,90–47). O servidor recalcula a nota 0–10, recusa fora da régua e
+deduplica por link da página ou anunciante+nome, gravando histórico.
