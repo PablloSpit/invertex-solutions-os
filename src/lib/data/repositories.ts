@@ -4,6 +4,8 @@ import type { MuseTask } from "@/lib/domain/search";
 import type { SyncJob } from "@/lib/domain/sync";
 import { leadActionPatch, type LeadAction } from "../domain/leads.ts";
 import { fireNotificationEvent } from "../client/pushClient.ts";
+import { isOtimizacaoLead } from "../domain/otimizacao-search.ts";
+import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
 
 /**
  * Camada de dados preparada para o Supabase real.
@@ -229,6 +231,19 @@ export function createRepositories(client: SupabaseClient | null) {
     if (syncWarning) warnings.push(syncWarning);
     if (updated.status === "respondeu" || updated.status === "interessado") {
       fireNotificationEvent({ type: "lead", leadId: updated.id, status: updated.status });
+    }
+    // Interligação Otimização Buscar → Otimização Google: lead de
+    // otimização interessado cai automaticamente na operação, com nome,
+    // estabelecimento, cidade, avaliações e problemas do perfil.
+    if (updated.status === "interessado" && isOtimizacaoLead(updated)) {
+      const ficha = await ensureOtimizacaoFromLead(client, {
+        lead: updated, stage: "interessado",
+      });
+      if (ficha.error) {
+        warnings.push(`Interesse gravado, mas criar a ficha na Otimização Google falhou: ${ficha.error}`);
+      } else if (ficha.warning) {
+        warnings.push(ficha.warning);
+      }
     }
     return { lead: updated, configured: true, warning: warnings.join(" ") || undefined };
   }

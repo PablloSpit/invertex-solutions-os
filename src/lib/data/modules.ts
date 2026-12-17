@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain/contracts";
 import type { PlannedPayment } from "@/lib/domain/finance";
 import { contractStockSale } from "@/lib/domain/inventory";
+import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
 
 /**
  * Camada de dados dos módulos Contratos, Studio, Projetos, Financeiro,
@@ -442,6 +443,38 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         }),
         `contract:${contract.id}:created`);
       if (syncWarning) warnings.push(syncWarning);
+
+      // Interligação Contratos → Otimização Google: serviço de otimização
+      // no contrato (ou ficha já existente do lead) liga/cria a ficha da
+      // operação com cliente, contrato e valor; financeiro já nasceu acima.
+      const otimizacaoServices = input.services.filter((service) =>
+        /otimiza/i.test(service.name));
+      const { data: existingFicha } = await client
+        .from("otimizacao_google_projects").select("id")
+        .eq("lead_id", input.lead.id).maybeSingle();
+      if (otimizacaoServices.length > 0 || existingFicha) {
+        const ficha = await ensureOtimizacaoFromLead(client, {
+          lead: {
+            id: input.lead.id, companyName: input.lead.companyName,
+            niche: input.lead.niche, city: input.city || input.lead.city,
+            state: input.lead.state, phone: input.lead.phone,
+            email: input.lead.email, status: "fechado",
+          },
+          stage: "fechado",
+          clientId,
+          contractId: contract.id,
+          contractedAmount: otimizacaoServices.length > 0
+            ? otimizacaoServices.reduce((sum, service) => sum + service.amount, 0)
+            : input.breakdown.total,
+          paymentMethod: input.paymentMethod,
+          soldByPersonId: input.soldByPersonId,
+        });
+        if (ficha.error) {
+          warnings.push(`Contrato gravado, mas ligar a ficha da Otimização Google falhou: ${ficha.error}`);
+        } else if (ficha.warning) {
+          warnings.push(ficha.warning);
+        }
+      }
 
       // Venda fechada: avisa celular/computador dizendo quem vendeu.
       // O servidor relê o contrato e deduplica; falha aqui não desfaz a venda.
