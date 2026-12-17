@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { agentServiceClient } from "@/lib/server/agentAuth";
 import { SEARCH_SOURCES } from "@/lib/domain/search";
+import { buildLowTicketTaskFilters } from "@/lib/domain/low-ticket";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,14 +43,15 @@ async function handle(request: Request) {
   let created = 0; let skipped = 0;
   for (const schedule of schedules ?? []) {
     const sources = (schedule.sources ?? []).filter((s: string) =>
-      SEARCH_SOURCES.some((x) => x.id === s));
+      s === "meta_ads_library" || SEARCH_SOURCES.some((x) => x.id === s));
     if (!sources.length) { skipped += 1; continue; }
     const keys = sources.map((s: string) => `sched:${schedule.id}:${today}:${s}`);
     const { data: existing } = await client.from("search_tasks")
       .select("idempotency_key").in("idempotency_key", keys);
     if ((existing ?? []).length >= sources.length) { skipped += 1; continue; }
+    const isEspiao = sources.includes("meta_ads_library");
     const { data: batch, error: batchError } = await client.from("search_batches")
-      .insert({ origin: "programada", status: "em_execucao", created_by: schedule.created_by })
+      .insert({ origin: isEspiao ? "low_ticket_espiao" : "programada", status: "em_execucao", created_by: schedule.created_by })
       .select("id").single();
     if (batchError || !batch) { skipped += 1; continue; }
     const rows = sources.map((source: string) => ({
@@ -58,7 +60,13 @@ async function handle(request: Request) {
       quantity: Math.min(30, Math.max(1, schedule.quantity_per_source ?? 30)),
       requested_by: schedule.created_by, status: "queued",
       idempotency_key: `sched:${schedule.id}:${today}:${source}`,
-      filters: {
+      filters: source === "meta_ads_library"
+        ? { ...buildLowTicketTaskFilters({
+            niche: schedule.niche ?? "", country: schedule.country ?? "BR",
+            quantity: Math.min(30, Math.max(1, schedule.quantity_per_source ?? 15)),
+            minDaysActive: 15, priceBand: "ate_97",
+          }), agendamento_id: schedule.id }
+        : {
         regra: SEARCH_SOURCES.find((x) => x.id === source)?.rule ?? "",
         atividade_max_dias: source === "facebook" ? 2 : 7,
         contato_obrigatorio: true, sem_site_ou_sem_link_prioridade: true,
