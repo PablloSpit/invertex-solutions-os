@@ -119,17 +119,49 @@ export const SEARCH_COMMON_RULES: string[] = [
 
 // ------------------------------------------------------------- programar (07h)
 /**
- * Agendamento recorrente gravado em public.scheduled_searches (migration 001):
- * sources[], nicho/região, quantity_per_source 1–30, run_time (padrão 07:00),
- * timezone America/Sao_Paulo, is_active. Não há coluna scheduled_for em
- * search_tasks; quem materializa o agendamento em tarefas é a rotina das 07h.
+ * Agendamento recorrente gravado em public.scheduled_searches (migration 001
+ * + 019 rodízio/região): sources[], nicho/região, quantity_per_source 1–30,
+ * run_time (padrão 07:00), timezone America/Sao_Paulo, is_active.
+ * Rodízio de nichos: lista ordenada, um nicho por dia a partir de
+ * rotation_start_date, voltando ao início ao acabar a lista.
+ * Região Vale do Paraíba: cobertura regional das 39 cidades na tarefa, com
+ * uma cidade prioritária por dia em rodízio (começando por São José dos
+ * Campos), para o Vale inteiro ser coberto ao longo dos dias.
  */
+export type ScheduleRegion = "cidade" | "vale_do_paraiba";
+
+/** 39 municípios da RM Vale do Paraíba e Litoral Norte (SP). */
+export const VALE_DO_PARAIBA_CITIES: string[] = [
+  "São José dos Campos", "Jacareí", "Taubaté", "Caçapava", "Pindamonhangaba",
+  "Guaratinguetá", "Lorena", "Cruzeiro", "Aparecida", "Campos do Jordão",
+  "Caraguatatuba", "São Sebastião", "Ubatuba", "Ilhabela", "Tremembé",
+  "Cachoeira Paulista", "Cunha", "Paraibuna", "Santa Branca", "Igaratá",
+  "Jambeiro", "Monteiro Lobato", "Santo Antônio do Pinhal", "São Bento do Sapucaí",
+  "Potim", "Roseira", "Piquete", "Queluz", "Areias", "Arapeí", "Bananal",
+  "Canas", "Lagoinha", "Lavrinhas", "Natividade da Serra", "Redenção da Serra",
+  "São José do Barreiro", "São Luiz do Paraitinga", "Silveiras",
+];
+
+/** Sugestão editável de rodízio (um nicho por dia); Pabllo troca na tela. */
+export const DEFAULT_NICHE_ROTATION: string[] = [
+  "barbearia", "salão de beleza", "restaurante", "pizzaria", "academia",
+  "clínica odontológica", "pet shop", "oficina mecânica", "loja de roupas",
+  "imobiliária", "clínica de estética", "hamburgueria", "farmácia",
+  "material de construção", "escola de idiomas",
+];
+
 export interface ScheduledSearchInput {
   source: SearchSource;
+  /** Todas as fontes do agendamento; sem isto, vale só `source`. */
+  sources?: SearchSource[];
   niche: string;
+  /** Lista de nichos em rodízio diário; sem isto, vale só `niche`. */
+  nicheRotation?: string[];
   country: string;
   state?: string;
   city: string;
+  /** "vale_do_paraiba" = São José dos Campos + Vale inteiro. */
+  region?: ScheduleRegion;
   quantity: number;
   runTime: string; // "HH:MM"
 }
@@ -138,6 +170,10 @@ export interface ScheduledSearch {
   id: string;
   sources: SearchSource[];
   niche: string | null;
+  nicheRotation: string[];
+  region: ScheduleRegion;
+  regionCities: string[];
+  rotationStartDate: string | null;
   country: string | null;
   state: string | null;
   city: string | null;
@@ -150,11 +186,85 @@ export interface ScheduledSearch {
 
 const RUN_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/** Limpa a lista de nichos: apara, tira vazios e repetidos (sem caixa). */
+export function normalizeNicheRotation(niches: string[] | undefined | null): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of niches ?? []) {
+    const niche = raw.trim();
+    const key = niche.toLocaleLowerCase("pt-BR");
+    if (!niche || seen.has(key)) continue;
+    seen.add(key);
+    out.push(niche);
+  }
+  return out;
+}
+
+/** Aceita nichos um por linha ou separados por vírgula/ponto e vírgula. */
+export function parseNicheRotation(text: string): string[] {
+  return normalizeNicheRotation(text.split(/[\n,;]+/));
+}
+
+function dateToDayNumber(dateStr: string): number {
+  const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+  return Math.floor(Date.UTC(y, (m ?? 1) - 1, d ?? 1) / 86400000);
+}
+
+/** Posição do rodízio no dia (0-based), determinística pela data-âncora. */
+export function rotationIndexForDate(
+  listLength: number,
+  dateStr: string,
+  anchorDateStr: string | null | undefined,
+): number {
+  if (listLength <= 0) return 0;
+  const anchor = anchorDateStr && /^\d{4}-\d{2}-\d{2}/.test(anchorDateStr)
+    ? anchorDateStr : dateStr;
+  const diff = dateToDayNumber(dateStr) - dateToDayNumber(anchor);
+  return ((diff % listLength) + listLength) % listLength;
+}
+
+/** Nicho do dia: um por dia, na ordem da lista, voltando ao início. */
+export function nicheForDate(
+  rotation: string[] | undefined | null,
+  fallbackNiche: string | null | undefined,
+  dateStr: string,
+  anchorDateStr?: string | null,
+): string {
+  const list = normalizeNicheRotation(rotation);
+  if (!list.length) return (fallbackNiche ?? "").trim();
+  return list[rotationIndexForDate(list.length, dateStr, anchorDateStr)];
+}
+
+/** Cidade prioritária do dia no Vale (rodízio pelas 39, SJC primeiro). */
+export function valeCityForDate(
+  cities: string[] | undefined | null,
+  dateStr: string,
+  anchorDateStr?: string | null,
+): string {
+  const list = (cities ?? []).map((c) => c.trim()).filter(Boolean);
+  const pool = list.length ? list : VALE_DO_PARAIBA_CITIES;
+  return pool[rotationIndexForDate(pool.length, dateStr, anchorDateStr)];
+}
+
+/** Data de hoje (YYYY-MM-DD) em America/Sao_Paulo. */
+export function todayInSaoPaulo(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now);
+}
+
 export function validateScheduledSearch(input: ScheduledSearchInput): string | null {
-  if (!SEARCH_SOURCES.some((s) => s.id === input.source)) return "Fonte inválida.";
-  if (!input.niche.trim()) return "Informe o nicho do agendamento.";
+  const sources = input.sources?.length ? input.sources : [input.source];
+  if (!sources.length || sources.some((s) => !SEARCH_SOURCES.some((x) => x.id === s))) {
+    return "Escolha pelo menos uma fonte válida.";
+  }
+  const rotation = normalizeNicheRotation(input.nicheRotation);
+  if (!rotation.length && !input.niche.trim()) {
+    return "Informe o nicho ou a lista de nichos em rodízio do agendamento.";
+  }
+  if (rotation.length > 60) return "Rodízio com no máximo 60 nichos.";
   if (!input.country.trim()) return "Informe o país do agendamento.";
-  if (!input.city.trim()) return "Informe a cidade do agendamento.";
+  if (input.region !== "vale_do_paraiba" && !input.city.trim()) {
+    return "Informe a cidade do agendamento.";
+  }
   if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 30) {
     return "Quantidade deve ser de 1 a 30 por fonte.";
   }
@@ -162,15 +272,26 @@ export function validateScheduledSearch(input: ScheduledSearchInput): string | n
   return null;
 }
 
-/** Linha pronta para insert em scheduled_searches (uma fonte por agendamento). */
+/** Linha pronta para insert em scheduled_searches. */
 export function buildScheduledSearchRow(input: ScheduledSearchInput, createdBy: string) {
+  const sources = [...new Set(input.sources?.length ? input.sources : [input.source])];
+  const rotation = normalizeNicheRotation(input.nicheRotation);
+  const region: ScheduleRegion = input.region === "vale_do_paraiba" ? "vale_do_paraiba" : "cidade";
+  const niche = rotation[0] ?? input.niche.trim();
+  const city = region === "vale_do_paraiba" ? "São José dos Campos" : input.city.trim();
+  const regionLabel = region === "vale_do_paraiba" ? "São José dos Campos e Vale do Paraíba" : city;
+  const nicheLabel = rotation.length > 1 ? `rodízio de ${rotation.length} nichos` : niche;
   return {
-    label: `${SEARCH_SOURCES.find((s) => s.id === input.source)?.label ?? input.source} · ${input.niche.trim()} · ${input.city.trim()}`,
-    sources: [input.source],
-    niche: input.niche.trim(),
+    label: `${sources.map((s) => SEARCH_SOURCES.find((x) => x.id === s)?.label ?? s).join(", ")} · ${nicheLabel} · ${regionLabel}`,
+    sources,
+    niche,
+    niche_rotation: rotation,
+    region,
+    region_cities: region === "vale_do_paraiba" ? [...VALE_DO_PARAIBA_CITIES] : [],
+    rotation_start_date: todayInSaoPaulo(),
     country: input.country.trim(),
-    state: input.state?.trim() || null,
-    city: input.city.trim(),
+    state: region === "vale_do_paraiba" ? "SP" : input.state?.trim() || null,
+    city,
     quantity_per_source: input.quantity,
     run_time: input.runTime,
     timezone: "America/Sao_Paulo",
@@ -183,12 +304,23 @@ export function mapScheduledSearchRow(row: {
   id: string; sources: string[] | null; niche: string | null; country: string | null;
   state: string | null; city: string | null; quantity_per_source: number;
   run_time: string; timezone: string; is_active: boolean; created_at: string;
+  niche_rotation?: string[] | null; region?: string | null;
+  region_cities?: string[] | null; rotation_start_date?: string | null;
 }): ScheduledSearch {
   const valid = new Set(SEARCH_SOURCES.map((s) => s.id));
+  const region: ScheduleRegion = row.region === "vale_do_paraiba" ? "vale_do_paraiba" : "cidade";
   return {
     id: row.id,
     sources: (row.sources ?? []).filter((s): s is SearchSource => valid.has(s as SearchSource)),
     niche: row.niche,
+    nicheRotation: normalizeNicheRotation(row.niche_rotation),
+    region,
+    regionCities: region === "vale_do_paraiba"
+      ? ((row.region_cities ?? []).filter(Boolean).length
+        ? (row.region_cities ?? []).filter(Boolean)
+        : [...VALE_DO_PARAIBA_CITIES])
+      : [],
+    rotationStartDate: row.rotation_start_date ?? null,
     country: row.country,
     state: row.state,
     city: row.city,

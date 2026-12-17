@@ -1,12 +1,15 @@
 import { agentServiceClient } from "@/lib/server/agentAuth";
-import { SEARCH_SOURCES } from "@/lib/domain/search";
+import {
+  SEARCH_SOURCES, VALE_DO_PARAIBA_CITIES, nicheForDate, rotationIndexForDate,
+  todayInSaoPaulo, valeCityForDate,
+} from "@/lib/domain/search";
 import { buildLowTicketTaskFilters } from "@/lib/domain/low-ticket";
 
 /** Materializa agendamentos ativos em lote+tarefas (idempotente por dia). */
 export async function materializeScheduledSearches(): Promise<{ok:boolean;date?:string;schedules?:number;created?:number;skipped?:number;error?:string;status:number}> {
   const client = agentServiceClient();
   if (!client) return { ok:false, error:"Servidor sem SUPABASE_SERVICE_ROLE_KEY.", status:503 };
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const today = todayInSaoPaulo();
   const { data: schedules, error } = await client
     .from("scheduled_searches").select("*").eq("is_active", true);
   if (error) return { ok:false, error:error.message, status:500 };
@@ -21,19 +24,30 @@ export async function materializeScheduledSearches(): Promise<{ok:boolean;date?:
       .select("idempotency_key").in("idempotency_key", keys);
     if ((existing ?? []).length >= sources.length) { skipped += 1; continue; }
     const isEspiao = sources.includes("meta_ads_library");
+    // Rodízio diário de nicho e, no Vale, cidade prioritária do dia com
+    // cobertura regional das 39 cidades na tarefa.
+    const anchor = schedule.rotation_start_date ?? null;
+    const rotation: string[] = Array.isArray(schedule.niche_rotation) ? schedule.niche_rotation : [];
+    const nicheOfDay = nicheForDate(rotation, schedule.niche, today, anchor) || schedule.niche;
+    const isVale = schedule.region === "vale_do_paraiba";
+    const valeCities: string[] = isVale
+      ? ((Array.isArray(schedule.region_cities) && schedule.region_cities.length)
+        ? schedule.region_cities : VALE_DO_PARAIBA_CITIES)
+      : [];
+    const cityOfDay = isVale ? valeCityForDate(valeCities, today, anchor) : schedule.city;
     const { data: batch, error: batchError } = await client.from("search_batches")
       .insert({ origin: isEspiao ? "low_ticket_espiao" : "programada", status: "em_execucao", created_by: schedule.created_by })
       .select("id").single();
     if (batchError || !batch) { skipped += 1; continue; }
     const rows = sources.map((source: string) => ({
-      batch_id: batch.id, source, niche: schedule.niche, country: schedule.country,
-      state: schedule.state, city: schedule.city,
+      batch_id: batch.id, source, niche: nicheOfDay, country: schedule.country,
+      state: isVale ? "SP" : schedule.state, city: cityOfDay,
       quantity: Math.min(30, Math.max(1, schedule.quantity_per_source ?? 30)),
       requested_by: schedule.created_by, status: "queued",
       idempotency_key: `sched:${schedule.id}:${today}:${source}`,
       filters: source === "meta_ads_library"
         ? { ...buildLowTicketTaskFilters({
-            niche: schedule.niche ?? "", country: schedule.country ?? "BR",
+            niche: nicheOfDay ?? "", country: schedule.country ?? "BR",
             quantity: Math.min(30, Math.max(1, schedule.quantity_per_source ?? 15)),
             minDaysActive: 15, priceBand: "ate_97",
           }), agendamento_id: schedule.id }
@@ -45,6 +59,23 @@ export async function materializeScheduledSearches(): Promise<{ok:boolean;date?:
         consultar_chaves_antes_de_devolver: true, aprovacao_manual: true,
         oferta_maps_nfc_somente: ["São José dos Campos", "Jacareí"],
         agendamento_id: schedule.id,
+        nicho_do_dia: nicheOfDay,
+        ...(rotation.length > 1 ? {
+          rodizio_nichos: rotation,
+          posicao_rodizio: rotationIndexForDate(rotation.length, today, anchor) + 1,
+          regra_rodizio: "Um nicho por dia, na ordem da lista; hoje vale só o nicho_do_dia.",
+        } : {}),
+        ...(isVale ? {
+          regiao: "vale_do_paraiba",
+          cobertura_regional: true,
+          cidades_regiao: valeCities,
+          cidade_prioritaria: cityOfDay,
+          regra_regiao:
+            "Cobertura São José dos Campos e Vale do Paraíba inteiro: distribuir os leads " +
+            "entre as cidades de cidades_regiao começando pela cidade_prioritaria do dia; " +
+            "registrar a cidade real de cada lead. Oferta Maps/NFC só em São José dos " +
+            "Campos e Jacareí; nas demais cidades, foco em sites.",
+        } : {}),
       },
     }));
     const { error: taskError } = await client.from("search_tasks")
