@@ -81,6 +81,7 @@ export function SearchModule() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      await fetch("/api/search/scheduled-kick", { method: "POST" }).catch(() => null);
       const [result] = await Promise.all([fetchSearchState(client), reloadSchedules()]);
       if (cancelled) return;
       setData(result);
