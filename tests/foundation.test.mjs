@@ -33,7 +33,17 @@ test("PWA: manifest instalável e service worker sem cache de dados", () => {
   assert.ok(manifest.icons.some((i) => i.sizes === "512x512"));
   const sw = read("public/sw.js");
   assert.match(sw, /Nunca cacheia HTML autenticado/);
-  assert.ok(existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));
+  // Ícone oficial (monograma circular) em arquivos estáticos versionados;
+  // nenhuma rota gerando quadrado "IN" por cima dos ícones oficiais.
+  assert.ok(!existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));
+  for (const icon of ["public/favicon.ico", "public/brand/icon.png", "public/pwa-icons/favicon-32.png",
+    "public/pwa-icons/favicon-64.png", "public/pwa-icons/apple-touch-icon.png",
+    "public/pwa-icons/icon-192.png", "public/pwa-icons/icon-512.png",
+    "public/pwa-icons/icon-maskable-512.png"]) {
+    assert.ok(existsSync(new URL(`../${icon}`, import.meta.url)), icon);
+  }
+  assert.ok(manifest.icons.every((i) => i.src.includes("?v=2")));
+  assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=2/);
 });
 
 test("migration: RLS e tabelas centrais presentes", () => {
