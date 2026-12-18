@@ -6,6 +6,9 @@ import {
   type StudioBriefData, type StudioReference,
 } from "@/lib/domain/studio";
 import { canonicalNiche } from "@/lib/domain/studio-niches";
+import {
+  applyDossierToBrief, buildStudioDossier, dossierMarkdown,
+} from "@/lib/domain/studio-dossier";
 import { CONTRACT_STATUS_LABELS, PROJECT_STATUS_LABELS } from "@/lib/domain/modules";
 import { createStudioData, type StudioProjectData } from "@/lib/data/studio";
 import type { ChecklistRow, MarkdownRow } from "@/lib/data/modules";
@@ -65,6 +68,10 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
       + (data.contract.services?.length
         ? ` · ${data.contract.services.map((s) => s.name).join(", ")}` : "")
     : "sem contrato ligado";
+  const dossier = data ? buildStudioDossier({
+    lead: data.lead, client: data.client, contract: data.contract,
+    payments: data.payments,
+  }) : null;
   const selectedReferences = currentReferences.filter(
     (r) => currentBrief?.referenceUrls.includes(r.repo_url));
 
@@ -129,6 +136,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
         niche: r.niche, repoUrl: r.repo_url, license: r.license,
       })),
       checklist: currentChecklist.map((c) => ({ label: c.label, status: c.status })),
+      dossier: dossier ? dossierMarkdown(dossier) : undefined,
     });
     if (!result.ok) { setBusy(false); setError(result.error); return; }
     const saved = await db.saveMarkdown(projectId, data.project.name, result.value);
@@ -209,6 +217,36 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
           <p className="note"><strong>Pagamento:</strong> {payment.label}</p>
         </div>
       </section>
+
+      {dossier && (
+        <section className="card" aria-labelledby="projeto-dossie">
+          <h2 id="projeto-dossie">Dossiê automático — contrato e origem ({dossier.sourceLabel})</h2>
+          <p className="note">
+            Tudo que já existe do contrato e da busca que trouxe o cliente,
+            para criar o site já com as informações dentro. O que falta está
+            listado para coletar — nada é inventado.
+          </p>
+          {dossier.sections.map((section) => (
+            <div key={section.title}>
+              <h3>{section.title}</h3>
+              {section.lines.map((line) => <p key={line} className="note">{line}</p>)}
+            </div>
+          ))}
+          {dossier.missing.length > 0 && (
+            <p className="note"><strong>Coletar com o cliente:</strong>{" "}
+              {dossier.missing.join(" · ")}</p>
+          )}
+          <div className="actions">
+            <button type="button" className="btn btn-secondary" disabled={busy}
+              onClick={() => {
+                setBrief(applyDossierToBrief(currentBrief, dossier));
+                setMessage("Dossiê aplicado aos campos vazios do briefing. Salve para persistir.");
+              }}>
+              Usar dossiê no briefing
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="card" aria-labelledby="projeto-briefing">
         <h2 id="projeto-briefing">Informações de criação</h2>
