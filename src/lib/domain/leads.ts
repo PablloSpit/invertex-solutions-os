@@ -444,3 +444,38 @@ export function followUpState(lead: Pick<Lead, "nextContactAt">, nowIso: string)
 export function isColdNotCalledLead(lead: Pick<Lead, "status" | "attempts" | "lastContactAt">): boolean {
   return lead.status === "frio" && lead.attempts === 0 && !lead.lastContactAt;
 }
+
+/** Etapas do pipeline em Leads (Pabllo 2026-12-18), uma aba por etapa. */
+export type LeadStage = "frios" | "aguardando_resposta" | "respondido" | "interessado" | "fechou_contrato" | "followups";
+
+export const LEAD_STAGES: { id: LeadStage; label: string }[] = [
+  { id: "frios", label: "Frios" },
+  { id: "aguardando_resposta", label: "Aguardando resposta" },
+  { id: "respondido", label: "Respondido" },
+  { id: "interessado", label: "Interessado" },
+  { id: "fechou_contrato", label: "Fechou contrato" },
+  { id: "followups", label: "Follow-ups" },
+];
+
+/** Etapa atual do lead; null = fora das abas de etapa (bloqueado, recusa etc.). */
+export function leadStage(
+  lead: Pick<Lead, "status" | "nextContactAt">,
+  nowIso: string = new Date().toISOString(),
+): LeadStage | null {
+  switch (lead.status) {
+    case "frio": return "frios";
+    case "enviado": return isFollowUpLead(lead, nowIso) ? "followups" : "aguardando_resposta";
+    case "respondeu": return "respondido";
+    case "interessado": case "quente": case "em_negociacao": return "interessado";
+    case "fechado": return "fechou_contrato";
+    default: return null;
+  }
+}
+
+export function leadsByStage<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(
+  leads: T[], stage: LeadStage, nowIso: string = new Date().toISOString(),
+): T[] {
+  if (stage === "followups") return followUpLeads(leads, nowIso);
+  if (stage === "aguardando_resposta") return awaitingReturnLeads(leads, nowIso);
+  return leads.filter((l) => leadStage(l, nowIso) === stage);
+}

@@ -395,8 +395,8 @@ export function batchesForSource(
     if (lead.source === source) entry.sourceLeadCount += 1;
     else entry.otherLeadCount += 1;
   }
-  const belongs = (entry: BatchForSource) =>
-    entry.taskSources.includes(source) || entry.sourceLeadCount > 0;
+  // Lote vazio/concluído some da aba: só aparece com lead aguardando da fonte.
+  const belongs = (entry: BatchForSource) => entry.sourceLeadCount > 0;
   const ordered: BatchForSource[] = [];
   const seen = new Set<string>();
   for (const batch of batches) {
@@ -410,4 +410,62 @@ export function batchesForSource(
     if (!seen.has(entry.batchId) && belongs(entry)) ordered.push(entry);
   }
   return ordered;
+}
+
+/** Card simples de aprovação no topo do Buscar (Pabllo 2026-12-18). */
+export interface PendingBatchCard {
+  batchId: string;
+  createdAt: string | null;
+  niches: string[];
+  region: string;
+  total: number;
+  countsBySource: { source: SearchSource; count: number; running: boolean }[];
+  runningSources: SearchSource[];
+  /** Aprovar tudo de uma vez só quando nenhuma fonte roda. */
+  canApproveAll: boolean;
+}
+
+const RUNNING: TaskStatus[] = ["queued", "claimed", "running"];
+
+/**
+ * Só lote com lead aguardando aparece — lote vazio, concluído, aprovado ou
+ * descartado some da tela (nada de card "Aprovar lote inteiro (0)" no fim).
+ */
+export function pendingBatchCards(
+  tasks: (SourceTabTask & { niche?: string | null; city?: string | null; state?: string | null })[],
+  batches: (SourceTabBatch & { createdAt?: string | null; status?: string })[],
+  pendingLeads: SourceTabLead[],
+): PendingBatchCard[] {
+  const cards: PendingBatchCard[] = [];
+  for (const batch of batches) {
+    if (batch.status && !["em_execucao", "aguardando_aprovacao"].includes(batch.status)) continue;
+    const leads = pendingLeads.filter((l) => l.batchId === batch.id);
+    if (leads.length === 0) continue;
+    const batchTasks = tasks.filter((t) => t.batchId === batch.id);
+    const runningSources = [...new Set(batchTasks
+      .filter((t) => t.source && RUNNING.includes(t.status))
+      .map((t) => t.source as SearchSource))];
+    const countsBySource = SEARCH_SOURCES
+      .map((s) => ({
+        source: s.id,
+        count: leads.filter((l) => l.source === s.id).length,
+        running: runningSources.includes(s.id),
+      }))
+      .filter((c) => c.count > 0 || c.running);
+    const niches = [...new Set(batchTasks.map((t) => t.niche?.trim()).filter(Boolean) as string[])];
+    const places = [...new Set(batchTasks
+      .map((t) => [t.city, t.state].filter(Boolean).join("/"))
+      .filter(Boolean))];
+    cards.push({
+      batchId: batch.id,
+      createdAt: batch.createdAt ?? null,
+      niches,
+      region: places.join(" · "),
+      total: leads.length,
+      countsBySource,
+      runningSources,
+      canApproveAll: runningSources.length === 0,
+    });
+  }
+  return cards;
 }
