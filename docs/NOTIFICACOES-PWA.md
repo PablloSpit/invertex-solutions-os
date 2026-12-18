@@ -24,6 +24,15 @@ no botão). Eventos:
   Com o aplicativo aberto, toca o **som de caixa registradora** (~1s,
   gerado no aparelho); liga/desliga em Configurações → Notificações.
 - **Lead respondeu / interessado** — ao registrar na tela de Leads.
+- **Follow-up vencido** — lead enviado sem resposta com follow-up de
+  2 dias vencido: o sistema pergunta **“cliente X respondeu?”** (cron
+  diário das 07h e, como rede de segurança, ao abrir a tela de Leads;
+  no máximo um aviso por dia por lead). Tocar abre o aplicativo direto
+  no lead, com as opções **Respondeu / Não respondeu / Interessado /
+  Não quis**. “Não respondeu” nas tentativas 1ª/2ª volta o lead para a
+  fila de quem chamou, com novo follow-up em 2 dias; na 3ª tentativa
+  sem resposta entra no processo de recusas (reativação em 60 dias,
+  bloqueio permanente na 3ª recusa).
 
 Cada fato notifica uma única vez (deduplicação no banco); assinatura de
 aparelho que desinstalou/revogou é removida automaticamente.

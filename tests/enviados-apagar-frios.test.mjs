@@ -55,3 +55,16 @@ test("worker remove lead apagado da planilha em vez de procurar no banco", () =>
   assert.match(worker, /deleteLeadFromSheet/);
   assert.match(worker, /job\.operation === "delete"/);
 });
+
+test("apagar frios confirma na tela, sem window.confirm", () => {
+  const module_ = readFileSync(
+    new URL("../src/components/modules/LeadsModule.tsx", import.meta.url), "utf8");
+  const deleteCold = module_.slice(
+    module_.indexOf("async function runDeleteCold"),
+    module_.indexOf("const filtersActive"));
+  assert.doesNotMatch(deleteCold, /window\.confirm/);
+  assert.match(module_, /confirmingDeleteCold/);
+  assert.match(module_, /Confirmar exclusão de \$\{coldCount\} lead\(s\)/);
+  assert.match(module_, /Essa exclusão não tem volta/);
+  assert.match(module_, />\s*Cancelar\s*</);
+});

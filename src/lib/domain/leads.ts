@@ -312,8 +312,11 @@ export function renderTemplate(
 }
 
 export type LeadAction =
-  | "marcar_enviado" | "respondeu" | "interessado"
+  | "marcar_enviado" | "respondeu" | "nao_respondeu" | "interessado"
   | "sem_interesse" | "nao_quis" | "nunca_abordar" | "reativar";
+
+/** Tentativas de contato sem resposta antes de entrar no ciclo de recusas. */
+export const MAX_NO_REPLY_ATTEMPTS = 3;
 
 export interface LeadActionPatch {
   status: LeadStatus;
@@ -353,6 +356,27 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
       return ok({ ...base, status: "respondeu", nextContactAt: addDays(nowIso, 2), eventType: "replied" });
     case "interessado":
       return ok({ ...base, status: "interessado", nextContactAt: addDays(nowIso, 2), eventType: "interested" });
+    case "nao_respondeu": {
+      // "Cliente não respondeu" (Pabllo 2026-12-18): só faz sentido após o
+      // envio, aguardando retorno. Tentativas 1ª/2ª: volta morno para a
+      // fila de quem chamou, novo follow-up em 2 dias para tentar de novo
+      // (envio continua manual). Na 3ª tentativa sem resposta entra no
+      // processo de recusas já definido: conta recusa, reativação em 60
+      // dias na 1ª/2ª e bloqueio permanente na 3ª.
+      if (lead.status !== "enviado") {
+        return err("Não respondeu só pode ser marcado em lead enviado, aguardando retorno.");
+      }
+      if (lead.attempts >= MAX_NO_REPLY_ATTEMPTS) {
+        const refused = registerRefusal(lead, nowIso);
+        return ok({ ...base, status: refused.status,
+          nextContactAt: refused.nextContactAt ?? null,
+          assignedTo: null, claimedAt: null,
+          refusalCount: refused.refusalCount ?? base.refusalCount + 1,
+          lastRefusalAt: nowIso,
+          eventType: refused.status === "bloqueado" ? "no_reply_blocked" : "no_reply_refused" });
+      }
+      return ok({ ...base, status: "morno", nextContactAt: addDays(nowIso, 2), eventType: "no_reply" });
+    }
     case "sem_interesse":
     case "nao_quis": {
       // "Cliente não quis": conta recusa; 1ª/2ª reativa em 60 dias, 3ª bloqueia.
@@ -383,9 +407,22 @@ export function isAwaitingReturnLead(lead: Pick<Lead, "status">): boolean {
   return lead.status === "enviado";
 }
 
-/** Aba Enviados: follow-up mais próximo primeiro; sem data vai para o fim. */
-export function awaitingReturnLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[]): T[] {
-  return leads.filter(isAwaitingReturnLead).sort((a, b) => {
+/** Follow-up devido: enviado cujo prazo de 2 dias chegou (hoje/vencido). */
+export function isFollowUpLead(lead: Pick<Lead, "status" | "nextContactAt">, nowIso: string): boolean {
+  return isAwaitingReturnLead(lead) && ["vencido", "hoje"].includes(followUpState(lead, nowIso));
+}
+
+/** Aba Follow-ups: só os devidos, mais antigos primeiro. */
+export function followUpLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[], nowIso: string): T[] {
+  return leads.filter((l) => isFollowUpLead(l, nowIso)).sort((a, b) => {
+    const ka = a.nextContactAt ?? "9999"; const kb = b.nextContactAt ?? "9999";
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+/** Aba Enviados: aguardando retorno ainda dentro dos 2 dias (follow-up devido sai daqui). */
+export function awaitingReturnLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[], nowIso: string = new Date().toISOString()): T[] {
+  return leads.filter((l) => isAwaitingReturnLead(l) && !isFollowUpLead(l, nowIso)).sort((a, b) => {
     const ka = a.nextContactAt ?? a.lastContactAt ?? "9999";
     const kb = b.nextContactAt ?? b.lastContactAt ?? "9999";
     return ka < kb ? -1 : ka > kb ? 1 : 0;

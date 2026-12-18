@@ -4,13 +4,15 @@
  * Eventos que avisam no celular/computador:
  * - busca pronta para aprovação (dono da busca);
  * - venda fechada por contrato, dizendo quem vendeu (Pabllo/Matheus);
- * - lead respondeu ou ficou interessado.
+ * - lead respondeu ou ficou interessado;
+ * - follow-up vencido perguntando se o cliente respondeu (link direto
+ *   para o lead com as opções abertas).
  *
  * O payload é pequeno de propósito: título, corpo curto, destino e tipo.
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "oferta_escalando" | "oferta_parou" | "oferta_preco";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco";
 
 export interface PushPayload {
   type: PushEventType;
@@ -84,8 +86,35 @@ export function leadStatusPayload(input: {
     body: interested
       ? `${company} está interessado. Veja o próximo passo em Leads.`
       : `${company} respondeu. Veja a conversa e registre o próximo passo.`,
-    url: "/leads",
+    url: leadResponseUrl(input.leadId),
     tag: `lead:${input.leadId}:${input.status}`,
+  };
+}
+
+/** Link direto que abre o lead já com as opções de resposta. */
+export function leadResponseUrl(leadId: string): string {
+  return `/leads?lead=${encodeURIComponent(leadId)}&acao=resposta`;
+}
+
+/**
+ * Follow-up vencido (Pabllo 2026-12-18): o sistema pergunta se o cliente
+ * respondeu; tocar abre o aplicativo direto no lead, com as opções
+ * respondeu / não respondeu / interessado / não quis.
+ */
+export function followUpDuePayload(input: {
+  leadId: string;
+  companyName?: string | null;
+  attempts?: number | null;
+}): PushPayload {
+  const company = clean(input.companyName, "O cliente");
+  const attempts = input.attempts != null && input.attempts > 0
+    ? ` Tentativa ${Math.floor(input.attempts)} de 3.` : "";
+  return {
+    type: "lead_followup",
+    title: `${company} respondeu?`,
+    body: `Follow-up vencido.${attempts} Toque para marcar: respondeu, não respondeu, interessado ou não quis.`,
+    url: leadResponseUrl(input.leadId),
+    tag: `lead-followup:${input.leadId}`,
   };
 }
 
