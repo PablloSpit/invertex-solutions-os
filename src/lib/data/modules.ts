@@ -207,7 +207,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       if (!client) return { data: [], configured: false };
       const { data, error } = await client.from("leads")
         .select("id,company_name,niche,city,state,status,email,phone,external_lead_id,version")
-        .in("status", ["interessado", "em_negociacao", "fechado"])
+        .in("status", ["frio", "enviado", "respondeu", "interessado", "em_negociacao", "fechado"])
         .order("company_name").limit(500);
       if (error) return { data: [], configured: true, error: error.message };
       return {
@@ -312,6 +312,17 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         version: input.lead.version + 1,
       }).eq("id", input.lead.id).eq("version", input.lead.version);
       if (leadError) warnings.push(`Contrato gravado, mas marcar o lead como fechado falhou: ${leadError.message}`);
+      // Lead fechado sincroniza na hora com a planilha CRM (kick imediato).
+      const leadSyncWarning = await enqueue("lead", input.lead.externalLeadId ?? input.lead.id, "crm", {
+        external_lead_id: input.lead.externalLeadId,
+        lead_id: input.lead.id,
+        company_name: input.lead.companyName,
+        status: "fechado",
+        event_type: "contract_closed",
+        contract_id: contract.id,
+        version: input.lead.version + 1,
+      }, `lead:${input.lead.id}:contract_closed:${contract.id}`);
+      if (leadSyncWarning) warnings.push(leadSyncWarning);
 
       let projectId: string | null = null;
       const { data: existingProject } = await client.from("projects")
