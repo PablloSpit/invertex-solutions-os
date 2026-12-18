@@ -98,11 +98,20 @@ export function isReservationExpired(lead: Lead, nowIso: string = new Date().toI
   return remaining === null || remaining <= 0;
 }
 
+/** Follow-up vencido há mais de 24h sem novo contato (Pabllo 2026-12-18). */
+export function isOverdueFollowUpPullable(
+  lead: Lead,
+  nowIso: string = new Date().toISOString(),
+): boolean {
+  return lead.status === "enviado" && Boolean(lead.nextContactAt)
+    && new Date(lead.nextContactAt as string).getTime() <= new Date(nowIso).getTime() - 24 * 3600_000;
+}
+
 /**
- * Lead puxável: frio, nunca chamado e livre; já assumido pelo próprio
- * usuário; ou com a reserva de outra pessoa vencida (virou o dia),
- * caso em que puxar transfere a reserva. Dentro do prazo, lead de outra
- * pessoa nunca entra. Já chamado ou fora de frio nunca entra.
+ * Lead puxável (Pabllo 2026-12-18): frio não chamado OU follow-up vencido
+ * há mais de 24h sem novo contato. Livre, do próprio usuário, de reserva
+ * vencida (virou o dia) ou follow-up vencido de outra pessoa — puxar
+ * transfere a reserva. Dentro do prazo, frio de outra pessoa nunca entra.
  */
 export function isPullableLead(
   lead: Lead,
@@ -111,9 +120,12 @@ export function isPullableLead(
 ): boolean {
   // Bloqueado (inclui 3 recusas) nunca é puxável, para ninguém.
   if (isBlockedLead(lead)) return false;
-  if (lead.status !== "frio" || lead.attempts !== 0 || lead.lastContactAt) return false;
+  const cold = lead.status === "frio" && lead.attempts === 0 && !lead.lastContactAt;
+  const followUp = isOverdueFollowUpPullable(lead, nowIso);
+  if (!cold && !followUp) return false;
   if (!lead.assignedTo) return true;
   if (personId && lead.assignedTo === personId) return true;
+  if (followUp) return true; // vencido há +24h: qualquer um puxa
   return isReservationExpired(lead, nowIso);
 }
 
@@ -165,17 +177,21 @@ export function selectPullCandidates(
   nowIso: string = new Date().toISOString(),
 ): Lead[] {
   const seen = new Set<string>();
+  const followUps: Lead[] = [];
   const free: Lead[] = [];
   const mine: Lead[] = [];
   for (const lead of leads) {
     if (seen.has(lead.id) || !isPullableLead(lead, personId, nowIso)) continue;
     if (request.niche !== PULL_ALL_NICHES && lead.niche?.trim() !== request.niche) continue;
     seen.add(lead.id);
+    if (isOverdueFollowUpPullable(lead, nowIso)) { followUps.push(lead); continue; }
     const mineActive = Boolean(personId) && lead.assignedTo === personId
       && !isReservationExpired(lead, nowIso);
     (mineActive ? mine : free).push(lead);
   }
-  return [...shuffled(free, random), ...shuffled(mine, random)];
+  // Follow-up vencido primeiro (mais antigo antes), depois frios.
+  followUps.sort((a, b) => (a.nextContactAt ?? "") < (b.nextContactAt ?? "") ? -1 : 1);
+  return [...followUps, ...shuffled(free, random), ...shuffled(mine, random)];
 }
 
 export interface PullResult {
@@ -239,8 +255,8 @@ export async function pullNotCalledLeads(
     return {
       ...base,
       error: request.niche === PULL_ALL_NICHES
-        ? "Nenhum lead não chamado disponível para puxar agora."
-        : `Nenhum lead não chamado de "${request.niche}" disponível para puxar agora.`,
+        ? "Nenhum lead disponível para puxar agora (frio não chamado ou follow-up vencido há mais de 24h)."
+        : `Nenhum lead de "${request.niche}" disponível para puxar agora.`,
     };
   }
 
@@ -252,7 +268,7 @@ export async function pullNotCalledLeads(
     if (base.pulled.length >= request.quantity) break;
 
     if (candidate.assignedTo && candidate.assignedTo === personId
-      && !isReservationExpired(candidate, nowIso)) {
+      && candidate.status === "frio" && !isReservationExpired(candidate, nowIso)) {
       // Já é do próprio usuário dentro do prazo: só entra na fila.
       base.pulled.push(candidate);
       continue;

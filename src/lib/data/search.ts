@@ -371,13 +371,15 @@ export interface BatchActionResult {
 async function enqueueApprovedLeadSync(
   client: SupabaseClient,
   batchId: string,
+  source?: SearchSource,
 ): Promise<string | undefined> {
-  const { data, error } = await client
+  let query = client
     .from("leads")
     .select(PENDING_LEAD_COLUMNS)
     .eq("search_batch_id", batchId)
-    .eq("status", "frio")
-    .limit(500);
+    .eq("status", "frio");
+  if (source) query = query.eq("source", source);
+  const { data, error } = await query.limit(500);
   if (error) return `Lote aprovado, mas não deu para ler os leads para a fila da planilha: ${error.message}`;
   const rows = (data ?? []) as unknown as (LeadRow & { search_batch_id: string | null })[];
   let failures = 0;
@@ -463,10 +465,13 @@ export async function fetchExistingLeadIdentities(
 async function archiveDuplicateCandidates(
   client: SupabaseClient,
   batchId: string,
+  source?: SearchSource,
 ): Promise<{ duplicates: number; warning?: string }> {
+  let pendingQuery = client.from("leads").select(PENDING_LEAD_COLUMNS)
+    .eq("search_batch_id", batchId).eq("status", "aguardando_aprovacao");
+  if (source) pendingQuery = pendingQuery.eq("source", source);
   const [{ data: pendingRows, error: pendingError }, existing] = await Promise.all([
-    client.from("leads").select(PENDING_LEAD_COLUMNS)
-      .eq("search_batch_id", batchId).eq("status", "aguardando_aprovacao").limit(500),
+    pendingQuery.limit(500),
     fetchExistingLeadIdentities(client),
   ]);
   if (pendingError || existing.error) {
@@ -474,7 +479,7 @@ async function archiveDuplicateCandidates(
   }
   const pending = ((pendingRows ?? []) as unknown as (LeadRow & { search_batch_id: string | null })[])
     .map(mapLeadRow);
-  const outsideBatch = existing.identities.filter((lead) => lead.searchBatchId !== batchId);
+  const outsideBatch = source ? existing.identities.filter((lead) => lead.status !== "aguardando_aprovacao" || lead.searchBatchId !== batchId) : existing.identities.filter((lead) => lead.searchBatchId !== batchId);
   const { duplicates } = filterNewLeads(pending, outsideBatch);
   if (duplicates.length === 0) return { duplicates: 0 };
 
@@ -561,5 +566,77 @@ export async function discardSearchBatch(
     .eq("id", batchId)
     .in("status", ["em_execucao", "aguardando_aprovacao"]);
   if (batchError) return { error: batchError.message };
+  return { discarded: discardedRows?.length ?? 0 };
+}
+
+/** Fonte ainda na fila/executando dentro do lote. */
+export function batchSourceRunning(tasks: SearchTask[], batchId: string, source: SearchSource): boolean {
+  return tasks.some((t) => t.batchId === batchId && t.source === source && RUNNING_TASK_STATUSES.includes(t.status));
+}
+
+/**
+ * Aprova só uma fonte do lote (aba da fonte): os leads dela viram frios e
+ * vão para Leads/Puxar leads; as outras fontes seguem aguardando no card.
+ * Fonte já terminada pode aprovar mesmo com outra ainda rodando.
+ */
+export async function approveSearchBatchSource(
+  client: SupabaseClient | null,
+  batchId: string,
+  source: SearchSource,
+  tasks: SearchTask[],
+): Promise<BatchActionResult> {
+  if (!client) return { error: NOT_CONFIGURED };
+  if (batchSourceRunning(tasks, batchId, source)) {
+    return { error: "Esta fonte ainda está rodando; aprove quando ela terminar." };
+  }
+  const dedupe = await archiveDuplicateCandidates(client, batchId, source);
+  await client.from("search_batches")
+    .update({ status: "aguardando_aprovacao" })
+    .eq("id", batchId).eq("status", "em_execucao");
+  const { data, error } = await client.rpc("approve_batch_source", {
+    p_batch_id: batchId, p_source: source,
+  });
+  if (error) return { error: error.message };
+  const approved = typeof data === "number" ? data : 0;
+  const { data: discardedRows, error: discardError } = await client
+    .from("leads").update({ status: "arquivado" })
+    .eq("search_batch_id", batchId).eq("source", source)
+    .eq("status", "aguardando_aprovacao").select("id");
+  const warnings: string[] = [];
+  if (dedupe.warning) warnings.push(dedupe.warning);
+  if (discardError) warnings.push(`Inelegíveis não foram arquivados: ${discardError.message}`);
+  const syncWarning = await enqueueApprovedLeadSync(client, batchId, source);
+  if (syncWarning) warnings.push(syncWarning);
+  return { approved, discarded: discardedRows?.length ?? 0, duplicates: dedupe.duplicates, warning: warnings.join(" ") || undefined };
+}
+
+/** Descarta só uma fonte do lote; as outras seguem aguardando. */
+export async function discardSearchBatchSource(
+  client: SupabaseClient | null,
+  batchId: string,
+  source: SearchSource,
+  tasks: SearchTask[],
+): Promise<BatchActionResult> {
+  if (!client) return { error: NOT_CONFIGURED };
+  if (batchSourceRunning(tasks, batchId, source)) {
+    return { error: "Esta fonte ainda está rodando; descarte quando ela terminar ou cancele a tarefa." };
+  }
+  const { data: discardedRows, error: leadsError } = await client
+    .from("leads").update({ status: "arquivado" })
+    .eq("search_batch_id", batchId).eq("source", source)
+    .eq("status", "aguardando_aprovacao").select("id");
+  if (leadsError) return { error: leadsError.message };
+  // Sem nenhum aguardando, o lote fecha: aprovado se algo entrou, senão descartado.
+  const { count } = await client.from("leads")
+    .select("id", { count: "exact", head: true })
+    .eq("search_batch_id", batchId).eq("status", "aguardando_aprovacao");
+  if ((count ?? 0) === 0 && !batchHasRunningTask(tasks, batchId)) {
+    const { count: approvedCount } = await client.from("leads")
+      .select("id", { count: "exact", head: true })
+      .eq("search_batch_id", batchId).eq("status", "frio");
+    await client.from("search_batches")
+      .update({ status: (approvedCount ?? 0) > 0 ? "aprovado" : "descartado" })
+      .eq("id", batchId).in("status", ["em_execucao", "aguardando_aprovacao"]);
+  }
   return { discarded: discardedRows?.length ?? 0 };
 }

@@ -10,6 +10,7 @@ import {
   mapScheduledSearchRow,
   nextScheduledRun,
   nicheForDate,
+  pendingBatchCards,
   parseNicheRotation,
   todayInSaoPaulo,
   validateScheduledSearch,
@@ -18,10 +19,12 @@ import {
 import type { SearchSource } from "@/lib/domain/types";
 import {
   approveSearchBatch,
-  batchHasRunningTask,
+  approveSearchBatchSource,
+  batchSourceRunning,
   cancelSearchTask,
   createSearch,
   discardSearchBatch,
+  discardSearchBatchSource,
   fetchSearchState,
   groupPendingByBatch,
   RUNNING_TASK_STATUSES,
@@ -158,9 +161,35 @@ export function SearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram no CRM como frios e foram enfileirados ` +
+      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads e foram enfileirados ` +
       `para a planilha; ${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) (já existiam no sistema) descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
     );
+    await reload(true);
+  }
+
+  async function approveSource(batchId: string, source: SearchSource) {
+    setBusy(`approve-${batchId}-${source}`);
+    setError(null);
+    setMessage(null);
+    const result = await approveSearchBatchSource(client, batchId, source, data.tasks);
+    setBusy(null);
+    if (result.error) { setError(result.error); return; }
+    setMessage(
+      `${SOURCE_LABELS[source]} aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads; ` +
+      `${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) descartado(s). ` +
+      `As outras fontes seguem aguardando no card do topo.${result.warning ? ` ${result.warning}` : ""}`,
+    );
+    await reload(true);
+  }
+
+  async function discardSource(batchId: string, source: SearchSource) {
+    setBusy(`discard-${batchId}-${source}`);
+    setError(null);
+    setMessage(null);
+    const result = await discardSearchBatchSource(client, batchId, source, data.tasks);
+    setBusy(null);
+    if (result.error) { setError(result.error); return; }
+    setMessage(`${SOURCE_LABELS[source]} descartado: ${result.discarded ?? 0} lead(s) arquivado(s). As outras fontes seguem aguardando.`);
     await reload(true);
   }
 
@@ -319,19 +348,18 @@ export function SearchModule() {
           </div>
         </section>
 
+        {tasks.some((t) => RUNNING_TASK_STATUSES.includes(t.status)) && (
         <section className="card" aria-labelledby={`fila-${source}`}>
-          <h2 id={`fila-${source}`}>Fila — {meta.label}</h2>
+          <h2 id={`fila-${source}`}>Buscando no {meta.label}…</h2>
           <div className="actions">
             <button type="button" className="btn btn-ghost" disabled={loading} onClick={() => void reload()}>
               Atualizar fila
             </button>
             {hasRunning && <span className="badge">Atualiza sozinha a cada 10s</span>}
           </div>
-          {loading ? <p>Carregando fila…</p> : tasks.length === 0 ? (
-            <p>Nenhuma tarefa de {meta.label} ainda. Crie a primeira acima.</p>
-          ) : (
+          {(
             <ul className="rows">
-              {tasks.map((task) => (
+              {tasks.filter((t) => RUNNING_TASK_STATUSES.includes(t.status)).map((task) => (
                 <li key={task.id} className="row">
                   <span>
                     <strong>{task.niche ?? "sem nicho"}</strong>
@@ -353,70 +381,50 @@ export function SearchModule() {
             </ul>
           )}
         </section>
+        )}
 
+        {batches.length > 0 && (
         <section className="card" aria-labelledby={`lote-${source}`}>
-          <h2 id={`lote-${source}`}>Lote aguardando aprovação — {meta.label}</h2>
-          {loading ? <p>Carregando lotes…</p> : batches.length === 0 ? (
-            <p>Nenhum lote de {meta.label} aguardando aprovação. Quando a busca terminar, os leads aparecem aqui para você aprovar o lote inteiro.</p>
-          ) : batches.map((entry) => {
-            const batch = data.batches.find((b) => b.id === entry.batchId);
+          <h2 id={`lote-${source}`}>Aprovar só {meta.label}</h2>
+          <p className="note">Ou aprove todas as fontes de uma vez no card do topo da tela.</p>
+          {batches.map((entry) => {
             const leads = pendingByBatch.get(entry.batchId) ?? [];
             const sourceLeads = leads.filter((l) => l.source === source);
-            const otherLeads = leads.filter((l) => l.source !== source);
-            const running = batchHasRunningTask(data.tasks, entry.batchId);
-            const batchTasks = data.tasks.filter((t) => t.batchId === entry.batchId && t.source === source);
-            const summary = [...new Set(batchTasks.map((t) => `${t.niche ?? ""} em ${t.city ?? ""}`.trim()))].join(" · ");
+            const otherCount = leads.length - sourceLeads.length;
+            const running = batchSourceRunning(data.tasks, entry.batchId, source);
             return (
               <div key={entry.batchId} style={{ marginBottom: 24 }}>
-                <h3>
-                  Lote de {batch ? formatDateTime(batch.createdAt) : "busca"}
-                  {summary ? ` — ${summary}` : ""}{" "}
-                  <span className="badge">{running ? "Fonte em execução" : STATUS_LABELS[batch?.status ?? "aguardando_aprovacao"]}</span>
-                </h3>
-                {sourceLeads.length === 0 ? (
-                  <p className="note">{running ? "Busca ainda rodando; os leads aparecem aqui ao terminar." : `Nenhum lead de ${meta.label} aguardando neste lote.`}</p>
-                ) : (
-                  <ul className="rows">{sourceLeads.map(leadRow)}</ul>
-                )}
-                {otherLeads.length > 0 && (
-                  <>
-                    <p className="note">
-                      Este lote também tem {otherLeads.length} lead(s) de outras fontes
-                      ({[...new Set(otherLeads.map((l) => SOURCE_LABELS[l.source] ?? l.source))].join(", ")}).
-                      Aprovar ou descartar vale para o lote inteiro.
-                    </p>
-                    <Accordion inline title={`Ver leads das outras fontes (${otherLeads.length})`}>
-                      <ul className="rows">{otherLeads.map(leadRow)}</ul>
-                    </Accordion>
-                  </>
+                <ul className="rows">{sourceLeads.map(leadRow)}</ul>
+                {otherCount > 0 && (
+                  <p className="note">Este lote tem mais {otherCount} lead(s) de outras fontes, que seguem aguardando.</p>
                 )}
                 <div className="actions">
                   <button
                     type="button" className="btn btn-secondary"
-                    disabled={running || leads.length === 0 || busy !== null}
-                    onClick={() => void approve(entry.batchId)}
+                    disabled={running || sourceLeads.length === 0 || busy !== null}
+                    onClick={() => void approveSource(entry.batchId, source)}
                   >
-                    {busy === `approve-${entry.batchId}` ? "Aprovando…" : `Aprovar lote inteiro (${leads.length})`}
+                    {busy === `approve-${entry.batchId}-${source}` ? "Aprovando…" : `Aprovar só ${meta.label} (${sourceLeads.length})`}
                   </button>
                   <button
                     type="button" className="btn btn-ghost"
                     disabled={running || busy !== null}
-                    onClick={() => void discard(entry.batchId)}
+                    onClick={() => void discardSource(entry.batchId, source)}
                   >
-                    {busy === `discard-${entry.batchId}` ? "Descartando…" : "Descartar lote"}
+                    {busy === `discard-${entry.batchId}-${source}` ? "Descartando…" : `Descartar só ${meta.label}`}
                   </button>
                 </div>
-                {running && <p className="note">Aprovação bloqueada enquanto houver fonte na fila ou em execução.</p>}
+                {running && <p className="note">{meta.label} ainda está rodando; aprove quando terminar.</p>}
               </div>
             );
           })}
           {orphanCount > 0 && (
             <p className="note">
-              {orphanCount} lead(s) de {meta.label} aguardando aprovação sem lote vinculado — não entram
-              pela aprovação de lote; trate em Leads e CRM.
+              {orphanCount} lead(s) de {meta.label} aguardando aprovação sem lote vinculado — trate em Leads e CRM.
             </p>
           )}
         </section>
+        )}
       </div>
     );
   }
@@ -589,6 +597,49 @@ export function SearchModule() {
       )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {pendingBatchCards(data.tasks, data.batches, data.pendingLeads).map((card) => {
+        const today = todayInSaoPaulo();
+        const cardDay = card.createdAt
+          ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(card.createdAt))
+          : null;
+        return (
+          <section key={card.batchId} className="card" aria-label="Lote aguardando aprovação">
+            <h2>
+              {cardDay === today ? "Busca de hoje" : `Busca de ${card.createdAt ? formatDateTime(card.createdAt) : ""}`}
+              {card.niches.length ? ` — ${card.niches.join(", ")}` : ""}
+              {card.region ? ` · ${card.region}` : ""}
+            </h2>
+            <p className="note">
+              {card.total} lead(s) aguardando aprovação:{" "}
+              {card.countsBySource.map((c) => `${SOURCE_LABELS[c.source]} ${c.count}${c.running ? " (rodando)" : ""}`).join(" · ")}.
+              Aprovado entra como frio em Leads/Puxar leads.
+            </p>
+            <div className="actions">
+              <button
+                type="button" className="btn btn-primary"
+                disabled={!card.canApproveAll || busy !== null}
+                onClick={() => void approve(card.batchId)}
+              >
+                {busy === `approve-${card.batchId}` ? "Aprovando…" : `Aprovar lote (${card.total})`}
+              </button>
+              <button
+                type="button" className="btn btn-ghost"
+                disabled={!card.canApproveAll || busy !== null}
+                onClick={() => void discard(card.batchId)}
+              >
+                {busy === `discard-${card.batchId}` ? "Descartando…" : "Descartar"}
+              </button>
+            </div>
+            {!card.canApproveAll && (
+              <p className="note">
+                Ainda buscando em {card.runningSources.map((x) => SOURCE_LABELS[x]).join(", ")}.
+                Para aprovar tudo de uma vez, espere terminar — ou aprove a fonte pronta na aba dela.
+              </p>
+            )}
+          </section>
+        );
+      })}
 
       <div
         role="tablist" aria-label="Fontes de busca"

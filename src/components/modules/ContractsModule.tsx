@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   contractBreakdown, DOMAIN_OPTIONS, domainPricing,
   generateContractMarkdown, validateContract, type ContractItem,
@@ -62,7 +62,16 @@ export function ContractsModule() {
     products: [], movements: [], units: [],
   });
 
-  const [leadId, setLeadId] = useState("");
+  // Vindo de Leads ("Fechou contrato"): /contratos?lead=<id> já seleciona
+  // o lead com todas as informações para gerar o contrato.
+  const search = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.search,
+    () => "",
+  );
+  const deepLeadId = new URLSearchParams(search).get("lead") ?? "";
+  const [leadChoice, setLeadId] = useState<string | null>(null);
+  const leadId = leadChoice ?? deepLeadId;
   const [services, setServices] = useState<ServiceLine[]>([{ name: SERVICES[0], amount: 0 }]);
   const [itemLines, setItemLines] = useState<Record<string, ItemLine>>({});
   const [domainYears, setDomainYears] = useState(1);
@@ -218,6 +227,20 @@ export function ContractsModule() {
           a cobrança no Financeiro, baixa o estoque e enfileira a planilha.
         </p>
       </header>
+      {lead && (
+        <section className="card" aria-label="Lead selecionado para o contrato">
+          <div className="card-head">
+            <h2>{lead.companyName}</h2>
+            <span className="badge">{STATUS_LABELS[lead.status] ?? lead.status}</span>
+          </div>
+          <p className="note">
+            {[lead.niche, [lead.city, lead.state].filter(Boolean).join("/"), lead.phone, lead.email]
+              .filter(Boolean).join(" · ")}
+            {" "}— confira serviços, valor e pagamento abaixo e gere o contrato.
+            Ao gerar, o lead vai para a aba Fechou contrato e a planilha sincroniza na hora.
+          </p>
+        </section>
+      )}
 
       {state.loading && <p className="loading-note" role="status">Carregando…</p>}
       {!state.loading && !state.configured && (

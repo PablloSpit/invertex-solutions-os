@@ -135,6 +135,15 @@ pré-pronta usa só dado real, nunca inventado): `otherLinks.avaliacoes` e
 `otherLinks.nota` (Google Maps), `otherLinks.seguidores` e
 `otherLinks.link_na_bio` (true/false) nas fontes sociais.
 
+**Dossiê para criação do site** (fechou contrato, o Studio monta o dossiê
+automático do contrato + origem): registrar também, só quando existir de
+verdade no perfil — Google Maps: `otherLinks.google_maps_url`,
+`otherLinks.horario`, `otherLinks.fotos` (quantidade) e `problemas`;
+Instagram/Threads/Facebook: `otherLinks.bio`, `otherLinks.logo_url`,
+`otherLinks.cores` (lista das cores predominantes do perfil/logo) e
+`otherLinks.imagens` (URLs públicas de imagens do perfil). Sem dado real,
+não registrar — o Studio lista como pendência para coletar com o cliente.
+
 ## Otimização Buscar (perfil do Google mal cuidado)
 
 Tarefa com `filters.otimizacao_google = true` é da aba **Otimização
