@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { materializeScheduledSearches } from "@/lib/server/scheduledSearches";
+import { notifyDueFollowUps } from "@/lib/server/pushNotifications";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function authorized(request: Request): boolean {
@@ -14,7 +15,10 @@ function authorized(request: Request): boolean {
 async function handle(request: Request) {
   if (!authorized(request)) return NextResponse.json({ ok:false, error:"Segredo interno ausente ou inválido." }, { status:401 });
   const result = await materializeScheduledSearches();
-  return NextResponse.json(result, { status: result.status });
+  // Mesmo cron diário (07h SP): pergunta "cliente X respondeu?" dos
+  // follow-ups vencidos. Falha de push não derruba a busca programada.
+  const followUps = await notifyDueFollowUps().catch(() => null);
+  return NextResponse.json({ ...result, followUps }, { status: result.status });
 }
 export async function GET(request: Request) { return handle(request); }
 export async function POST(request: Request) { return handle(request); }
