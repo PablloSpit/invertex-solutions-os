@@ -22,6 +22,8 @@ export interface ProjectBrief {
   security?: string;
   checklist?: { label: string; status: string }[];
   references?: { niche: string; repoUrl: string; license: string }[];
+  /** Dossiê automático do contrato/origem do lead (studio-dossier). */
+  dossier?: string;
 }
 
 export interface MarkdownVersion {
@@ -128,6 +130,9 @@ export function generateProjectMarkdown(brief: ProjectBrief): Result<string> {
     "## 4. Dados comerciais aprovados",
     brief.approvedData || "[nenhum dado real aprovado ainda — usar dados fictícios rotulados no demonstrativo]",
     "",
+    ...(brief.dossier
+      ? ["## 4.1 Dossiê do contrato e da origem do lead", brief.dossier, ""]
+      : []),
     "## 5. Identidade visual e paleta de cores",
     brief.visualIdentity || "[definir com o cliente]",
     `- Paleta: ${brief.colorPalette || "[definir]"}`,
@@ -291,6 +296,10 @@ export interface StudioLeadRow {
   id: string; company_name: string; niche: string | null; city: string | null;
   state: string | null; phone: string | null; email: string | null;
   instagram_url: string | null; status: string;
+  /** Origem e snapshot da busca, para o dossiê de criação do site. */
+  source?: string | null; address?: string | null; website?: string | null;
+  other_links?: Record<string, unknown> | null;
+  pain?: string | null; notes?: string | null;
 }
 export interface StudioClientRow {
   id: string; lead_id: string | null; company_name: string; email: string | null;
@@ -300,6 +309,8 @@ export interface StudioContractRow {
   id: string; lead_id: string | null; client_id: string | null;
   services: { name: string; amount: number }[] | null; total_amount: number | null;
   status: string; city: string | null; created_at: string;
+  payment_method?: string | null; installments?: number | null;
+  deadline?: string | null; terms?: string | null; domain_years?: number | null;
 }
 export interface StudioPaymentRow {
   id: string; project_id: string | null; client_id: string | null;
