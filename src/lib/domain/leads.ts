@@ -377,3 +377,33 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
         assignedTo: null, claimedAt: null, eventType: "never_contact" });
   }
 }
+
+/** Enviado aguardando retorno: mensagem registrada, ainda sem resposta. */
+export function isAwaitingReturnLead(lead: Pick<Lead, "status">): boolean {
+  return lead.status === "enviado";
+}
+
+/** Aba Enviados: follow-up mais próximo primeiro; sem data vai para o fim. */
+export function awaitingReturnLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[]): T[] {
+  return leads.filter(isAwaitingReturnLead).sort((a, b) => {
+    const ka = a.nextContactAt ?? a.lastContactAt ?? "9999";
+    const kb = b.nextContactAt ?? b.lastContactAt ?? "9999";
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+export type FollowUpState = "vencido" | "hoje" | "proximo" | "sem_data";
+
+/** Estado do follow-up de 2 dias pelo dia em America/Sao_Paulo. */
+export function followUpState(lead: Pick<Lead, "nextContactAt">, nowIso: string): FollowUpState {
+  if (!lead.nextContactAt) return "sem_data";
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+  const due = fmt.format(new Date(lead.nextContactAt));
+  const today = fmt.format(new Date(nowIso));
+  return due < today ? "vencido" : due === today ? "hoje" : "proximo";
+}
+
+/** Não chamado apagável em massa: frio, zero tentativas, sem contato. */
+export function isColdNotCalledLead(lead: Pick<Lead, "status" | "attempts" | "lastContactAt">): boolean {
+  return lead.status === "frio" && lead.attempts === 0 && !lead.lastContactAt;
+}
