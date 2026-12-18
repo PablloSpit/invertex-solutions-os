@@ -312,8 +312,11 @@ export function renderTemplate(
 }
 
 export type LeadAction =
-  | "marcar_enviado" | "respondeu" | "interessado"
+  | "marcar_enviado" | "respondeu" | "nao_respondeu" | "interessado"
   | "sem_interesse" | "nao_quis" | "nunca_abordar" | "reativar";
+
+/** Tentativas de contato sem resposta antes de entrar no ciclo de recusas. */
+export const MAX_NO_REPLY_ATTEMPTS = 3;
 
 export interface LeadActionPatch {
   status: LeadStatus;
@@ -353,6 +356,27 @@ export function leadActionPatch(lead: Lead, action: LeadAction, nowIso: string):
       return ok({ ...base, status: "respondeu", nextContactAt: addDays(nowIso, 2), eventType: "replied" });
     case "interessado":
       return ok({ ...base, status: "interessado", nextContactAt: addDays(nowIso, 2), eventType: "interested" });
+    case "nao_respondeu": {
+      // "Cliente não respondeu" (Pabllo 2026-12-18): só faz sentido após o
+      // envio, aguardando retorno. Tentativas 1ª/2ª: volta morno para a
+      // fila de quem chamou, novo follow-up em 2 dias para tentar de novo
+      // (envio continua manual). Na 3ª tentativa sem resposta entra no
+      // processo de recusas já definido: conta recusa, reativação em 60
+      // dias na 1ª/2ª e bloqueio permanente na 3ª.
+      if (lead.status !== "enviado") {
+        return err("Não respondeu só pode ser marcado em lead enviado, aguardando retorno.");
+      }
+      if (lead.attempts >= MAX_NO_REPLY_ATTEMPTS) {
+        const refused = registerRefusal(lead, nowIso);
+        return ok({ ...base, status: refused.status,
+          nextContactAt: refused.nextContactAt ?? null,
+          assignedTo: null, claimedAt: null,
+          refusalCount: refused.refusalCount ?? base.refusalCount + 1,
+          lastRefusalAt: nowIso,
+          eventType: refused.status === "bloqueado" ? "no_reply_blocked" : "no_reply_refused" });
+      }
+      return ok({ ...base, status: "morno", nextContactAt: addDays(nowIso, 2), eventType: "no_reply" });
+    }
     case "sem_interesse":
     case "nao_quis": {
       // "Cliente não quis": conta recusa; 1ª/2ª reativa em 60 dias, 3ª bloqueia.
