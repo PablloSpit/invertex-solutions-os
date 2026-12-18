@@ -84,7 +84,7 @@ export function createStudioData(client: SupabaseClient | null = createClient())
         await Promise.all([
           (async (): Promise<ModuleResult<StudioLeadRow[]>> => {
             const { data, error } = await client.from("leads")
-              .select("id,company_name,niche,city,state,phone,email,instagram_url,status")
+              .select("id,company_name,niche,city,state,phone,email,instagram_url,status,source,address,website,other_links,pain,notes")
               .in("status", ["interessado", "em_negociacao", "fechado"])
               .order("company_name").limit(1000);
             if (error) return fail([], error.message);
@@ -93,7 +93,7 @@ export function createStudioData(client: SupabaseClient | null = createClient())
           select<StudioClientRow>("clients",
             "id,lead_id,company_name,email,phone,city,state,status"),
           select<StudioContractRow>("contracts",
-            "id,lead_id,client_id,services,total_amount,status,city,created_at"),
+            "id,lead_id,client_id,services,total_amount,status,city,created_at,payment_method,installments,deadline,terms,domain_years"),
           // Pagamento só é visível para papéis financeiros (RLS); para os
           // demais volta vazio e a tela diz "sem pagamento registrado".
           select<StudioPaymentRow>("payments",
@@ -136,12 +136,12 @@ export function createStudioData(client: SupabaseClient | null = createClient())
             : Promise.resolve({ data: null, error: null }),
           row.lead_id
             ? client.from("leads")
-              .select("id,company_name,niche,city,state,phone,email,instagram_url,status")
+              .select("id,company_name,niche,city,state,phone,email,instagram_url,status,source,address,website,other_links,pain,notes")
               .eq("id", row.lead_id).maybeSingle()
             : Promise.resolve({ data: null, error: null }),
           row.contract_id
             ? client.from("contracts")
-              .select("id,lead_id,client_id,services,total_amount,status,city,created_at")
+              .select("id,lead_id,client_id,services,total_amount,status,city,created_at,payment_method,installments,deadline,terms,domain_years")
               .eq("id", row.contract_id).maybeSingle()
             : Promise.resolve({ data: null, error: null }),
           (async () => {
