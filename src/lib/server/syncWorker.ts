@@ -233,6 +233,28 @@ async function syncLeadToSheet(sheets: SheetsTransport, state: SheetLeadState): 
 }
 
 
+/** Remove o lead apagado de todas as abas da CRM (de baixo para cima). */
+async function deleteLeadFromSheet(sheets: SheetsTransport, job: SyncJobRow): Promise<void> {
+  const externalId = typeof job.payload?.external_lead_id === "string" && job.payload.external_lead_id
+    ? job.payload.external_lead_id : job.entity_id;
+  const tabs = await sheets.readTabs(CRM_TABS);
+  for (const tab of CRM_TABS) {
+    const values = [...(tabs.get(tab) ?? [])];
+    // Pode haver cópias duplicadas: coleta todos os índices e remove
+    // da última para a primeira, sem deslocar os demais.
+    const indices: number[] = [];
+    for (;;) {
+      const hit = findLeadRow(values, externalId);
+      if (!hit) break;
+      indices.push(hit.rowIndex + indices.length); // índice original na planilha
+      values.splice(hit.rowIndex, 1);
+    }
+    for (const rowIndex of indices.sort((a, b) => b - a)) {
+      await sheets.deleteRow(tab, rowIndex);
+    }
+  }
+}
+
 /**
  * Executa specs de aba numa planilha: garante aba/cabeçalho, lê o estado
  * atual e faz upsert por chave estável (edita ou acrescenta; nunca apaga
@@ -530,7 +552,9 @@ export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncPr
   for (const job of jobs) {
     try {
       let outcome: "done" | "skipped" = "done";
-      if (job.entity === "lead") {
+      if (job.entity === "lead" && (job.operation === "delete" || job.payload?.event_type === "deleted_cold")) {
+        await deleteLeadFromSheet(sheets, job);
+      } else if (job.entity === "lead") {
         const state = await loadLeadState(db, job);
         outcome = await syncLeadToSheet(sheets, state);
       } else if (job.entity === "contract") {
