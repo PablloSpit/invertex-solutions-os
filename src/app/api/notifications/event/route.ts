@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { notifyLeadStatus, notifySale } from "@/lib/server/pushNotifications";
+import { notifyDueFollowUps, notifyLeadStatus, notifySale } from "@/lib/server/pushNotifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
  * ação: a resposta diz quantos aparelhos receberam ou o motivo.
  *
  * Body: { type: "venda", contractId } |
- *       { type: "lead", leadId, status: "respondeu" | "interessado" }
+ *       { type: "lead", leadId, status: "respondeu" | "interessado" } |
+ *       { type: "followups" } — follow-ups vencidos (pergunta se respondeu)
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
   if (body.type === "lead" && body.leadId
     && (body.status === "respondeu" || body.status === "interessado")) {
     const result = await notifyLeadStatus(body.leadId, body.status);
+    return NextResponse.json({ ok: true, ...result });
+  }
+  if (body.type === "followups") {
+    const result = await notifyDueFollowUps();
     return NextResponse.json({ ok: true, ...result });
   }
   return NextResponse.json({ ok: false, error: "Evento de notificação inválido." }, { status: 400 });
