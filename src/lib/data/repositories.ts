@@ -274,6 +274,24 @@ export function createRepositories(client: SupabaseClient | null) {
       return { data: (data ?? []).map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })), configured: true };
     },
     claimLead: claimLeadReal,
+    /** Papel do usuário logado (para mostrar ações só de ADM Master). */
+    currentRole: async (): Promise<string | null> => {
+      if (!client) return null;
+      const { data: auth } = await client.auth.getUser();
+      if (!auth.user) return null;
+      const { data } = await client.from("profiles").select("role,status").eq("id", auth.user.id).maybeSingle();
+      return data?.status === "active" ? (data.role as string) : null;
+    },
+    /** Apaga em massa os frios não chamados (RPC só ADM Master). */
+    deleteColdLeads: async (): Promise<{ deleted: number; configured: boolean; error?: string }> => {
+      if (!client) return { deleted: 0, configured: false, error: NOT_CONFIGURED };
+      const { data, error } = await client.rpc("delete_cold_leads");
+      if (error) return { deleted: 0, configured: true, error: error.message };
+      if (typeof window !== "undefined") {
+        void fetch("/api/sync/kick", { method: "POST", keepalive: true }).catch(() => undefined);
+      }
+      return { deleted: typeof data === "number" ? data : 0, configured: true };
+    },
     applyLeadAction,
     listBatches: () => list<SearchBatch[]>("search_batches", []),
     listSearchTasks: () => list<MuseTask[]>("search_tasks", []),
