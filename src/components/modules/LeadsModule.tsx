@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { awaitingReturnLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
+import { awaitingReturnLeads, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import { createRepositories, type Person } from "@/lib/data/repositories";
@@ -48,10 +48,12 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
-  const [tabChoice, setTab] = useState<"fila" | "enviados" | "puxar" | "todos" | null>(null);
+  const [tabChoice, setTab] = useState<"fila" | "enviados" | "followups" | "puxar" | "todos" | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [deletingCold, setDeletingCold] = useState(false);
   const [confirmingDeleteCold, setConfirmingDeleteCold] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
   // Link direto da notificação de follow-up: /leads?lead=<id>&acao=resposta
   // (lido da URL sem efeito; no servidor vem vazio e hidrata no cliente)
   const search = useSyncExternalStore(
@@ -61,7 +63,7 @@ export function LeadsModule() {
   );
   const deepParams = new URLSearchParams(search);
   const deepLeadId = deepParams.get("acao") === "resposta" ? deepParams.get("lead") : null;
-  const tab = tabChoice ?? (deepLeadId ? "enviados" : "fila");
+  const tab = tabChoice ?? (deepLeadId ? "followups" : "fila");
   const openLead = openChoice === undefined ? deepLeadId : openChoice;
 
   useEffect(() => {
@@ -207,8 +209,8 @@ export function LeadsModule() {
   const notCalled = leads.filter((l) => l.status === "frio" && l.attempts === 0).length;
   const sent = leads.filter((l) => l.attempts > 0 || l.status === "enviado").length;
   const awaiting = useMemo(() => awaitingReturnLeads(leads), [leads]);
+  const followUps = useMemo(() => followUpLeads(leads, new Date().toISOString()), [leads]);
   const coldCount = leads.filter(isColdNotCalledLead).length;
-  const followUpsDue = awaiting.filter((l) => ["vencido", "hoje"].includes(followUpState(l, new Date().toISOString()))).length;
 
   async function runDeleteCold() {
     setDeletingCold(true); setFeedback(null);
@@ -222,6 +224,19 @@ export function LeadsModule() {
         reload();
       }
     } finally { setDeletingCold(false); }
+  }
+
+  async function runDeleteAll() {
+    setDeletingAll(true); setFeedback(null);
+    try {
+      const result = await createRepositories(createClient()).deleteAllLeads();
+      if (result.error) setFeedback({ kind: "error", text: `Não limpou: ${result.error}` });
+      else {
+        setConfirmingDeleteAll(false);
+        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) apagado(s). Sistema e planilha zerados de leads.` });
+        reload();
+      }
+    } finally { setDeletingAll(false); }
   }
 
   const filtersActive = query.trim() !== "" || status !== "todos" || source !== "todas";
@@ -471,6 +486,31 @@ export function LeadsModule() {
             </section>
           )}
 
+          {role === "admin_master" && leads.length > 0 && (
+            <section className="card" aria-label="Limpar todos os leads">
+              <div className="card-head"><h2>Limpar todos os leads</h2><span className="badge">{leads.length} lead(s) no total</span></div>
+              <p className="note">Apaga todos os leads do sistema e da planilha, inclusive enviados. Só ADM Master.</p>
+              {!confirmingDeleteAll ? (
+                <button type="button" className="btn btn-ghost btn-danger" disabled={deletingAll || busy !== null}
+                  onClick={() => setConfirmingDeleteAll(true)}>
+                  {`Limpar todos os ${leads.length} lead(s)`}
+                </button>
+              ) : (
+                <>
+                  <p className="alert alert-warn" role="alert">
+                    {`Apagar TODOS os ${leads.length} lead(s), inclusive enviados, do sistema e da planilha? Fica 100% limpo, sem informação de nenhum cliente. Essa exclusão não tem volta.`}
+                  </p>
+                  <span className="actions">
+                    <button type="button" className="btn btn-ghost btn-danger" disabled={deletingAll || busy !== null} onClick={runDeleteAll}>
+                      {deletingAll ? "Apagando…" : `Confirmar limpeza total de ${leads.length} lead(s)`}
+                    </button>
+                    <button type="button" className="btn btn-ghost" disabled={deletingAll} onClick={() => setConfirmingDeleteAll(false)}>Cancelar</button>
+                  </span>
+                </>
+              )}
+            </section>
+          )}
+
           <div className="tabs" role="tablist" aria-label="Leads">
             <button type="button" role="tab" aria-selected={tab === "fila"}
               className={`tab${tab === "fila" ? " active" : ""}`} onClick={() => setTab("fila")}>
@@ -478,6 +518,9 @@ export function LeadsModule() {
             <button type="button" role="tab" aria-selected={tab === "enviados"}
               className={`tab${tab === "enviados" ? " active" : ""}`} onClick={() => setTab("enviados")}>
               Enviados / aguardando retorno <span className="tab-count">{awaiting.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "followups"}
+              className={`tab${tab === "followups" ? " active" : ""}`} onClick={() => setTab("followups")}>
+              Follow-ups <span className="tab-count">{followUps.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === "puxar"}
               className={`tab${tab === "puxar" ? " active" : ""}`} onClick={() => setTab("puxar")}>
               Puxar leads <span className="tab-count">{pullAvailable}</span></button>
@@ -511,9 +554,9 @@ export function LeadsModule() {
               <section className="card" aria-label="Enviados aguardando retorno">
                 <div className="card-head">
                   <h2>Enviados / aguardando retorno</h2>
-                  <span className="badge">{awaiting.length} aguardando · {followUpsDue} follow-up(s) vencido(s)/hoje</span>
+                  <span className="badge">{awaiting.length} aguardando dentro dos 2 dias</span>
                 </div>
-                <p className="note">Mensagem já enviada, esperando resposta. Follow-up em 2 dias do envio; toque no lead para marcar respondeu, interessado ou não quis.</p>
+                <p className="note">Mensagem já enviada, esperando resposta. Depois de 2 dias sem retorno, o lead sai daqui e entra na aba Follow-ups.</p>
                 <ul className="lead-list">{awaiting.map(renderLeadItem)}</ul>
               </section>
             ) : (
@@ -521,6 +564,25 @@ export function LeadsModule() {
                 <div className="empty-line" aria-hidden="true" />
                 <h2>Ninguém aguardando retorno</h2>
                 <p>Quando você marcar “Marcar enviado”, o lead sai da fila e aparece aqui até responder.</p>
+              </section>
+            )
+          )}
+
+          {tab === "followups" && (
+            followUps.length > 0 ? (
+              <section className="card" aria-label="Follow-ups">
+                <div className="card-head">
+                  <h2>Follow-ups</h2>
+                  <span className="badge">{followUps.length} para retomar</span>
+                </div>
+                <p className="note">Passaram 2 dias do envio sem retorno registrado. Toque no lead e marque respondeu, não respondeu, interessado ou não quis.</p>
+                <ul className="lead-list">{followUps.map(renderLeadItem)}</ul>
+              </section>
+            ) : (
+              <section className="empty-state">
+                <div className="empty-line" aria-hidden="true" />
+                <h2>Nenhum follow-up agora</h2>
+                <p>Quando um enviado completar 2 dias sem retorno, ele aparece só aqui.</p>
               </section>
             )
           )}
