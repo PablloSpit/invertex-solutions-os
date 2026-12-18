@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { isBlockedLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
+import { awaitingReturnLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import { createRepositories, type Person } from "@/lib/data/repositories";
@@ -48,7 +48,9 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"fila" | "puxar" | "todos">("fila");
+  const [tab, setTab] = useState<"fila" | "enviados" | "puxar" | "todos">("fila");
+  const [role, setRole] = useState<string | null>(null);
+  const [deletingCold, setDeletingCold] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +60,9 @@ export function LeadsModule() {
     });
     currentPersonId(client).then(({ personId }) => {
       if (!cancelled) setMyPersonId(personId);
+    });
+    createRepositories(client).currentRole().then((value) => {
+      if (!cancelled) setRole(value);
     });
     return () => { cancelled = true; };
   }, []);
@@ -80,7 +85,7 @@ export function LeadsModule() {
       } else {
         const labels: Record<string, string> = {
           assumir: "Lead assumido por você. Ninguém mais chama sem combinar.",
-          marcar_enviado: "Envio registrado. Follow-up em 2 dias e sincronização da planilha enfileirada.",
+          marcar_enviado: "Envio registrado: lead foi para a aba Enviados / aguardando retorno, com follow-up em 2 dias.",
           respondeu: "Resposta registrada e sincronização enfileirada.",
           interessado: "Interesse registrado e sincronização enfileirada.",
           sem_interesse: "Recusa registrada. Reativação só após 60 dias; na 3ª recusa o lead é bloqueado.",
@@ -147,7 +152,7 @@ export function LeadsModule() {
     const ids = new Set(pulledIds);
     return leads.filter((lead) =>
       (ids.has(lead.id) || (myPersonId && lead.assignedTo === myPersonId)) &&
-      !isBlockedLead(lead) && lead.status !== "fechado");
+      !isBlockedLead(lead) && lead.status !== "fechado" && lead.status !== "enviado");
   }, [leads, pulledIds, myPersonId]);
 
   const statusCounts = useMemo(() => {
@@ -175,6 +180,25 @@ export function LeadsModule() {
 
   const notCalled = leads.filter((l) => l.status === "frio" && l.attempts === 0).length;
   const sent = leads.filter((l) => l.attempts > 0 || l.status === "enviado").length;
+  const awaiting = useMemo(() => awaitingReturnLeads(leads), [leads]);
+  const coldCount = leads.filter(isColdNotCalledLead).length;
+  const followUpsDue = awaiting.filter((l) => ["vencido", "hoje"].includes(followUpState(l, new Date().toISOString()))).length;
+
+  async function runDeleteCold() {
+    if (!window.confirm(
+      `Apagar ${coldCount} lead(s) frio(s) não chamado(s) do sistema e da planilha? ` +
+      `Os ${sent} já chamado(s)/enviado(s) ficam. Essa exclusão não tem volta.`)) return;
+    setDeletingCold(true); setFeedback(null);
+    try {
+      const result = await createRepositories(createClient()).deleteColdLeads();
+      if (result.error) {
+        setFeedback({ kind: "error", text: `Não apagou: ${result.error}` });
+      } else {
+        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) frio(s) apagado(s) do sistema; remoção da planilha enfileirada. Chamados/enviados mantidos.` });
+        reload();
+      }
+    } finally { setDeletingCold(false); }
+  }
 
   const filtersActive = query.trim() !== "" || status !== "todos" || source !== "todas";
   const clearFilters = () => { setQuery(""); setStatus("todos"); setSource("todas"); };
@@ -222,6 +246,14 @@ export function LeadsModule() {
               {otimizacao && <span className="badge">Otimização</span>}
               {nfc && <span className="badge">NFC</span>}
               <StatusBadge status={lead.status} />
+              {lead.status === "enviado" && (() => {
+                const state = followUpState(lead, new Date().toISOString());
+                const label = state === "vencido" ? `Follow-up vencido (${dateBR(lead.nextContactAt)})`
+                  : state === "hoje" ? "Follow-up hoje"
+                  : state === "proximo" ? `Follow-up em ${dateBR(lead.nextContactAt)}`
+                  : "Follow-up em 2 dias";
+                return <span className={`badge${state === "vencido" ? " badge-danger" : state === "hoje" ? " badge-warn" : ""}`}>{label}</span>;
+              })()}
               {reservation && <span className="badge badge-warn">Reservado</span>}
             </span>
             <Chevron />
@@ -353,10 +385,24 @@ export function LeadsModule() {
             <article className="card metric-card"><p className="metric-label">Mostrando no filtro</p><p className="metric-value">{filtered.length}</p><p className="metric-hint">na lista abaixo</p></article>
           </section>
 
+          {role === "admin_master" && coldCount > 0 && (
+            <section className="card" aria-label="Apagar leads frios">
+              <div className="card-head"><h2>Limpeza de frios</h2><span className="badge">{coldCount} não chamado(s)</span></div>
+              <p className="note">Apaga em massa só os frios nunca chamados, do sistema e da planilha. Chamados/enviados ficam.</p>
+              <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
+                onClick={runDeleteCold}>
+                {deletingCold ? "Apagando…" : `Apagar ${coldCount} lead(s) frio(s) não chamado(s)`}
+              </button>
+            </section>
+          )}
+
           <div className="tabs" role="tablist" aria-label="Leads">
             <button type="button" role="tab" aria-selected={tab === "fila"}
               className={`tab${tab === "fila" ? " active" : ""}`} onClick={() => setTab("fila")}>
               Minha fila <span className="tab-count">{myQueue.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "enviados"}
+              className={`tab${tab === "enviados" ? " active" : ""}`} onClick={() => setTab("enviados")}>
+              Enviados / aguardando retorno <span className="tab-count">{awaiting.length}</span></button>
             <button type="button" role="tab" aria-selected={tab === "puxar"}
               className={`tab${tab === "puxar" ? " active" : ""}`} onClick={() => setTab("puxar")}>
               Puxar leads <span className="tab-count">{pullAvailable}</span></button>
@@ -381,6 +427,25 @@ export function LeadsModule() {
                 <h2>Sua fila está vazia</h2>
                 <p>Puxe leads não chamados na aba Puxar leads e eles entram aqui, já assumidos por você.</p>
                 <button type="button" className="btn btn-primary" onClick={() => setTab("puxar")}>Puxar leads</button>
+              </section>
+            )
+          )}
+
+          {tab === "enviados" && (
+            awaiting.length > 0 ? (
+              <section className="card" aria-label="Enviados aguardando retorno">
+                <div className="card-head">
+                  <h2>Enviados / aguardando retorno</h2>
+                  <span className="badge">{awaiting.length} aguardando · {followUpsDue} follow-up(s) vencido(s)/hoje</span>
+                </div>
+                <p className="note">Mensagem já enviada, esperando resposta. Follow-up em 2 dias do envio; toque no lead para marcar respondeu, interessado ou não quis.</p>
+                <ul className="lead-list">{awaiting.map(renderLeadItem)}</ul>
+              </section>
+            ) : (
+              <section className="empty-state">
+                <div className="empty-line" aria-hidden="true" />
+                <h2>Ninguém aguardando retorno</h2>
+                <p>Quando você marcar “Marcar enviado”, o lead sai da fila e aparece aqui até responder.</p>
               </section>
             )
           )}
