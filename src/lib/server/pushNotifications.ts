@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
+  followUpDuePayload, leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
   searchReadyPayload, type PushPayload,
 } from "@/lib/domain/notifications";
 import { agentServiceClient } from "./agentAuth";
@@ -258,4 +258,66 @@ export async function notifyFavoriteStopped(
     favorites.map((f) => f.profile_id), payload,
     pushEventKey(payload, `parou-${(offer?.last_seen_at ?? "").slice(0, 10)}`),
   );
+}
+
+/**
+ * Follow-up vencido (Pabllo 2026-12-18): lead enviado sem resposta com
+ * next_contact_at vencido gera push perguntando "cliente X respondeu?",
+ * com link direto para as opções. Avisa quem chamou (contacted_by),
+ * senão quem assumiu (assigned_to), senão os ADM Master. Deduplicação
+ * por lead + dia (America/Sao_Paulo): no máximo um aviso por dia por
+ * lead, e de novo no dia seguinte se continuar sem marcação. Chamado
+ * pelo cron diário das 07h e pela rota de eventos ao abrir o app.
+ */
+export async function notifyDueFollowUps(now = new Date()): Promise<{
+  checked: number; notified: number; sent: number; skipped?: string; error?: string;
+}> {
+  const { client, result } = serviceClientOrSkip();
+  if (!client) return { checked: 0, notified: 0, sent: 0, skipped: result?.skipped };
+  try {
+    const { data: leads, error } = await client.from("leads")
+      .select("id,company_name,attempts,next_contact_at,contacted_by,assigned_to")
+      .eq("status", "enviado")
+      .not("next_contact_at", "is", null)
+      .lte("next_contact_at", now.toISOString())
+      .order("next_contact_at", { ascending: true })
+      .limit(50);
+    if (error) return { checked: 0, notified: 0, sent: 0, error: error.message };
+    if (!leads?.length) return { checked: 0, notified: 0, sent: 0, skipped: "Nenhum follow-up vencido." };
+
+    const personIds = [...new Set(leads.flatMap((l) => [l.contacted_by, l.assigned_to]).filter(Boolean))];
+    const profileByPerson = new Map<string, string>();
+    if (personIds.length) {
+      const { data: people } = await client.from("people")
+        .select("id,profile_id").in("id", personIds);
+      for (const person of people ?? []) {
+        if (person.profile_id) profileByPerson.set(person.id, person.profile_id);
+      }
+    }
+    const { data: admins } = await client.from("profiles")
+      .select("id").eq("role", "admin_master").eq("status", "active");
+    const adminIds = (admins ?? []).map((a) => a.id);
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(now);
+
+    let notified = 0;
+    let sent = 0;
+    for (const lead of leads) {
+      const owner = (lead.contacted_by && profileByPerson.get(lead.contacted_by))
+        || (lead.assigned_to && profileByPerson.get(lead.assigned_to));
+      const payload = followUpDuePayload({
+        leadId: lead.id, companyName: lead.company_name, attempts: lead.attempts,
+      });
+      const result = await sendToProfiles(
+        client, owner ? [owner] : adminIds, payload,
+        pushEventKey(payload, today),
+      );
+      if (result.sent > 0) notified += 1;
+      sent += result.sent;
+    }
+    return { checked: leads.length, notified, sent };
+  } catch (error) {
+    return { checked: 0, notified: 0, sent: 0, error: error instanceof Error ? error.message : "Falha ao avisar follow-ups." };
+  }
 }
