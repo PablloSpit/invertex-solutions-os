@@ -407,9 +407,22 @@ export function isAwaitingReturnLead(lead: Pick<Lead, "status">): boolean {
   return lead.status === "enviado";
 }
 
-/** Aba Enviados: follow-up mais próximo primeiro; sem data vai para o fim. */
-export function awaitingReturnLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[]): T[] {
-  return leads.filter(isAwaitingReturnLead).sort((a, b) => {
+/** Follow-up devido: enviado cujo prazo de 2 dias chegou (hoje/vencido). */
+export function isFollowUpLead(lead: Pick<Lead, "status" | "nextContactAt">, nowIso: string): boolean {
+  return isAwaitingReturnLead(lead) && ["vencido", "hoje"].includes(followUpState(lead, nowIso));
+}
+
+/** Aba Follow-ups: só os devidos, mais antigos primeiro. */
+export function followUpLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[], nowIso: string): T[] {
+  return leads.filter((l) => isFollowUpLead(l, nowIso)).sort((a, b) => {
+    const ka = a.nextContactAt ?? "9999"; const kb = b.nextContactAt ?? "9999";
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+/** Aba Enviados: aguardando retorno ainda dentro dos 2 dias (follow-up devido sai daqui). */
+export function awaitingReturnLeads<T extends Pick<Lead, "status" | "nextContactAt" | "lastContactAt">>(leads: T[], nowIso: string = new Date().toISOString()): T[] {
+  return leads.filter((l) => isAwaitingReturnLead(l) && !isFollowUpLead(l, nowIso)).sort((a, b) => {
     const ka = a.nextContactAt ?? a.lastContactAt ?? "9999";
     const kb = b.nextContactAt ?? b.lastContactAt ?? "9999";
     return ka < kb ? -1 : ka > kb ? 1 : 0;
