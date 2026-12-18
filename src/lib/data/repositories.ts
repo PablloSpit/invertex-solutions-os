@@ -292,6 +292,16 @@ export function createRepositories(client: SupabaseClient | null) {
       }
       return { deleted: typeof data === "number" ? data : 0, configured: true };
     },
+    /** Limpa TODOS os leads (RPC só ADM Master), inclusive enviados. */
+    deleteAllLeads: async (): Promise<{ deleted: number; configured: boolean; error?: string }> => {
+      if (!client) return { deleted: 0, configured: false, error: NOT_CONFIGURED };
+      const { data, error } = await client.rpc("delete_all_leads");
+      if (error) return { deleted: 0, configured: true, error: error.message };
+      if (typeof window !== "undefined") {
+        void fetch("/api/sync/kick", { method: "POST", keepalive: true }).catch(() => undefined);
+      }
+      return { deleted: typeof data === "number" ? data : 0, configured: true };
+    },
     applyLeadAction,
     listBatches: () => list<SearchBatch[]>("search_batches", []),
     listSearchTasks: () => list<MuseTask[]>("search_tasks", []),
