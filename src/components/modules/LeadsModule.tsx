@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { awaitingReturnLeads, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
+import { awaitingReturnLeads, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadsByStage, MAX_REFUSALS, type LeadStage } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import { createRepositories, type Person } from "@/lib/data/repositories";
@@ -48,7 +48,8 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
-  const [tabChoice, setTab] = useState<"fila" | "enviados" | "followups" | "puxar" | "todos" | null>(null);
+  type LeadsTab = "fila" | LeadStage | "puxar" | "todos";
+  const [tabChoice, setTab] = useState<LeadsTab | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [deletingCold, setDeletingCold] = useState(false);
   const [confirmingDeleteCold, setConfirmingDeleteCold] = useState(false);
@@ -112,9 +113,9 @@ export function LeadsModule() {
       } else {
         const labels: Record<string, string> = {
           assumir: "Lead assumido por você. Ninguém mais chama sem combinar.",
-          marcar_enviado: "Envio registrado: lead foi para a aba Enviados / aguardando retorno, com follow-up em 2 dias.",
-          respondeu: "Resposta registrada e sincronização enfileirada.",
-          interessado: "Interesse registrado e sincronização enfileirada.",
+          marcar_enviado: "Envio registrado: lead foi para a aba Aguardando resposta, com follow-up em 2 dias, e a planilha foi sincronizada na hora.",
+          respondeu: "Resposta registrada: lead na aba Respondido e planilha sincronizada na hora.",
+          interessado: "Interesse registrado: lead na aba Interessado e planilha sincronizada na hora.",
           sem_interesse: "Recusa registrada. Reativação só após 60 dias; na 3ª recusa o lead é bloqueado.",
           nao_quis: "Recusa registrada. Reativação só após 60 dias; na 3ª recusa o lead é bloqueado.",
           nao_respondeu: "Sem resposta registrado no processo de follow-up/recusas: tentativas 1ª/2ª voltam para a sua fila com novo follow-up em 2 dias; na 3ª sem resposta, reativação só após 60 dias (bloqueio na 3ª recusa).",
@@ -210,6 +211,14 @@ export function LeadsModule() {
   const sent = leads.filter((l) => l.attempts > 0 || l.status === "enviado").length;
   const awaiting = useMemo(() => awaitingReturnLeads(leads), [leads]);
   const followUps = useMemo(() => followUpLeads(leads, new Date().toISOString()), [leads]);
+  const stageLeads = useMemo(() => ({
+    frios: leadsByStage(leads, "frios"),
+    aguardando_resposta: awaiting,
+    respondido: leadsByStage(leads, "respondido"),
+    interessado: leadsByStage(leads, "interessado"),
+    fechou_contrato: leadsByStage(leads, "fechou_contrato"),
+    followups: followUps,
+  }), [leads, awaiting, followUps]);
   const coldCount = leads.filter(isColdNotCalledLead).length;
 
   async function runDeleteCold() {
@@ -351,6 +360,15 @@ export function LeadsModule() {
                       )}
                       <button type="button" className="btn btn-ghost" disabled={busy !== null}
                         onClick={() => runAction(lead, "interessado")}>Interessado</button>
+                      {lead.status !== "fechado" ? (
+                        <a className="btn btn-primary" href={`/contratos?lead=${lead.id}`}>
+                          Fechou contrato
+                        </a>
+                      ) : (
+                        <a className="btn btn-secondary" href={`/contratos?lead=${lead.id}`}>
+                          Ver contrato
+                        </a>
+                      )}
                     </>
                   )}
                   {!isBlockedLead(lead) && isReactivationEligible(lead, new Date().toISOString()) && (
@@ -512,21 +530,21 @@ export function LeadsModule() {
           )}
 
           <div className="tabs" role="tablist" aria-label="Leads">
-            <button type="button" role="tab" aria-selected={tab === "fila"}
-              className={`tab${tab === "fila" ? " active" : ""}`} onClick={() => setTab("fila")}>
-              Minha fila <span className="tab-count">{myQueue.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "enviados"}
-              className={`tab${tab === "enviados" ? " active" : ""}`} onClick={() => setTab("enviados")}>
-              Enviados / aguardando retorno <span className="tab-count">{awaiting.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "followups"}
-              className={`tab${tab === "followups" ? " active" : ""}`} onClick={() => setTab("followups")}>
-              Follow-ups <span className="tab-count">{followUps.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "puxar"}
-              className={`tab${tab === "puxar" ? " active" : ""}`} onClick={() => setTab("puxar")}>
-              Puxar leads <span className="tab-count">{pullAvailable}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "todos"}
-              className={`tab${tab === "todos" ? " active" : ""}`} onClick={() => setTab("todos")}>
-              Todos <span className="tab-count">{leads.length}</span></button>
+            {([
+              ["fila", "Minha fila", myQueue.length],
+              ["frios", "Frios", stageLeads.frios.length],
+              ["aguardando_resposta", "Aguardando resposta", stageLeads.aguardando_resposta.length],
+              ["respondido", "Respondido", stageLeads.respondido.length],
+              ["interessado", "Interessado", stageLeads.interessado.length],
+              ["fechou_contrato", "Fechou contrato", stageLeads.fechou_contrato.length],
+              ["followups", "Follow-ups", stageLeads.followups.length],
+              ["puxar", "Puxar leads", pullAvailable],
+              ["todos", "Todos", leads.length],
+            ] as [LeadsTab, string, number][]).map(([id, label, count]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id}
+                className={`tab${tab === id ? " active" : ""}`} onClick={() => setTab(id)}>
+                {label} <span className="tab-count">{count}</span></button>
+            ))}
           </div>
 
           {tab === "fila" && (
@@ -549,48 +567,38 @@ export function LeadsModule() {
             )
           )}
 
-          {tab === "enviados" && (
-            awaiting.length > 0 ? (
-              <section className="card" aria-label="Enviados aguardando retorno">
-                <div className="card-head">
-                  <h2>Enviados / aguardando retorno</h2>
-                  <span className="badge">{awaiting.length} aguardando dentro dos 2 dias</span>
-                </div>
-                <p className="note">Mensagem já enviada, esperando resposta. Depois de 2 dias sem retorno, o lead sai daqui e entra na aba Follow-ups.</p>
-                <ul className="lead-list">{awaiting.map(renderLeadItem)}</ul>
-              </section>
-            ) : (
-              <section className="empty-state">
-                <div className="empty-line" aria-hidden="true" />
-                <h2>Ninguém aguardando retorno</h2>
-                <p>Quando você marcar “Marcar enviado”, o lead sai da fila e aparece aqui até responder.</p>
-              </section>
-            )
-          )}
-
-          {tab === "followups" && (
-            followUps.length > 0 ? (
-              <section className="card" aria-label="Follow-ups">
-                <div className="card-head">
-                  <h2>Follow-ups</h2>
-                  <span className="badge">{followUps.length} para retomar</span>
-                </div>
-                <p className="note">Passaram 2 dias do envio sem retorno registrado. Toque no lead e marque respondeu, não respondeu, interessado ou não quis.</p>
-                <ul className="lead-list">{followUps.map(renderLeadItem)}</ul>
-              </section>
-            ) : (
-              <section className="empty-state">
-                <div className="empty-line" aria-hidden="true" />
-                <h2>Nenhum follow-up agora</h2>
-                <p>Quando um enviado completar 2 dias sem retorno, ele aparece só aqui.</p>
-              </section>
-            )
-          )}
+          {(["frios", "aguardando_resposta", "respondido", "interessado", "fechou_contrato", "followups"] as LeadStage[])
+            .filter((stage) => tab === stage)
+            .map((stage) => {
+              const list = stageLeads[stage];
+              const meta: Record<LeadStage, { title: string; note: string; empty: string }> = {
+                frios: { title: "Frios", note: "Aprovados no Buscar e ainda não chamados. Puxe na aba Puxar leads para a sua fila.", empty: "Nenhum lead frio. Aprove um lote no Buscar e ele entra aqui." },
+                aguardando_resposta: { title: "Aguardando resposta", note: "Mensagem já enviada, esperando resposta. Depois de 2 dias sem retorno, sai daqui e entra em Follow-ups.", empty: "Ninguém aguardando resposta. Ao marcar enviado, o lead aparece aqui." },
+                respondido: { title: "Respondido", note: "Responderam e estão em conversa. Marque Interessado ou Fechou contrato ao avançar.", empty: "Ninguém respondeu ainda." },
+                interessado: { title: "Interessado", note: "Interesse confirmado. Toque em Fechou contrato para gerar o contrato com as informações do lead.", empty: "Nenhum interessado ainda." },
+                fechou_contrato: { title: "Fechou contrato", note: "Contrato gerado em Contratos, com cliente, projeto e financeiro interligados.", empty: "Nenhum contrato fechado ainda." },
+                followups: { title: "Follow-ups", note: "Passaram 2 dias do envio sem retorno. Marque respondeu, não respondeu, interessado ou não quis.", empty: "Nenhum follow-up agora. Quando um enviado completar 2 dias, ele aparece só aqui." },
+              };
+              const m = meta[stage];
+              return list.length > 0 ? (
+                <section key={stage} className="card" aria-label={m.title}>
+                  <div className="card-head"><h2>{m.title}</h2><span className="badge">{list.length} lead(s)</span></div>
+                  <p className="note">{m.note}</p>
+                  <ul className="lead-list">{list.map(renderLeadItem)}</ul>
+                </section>
+              ) : (
+                <section key={stage} className="empty-state">
+                  <div className="empty-line" aria-hidden="true" />
+                  <h2>{m.title}: nenhum lead</h2>
+                  <p>{m.empty}</p>
+                </section>
+              );
+            })}
 
           {tab === "puxar" && (
-          <section className="card" aria-label="Puxar leads não chamados">
-            <div className="card-head"><h2>Puxar leads não chamados</h2><span className="badge">{pullAvailable} disponíveis</span></div>
-            <p className="note">Puxa do CRM para a sua fila, já assumidos por você. Não cria busca nova nem interfere no Buscar.</p>
+          <section className="card" aria-label="Puxar leads">
+            <div className="card-head"><h2>Puxar leads</h2><span className="badge">{pullAvailable} disponíveis</span></div>
+            <p className="note">Puxa do CRM para a sua fila, já assumidos por você: frios não chamados e follow-ups vencidos há mais de 24h sem novo contato (esses vêm primeiro). Não cria busca nova nem interfere no Buscar.</p>
             <div className="form-grid">
               <fieldset className="field">
                 <legend>Quantos leads puxar</legend>
@@ -613,13 +621,13 @@ export function LeadsModule() {
                 <select value={pullNiche} onChange={(e) => setPullNiche(e.target.value)}>
                   <option value={PULL_ALL_NICHES}>Todos (aleatório)</option>
                   {nicheOptions.map(({ niche, available }) => (
-                    <option key={niche} value={niche}>{niche} ({available} não chamados)</option>
+                    <option key={niche} value={niche}>{niche} ({available} disponíveis)</option>
                   ))}
                 </select>
               </label>
             </div>
             <p className="note">
-              {pullAvailable} lead(s) não chamado(s) disponível(is)
+              {pullAvailable} lead(s) disponível(is) para puxar
               {pullNiche === PULL_ALL_NICHES ? " em todos os nichos" : ` em ${pullNiche}`}.
               Se pedir mais do que houver, puxo o que houver e aviso quantos vieram.
             </p>
@@ -630,8 +638,9 @@ export function LeadsModule() {
             </button>
             <Accordion inline title="Como funciona a reserva">
               <p className="note">
-                Diferente do Buscar: aqui você puxa leads que já estão no CRM e ainda não foram
-                chamados, direto para a sua fila de prospecção. Não cria busca nova e não interfere
+                Diferente do Buscar: aqui você puxa leads que já estão no CRM — frios ainda não
+                chamados e follow-ups vencidos há mais de 24h sem novo contato — direto para a
+                sua fila de prospecção. Não cria busca nova e não interfere
                 no Buscar (até 30 por fonte). Cada um puxa para si, com a própria conta.
                 Lead assumido por outra pessoa só é puxado se a reserva vencer: ela dura
                 até a meia-noite do dia em que puxou; virou o dia e não chamou, volta
