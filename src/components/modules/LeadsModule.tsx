@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { awaitingReturnLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, MAX_REFUSALS } from "@/lib/domain/leads";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
@@ -38,7 +38,7 @@ export function LeadsModule() {
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
   const [preview, setPreview] = useState<string | null>(null);
-  const [openLead, setOpenLead] = useState<string | null>(null);
+  const [openChoice, setOpenLead] = useState<string | null | undefined>(undefined);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -48,9 +48,21 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"fila" | "enviados" | "puxar" | "todos">("fila");
+  const [tabChoice, setTab] = useState<"fila" | "enviados" | "puxar" | "todos" | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [deletingCold, setDeletingCold] = useState(false);
+  const [confirmingDeleteCold, setConfirmingDeleteCold] = useState(false);
+  // Link direto da notificação de follow-up: /leads?lead=<id>&acao=resposta
+  // (lido da URL sem efeito; no servidor vem vazio e hidrata no cliente)
+  const search = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.search,
+    () => "",
+  );
+  const deepParams = new URLSearchParams(search);
+  const deepLeadId = deepParams.get("acao") === "resposta" ? deepParams.get("lead") : null;
+  const tab = tabChoice ?? (deepLeadId ? "enviados" : "fila");
+  const openLead = openChoice === undefined ? deepLeadId : openChoice;
 
   useEffect(() => {
     let cancelled = false;
@@ -64,8 +76,21 @@ export function LeadsModule() {
     createRepositories(client).currentRole().then((value) => {
       if (!cancelled) setRole(value);
     });
+    // Rede de segurança do cron das 07h: ao abrir Leads, o servidor
+    // confere follow-ups vencidos e pergunta "cliente X respondeu?"
+    // (deduplicado por dia no servidor; falha não bloqueia a tela).
+    void fetch("/api/notifications/event", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "followups" }), keepalive: true,
+    }).catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!deepLeadId || loading) return;
+    document.getElementById(`lead-${deepLeadId}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [deepLeadId, loading]);
 
   const personName = (id?: string | null) =>
     id ? people.find((person) => person.id === id)?.fullName ?? "outra pessoa" : null;
@@ -90,6 +115,7 @@ export function LeadsModule() {
           interessado: "Interesse registrado e sincronização enfileirada.",
           sem_interesse: "Recusa registrada. Reativação só após 60 dias; na 3ª recusa o lead é bloqueado.",
           nao_quis: "Recusa registrada. Reativação só após 60 dias; na 3ª recusa o lead é bloqueado.",
+          nao_respondeu: "Sem resposta registrado no processo de follow-up/recusas: tentativas 1ª/2ª voltam para a sua fila com novo follow-up em 2 dias; na 3ª sem resposta, reativação só após 60 dias (bloqueio na 3ª recusa).",
           reativar: "Lead reativado: voltou frio e puxável. As recusas continuam registradas.",
           nunca_abordar: "Lead em Nunca abordar. Não volta para lote nem reativação.",
         };
@@ -185,15 +211,13 @@ export function LeadsModule() {
   const followUpsDue = awaiting.filter((l) => ["vencido", "hoje"].includes(followUpState(l, new Date().toISOString()))).length;
 
   async function runDeleteCold() {
-    if (!window.confirm(
-      `Apagar ${coldCount} lead(s) frio(s) não chamado(s) do sistema e da planilha? ` +
-      `Os ${sent} já chamado(s)/enviado(s) ficam. Essa exclusão não tem volta.`)) return;
     setDeletingCold(true); setFeedback(null);
     try {
       const result = await createRepositories(createClient()).deleteColdLeads();
       if (result.error) {
         setFeedback({ kind: "error", text: `Não apagou: ${result.error}` });
       } else {
+        setConfirmingDeleteCold(false);
         setFeedback({ kind: "ok", text: `${result.deleted} lead(s) frio(s) apagado(s) do sistema; remoção da planilha enfileirada. Chamados/enviados mantidos.` });
         reload();
       }
@@ -229,7 +253,7 @@ export function LeadsModule() {
       ...(reservation ? [["Reserva", reservation] as [string, string]] : []),
     ];
     return (
-      <li key={lead.id}>
+      <li key={lead.id} id={`lead-${lead.id}`}>
         <div className={`lead-item${openLead === lead.id ? " is-open" : ""}`}>
           <button type="button" className="lead-summary" aria-expanded={openLead === lead.id}
             onClick={() => setOpenLead(openLead === lead.id ? null : lead.id)}>
@@ -304,6 +328,12 @@ export function LeadsModule() {
                     <>
                       <button type="button" className="btn btn-ghost" disabled={busy !== null}
                         onClick={() => runAction(lead, "respondeu")}>Respondeu</button>
+                      {lead.status === "enviado" && (
+                        <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                          onClick={() => runAction(lead, "nao_respondeu")}>
+                          {busy === `${lead.id}:nao_respondeu` ? "Registrando…" : "Não respondeu"}
+                        </button>
+                      )}
                       <button type="button" className="btn btn-ghost" disabled={busy !== null}
                         onClick={() => runAction(lead, "interessado")}>Interessado</button>
                     </>
@@ -353,6 +383,32 @@ export function LeadsModule() {
         <p className="lead">Trava para não chamarem o mesmo cliente, envio sempre manual e follow-up em 2 dias.</p>
       </header>
 
+      {deepLeadId && (() => {
+        const deepLead = leads.find((lead) => lead.id === deepLeadId);
+        if (!deepLead || deepLead.status !== "enviado") return null;
+        return (
+          <section className="card" aria-label="Follow-up: o cliente respondeu?">
+            <div className="card-head">
+              <h2>{deepLead.companyName} respondeu?</h2>
+              <span className="badge badge-warn">Follow-up vencido</span>
+            </div>
+            <p className="note">Marque o que aconteceu. “Não respondeu” volta o lead para a sua fila para tentar de novo; na 3ª tentativa sem resposta entra no processo de recusas.</p>
+            <span className="actions">
+              <button type="button" className="btn btn-primary" disabled={busy !== null}
+                onClick={() => runAction(deepLead, "respondeu")}>Respondeu</button>
+              <button type="button" className="btn btn-secondary" disabled={busy !== null}
+                onClick={() => runAction(deepLead, "nao_respondeu")}>Não respondeu</button>
+              <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                onClick={() => runAction(deepLead, "interessado")}>Interessado</button>
+              <button type="button" className="btn btn-ghost btn-danger" disabled={busy !== null}
+                onClick={() => runAction(deepLead, "nao_quis",
+                  `Registrar que ${deepLead.companyName} não quis? É a recusa ${(deepLead.refusalCount ?? 0) + 1}/${MAX_REFUSALS}: reativação só após 60 dias.`)}
+              >Não quis</button>
+            </span>
+          </section>
+        );
+      })()}
+
       {feedback && (
         <p className={feedback.kind === "ok" ? "alert alert-ok" : "alert alert-error"} role="status">{feedback.text}</p>
       )}
@@ -389,10 +445,29 @@ export function LeadsModule() {
             <section className="card" aria-label="Apagar leads frios">
               <div className="card-head"><h2>Limpeza de frios</h2><span className="badge">{coldCount} não chamado(s)</span></div>
               <p className="note">Apaga em massa só os frios nunca chamados, do sistema e da planilha. Chamados/enviados ficam.</p>
-              <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
-                onClick={runDeleteCold}>
-                {deletingCold ? "Apagando…" : `Apagar ${coldCount} lead(s) frio(s) não chamado(s)`}
-              </button>
+              {!confirmingDeleteCold ? (
+                <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
+                  onClick={() => setConfirmingDeleteCold(true)}>
+                  {`Apagar ${coldCount} lead(s) frio(s) não chamado(s)`}
+                </button>
+              ) : (
+                <>
+                  <p className="alert alert-warn" role="alert">
+                    {`Apagar ${coldCount} lead(s) frio(s) não chamado(s) do sistema e da planilha? ` +
+                      `Os ${sent} já chamado(s)/enviado(s) ficam. Essa exclusão não tem volta.`}
+                  </p>
+                  <span className="actions">
+                    <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
+                      onClick={runDeleteCold}>
+                      {deletingCold ? "Apagando…" : `Confirmar exclusão de ${coldCount} lead(s)`}
+                    </button>
+                    <button type="button" className="btn btn-ghost" disabled={deletingCold}
+                      onClick={() => setConfirmingDeleteCold(false)}>
+                      Cancelar
+                    </button>
+                  </span>
+                </>
+              )}
             </section>
           )}
 
