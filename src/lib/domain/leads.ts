@@ -10,15 +10,15 @@ export function isBlockedLead(lead: Pick<Lead, "status" | "refusalCount">): bool
     || (lead.refusalCount ?? 0) >= MAX_REFUSALS;
 }
 
-/** Elegibilidade antes do lote: atividade ≤7 dias (Facebook ≤48h tratado em search.ts), contato e não bloqueado. */
+/** Elegibilidade antes do lote: atividade ≤7 dias (Facebook ≤48h em search.ts; Google Maps sem exigência de data, decisão de Pabllo em 19/12/2026), contato e não bloqueado. */
 export function leadEligibility(lead: Lead, nowIso: string): Result<Lead> {
   if (isBlockedLead(lead)) {
     return err("Lead na lista Nunca abordar/bloqueado: nunca volta para lote nem reativação.");
   }
   const hasContact = Boolean(lead.phone || lead.email || lead.instagramUrl);
   if (!hasContact) return err("Sem telefone, e-mail ou direct confirmado: descartado antes do lote.");
-  if (!lead.lastActivityAt) return err("Sem data de última atividade confirmada: descartado antes do lote.");
-  if (daysBetween(lead.lastActivityAt, nowIso) > 7) {
+  if (lead.source !== "google_maps" && !lead.lastActivityAt) return err("Sem data de última atividade confirmada: descartado antes do lote.");
+  if (lead.source !== "google_maps" && lead.lastActivityAt && daysBetween(lead.lastActivityAt, nowIso) > 7) {
     return err("Última atividade há mais de 7 dias: perfil inativo para esta busca.");
   }
   return ok(lead);
