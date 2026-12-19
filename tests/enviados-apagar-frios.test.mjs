@@ -10,11 +10,16 @@ const lead = (id, patch = {}) => ({
   status: "frio", attempts: 0, lastContactAt: null, nextContactAt: null, ...patch,
 });
 
+// Datas relativas a hoje: data fixa vira follow-up vencido/hoje com o passar
+// dos dias e o lead sai da aba Enviados, quebrando o teste sem mudança de código.
+const daysFromNow = (days) =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
 test("aba Enviados: só status enviado, follow-up mais próximo primeiro", () => {
   const leads = [
     lead("frio"),
-    lead("b", { status: "enviado", attempts: 1, nextContactAt: "2026-12-20T12:00:00Z" }),
-    lead("a", { status: "enviado", attempts: 1, nextContactAt: "2026-12-19T12:00:00Z" }),
+    lead("b", { status: "enviado", attempts: 1, nextContactAt: daysFromNow(2) }),
+    lead("a", { status: "enviado", attempts: 1, nextContactAt: daysFromNow(1) }),
     lead("resp", { status: "respondeu", attempts: 1 }),
     lead("sem-data", { status: "enviado", attempts: 1 }),
   ];
@@ -35,7 +40,7 @@ test("apagar em massa: só frio nunca chamado; enviado/chamado fica", () => {
   assert.equal(isColdNotCalledLead(lead("x")), true);
   assert.equal(isColdNotCalledLead(lead("x", { status: "enviado", attempts: 1 })), false);
   assert.equal(isColdNotCalledLead(lead("x", { attempts: 1 })), false);
-  assert.equal(isColdNotCalledLead(lead("x", { lastContactAt: "2026-12-18T12:00:00Z" })), false);
+  assert.equal(isColdNotCalledLead(lead("x", { lastContactAt: daysFromNow(-1) })), false);
   assert.equal(isColdNotCalledLead(lead("x", { status: "quente" })), false);
 });
 
