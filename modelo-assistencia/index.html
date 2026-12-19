@@ -1,0 +1,2157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="VETORFIX — assistência técnica premium. Role e veja o aparelho abrir peça por peça: tela, bateria, placa e mais. Garantia de 3 meses e orçamento pelo WhatsApp (12) 98852-6733.">
+<meta property="og:title" content="VETORFIX — Assistência Técnica Premium">
+<meta property="og:description" content="Diagnóstico peça por peça, garantia de 3 meses e orçamento pelo WhatsApp.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:,">
+<title>VETORFIX — Assistência Técnica Premium</title>
+<style>
+  :root{
+    --bg:#07090D; --graphite:#111722; --surface:#171F2C;
+    --blue:#2F80ED; --scan:#79B8FF; --ice:#F4F8FF; --muted:#A7B5C9;
+    --line:rgba(157,170,189,.16); --line-strong:rgba(121,184,255,.35);
+    --bottom-pad:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    --rail:clamp(1.1rem,5vw,4.5rem);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:
+    radial-gradient(1100px 760px at 80% 26%,rgba(47,128,237,.16) 0%,rgba(47,128,237,.05) 42%,transparent 68%),
+    radial-gradient(900px 700px at 8% 78%,rgba(28,64,120,.20) 0%,transparent 60%),
+    radial-gradient(1400px 900px at 50% -10%,#16233a 0%,#0a0f17 52%,var(--bg) 100%) fixed,var(--bg);
+    color:var(--ice);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  ::selection{background:var(--blue);color:#fff}
+  a{color:inherit}
+  button,input,select,textarea{font:inherit}
+
+  /* ---------- fundo premium ---------- */
+  #bg-fx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  #bg-fx::before{content:"";position:absolute;inset:-2px;
+    background-image:
+      linear-gradient(rgba(121,184,255,.11) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(121,184,255,.11) 1px,transparent 1px),
+      linear-gradient(rgba(121,184,255,.055) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(121,184,255,.055) 1px,transparent 1px);
+    background-size:168px 168px,168px 168px,42px 42px,42px 42px;
+    -webkit-mask-image:radial-gradient(125% 95% at 70% 42%,#000 42%,rgba(0,0,0,.72) 74%,rgba(0,0,0,.28) 100%);
+            mask-image:radial-gradient(125% 95% at 70% 42%,#000 42%,rgba(0,0,0,.72) 74%,rgba(0,0,0,.28) 100%)}
+  #bg-fx::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")}
+  #bg-fx .halo{position:absolute;border-radius:50%;animation:haloPulse 9s ease-in-out infinite alternate}
+  #bg-fx .halo-a{width:62vw;height:62vw;right:-18vw;top:-22vw;background:radial-gradient(circle,rgba(47,128,237,.20),transparent 64%)}
+  #bg-fx .halo-b{width:48vw;height:48vw;left:-20vw;bottom:-18vw;background:radial-gradient(circle,rgba(35,90,180,.18),transparent 64%);animation-delay:-4s}
+  @keyframes haloPulse{from{opacity:.65;transform:scale(.96)}to{opacity:1;transform:scale(1.05)}}
+  #bg-fx .vignette{position:absolute;inset:0;background:radial-gradient(115% 100% at 50% 45%,transparent 56%,rgba(0,0,0,.52) 100%)}
+  #bg-fx svg.circuit{position:absolute;right:-40px;top:8%;height:84%;opacity:.8}
+  /* linhas de análise descendo pela tela */
+  #bg-fx .scanline{position:absolute;left:0;right:0;height:1px;top:0;
+    background:linear-gradient(90deg,transparent,rgba(121,184,255,.42) 42%,rgba(190,222,255,.65) 62%,rgba(121,184,255,.10) 84%,transparent);
+    box-shadow:0 0 18px 2px rgba(79,156,255,.20);
+    animation:scanTravel 11s linear infinite}
+  #bg-fx .scanline.s2{animation-duration:17s;animation-delay:-6s;opacity:.55}
+  #bg-fx .scanline.s3{animation-duration:23s;animation-delay:-13s;opacity:.35}
+  @keyframes scanTravel{0%{transform:translateY(-2vh);opacity:0}7%{opacity:1}93%{opacity:1}100%{transform:translateY(102vh);opacity:0}}
+  /* feixes verticais descendo em colunas da grade */
+  #bg-fx .drop{position:absolute;top:0;width:1px;height:34vh;
+    background:linear-gradient(180deg,transparent,rgba(121,184,255,.5) 72%,rgba(220,238,255,.9));
+    animation:dropTravel 8s linear infinite}
+  #bg-fx .drop.d1{left:12%;animation-delay:-2s}
+  #bg-fx .drop.d2{left:38%;animation-duration:11s;animation-delay:-7s;opacity:.7}
+  #bg-fx .drop.d3{left:64%;animation-duration:9s;animation-delay:-4s}
+  #bg-fx .drop.d4{left:87%;animation-duration:13s;animation-delay:-10s;opacity:.6}
+  @keyframes dropTravel{0%{transform:translateY(-38vh);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateY(112vh);opacity:0}}
+  /* régua de ticks e coordenadas discretas nas bordas */
+  #bg-fx .ticks{position:absolute;top:0;bottom:0;width:14px;
+    background:repeating-linear-gradient(180deg,rgba(121,184,255,.30) 0 1px,transparent 1px 84px)}
+  #bg-fx .ticks-l{left:0}#bg-fx .ticks-r{right:0;transform:scaleX(-1)}
+  #bg-fx .coord{position:absolute;font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.58rem;
+    letter-spacing:.26em;color:rgba(121,184,255,.5);text-transform:uppercase;white-space:nowrap}
+  #bg-fx .coord-a{left:22px;top:17%;writing-mode:vertical-rl}
+  #bg-fx .coord-b{right:22px;bottom:14%;writing-mode:vertical-rl}
+  #bg-fx .coord-c{left:22px;bottom:6%}
+
+  /* ---------- aparelho fixo, comandado pela rolagem ---------- */
+  #stage-wrap{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+  @media (min-width:761px){
+    /* janela do carrossel lateral: a peça que sai desliza para a esquerda
+       e some atrás desta máscara, sem invadir a coluna de texto */
+    #stage-wrap{-webkit-mask-image:linear-gradient(90deg,transparent 40vw,#000 50vw);
+                mask-image:linear-gradient(90deg,transparent 40vw,#000 50vw)}
+  }
+  #stage-glow{position:absolute;width:min(56vw,780px);aspect-ratio:1;border-radius:50%;
+    right:2vw;top:50%;transform:translateY(-50%);
+    background:radial-gradient(circle,rgba(47,128,237,.22) 0%,rgba(47,128,237,.07) 45%,transparent 68%)}
+  #stage{position:absolute;right:7.5vw;top:50%;width:min(25.5vw,318px);aspect-ratio:904/1927;
+    transform-style:preserve-3d;will-change:transform}
+  .layer{position:absolute;left:0;top:0;width:100%;height:auto;display:block;object-fit:fill;
+    filter:drop-shadow(0 22px 34px rgba(0,0,0,.55));will-change:transform,opacity;user-select:none;-webkit-user-drag:none}
+  #stage-shadow{position:absolute;right:9vw;bottom:4.5vh;width:min(24vw,300px);height:34px;border-radius:50%;
+    background:radial-gradient(ellipse,rgba(0,0,0,.65),transparent 68%);filter:blur(6px)}
+  /* vídeo real de giro final (unboxing): um único aparelho 100% OPACO
+     em movimento contínuo, sem crossfade entre imagens e SEM fundo:
+     o arquivo tem alpha real (WebM VP9 com transparência; reserva em
+     WebP animado com alpha), recortado quadro a quadro do chroma key
+     com despill da sombra gravada. O aparelho flutua direto sobre o
+     background de análise da página — grade e linhas contínuas atrás
+     dele, nenhum retângulo, caixa, halo ou diferença de tom. Nada de
+     mix-blend nem máscara: a opacidade do aparelho é integral. */
+  .turn-media{position:fixed;z-index:1;pointer-events:none;
+    display:block;opacity:0;visibility:hidden;width:auto;
+    left:calc(92.5vw - min(25.5vw,318px) / 2);top:50%;
+    height:calc(1.185 * min(25.5vw,318px) * 1927 / 904);
+    transform:translate(-50%,-50%);
+    filter:brightness(1.1) contrast(1.05) saturate(1.08)}
+
+  /* linha conectora peça -> texto */
+  #leader{position:fixed;inset:0;z-index:45;pointer-events:none;width:100%;height:100%}
+  #leader path{fill:none;stroke:rgba(151,197,255,.85);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+  #leader .pt{fill:#DCEBFF}
+  #leader .ring{fill:none;stroke:rgba(121,184,255,.9);stroke-width:1.2}
+  #leader .node{fill:var(--bg);stroke:var(--scan);stroke-width:1.5}
+  #page-progress{position:fixed;top:0;left:0;height:2px;width:0;z-index:60;pointer-events:none;
+    background:linear-gradient(90deg,var(--blue),var(--scan));box-shadow:0 0 10px rgba(47,128,237,.7)}
+
+  /* ---------- header ---------- */
+  .site-header{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;align-items:center;gap:2rem;
+    padding:.65rem clamp(1.1rem,4vw,3rem);background:rgba(8,12,20,.58);
+    border-bottom:1px solid rgba(157,170,189,.1);
+    backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
+    transition:padding .3s ease,background .3s ease}
+  .site-header.is-compact{padding-top:.4rem;padding-bottom:.4rem;background:rgba(8,12,20,.78)}
+  .brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;font-weight:700;letter-spacing:.02em;font-size:.95rem;min-height:2.75rem}
+  .brand-mark{width:26px;height:26px;flex:none}
+  .brand small{display:block;font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-weight:400;font-size:.58rem;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+  .site-nav{display:flex;gap:1.6rem;margin-left:auto}
+  .site-nav a{text-decoration:none;color:var(--muted);font-size:.88rem;font-weight:600;display:inline-flex;align-items:center;min-height:2.75rem;transition:color .2s}
+  .site-nav a:hover{color:var(--ice)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;text-decoration:none;cursor:pointer;
+    border-radius:999px;padding:.8rem 1.5rem;font-weight:700;font-size:.92rem;border:1px solid transparent;transition:transform .2s,background .2s,border-color .2s;min-height:2.9rem}
+  .btn-primary{background:var(--blue);color:#fff;box-shadow:0 8px 32px rgba(47,128,237,.35)}
+  .btn-primary:hover{background:#4a93f5;transform:translateY(-1px)}
+  .btn-ghost{background:rgba(23,31,44,.55);color:var(--ice);border-color:var(--line-strong)}
+  .btn-ghost:hover{border-color:var(--scan);transform:translateY(-1px)}
+  .btn-small{padding:.55rem 1.1rem;min-height:2.5rem;font-size:.85rem}
+  .header-cta{margin-left:.4rem}
+
+  /* ---------- hero limpo ---------- */
+  .hero{position:relative;z-index:2;min-height:100svh;display:flex;align-items:center;padding:7rem var(--rail) 5rem}
+  .hero-copy{width:min(500px,44vw)}
+  .hero-visual-space{display:none}
+  .kicker{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.68rem;letter-spacing:.28em;text-transform:uppercase;color:var(--scan);display:flex;align-items:center;gap:.7rem;margin:0 0 1.1rem}
+  .kicker::before{content:"";width:34px;height:1px;background:var(--blue)}
+  h1,h2{line-height:1.04;margin:0;letter-spacing:-.015em}
+  h1{font-size:clamp(2.4rem,4.6vw,4.1rem);font-weight:800}
+  h1 .thin{display:block;font-weight:400;color:var(--muted)}
+  .lead{color:var(--muted);font-size:clamp(1rem,1.25vw,1.12rem);line-height:1.65;margin:1.25rem 0 0;max-width:42ch}
+  .cta-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:2rem}
+  .scroll-hint{margin-top:2.4rem;font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(167,181,201,.85)}
+  .scroll-hint b{color:var(--scan);font-weight:500}
+
+  main{position:relative;z-index:2}
+
+  /* ---------- jornada de componentes: um por vez, página limpa ---------- */
+  .comp-step{min-height:112svh;display:flex;align-items:center;padding:0 var(--rail);position:relative}
+  /* trecho longo de propósito: cada encaixe da remontagem tem seu
+     próprio tempo de rolagem, um componente por vez até a tela fechar */
+  .reassemble-step{min-height:235svh;display:flex;align-items:center;padding:0 var(--rail);position:relative}
+  .comp-copy,.reassemble-copy{width:min(410px,38vw);will-change:opacity}
+  /* Legenda ancorada: posição fixa durante toda a etapa, caixa de altura
+     estável e transição só por crossfade — sem subir/descer ao rolar. */
+  .anim .comp-copy,.anim .reassemble-copy{position:fixed;left:var(--rail);top:50%;transform:translateY(-50%);
+    z-index:30;opacity:0;visibility:hidden;pointer-events:none}
+  .comp-num{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.68rem;letter-spacing:.3em;text-transform:uppercase;color:var(--scan);margin:0 0 .9rem;display:flex;align-items:center;gap:.7rem}
+  .comp-num::before{content:"";width:34px;height:1px;background:var(--blue)}
+  .comp-copy h2,.reassemble-copy h2{font-size:clamp(2.2rem,3.4vw,3.1rem);font-weight:800;min-height:2.08em;text-shadow:0 2px 30px rgba(0,0,0,.65)}
+  .comp-copy p.desc,.reassemble-copy p.desc{color:#C3D0E2;font-size:clamp(1rem,1.3vw,1.13rem);line-height:1.65;margin:1.1rem 0 0;max-width:36ch;min-height:4.95em;text-shadow:0 1px 18px rgba(0,0,0,.7)}
+  .comp-link{display:inline-flex;align-items:center;gap:.45rem;margin-top:1.5rem;min-height:2.75rem;
+    color:var(--scan);font-weight:700;font-size:.92rem;text-decoration:none;border-bottom:1px solid rgba(121,184,255,.45);padding-bottom:.15rem;transition:color .2s,border-color .2s}
+  .comp-link:hover{color:#fff;border-color:#fff}
+
+  /* ---------- seções informativas em painéis limpos ---------- */
+  section.info{position:relative;z-index:36;padding:clamp(3.5rem,8vw,6rem) var(--rail);scroll-margin-top:4.5rem}
+  section#garantia{padding-top:clamp(7rem,18vh,12rem)}
+  .panel{max-width:min(680px,58vw);background:rgba(10,16,26,.96);border:1px solid var(--line);border-radius:24px;
+    padding:clamp(1.8rem,3.5vw,2.8rem);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 30px 80px rgba(0,0,0,.45)}
+  .panel h2{font-size:clamp(1.7rem,2.8vw,2.4rem);font-weight:700}
+  .panel .intro{color:var(--muted);line-height:1.7;margin:1rem 0 0;max-width:52ch}
+  .also{margin-top:1.6rem;padding-top:1.3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.92rem;line-height:1.65}
+  .also b{color:var(--ice)}
+
+  .warranty{display:grid;grid-template-columns:auto 1fr;gap:2rem;align-items:center;margin-top:1.8rem}
+  .warranty-badge{width:158px;height:158px;border-radius:50%;display:grid;place-items:center;text-align:center;flex:none;
+    border:1px solid var(--line-strong);position:relative;
+    background:radial-gradient(circle at 50% 38%,rgba(47,128,237,.22),rgba(13,20,32,.9) 68%);
+    box-shadow:0 0 0 10px rgba(47,128,237,.05),0 24px 60px rgba(0,0,0,.5)}
+  .warranty-badge::after{content:"";position:absolute;inset:11px;border-radius:50%;border:1px dashed rgba(121,184,255,.35)}
+  .warranty-badge .big{font-size:2.6rem;font-weight:800;line-height:1}
+  .warranty-badge .small{font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.56rem;letter-spacing:.24em;text-transform:uppercase;color:var(--scan);margin-top:.4rem}
+  .warranty-points{list-style:none;margin:0;padding:0;display:grid;gap:.85rem}
+  .warranty-points li{display:flex;gap:.8rem;color:var(--muted);line-height:1.6;font-size:.95rem}
+  .warranty-points li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none;margin-top:.5rem;box-shadow:0 0 10px rgba(47,128,237,.8)}
+  .warranty-points b{color:var(--ice)}
+
+  /* avaliações em slides laterais — card premium */
+  .review-viewport{margin-top:1.7rem;overflow:hidden}
+  .review-list{display:flex;gap:1rem;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;cursor:grab;padding:.5rem 12% 1.1rem .2rem;margin:-.5rem -.2rem 0}
+  .review-list::-webkit-scrollbar{display:none}
+  .review-list.dragging{cursor:grabbing;scroll-snap-type:none}
+  .review{position:relative;flex:0 0 90%;scroll-snap-align:start;min-height:252px;align-content:start;overflow:hidden;
+    padding:1.7rem 1.7rem 1.5rem;border-radius:22px;display:grid;gap:.85rem;
+    border:1px solid rgba(121,184,255,.22);
+    background:
+      radial-gradient(420px 200px at 88% -12%,rgba(79,156,255,.20),transparent 62%),
+      linear-gradient(158deg,rgba(47,128,237,.13),rgba(17,23,34,.92) 46%,rgba(11,17,27,.96));
+    box-shadow:0 24px 54px rgba(0,0,0,.42),inset 0 1px 0 rgba(190,222,255,.14);
+    opacity:.5;transform:scale(.982);transition:opacity .45s ease,transform .45s ease,border-color .45s ease}
+  .review.is-active{opacity:1;transform:none;border-color:rgba(121,184,255,.45);
+    box-shadow:0 30px 64px rgba(0,0,0,.5),0 0 0 1px rgba(121,184,255,.12),0 14px 44px rgba(47,128,237,.16),inset 0 1px 0 rgba(190,222,255,.2)}
+  .review .quote{position:absolute;right:1.15rem;top:.2rem;font-family:Georgia,"Times New Roman",serif;
+    font-size:5.2rem;line-height:1;color:rgba(121,184,255,.16);pointer-events:none}
+  .review .stars{color:#F5B84C;letter-spacing:.34em;font-size:.86rem;text-shadow:0 2px 12px rgba(245,184,76,.35)}
+  .review p{color:#E2EBF8;line-height:1.72;margin:0;font-size:1.02rem;max-width:44ch;position:relative}
+  .review .who{display:flex;align-items:center;gap:.8rem;margin-top:auto;padding-top:.9rem;border-top:1px solid rgba(157,170,189,.14)}
+  .review .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.92rem;color:#fff;flex:none;
+    background:linear-gradient(140deg,#4A93F5,#173A6B);border:1px solid rgba(190,222,255,.5);
+    box-shadow:0 0 0 4px rgba(47,128,237,.14),0 10px 22px rgba(0,0,0,.4)}
+  .review .who b{display:block;font-size:.94rem}
+  .review .who span{color:var(--muted);font-size:.78rem}
+  .review .tag{margin-left:auto;flex:none;font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.62rem;
+    letter-spacing:.14em;text-transform:uppercase;color:var(--scan);border:1px solid rgba(121,184,255,.4);
+    background:rgba(47,128,237,.12);border-radius:999px;padding:.42rem .75rem;white-space:nowrap}
+  .review-controls{display:flex;align-items:center;gap:1rem;margin-top:.4rem}
+  .review-dots{display:flex;gap:.3rem}
+  .review-dots button{width:24px;height:24px;border:none;background:none;cursor:pointer;display:grid;place-items:center;padding:0}
+  .review-dots button::after{content:"";width:7px;height:7px;border-radius:50%;background:rgba(121,184,255,.3);transition:background .25s,transform .25s}
+  .review-dots button[aria-current="true"]::after{background:var(--scan);transform:scale(1.4)}
+  .review-progress{flex:1;height:3px;border-radius:99px;background:rgba(121,184,255,.16);overflow:hidden}
+  .review-progress span{display:block;height:100%;width:33%;border-radius:99px;
+    background:linear-gradient(90deg,var(--blue),var(--scan));transition:width .45s cubic-bezier(.22,.8,.3,1)}
+  .review-count{font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.68rem;letter-spacing:.18em;color:var(--muted);white-space:nowrap}
+  .review-arrows{display:flex;gap:.55rem}
+  .review-arrows button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-strong);
+    background:rgba(23,31,44,.65);color:var(--ice);cursor:pointer;font-size:1.05rem;line-height:1;
+    transition:border-color .2s,background .2s,transform .2s}
+  .review-arrows button:hover{border-color:var(--scan);background:rgba(47,128,237,.2);transform:translateY(-1px)}
+  .review-arrows button:disabled{opacity:.32;cursor:default;transform:none}
+  .demo-note{color:rgba(167,181,201,.7);font-size:.78rem;margin-top:.9rem;line-height:1.55}
+
+  .location-info{display:grid;gap:1.15rem;margin-top:1.7rem}
+  .loc-row{display:flex;gap:1rem;align-items:flex-start}
+  .loc-row svg{color:var(--scan);flex:none;margin-top:.15rem}
+  .loc-row b{display:block;margin-bottom:.2rem}
+  .loc-row p{color:var(--muted);margin:0;line-height:1.6;font-size:.94rem}
+  /* Google Maps real incorporado; clique abre o Maps na consulta */
+  .map-real{position:relative;border:1px solid var(--line-strong);border-radius:18px;overflow:hidden;height:300px;margin-top:1.6rem;background:#0d1522}
+  .map-real iframe{position:absolute;inset:0;width:100%;height:100%;border:0;
+    filter:invert(90%) hue-rotate(180deg) saturate(.65) brightness(.92) contrast(.96)}
+  .map-open{position:absolute;inset:0;z-index:2;display:block;text-decoration:none}
+  .map-open .map-badge{position:absolute;left:1rem;bottom:1rem;display:inline-flex;align-items:center;gap:.5rem;
+    background:rgba(7,10,16,.9);border:1px solid var(--line-strong);border-radius:999px;
+    padding:.55rem 1rem;font-size:.8rem;font-weight:700;color:var(--ice);
+    box-shadow:0 12px 30px rgba(0,0,0,.45);transition:border-color .2s,background .2s}
+  .map-open:hover .map-badge,.map-open:focus-visible .map-badge{border-color:var(--scan);background:rgba(13,26,46,.95)}
+  .map-open .map-pin-tag{position:absolute;left:50%;top:44%;transform:translate(-50%,-100%);
+    background:rgba(7,10,16,.88);border:1px solid var(--line-strong);border-radius:999px;
+    padding:.35rem .8rem;font-size:.74rem;font-weight:700;letter-spacing:.04em;white-space:nowrap;color:var(--ice)}
+
+  .faq{border-top:1px solid var(--line);margin-top:1.6rem}
+  .faq details{border-bottom:1px solid var(--line)}
+  .faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:1.5rem;
+    padding:1.2rem .1rem;font-weight:600;font-size:1rem;min-height:3rem}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";color:var(--scan);font-size:1.4rem;font-weight:400;flex:none;transition:transform .25s}
+  .faq details[open] summary::after{transform:rotate(45deg)}
+  .faq details p{color:var(--muted);line-height:1.7;margin:0;padding:0 .1rem 1.4rem;max-width:62ch}
+
+  form{display:grid;gap:1rem;margin-top:1.7rem}
+  .field{display:grid;gap:.45rem}
+  .field label{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.64rem;letter-spacing:.24em;text-transform:uppercase;color:var(--muted)}
+  .field input,.field select,.field textarea{background:var(--graphite);border:1px solid var(--line);border-radius:12px;color:var(--ice);
+    padding:.9rem 1rem;font-size:1rem;outline:none;transition:border-color .2s;width:100%;min-height:2.9rem}
+  .field textarea{resize:vertical;min-height:92px}
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--blue)}
+  .form-note{color:rgba(167,181,201,.85);font-size:.82rem;line-height:1.55;margin:0}
+
+  /* ---------- remontagem final ---------- */
+  section.final{position:relative;z-index:36;min-height:126svh;display:flex;align-items:center;padding:5rem var(--rail);scroll-margin-top:4.5rem}
+  .final-copy{width:min(460px,42vw)}
+  .final-copy h2{font-size:clamp(2.1rem,3.6vw,3.2rem);font-weight:700;text-shadow:0 2px 30px rgba(0,0,0,.65)}
+  .final-copy p{color:#C3D0E2;line-height:1.7;margin:1.2rem 0 0;max-width:42ch;text-shadow:0 1px 18px rgba(0,0,0,.7)}
+
+  footer{position:relative;z-index:36;padding:0 var(--rail) calc(2.2rem + var(--bottom-pad))}
+  .footer-in{max-width:min(640px,56vw);background:rgba(9,14,22,.9);border:1px solid var(--line);border-radius:20px;
+    padding:1.6rem 1.8rem;display:flex;flex-wrap:wrap;gap:.7rem 1.6rem;align-items:center;color:var(--muted);font-size:.86rem;line-height:1.6}
+  .footer-in .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.62rem;letter-spacing:.18em;text-transform:uppercase}
+
+  .reveal.in{animation:riseIn .7s cubic-bezier(.22,.8,.3,1) both}
+  @keyframes riseIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+
+  /* ---------- tablet ---------- */
+  @media (min-width:761px) and (max-width:1150px){
+    :root{--rail:clamp(1.4rem,4vw,2.6rem)}
+    .site-header{gap:1rem;padding:.8rem 1.4rem}
+    .site-nav{gap:1rem}
+    .site-nav a{font-size:.82rem}
+    .brand{font-size:.9rem;white-space:nowrap}
+    .header-cta{white-space:nowrap;padding:.55rem .95rem;font-size:.82rem}
+    #stage{right:4vw;width:min(30vw,272px)}
+    .turn-media{left:calc(96vw - min(30vw,272px) / 2);
+      height:calc(1.185 * min(30vw,272px) * 1927 / 904)}
+    #stage-glow{right:-4vw;width:64vw}
+    #stage-shadow{right:6vw;width:26vw}
+    .hero-copy{width:min(430px,48vw)}
+    h1{font-size:clamp(2.2rem,4.4vw,3.2rem)}
+    .comp-copy,.reassemble-copy{width:min(330px,40vw)}
+    .comp-copy h2{font-size:clamp(2rem,4.6vw,3rem)}
+    .panel,.footer-in{max-width:min(560px,58vw)}
+    .final-copy{width:min(400px,46vw)}
+  }
+  @media (min-width:761px) and (max-width:860px){
+    #stage{right:2.5vw;width:29vw}
+    .turn-media{left:calc(97.5vw - 29vw / 2);height:calc(1.185 * 29vw * 1927 / 904)}
+    .site-nav a:nth-child(3){display:none}
+    .comp-copy,.reassemble-copy{width:38vw}
+    .panel,.footer-in{max-width:56vw}
+    .warranty{grid-template-columns:1fr;gap:1.6rem}
+  }
+
+  /* ---------- mobile: fluxo limpo, sem card sobre o aparelho ---------- */
+  @media (max-width:760px){
+    .site-nav{display:none}
+    .site-header{inset:.6rem .8rem auto .8rem;gap:.8rem;padding:.5rem .55rem .5rem .9rem;
+      border:1px solid rgba(157,170,189,.16);border-radius:16px;background:rgba(9,14,22,.66)}
+    .site-header.is-compact{padding:.36rem .45rem .36rem .85rem;background:rgba(9,14,22,.85)}
+    .brand{font-size:.86rem;white-space:nowrap;min-height:2.2rem;gap:.5rem}
+    .brand-mark{width:21px;height:21px}
+    .brand small{display:none}
+    .header-cta{margin-left:auto;white-space:nowrap;padding:.45rem .85rem;font-size:.76rem;min-height:2.25rem}
+    #stage{right:50%;width:min(44vw,174px)}
+    /* centro do aparelho na seção final: meio da tela, 13,5vh acima */
+    .turn-media{left:50%;top:36.5svh;
+      height:calc(1.185 * min(44vw,174px) * 1927 / 904)}
+    #stage-glow{right:50%;transform:translate(50%,-50%);width:115vw}
+    #stage-shadow{display:none}
+    #bg-fx svg.circuit{display:none}
+
+    .hero{flex-direction:column;align-items:stretch;padding:5.1rem 1.3rem calc(1.5rem + var(--bottom-pad));min-height:100svh}
+    .hero-copy{display:contents}
+    .kicker{letter-spacing:.18em;font-size:.6rem;margin-bottom:.65rem}
+    h1{font-size:2.12rem}
+    .hero-visual-space{display:block;flex:1 1 auto;min-height:270px}
+    .lead{font-size:.95rem;line-height:1.55;margin-top:0;max-width:36ch}
+    .cta-row{margin-top:1.15rem}
+    .hero .cta-row{flex-wrap:nowrap}
+    .hero .cta-row .btn{flex:1;padding:.78rem .6rem;font-size:.85rem;white-space:nowrap}
+    .scroll-hint{margin-top:1.05rem;text-align:center}
+
+    .comp-step{min-height:100svh;align-items:flex-end;padding:0}
+    .reassemble-step{min-height:228svh;align-items:flex-end;padding:0}
+    .comp-copy,.reassemble-copy{width:100%}
+    /* legenda ancorada na base: mesma posição e altura em toda a jornada */
+    .anim .comp-copy,.anim .reassemble-copy{left:0;right:0;top:auto;bottom:0;transform:none;width:100%;
+      background:linear-gradient(180deg,transparent,rgba(7,10,16,.78) 30%,rgba(7,10,16,.96) 58%);
+      padding:3.6rem 1.3rem calc(1.2rem + var(--bottom-pad))}
+    .comp-num{margin-bottom:.45rem;font-size:.62rem}
+    .comp-copy h2,.reassemble-copy h2{font-size:1.72rem;min-height:1.04em;text-shadow:none}
+    .comp-copy p.desc,.reassemble-copy p.desc{font-size:.94rem;line-height:1.55;margin-top:.55rem;max-width:40ch;min-height:4.65em;text-shadow:none}
+    #bg-fx .coord-a,#bg-fx .coord-b,#bg-fx .coord-c{display:none}
+    #bg-fx .drop.d2{display:none}
+    .comp-link{margin-top:.65rem;min-height:2.4rem;font-size:.88rem}
+
+    section.info{padding:2.3rem 1rem;scroll-margin-top:5rem}
+    .panel{max-width:none;background:rgba(10,16,26,.97);border-radius:20px;padding:1.65rem 1.3rem}
+    .warranty{grid-template-columns:1fr;gap:1.6rem;justify-items:start}
+    .warranty-badge{width:138px;height:138px}
+    .warranty-badge .big{font-size:2.3rem}
+    .map-real{height:260px}
+    .review{flex-basis:89%;min-height:264px;padding:1.45rem 1.35rem 1.3rem}
+    .review p{font-size:.97rem}
+    .review .tag{display:none}
+    .review-controls{gap:.7rem}
+
+    section.final{min-height:122svh;align-items:flex-end;padding:0}
+    .final-copy{width:100%;border:none;border-radius:0;
+      background:linear-gradient(180deg,transparent,rgba(7,10,16,.74) 32%,rgba(7,10,16,.95) 60%);
+      padding:4.8rem 1.3rem calc(1.6rem + var(--bottom-pad))}
+    .final-copy h2{font-size:1.9rem;text-shadow:none}
+    .final-copy p{font-size:.94rem;text-shadow:none;margin-top:.8rem}
+    .final-copy .cta-row{flex-wrap:nowrap}
+    .final-copy .cta-row .btn{flex:1;padding:.78rem .6rem;font-size:.85rem;white-space:nowrap}
+
+    footer{padding:0 1rem calc(1.8rem + var(--bottom-pad))}
+    .footer-in{max-width:none;background:rgba(10,16,26,.97);border-radius:18px}
+  }
+  @media (max-width:760px) and (max-height:720px){
+    #stage{width:min(38vw,150px)}
+    .turn-media{height:calc(1.185 * min(38vw,150px) * 1927 / 904)}
+    .hero{padding-top:4.7rem}
+    h1{font-size:1.85rem}
+    .hero-visual-space{min-height:225px}
+    .lead{font-size:.9rem}
+    .scroll-hint{display:none}
+  }
+  @media (max-width:400px){
+    h1{font-size:1.95rem}
+    .hero .cta-row .btn,.final-copy .cta-row .btn{font-size:.8rem;padding:.74rem .4rem}
+    .comp-copy h2,.reassemble-copy h2{font-size:1.6rem}
+    .brand{font-size:.82rem}
+    .header-cta{font-size:.73rem;padding:.45rem .7rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .reveal.in{animation:none}
+    .btn{transition:none}
+    #bg-fx .scanline,#bg-fx .drop{display:none}
+    #bg-fx .halo{animation:none}
+    .review-list{scroll-behavior:auto}
+  }
+
+  /* ---------- páginas internas ---------- */
+  :focus-visible{outline:2px solid var(--scan);outline-offset:3px;border-radius:6px}
+  .page[hidden]{display:none!important}
+  body.internal #stage-wrap,body.internal .turn-media,body.internal #leader{display:none!important}
+  .site-nav a{position:relative}
+  .site-nav a[aria-current="page"]{color:var(--ice)}
+  .site-nav a[aria-current="page"]::after{content:"";position:absolute;left:0;right:0;bottom:6px;height:2px;border-radius:2px;background:var(--blue);box-shadow:0 0 10px rgba(47,128,237,.8)}
+  .menu-btn{display:none;margin-left:.2rem;width:2.6rem;height:2.6rem;border-radius:12px;border:1px solid var(--line-strong);
+    background:rgba(23,31,44,.65);color:var(--ice);cursor:pointer;place-items:center;flex:none}
+  .menu-btn svg{display:block}
+  .mobile-menu{position:fixed;z-index:49;left:.8rem;right:.8rem;top:4.6rem;border-radius:18px;padding:.6rem;
+    background:rgba(9,14,22,.97);border:1px solid var(--line-strong);box-shadow:0 30px 70px rgba(0,0,0,.55);
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .mobile-menu[hidden]{display:none}
+  .mobile-menu a{display:flex;align-items:center;justify-content:space-between;min-height:3rem;padding:.4rem .9rem;
+    border-radius:12px;text-decoration:none;font-weight:600;color:var(--muted)}
+  .mobile-menu a[aria-current="page"]{color:var(--ice);background:rgba(47,128,237,.16)}
+  .mobile-menu a:active{background:rgba(47,128,237,.22)}
+  .internal-page{position:relative;z-index:2;max-width:1180px;margin:0 auto;
+    padding:8.5rem var(--rail) 4.5rem}
+  .internal-page .page-head{max-width:760px}
+  .internal-page h1{font-size:clamp(2.2rem,4.4vw,3.6rem)}
+  .internal-page h2{font-size:clamp(1.55rem,2.6vw,2.2rem);font-weight:700}
+  .internal-page .lead{max-width:58ch}
+  .section-block{margin-top:3.4rem}
+  .section-block>.intro{color:var(--muted);line-height:1.7;margin:.9rem 0 0;max-width:62ch}
+  .card-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem;margin-top:1.8rem}
+  .card-grid.two{grid-template-columns:repeat(2,1fr)}
+  .svc-card{border:1px solid var(--line);border-radius:20px;padding:1.5rem;display:flex;flex-direction:column;gap:.7rem;
+    background:linear-gradient(165deg,rgba(47,128,237,.09),rgba(13,20,32,.94) 55%);box-shadow:0 22px 50px rgba(0,0,0,.38)}
+  .svc-card .svc-img{height:168px;display:grid;place-items:center;border-radius:14px;overflow:hidden;
+    background:radial-gradient(320px 160px at 50% 60%,rgba(47,128,237,.22),rgba(10,16,26,.4) 72%)}
+  .svc-card .svc-img img{max-height:158px;max-width:78%;object-fit:contain;filter:drop-shadow(0 14px 22px rgba(0,0,0,.55))}
+  .svc-card h3{margin:0;font-size:1.12rem}
+  .svc-card p{margin:0;color:var(--muted);line-height:1.62;font-size:.94rem;flex:1}
+  .svc-card .comp-link{margin-top:.2rem;align-self:flex-start}
+  .svc-tag{font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.6rem;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--scan)}
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1.1rem;margin-top:1.8rem;counter-reset:step}
+  .steps.three{grid-template-columns:repeat(3,1fr)}
+  .step-card{border:1px solid var(--line);border-radius:20px;padding:1.5rem;background:rgba(10,16,26,.92)}
+  .step-card .step-num{font-family:ui-monospace,"SF Mono",Consolas,monospace;color:var(--scan);
+    font-size:.72rem;letter-spacing:.26em;text-transform:uppercase}
+  .step-card h3{margin:.8rem 0 .5rem;font-size:1.05rem}
+  .step-card p{margin:0;color:var(--muted);line-height:1.62;font-size:.93rem}
+  .split{display:grid;grid-template-columns:1.05fr .95fr;gap:2.2rem;align-items:center;margin-top:2.2rem}
+  .split .split-img{border:1px solid var(--line);border-radius:22px;min-height:340px;display:grid;place-items:center;
+    background:radial-gradient(460px 300px at 50% 55%,rgba(47,128,237,.2),rgba(10,16,26,.55) 74%)}
+  .split .split-img img{max-height:400px;max-width:72%;object-fit:contain;filter:drop-shadow(0 20px 34px rgba(0,0,0,.6))}
+  .check-list{list-style:none;margin:1.4rem 0 0;padding:0;display:grid;gap:.9rem}
+  .check-list li{display:flex;gap:.8rem;color:var(--muted);line-height:1.62;font-size:.96rem}
+  .check-list li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none;
+    margin-top:.52rem;box-shadow:0 0 10px rgba(47,128,237,.8)}
+  .check-list li.no::before{background:#5B6B82;box-shadow:none}
+  .check-list b{color:var(--ice)}
+  .wide-panel{max-width:none;margin-top:2rem}
+  .reviews-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem;margin-top:1.8rem}
+  .reviews-grid .review{flex:none;opacity:1;transform:none;min-height:0}
+  .legal-copy{max-width:760px;color:var(--muted);line-height:1.75}
+  .legal-copy h2{margin-top:2.6rem;color:var(--ice)}
+  .legal-copy h3{color:var(--ice);margin:1.8rem 0 .4rem;font-size:1.05rem}
+  .legal-copy p{margin:.6rem 0}
+  .legal-copy ul{margin:.6rem 0;padding-left:1.2rem;display:grid;gap:.45rem}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  .form-grid .full{grid-column:1/-1}
+  .field .field-error{color:#FF9D9D;font-size:.83rem;line-height:1.45;display:none}
+  .field.has-error .field-error{display:block}
+  .field.has-error input,.field.has-error select,.field.has-error textarea{border-color:#E06565}
+  .form-status{color:var(--scan);font-size:.9rem;line-height:1.55;margin:0;display:none}
+  .form-status.show{display:block}
+  .contact-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:2rem;align-items:start;margin-top:2rem}
+  .contact-grid .map-real{margin-top:0;height:100%;min-height:340px}
+  .footer-nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;width:100%;padding-top:.9rem;border-top:1px solid var(--line)}
+  .footer-nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:.84rem;
+    display:inline-flex;align-items:center;min-height:2.4rem}
+  .footer-nav a:hover,.footer-nav a[aria-current="page"]{color:var(--ice)}
+  body.internal .footer-in{max-width:1180px;margin:0 auto}
+  #back-top{position:fixed;right:1.1rem;z-index:55;width:3rem;height:3rem;border-radius:50%;
+    bottom:calc(1.1rem + var(--bottom-pad));border:1px solid var(--line-strong);
+    background:rgba(13,22,38,.92);color:var(--ice);cursor:pointer;font-size:1.1rem;line-height:1;
+    box-shadow:0 16px 38px rgba(0,0,0,.5);display:none}
+  #back-top.show{display:block}
+  @media (max-width:1150px){
+    .card-grid,.reviews-grid{grid-template-columns:repeat(2,1fr)}
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .site-nav{gap:1.05rem}
+    .site-nav a{font-size:.82rem}
+  }
+  @media (max-width:860px){
+    .site-nav{display:none}
+    .menu-btn{display:grid}
+    .split,.contact-grid{grid-template-columns:1fr}
+    .split .split-img{min-height:280px}
+    .contact-grid .map-real{min-height:300px}
+  }
+  @media (max-width:760px){
+    .internal-page{padding:6.4rem 1rem 3.2rem}
+    .card-grid,.card-grid.two,.reviews-grid,.steps,.form-grid{grid-template-columns:1fr}
+    .internal-page h1{font-size:2.05rem}
+    .section-block{margin-top:2.6rem}
+    .svc-card .svc-img{height:150px}
+    .mobile-menu{top:4.35rem}
+    #back-top{right:.9rem}
+  }
+</style>
+</head>
+<body>
+
+<div id="bg-fx" aria-hidden="true">
+  <div class="halo halo-a"></div><div class="halo halo-b"></div>
+  <svg class="circuit" viewBox="0 0 220 900" fill="none" aria-hidden="true">
+    <g stroke="rgba(121,184,255,.16)" stroke-width="1">
+      <path d="M30 0v240h70v180h-50v220h90v260"/><path d="M190 0v150h-60v260h60v240h-80v250"/>
+      <path d="M110 0v90h-80v300"/><path d="M60 900V700h110V520"/>
+    </g>
+    <g fill="rgba(121,184,255,.35)"><circle cx="100" cy="420" r="3"/><circle cx="130" cy="410" r="3"/><circle cx="50" cy="640" r="3"/><circle cx="170" cy="520" r="3"/></g>
+  </svg>
+  <div class="scanline"></div><div class="scanline s2"></div><div class="scanline s3"></div>
+  <div class="drop d1"></div><div class="drop d2"></div><div class="drop d3"></div><div class="drop d4"></div>
+  <div class="ticks ticks-l"></div><div class="ticks ticks-r"></div>
+  <span class="coord coord-a">Análise · peça por peça</span>
+  <span class="coord coord-b">Scan 07 · bancada</span>
+  <span class="coord coord-c">Diag // 001</span>
+  <div class="vignette"></div>
+</div>
+
+<div id="stage-wrap" aria-hidden="true">
+  <div id="stage-glow"></div>
+  <div id="stage-shadow"></div>
+  <div id="stage">
+    <img class="layer" data-layer="chassis" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="" draggable="false">
+    <img class="layer" data-layer="audio" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="audio" alt="" draggable="false">
+    <img class="layer" data-layer="cameras" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="cameras" alt="" draggable="false">
+    <img class="layer" data-layer="thermal" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="thermal" alt="" draggable="false">
+    <img class="layer" data-layer="battery" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="battery" alt="" draggable="false">
+    <img class="layer" data-layer="board" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="board" alt="" draggable="false">
+    <img class="layer" data-layer="faceid" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="faceid" alt="" draggable="false">
+    <img class="layer" data-layer="display" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="display" alt="" draggable="false">
+    <img class="layer" data-layer="front" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="front" alt="" draggable="false">
+  </div>
+</div>
+<video class="turn-media" id="turn-video" muted loop playsinline preload="none" data-asset-poster="turn-poster" aria-hidden="true">
+  <source data-asset-src="turn" type="video/webm; codecs=vp9">
+  <source data-asset-src="turn-fallback" type="video/mp4">
+</video>
+<img class="turn-media" id="turn-fallback" alt="" aria-hidden="true" draggable="false" style="display:none">
+<canvas class="turn-media" id="turn-freeze" width="512" height="819" aria-hidden="true" style="display:none"></canvas>
+<svg id="leader" aria-hidden="true">
+  <path id="leader-path" d="" opacity="0"/>
+  <circle id="leader-ring" class="ring" r="11" opacity="0"/>
+  <circle id="leader-pt" class="pt" r="3.6" opacity="0"/>
+  <circle id="leader-node" class="node" r="4.4" opacity="0"/>
+</svg>
+<div id="page-progress" aria-hidden="true"></div>
+
+<header class="site-header">
+  <a class="brand" href="#/" data-route="home" aria-label="VETORFIX — página inicial">
+    <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M4 5l9.5 22h5L28 5h-6.2L16 19.6 10.2 5H4Z" fill="#2F80ED"/>
+      <circle cx="16" cy="27.5" r="1.8" fill="#79B8FF"/>
+    </svg>
+    <span>VETORFIX<small>Assistência técnica premium</small></span>
+  </a>
+  <nav class="site-nav" aria-label="Navegação principal">
+    <a href="#/" data-route="home">Início</a>
+    <a href="#/servicos" data-route="servicos">Serviços</a>
+    <a href="#/sobre" data-route="sobre">Sobre</a>
+    <a href="#/garantia" data-route="garantia">Garantia</a>
+    <a href="#/avaliacoes" data-route="avaliacoes">Avaliações</a>
+    <a href="#/contato" data-route="contato">Contato</a>
+  </nav>
+  <a class="btn btn-primary btn-small header-cta" href="#/agendamento" data-route="agendamento">Solicitar diagnóstico</a>
+  <button class="menu-btn" id="menu-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+</header>
+<nav class="mobile-menu" id="mobile-menu" aria-label="Menu" hidden>
+  <a href="#/" data-route="home">Início <span aria-hidden="true">→</span></a>
+  <a href="#/servicos" data-route="servicos">Serviços <span aria-hidden="true">→</span></a>
+  <a href="#/sobre" data-route="sobre">Sobre / laboratório <span aria-hidden="true">→</span></a>
+  <a href="#/garantia" data-route="garantia">Garantia <span aria-hidden="true">→</span></a>
+  <a href="#/avaliacoes" data-route="avaliacoes">Avaliações <span aria-hidden="true">→</span></a>
+  <a href="#/agendamento" data-route="agendamento">Agendamento / orçamento <span aria-hidden="true">→</span></a>
+  <a href="#/contato" data-route="contato">Contato <span aria-hidden="true">→</span></a>
+  <a href="#/privacidade" data-route="privacidade">Privacidade e termos <span aria-hidden="true">→</span></a>
+</nav>
+
+<div id="page-home" class="page">
+<!-- HERO limpo: aparelho montado -->
+<div class="hero" id="inicio">
+  <div class="hero-copy">
+    <p class="kicker">Diagnóstico visual · peça por peça</p>
+    <h1>Seu aparelho,<span class="thin">entendido por dentro.</span></h1>
+    <div class="hero-visual-space" aria-hidden="true"></div>
+    <p class="lead">Role e veja o aparelho abrir peça por peça, cada componente ligado ao seu serviço.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#orcamento">Solicitar diagnóstico</a>
+      <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+    </div>
+    <p class="scroll-hint"><b>Role para desmontar ↓</b></p>
+  </div>
+</div>
+
+<main>
+  <!-- JORNADA LIMPA: um componente por vez -->
+  <div id="componentes">
+    <section class="comp-step" data-comp="0" aria-label="Tela e display">
+      <div class="comp-copy">
+        <h2>Tela</h2>
+        <p class="desc">Trincada, sem imagem ou com toque falhando: troca com teste de imagem, toque e brilho.</p>
+        <a class="comp-link" data-wa-comp="troca de tela" href="#" target="_blank" rel="noopener">Orçamento para tela →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="1" aria-label="Face ID e sensores">
+      <div class="comp-copy">
+        <h2>Face ID e sensores</h2>
+        <p class="desc">Face ID, câmera frontal, sensores e alto-falante auricular diagnosticados e reparados.</p>
+        <a class="comp-link" data-wa-comp="Face ID e sensores" href="#" target="_blank" rel="noopener">Orçamento para Face ID →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="2" aria-label="Câmeras">
+      <div class="comp-copy">
+        <h2>Câmeras</h2>
+        <p class="desc">Foco, estabilização ou lente trincada: troca e calibração das câmeras traseiras.</p>
+        <a class="comp-link" data-wa-comp="câmeras" href="#" target="_blank" rel="noopener">Orçamento para câmeras →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="3" aria-label="Placa lógica">
+      <div class="comp-copy">
+        <h2>Placa lógica</h2>
+        <p class="desc">Não liga, não carrega ou molhou: reparo em bancada, em nível de componente.</p>
+        <a class="comp-link" data-wa-comp="reparo de placa" href="#" target="_blank" rel="noopener">Orçamento para placa →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="4" aria-label="Bateria">
+      <div class="comp-copy">
+        <h2>Bateria</h2>
+        <p class="desc">Descarregando rápido, desligando sozinho ou estufada: teste de saúde e troca segura.</p>
+        <a class="comp-link" data-wa-comp="troca de bateria" href="#" target="_blank" rel="noopener">Orçamento para bateria →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="5" aria-label="Áudio, Taptic e conectores">
+      <div class="comp-copy">
+        <h2>Áudio e conectores</h2>
+        <p class="desc">Conector de carga, alto-falante, microfone e Taptic Engine revisados e reparados.</p>
+        <a class="comp-link" data-wa-comp="áudio e conector de carga" href="#" target="_blank" rel="noopener">Orçamento para áudio e carga →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="6" aria-label="Sistema térmico">
+      <div class="comp-copy">
+        <h2>Sistema térmico</h2>
+        <p class="desc">Esquentando ou perdendo desempenho: câmara de vapor, limpeza e interfaces térmicas.</p>
+        <a class="comp-link" data-wa-comp="revisão térmica e limpeza interna" href="#" target="_blank" rel="noopener">Orçamento para revisão térmica →</a>
+      </div>
+    </section>
+
+    <section class="comp-step" data-comp="7" aria-label="Estrutura, MagSafe e vedações">
+      <div class="comp-copy">
+        <h2>Estrutura e MagSafe</h2>
+        <p class="desc">A carcaça por dentro: câmara de vapor, bobina e ímãs do MagSafe, vidro traseiro e vedações.</p>
+        <a class="comp-link" data-wa-comp="carcaça, vidro traseiro e MagSafe" href="#" target="_blank" rel="noopener">Orçamento para estrutura →</a>
+      </div>
+    </section>
+  </div>
+
+  <!-- REMONTAGEM: fecha por completo antes das informações -->
+  <section class="reassemble-step" id="remontagem-jornada" aria-label="Remontagem do aparelho">
+    <div class="reassemble-copy">
+      <p class="comp-num">Remontagem</p>
+      <h2>De volta ao lugar.</h2>
+      <p class="desc">Cada peça retorna, alinha e é testada — é assim que seu aparelho sai da bancada.</p>
+      <a class="comp-link" href="#orcamento">Solicitar diagnóstico →</a>
+    </div>
+  </section>
+
+  <!-- GARANTIA -->
+  <section class="info" id="garantia">
+    <div class="panel reveal">
+      <p class="kicker">Garantia</p>
+      <h2>3 meses de garantia no serviço realizado.</h2>
+      <div class="warranty">
+        <div class="warranty-badge" aria-hidden="true">
+          <div><div class="big">3</div><div class="small">meses de<br>garantia</div></div>
+        </div>
+        <ul class="warranty-points">
+          <li><span><b>Condições claras desde o orçamento:</b> cobertura e condições informadas junto com o valor.</span></li>
+          <li><span><b>Registro na entrega:</b> o que foi reparado ou substituído fica registrado, com o prazo de garantia.</span></li>
+          <li><span><b>Suporte pelo WhatsApp:</b> qualquer dúvida no período, fale no (12) 98852-6733.</span></li>
+        </ul>
+      </div>
+      <div class="cta-row">
+        <a class="btn btn-primary" data-whatsapp href="#" target="_blank" rel="noopener">Pedir orçamento no WhatsApp</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- AVALIAÇÕES -->
+  <section class="info" id="avaliacoes" aria-label="Avaliações de clientes">
+    <div class="panel reveal">
+      <p class="kicker">Avaliações</p>
+      <h2>Quem consertou, recomenda.</h2>
+      <div class="review-viewport">
+      <div class="review-list" id="review-list" tabindex="0" aria-label="Depoimentos, deslize para o lado">
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“A tela do meu celular quebrou e em pouco tempo estava trocada, com imagem e toque perfeitos. Explicaram tudo antes de fazer.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">M</span><span><b>Mariana S.</b><span>Cliente VETORFIX</span></span><span class="tag">Troca de tela</span></div>
+        </article>
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“Meu notebook estava lento e esquentando. Fizeram limpeza, trocaram a pasta térmica e colocaram SSD. Virou outra máquina.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">R</span><span><b>Rafael T.</b><span>Cliente VETORFIX</span></span><span class="tag">Upgrade de notebook</span></div>
+        </article>
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“O celular molhou e não ligava mais. Fizeram o diagnóstico, recuperaram a placa e ainda saiu com garantia.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">C</span><span><b>Camila R.</b><span>Cliente VETORFIX</span></span><span class="tag">Reparo em placa</span></div>
+        </article>
+      </div>
+      </div>
+      <div class="review-controls">
+        <div class="review-dots" id="review-dots" role="tablist" aria-label="Escolher depoimento"></div>
+        <div class="review-progress" aria-hidden="true"><span id="review-bar"></span></div>
+        <span class="review-count" id="review-count">01 / 03</span>
+        <div class="review-arrows">
+          <button type="button" id="review-prev" aria-label="Depoimento anterior">←</button>
+          <button type="button" id="review-next" aria-label="Próximo depoimento">→</button>
+        </div>
+      </div>
+      <p class="demo-note">Depoimentos demonstrativos deste site modelo — substituir por avaliações reais de clientes.</p>
+    </div>
+  </section>
+
+  <!-- LOCALIZAÇÃO -->
+  <section class="info" id="localizacao" aria-label="Localização e horários">
+    <div class="panel reveal">
+      <p class="kicker">Localização</p>
+      <h2>Passe na loja ou chame no WhatsApp.</h2>
+      <div class="location-info">
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          <div><b>Endereço</b><p>[Rua Exemplo, 000 — Bairro]<br>[Cidade/UF · CEP 00000-000]</p></div>
+        </div>
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+          <div><b>Horários</b><p>[Seg a sex · 00h às 00h]<br>[Sábado · 00h às 00h]</p></div>
+        </div>
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+          <div><b>WhatsApp</b><p>(12) 98852-6733<br>Orçamento e dúvidas direto no celular.</p></div>
+        </div>
+      </div>
+      <!-- CONFIG MAPA: troque a consulta abaixo pelo endereço real da loja
+           (nos dois lugares: iframe e link) quando houver dados reais. -->
+      <div class="map-real">
+        <iframe title="Google Maps — localização demonstrativa em São José dos Campos, SP"
+          src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
+          loading="lazy" referrerpolicy="no-referrer-when-downgrade" tabindex="-1" aria-hidden="true"></iframe>
+        <a class="map-open" href="https://www.google.com/maps/search/?api=1&amp;query=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP"
+           target="_blank" rel="noopener"
+           aria-label="Abrir no Google Maps: São José dos Campos, SP (localização demonstrativa)">
+          <span class="map-pin-tag">VETORFIX</span>
+          <span class="map-badge">Abrir no Google Maps ↗</span>
+        </a>
+      </div>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://www.google.com/maps/search/?api=1&amp;query=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP" target="_blank" rel="noopener">Como chegar</a>
+        <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+      </div>
+      <p class="demo-note">Endereço, horários e mapa demonstrativos (São José dos Campos/SP), editáveis — substituir pelos dados reais da loja.</p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="info" id="faq">
+    <div class="panel reveal">
+      <p class="kicker">Dúvidas frequentes</p>
+      <h2>Antes de trazer seu aparelho.</h2>
+      <div class="faq">
+        <details><summary>Como peço um orçamento?</summary><p>Chame no WhatsApp <strong style="color:var(--ice)">(12) 98852-6733</strong> ou preencha o formulário abaixo: a mensagem já chega pronta com modelo e problema.</p></details>
+        <details><summary>Quanto custa o diagnóstico?</summary><p>Depende do aparelho e do problema. Descreva o que aconteceu pelo WhatsApp: orientamos os primeiros testes e informamos as condições antes de qualquer reparo.</p></details>
+        <details><summary>O serviço tem garantia?</summary><p>Sim: os serviços realizados têm <strong style="color:var(--ice)">garantia de 3 meses</strong>, com condições e cobertura informadas no orçamento e reforçadas na entrega.</p></details>
+        <details><summary>Quanto tempo leva o reparo?</summary><p>Varia conforme o serviço e a disponibilidade da peça. No orçamento você recebe uma previsão de entrega — e qualquer mudança é comunicada antes.</p></details>
+        <details><summary>Meu aparelho molhou ou não liga. Tem conserto?</summary><p>Muitas vezes, sim. Fazemos análise em bancada e reparo em placa em nível de componente. Depois do diagnóstico, mostramos custo e estado geral para você decidir.</p></details>
+        <details><summary>Meus dados ficam seguros?</summary><p>Recomendamos backup antes de qualquer reparo. Não acessamos seus arquivos: o trabalho é feito apenas nos componentes necessários.</p></details>
+        <details><summary>Vocês atendem notebooks e computadores?</summary><p>Sim: telas, teclados, baterias, limpeza interna, pasta térmica e upgrades de SSD e memória, além de diagnóstico de hardware. Consulte o seu modelo pelo WhatsApp.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ORÇAMENTO -->
+  <section class="info" id="orcamento">
+    <div class="panel reveal">
+      <p class="kicker">Solicitar diagnóstico</p>
+      <h2>Conte o que aconteceu com seu aparelho.</h2>
+      <p class="intro">Preencha e a mensagem chega pronta no nosso WhatsApp, o <strong style="color:var(--ice)">(12) 98852-6733</strong>.</p>
+      <form id="quote-form" novalidate>
+        <div class="field"><label for="f-name">Seu nome</label><input id="f-name" name="name" type="text" autocomplete="name" placeholder="Como podemos te chamar?"></div>
+        <div class="field"><label for="f-device">Aparelho</label><input id="f-device" name="device" type="text" placeholder="Ex.: iPhone 13, notebook Dell, PC gamer…"></div>
+        <div class="field"><label for="f-issue">Problema</label>
+          <select id="f-issue" name="issue">
+            <option>Tela quebrada ou sem imagem</option>
+            <option>Bateria descarregando rápido</option>
+            <option>Não liga / não carrega</option>
+            <option>Molhou</option>
+            <option>Câmera, áudio ou botões</option>
+            <option>Lento / quero upgrade</option>
+            <option>Outro problema</option>
+          </select>
+        </div>
+        <div class="field"><label for="f-detail">Detalhes</label><textarea id="f-detail" name="detail" placeholder="O que aconteceu? Quando começou?"></textarea></div>
+        <button class="btn btn-primary" type="submit">Enviar pelo WhatsApp</button>
+        <p class="form-note">Ao enviar, o WhatsApp abre com a mensagem pronta para o número (12) 98852-6733. É só conferir e enviar.</p>
+      </form>
+      <p class="also"><b>Também atendemos</b> celulares, notebooks e computadores: telas, baterias, teclados, limpeza interna, pasta térmica e upgrades de SSD e memória.</p>
+    </div>
+  </section>
+
+  <!-- REMONTAGEM FINAL -->
+  <section class="final" id="remontagem" aria-label="Aparelho remontado">
+    <div class="final-copy">
+      <p class="kicker">Pronto para consertar?</p>
+      <h2>Seu aparelho de volta, como novo.</h2>
+      <p>Diagnóstico claro, garantia de 3 meses e orçamento direto no WhatsApp.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#orcamento">Solicitar diagnóstico</a>
+        <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+      </div>
+    </div>
+  </section>
+</main>
+</div><!-- /page-home -->
+
+<!-- ================= PÁGINAS INTERNAS ================= -->
+
+<!-- SERVIÇOS -->
+<section class="page internal-page" id="page-servicos" hidden aria-label="Serviços">
+  <div class="page-head">
+    <p class="kicker">Serviços</p>
+    <h1>Celulares, notebooks e computadores, peça por peça.</h1>
+    <p class="lead">Cada serviço começa com diagnóstico claro: o que falhou, o que será feito e as condições — antes de qualquer reparo. Peça o orçamento do seu caso direto no WhatsApp.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#/agendamento">Solicitar diagnóstico</a>
+      <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+    </div>
+  </div>
+
+  <div class="section-block">
+    <h2>Celulares — por componente</h2>
+    <p class="intro">Os mesmos componentes da jornada da página inicial, com orçamento direto por serviço.</p>
+    <div class="card-grid">
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="display" alt="Módulo de tela de smartphone" loading="lazy"></div>
+        <span class="svc-tag">Celular · Tela</span><h3>Troca de tela</h3>
+        <p>Tela trincada, sem imagem, com manchas ou toque falhando: troca com teste de imagem, toque e brilho na entrega.</p>
+        <a class="comp-link" data-wa-comp="troca de tela" href="#" target="_blank" rel="noopener">Orçamento para tela →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="battery" alt="Bateria de smartphone" loading="lazy"></div>
+        <span class="svc-tag">Celular · Energia</span><h3>Bateria</h3>
+        <p>Descarregando rápido, desligando sozinho ou bateria estufada: teste de saúde e troca segura, com descarte correto da peça antiga.</p>
+        <a class="comp-link" data-wa-comp="troca de bateria" href="#" target="_blank" rel="noopener">Orçamento para bateria →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="board" alt="Placa lógica de smartphone" loading="lazy"></div>
+        <span class="svc-tag">Celular · Bancada</span><h3>Placa lógica</h3>
+        <p>Não liga, não carrega ou molhou: análise em bancada e reparo em nível de componente, com o estado geral mostrado antes da decisão.</p>
+        <a class="comp-link" data-wa-comp="reparo de placa" href="#" target="_blank" rel="noopener">Orçamento para placa →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="cameras" alt="Módulo de câmeras traseiras de smartphone" loading="lazy"></div>
+        <span class="svc-tag">Celular · Câmeras</span><h3>Câmeras</h3>
+        <p>Foco falhando, imagem tremida, lente trincada ou câmera que não abre: troca e calibração das câmeras traseiras.</p>
+        <a class="comp-link" data-wa-comp="câmeras" href="#" target="_blank" rel="noopener">Orçamento para câmeras →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="faceid" alt="Módulo Face ID e sensores frontais" loading="lazy"></div>
+        <span class="svc-tag">Celular · Sensores</span><h3>Face ID e sensores</h3>
+        <p>Face ID que não reconhece, câmera frontal, sensores de proximidade e alto-falante auricular diagnosticados e reparados.</p>
+        <a class="comp-link" data-wa-comp="Face ID e sensores" href="#" target="_blank" rel="noopener">Orçamento para Face ID →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="audio" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy"></div>
+        <span class="svc-tag">Celular · Áudio e carga</span><h3>Áudio e conectores</h3>
+        <p>Conector de carga frouxo ou sem contato, alto-falante, microfone e Taptic Engine revisados, limpos ou substituídos.</p>
+        <a class="comp-link" data-wa-comp="áudio e conector de carga" href="#" target="_blank" rel="noopener">Orçamento para áudio e carga →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy"></div>
+        <span class="svc-tag">Celular · Estrutura</span><h3>Estrutura e MagSafe</h3>
+        <p>Carcaça empenada, vidro traseiro quebrado, MagSafe sem força ou vedações comprometidas: estrutura refeita para proteger por dentro.</p>
+        <a class="comp-link" data-wa-comp="carcaça, vidro traseiro e MagSafe" href="#" target="_blank" rel="noopener">Orçamento para estrutura →</a>
+      </article>
+      <article class="svc-card">
+        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="thermal" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy"></div>
+        <span class="svc-tag">Celular · Térmico</span><h3>Sistema térmico</h3>
+        <p>Aparelho esquentando ou perdendo desempenho: revisão da câmara de vapor, limpeza interna e interfaces térmicas.</p>
+        <a class="comp-link" data-wa-comp="revisão térmica e limpeza interna" href="#" target="_blank" rel="noopener">Orçamento para revisão térmica →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Celular · Diagnóstico</span><h3>Não sabe o que é?</h3>
+        <p>Descreva o sintoma pelo WhatsApp: orientamos os primeiros testes e, se precisar de bancada, informamos as condições antes de abrir o aparelho.</p>
+        <a class="comp-link" data-wa-comp="diagnóstico do meu celular" href="#" target="_blank" rel="noopener">Pedir diagnóstico →</a>
+      </article>
+    </div>
+  </div>
+
+  <div class="section-block">
+    <h2>Notebooks e computadores</h2>
+    <p class="intro">Diagnóstico de hardware, manutenção e upgrades para a máquina voltar a responder como deve.</p>
+    <div class="card-grid">
+      <article class="svc-card">
+        <span class="svc-tag">Notebook · PC</span><h3>Limpeza e pasta térmica</h3>
+        <p>Limpeza interna completa, troca de pasta térmica e revisão de ventoinhas para reduzir temperatura e ruído.</p>
+        <a class="comp-link" data-wa-comp="limpeza interna e pasta térmica" href="#" target="_blank" rel="noopener">Orçamento para limpeza →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Notebook · PC</span><h3>Upgrade de SSD e memória</h3>
+        <p>Instalação de SSD e ampliação de memória com verificação de compatibilidade do seu modelo antes da compra da peça.</p>
+        <a class="comp-link" data-wa-comp="upgrade de SSD e memória" href="#" target="_blank" rel="noopener">Orçamento para upgrade →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Notebook · PC</span><h3>Tela, teclado e bateria</h3>
+        <p>Troca de tela de notebook, teclado com teclas falhando e bateria que não segura carga, com teste completo na entrega.</p>
+        <a class="comp-link" data-wa-comp="tela, teclado ou bateria de notebook" href="#" target="_blank" rel="noopener">Orçamento para notebook →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Notebook · PC</span><h3>Não liga / sem imagem</h3>
+        <p>Diagnóstico de fonte, placa, memória e armazenamento para identificar a causa antes de trocar qualquer peça.</p>
+        <a class="comp-link" data-wa-comp="diagnóstico de notebook ou computador que não liga" href="#" target="_blank" rel="noopener">Pedir diagnóstico →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Notebook · PC</span><h3>Lentidão e travamentos</h3>
+        <p>Investigação de disco, temperatura e inicialização para separar problema de hardware de problema de sistema.</p>
+        <a class="comp-link" data-wa-comp="diagnóstico de lentidão" href="#" target="_blank" rel="noopener">Orçamento para diagnóstico →</a>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Todos os aparelhos</span><h3>Orçamento sem compromisso</h3>
+        <p>Conte o modelo e o problema: você recebe a orientação e as condições do serviço antes de decidir qualquer coisa.</p>
+        <a class="comp-link" data-whatsapp href="#" target="_blank" rel="noopener">Pedir orçamento →</a>
+      </article>
+    </div>
+    <p class="demo-note">Serviços e descrições deste site modelo — ajuste a lista aos serviços reais da loja. Valores e prazos são informados no orçamento, caso a caso.</p>
+  </div>
+</section>
+
+<!-- SOBRE / LABORATÓRIO -->
+<section class="page internal-page" id="page-sobre" hidden aria-label="Sobre e laboratório técnico">
+  <div class="page-head">
+    <p class="kicker">Sobre · Laboratório técnico</p>
+    <h1>Diagnóstico antes de troca. Teste antes de entrega.</h1>
+    <p class="lead">A VETORFIX é a marca demonstrativa deste site modelo. O processo abaixo descreve como o atendimento funciona: entender a falha, mostrar as opções e só reparar com a sua aprovação.</p>
+  </div>
+
+  <div class="section-block">
+    <h2>Como funciona o atendimento</h2>
+    <div class="steps">
+      <article class="step-card"><span class="step-num">Etapa 01</span><h3>Avaliação</h3><p>Você descreve o sintoma pelo WhatsApp ou na loja. Orientamos os primeiros testes e registramos modelo e estado do aparelho.</p></article>
+      <article class="step-card"><span class="step-num">Etapa 02</span><h3>Orçamento</h3><p>Com a causa identificada, você recebe o que será feito, o valor e as condições — incluindo a garantia de 3 meses do serviço.</p></article>
+      <article class="step-card"><span class="step-num">Etapa 03</span><h3>Reparo</h3><p>Só com a sua aprovação o aparelho entra na bancada. Peças substituídas e procedimentos ficam registrados.</p></article>
+      <article class="step-card"><span class="step-num">Etapa 04</span><h3>Entrega testada</h3><p>Antes da entrega, o aparelho passa por testes das funções relacionadas ao reparo e você confere o resultado.</p></article>
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <h2>Na bancada</h2>
+      <p class="intro" style="color:var(--muted);line-height:1.7">Reparo em nível de componente pede método: abertura controlada, registro do estado interno, medição antes da substituição e remontagem com vedações refeitas.</p>
+      <ul class="check-list">
+        <li><span><b>Diagnóstico por medição,</b> não por tentativa: a peça só é trocada quando a falha é confirmada.</span></li>
+        <li><span><b>Registro do serviço:</b> o que foi reparado ou substituído fica anotado para a garantia.</span></li>
+        <li><span><b>Seus dados respeitados:</b> não acessamos arquivos; recomendamos backup antes de qualquer reparo.</span></li>
+        <li><span><b>Sem surpresa:</b> se surgir algo além do orçamento, você é avisado antes de qualquer custo extra.</span></li>
+      </ul>
+    </div>
+    <div class="split-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy"></div>
+  </div>
+
+  <div class="section-block">
+    <h2>Testes antes da entrega</h2>
+    <p class="intro">Cada reparo termina com a verificação das funções ligadas a ele — e das básicas do aparelho.</p>
+    <div class="card-grid">
+      <article class="svc-card"><span class="svc-tag">Teste</span><h3>Imagem e toque</h3><p>Brilho, cores, resposta do toque em toda a tela e sensores frontais.</p></article>
+      <article class="svc-card"><span class="svc-tag">Teste</span><h3>Energia e carga</h3><p>Carregamento, consumo em repouso e comportamento da bateria.</p></article>
+      <article class="svc-card"><span class="svc-tag">Teste</span><h3>Áudio e câmeras</h3><p>Alto-falante, microfone, foco e estabilização das câmeras.</p></article>
+    </div>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#/agendamento">Solicitar diagnóstico</a>
+      <a class="btn btn-ghost" href="#/servicos">Ver serviços</a>
+    </div>
+    <p class="demo-note">Texto modelo substituível: ajuste com a história, a equipe e as especialidades reais da loja antes de publicar. Nenhum número, ano de experiência ou certificação foi inventado aqui.</p>
+  </div>
+</section>
+
+<!-- GARANTIA -->
+<section class="page internal-page" id="page-garantia" hidden aria-label="Garantia">
+  <div class="page-head">
+    <p class="kicker">Garantia</p>
+    <h1>3 meses de garantia no serviço realizado.</h1>
+    <p class="lead">A garantia cobre o serviço feito e a peça instalada nele, nas condições informadas no orçamento e registradas na entrega do aparelho.</p>
+  </div>
+
+  <div class="panel wide-panel">
+    <div class="warranty" style="margin-top:0">
+      <div class="warranty-badge" aria-hidden="true"><div><div class="big">3</div><div class="small">meses de<br>garantia</div></div></div>
+      <ul class="warranty-points">
+        <li><span><b>Condições claras desde o orçamento:</b> cobertura e condições informadas junto com o valor.</span></li>
+        <li><span><b>Registro na entrega:</b> o que foi reparado ou substituído fica registrado, com o prazo de garantia.</span></li>
+        <li><span><b>Suporte pelo WhatsApp:</b> qualquer dúvida no período, fale no (12) 98852-6733.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-block">
+    <div class="card-grid two">
+      <article class="svc-card">
+        <span class="svc-tag">Cobertura</span><h3>O que a garantia cobre</h3>
+        <ul class="check-list" style="margin-top:.4rem">
+          <li><span>Defeito da <b>peça instalada</b> no serviço, dentro do prazo de 3 meses.</span></li>
+          <li><span>Falha decorrente do <b>procedimento realizado</b> pela loja.</span></li>
+          <li><span>Revisão do mesmo sintoma reparado, sem custo do serviço coberto.</span></li>
+        </ul>
+      </article>
+      <article class="svc-card">
+        <span class="svc-tag">Limites</span><h3>O que não cobre</h3>
+        <ul class="check-list" style="margin-top:.4rem">
+          <li class="no"><span>Quedas, impactos, líquidos ou mau uso <b>após a entrega</b>.</span></li>
+          <li class="no"><span>Defeitos em <b>outros componentes</b> não relacionados ao serviço feito.</span></li>
+          <li class="no"><span>Reparos ou aberturas feitas por <b>terceiros</b> durante o prazo.</span></li>
+          <li class="no"><span>Desgaste natural de bateria e peças de consumo, salvo defeito da peça instalada.</span></li>
+        </ul>
+      </article>
+    </div>
+  </div>
+
+  <div class="section-block">
+    <h2>Como acionar a garantia</h2>
+    <div class="steps three">
+      <article class="step-card"><span class="step-num">Passo 01</span><h3>Chame no WhatsApp</h3><p>Envie mensagem para (12) 98852-6733 contando o sintoma e quando o serviço foi feito.</p></article>
+      <article class="step-card"><span class="step-num">Passo 02</span><h3>Traga o aparelho</h3><p>Combinamos o melhor horário para a avaliação do aparelho na loja.</p></article>
+      <article class="step-card"><span class="step-num">Passo 03</span><h3>Avaliação e solução</h3><p>Confirmado que é caso de garantia, o reparo coberto é refeito sem custo do serviço.</p></article>
+    </div>
+    <div class="cta-row">
+      <a class="btn btn-primary" data-wa-comp="acionamento de garantia" href="#" target="_blank" rel="noopener">Acionar pelo WhatsApp</a>
+      <a class="btn btn-ghost" href="#/agendamento">Solicitar diagnóstico</a>
+    </div>
+    <p class="demo-note">Texto modelo de garantia, coerente com os 3 meses definidos para este site — revise as condições com as regras reais da loja antes de publicar.</p>
+  </div>
+</section>
+
+<!-- AVALIAÇÕES -->
+<section class="page internal-page" id="page-avaliacoes" hidden aria-label="Avaliações de clientes">
+  <div class="page-head">
+    <p class="kicker">Avaliações</p>
+    <h1>Quem consertou, recomenda.</h1>
+    <p class="lead">Depoimentos demonstrativos deste site modelo, para substituir pelas avaliações reais dos seus clientes.</p>
+  </div>
+
+  <div class="panel wide-panel">
+    <div class="review-viewport">
+      <div class="review-list" id="review-list-2" tabindex="0" aria-label="Depoimentos em destaque, deslize para o lado">
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“A tela do meu celular quebrou e em pouco tempo estava trocada, com imagem e toque perfeitos. Explicaram tudo antes de fazer.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">M</span><span><b>Mariana S.</b><span>Cliente VETORFIX</span></span><span class="tag">Troca de tela</span></div>
+        </article>
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“Meu notebook estava lento e esquentando. Fizeram limpeza, trocaram a pasta térmica e colocaram SSD. Virou outra máquina.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">R</span><span><b>Rafael T.</b><span>Cliente VETORFIX</span></span><span class="tag">Upgrade de notebook</span></div>
+        </article>
+        <article class="review">
+          <span class="quote" aria-hidden="true">“</span>
+          <div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div>
+          <p>“O celular molhou e não ligava mais. Fizeram o diagnóstico, recuperaram a placa e ainda saiu com garantia.”</p>
+          <div class="who"><span class="avatar" aria-hidden="true">C</span><span><b>Camila R.</b><span>Cliente VETORFIX</span></span><span class="tag">Reparo em placa</span></div>
+        </article>
+      </div>
+    </div>
+    <div class="review-controls">
+      <div class="review-dots" id="review-dots-2" role="tablist" aria-label="Escolher depoimento"></div>
+      <div class="review-progress" aria-hidden="true"><span id="review-bar-2"></span></div>
+      <span class="review-count" id="review-count-2">01 / 03</span>
+      <div class="review-arrows">
+        <button type="button" id="review-prev-2" aria-label="Depoimento anterior">←</button>
+        <button type="button" id="review-next-2" aria-label="Próximo depoimento">→</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-block">
+    <h2>Mais depoimentos</h2>
+    <div class="reviews-grid">
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“Bateria trocada com teste de saúde explicado na hora. O celular voltou a durar o dia inteiro.”</p><div class="who"><span class="avatar" aria-hidden="true">J</span><span><b>Juliana P.</b><span>Cliente VETORFIX</span></span><span class="tag">Bateria</span></div></article>
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“Orçamento claro antes de abrir o aparelho e nenhum custo surpresa depois. Recomendo.”</p><div class="who"><span class="avatar" aria-hidden="true">A</span><span><b>André L.</b><span>Cliente VETORFIX</span></span><span class="tag">Diagnóstico</span></div></article>
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“A câmera voltou a focar e me mostraram o teste na entrega. Atendimento direto, sem enrolação.”</p><div class="who"><span class="avatar" aria-hidden="true">F</span><span><b>Fernanda M.</b><span>Cliente VETORFIX</span></span><span class="tag">Câmeras</span></div></article>
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“Meu PC não ligava e eu já pensava em trocar tudo. Era um componente só — diagnóstico honesto.”</p><div class="who"><span class="avatar" aria-hidden="true">D</span><span><b>Diego R.</b><span>Cliente VETORFIX</span></span><span class="tag">Computador</span></div></article>
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“Conector de carga reparado e aparelho testado na minha frente. Saí com a garantia registrada.”</p><div class="who"><span class="avatar" aria-hidden="true">B</span><span><b>Beatriz C.</b><span>Cliente VETORFIX</span></span><span class="tag">Conector</span></div></article>
+      <article class="review"><div class="stars" role="img" aria-label="Avaliação 5 de 5 estrelas">★★★★★</div><p>“Notebook limpo, pasta térmica nova e temperatura normal de novo. Serviço bem explicado do início ao fim.”</p><div class="who"><span class="avatar" aria-hidden="true">L</span><span><b>Lucas V.</b><span>Cliente VETORFIX</span></span><span class="tag">Notebook</span></div></article>
+    </div>
+    <p class="demo-note">Todos os depoimentos desta página são demonstrativos e substituíveis por avaliações reais de clientes (com autorização de uso do nome).</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#/agendamento">Solicitar diagnóstico</a>
+      <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+    </div>
+  </div>
+</section>
+
+<!-- AGENDAMENTO / ORÇAMENTO -->
+<section class="page internal-page" id="page-agendamento" hidden aria-label="Agendamento e orçamento">
+  <div class="page-head">
+    <p class="kicker">Agendamento · Orçamento</p>
+    <h1>Conte o que aconteceu com seu aparelho.</h1>
+    <p class="lead">Preencha e a mensagem chega pronta no nosso WhatsApp, o <strong style="color:var(--ice)">(12) 98852-6733</strong>. Nada é enviado para servidor: você confere a mensagem e envia.</p>
+  </div>
+
+  <div class="panel wide-panel" style="max-width:760px">
+    <form id="booking-form" novalidate>
+      <div class="form-grid">
+        <div class="field" data-field="name">
+          <label for="b-name">Seu nome *</label>
+          <input id="b-name" name="name" type="text" autocomplete="name" placeholder="Como podemos te chamar?" aria-describedby="b-name-error">
+          <span class="field-error" id="b-name-error">Conta pra gente o seu nome, por favor.</span>
+        </div>
+        <div class="field" data-field="device">
+          <label for="b-device">Aparelho *</label>
+          <input id="b-device" name="device" type="text" placeholder="Ex.: iPhone 13, notebook Dell, PC gamer…" aria-describedby="b-device-error">
+          <span class="field-error" id="b-device-error">Qual é o aparelho? Modelo ajuda muito no orçamento.</span>
+        </div>
+        <div class="field" data-field="issue">
+          <label for="b-issue">Problema *</label>
+          <select id="b-issue" name="issue" aria-describedby="b-issue-error">
+            <option value="">Selecione o problema…</option>
+            <option>Tela quebrada ou sem imagem</option>
+            <option>Bateria descarregando rápido</option>
+            <option>Não liga / não carrega</option>
+            <option>Molhou</option>
+            <option>Câmera, áudio ou botões</option>
+            <option>Face ID / sensores</option>
+            <option>Estrutura / vidro traseiro / MagSafe</option>
+            <option>Lento / quero upgrade</option>
+            <option>Limpeza / esquentando</option>
+            <option>Outro problema</option>
+          </select>
+          <span class="field-error" id="b-issue-error">Escolha o problema mais parecido com o seu caso.</span>
+        </div>
+        <div class="field">
+          <label for="b-time">Preferência de horário</label>
+          <select id="b-time" name="time">
+            <option value="">Sem preferência</option>
+            <option>Manhã</option>
+            <option>Tarde</option>
+            <option>Noite</option>
+            <option>Sábado</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label for="b-detail">Detalhes</label>
+          <textarea id="b-detail" name="detail" placeholder="O que aconteceu? Quando começou? Já tentou alguma coisa?"></textarea>
+        </div>
+      </div>
+      <p class="form-status" id="booking-status" role="status" aria-live="polite"></p>
+      <button class="btn btn-primary" type="submit">Enviar pelo WhatsApp</button>
+      <p class="form-note">Ao enviar, o WhatsApp abre com a mensagem pronta para o número (12) 98852-6733. É só conferir e enviar. Os dados que você digitar aqui não são salvos neste site.</p>
+    </form>
+  </div>
+
+  <div class="section-block">
+    <h2>Prefere falar direto?</h2>
+    <p class="intro">Chame no WhatsApp (12) 98852-6733 em horário comercial e descreva modelo e problema — respondemos com a orientação e as condições do diagnóstico.</p>
+    <div class="cta-row">
+      <a class="btn btn-ghost" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+      <a class="btn btn-ghost" href="#/contato">Ver localização</a>
+    </div>
+  </div>
+</section>
+
+<!-- CONTATO -->
+<section class="page internal-page" id="page-contato" hidden aria-label="Contato e localização">
+  <div class="page-head">
+    <p class="kicker">Contato</p>
+    <h1>Passe na loja ou chame no WhatsApp.</h1>
+    <p class="lead">Orçamento, dúvidas e agendamento direto no <strong style="color:var(--ice)">(12) 98852-6733</strong>.</p>
+  </div>
+
+  <div class="contact-grid">
+    <div class="panel" style="max-width:none">
+      <div class="location-info" style="margin-top:0">
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          <div><b>Endereço</b><p>[Rua Exemplo, 000 — Bairro]<br>[Cidade/UF · CEP 00000-000]</p></div>
+        </div>
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+          <div><b>Horários</b><p>[Seg a sex · 00h às 00h]<br>[Sábado · 00h às 00h]</p></div>
+        </div>
+        <div class="loc-row">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+          <div><b>WhatsApp</b><p>(12) 98852-6733<br>Orçamento e dúvidas direto no celular.</p></div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <a class="btn btn-primary" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+        <a class="btn btn-ghost" href="#/agendamento">Solicitar diagnóstico</a>
+      </div>
+      <p class="demo-note">Endereço e horários demonstrativos, editáveis — substituir pelos dados reais da loja.</p>
+    </div>
+    <!-- CONFIG MAPA: troque a consulta abaixo pelo endereço real da loja
+         (nos dois lugares: iframe e link) quando houver dados reais. -->
+    <div class="map-real">
+      <iframe title="Google Maps — localização demonstrativa em São José dos Campos, SP"
+        src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
+        loading="lazy" referrerpolicy="no-referrer-when-downgrade" tabindex="-1" aria-hidden="true"></iframe>
+      <a class="map-open" href="https://www.google.com/maps/search/?api=1&amp;query=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP"
+         target="_blank" rel="noopener"
+         aria-label="Abrir no Google Maps: São José dos Campos, SP (localização demonstrativa)">
+        <span class="map-pin-tag">VETORFIX</span>
+        <span class="map-badge">Abrir no Google Maps ↗</span>
+      </a>
+    </div>
+  </div>
+  <p class="demo-note">Mapa demonstrativo (São José dos Campos/SP), configurável — clique para abrir no Google Maps e traçar a rota.</p>
+</section>
+
+<!-- PRIVACIDADE E TERMOS -->
+<section class="page internal-page" id="page-legal" hidden aria-label="Política de privacidade e termos">
+  <div class="page-head">
+    <p class="kicker">Privacidade · Termos</p>
+    <h1>Transparência, sem letra miúda escondida.</h1>
+    <p class="lead">Textos modelo deste site, claros e substituíveis pela versão oficial da loja.</p>
+  </div>
+
+  <div class="legal-copy">
+    <h2 id="privacidade">Política de privacidade</h2>
+    <p><em>Texto modelo — substituir pela política oficial da loja, com os dados reais do responsável pelo tratamento.</em></p>
+    <h3>O que este site coleta</h3>
+    <p>Este site não possui cadastro, login nem banco de dados próprio. Os formulários de orçamento e agendamento apenas montam uma mensagem e abrem o seu WhatsApp: nada do que você digita é enviado ou salvo neste site.</p>
+    <h3>Contato pelo WhatsApp</h3>
+    <p>Ao enviar a mensagem, você compartilha voluntariamente nome, aparelho e descrição do problema com a loja, para fins de orçamento, agendamento e atendimento. O tratamento dessas informações segue as regras do WhatsApp e da loja.</p>
+    <ul>
+      <li>Usamos seus dados somente para responder ao pedido e prestar o serviço solicitado.</li>
+      <li>Não vendemos nem compartilhamos seus dados com terceiros para publicidade.</li>
+      <li>Você pode pedir a exclusão do histórico de atendimento a qualquer momento pelo próprio WhatsApp.</li>
+    </ul>
+    <h3>Mapa incorporado</h3>
+    <p>A página de contato exibe um mapa do Google Maps. Ao carregá-lo, o Google pode coletar dados conforme a política de privacidade dele.</p>
+    <h3>Seus direitos</h3>
+    <p>Nos termos da LGPD, você pode solicitar acesso, correção ou exclusão dos dados pessoais tratados pela loja pelo WhatsApp (12) 98852-6733.</p>
+
+    <h2 id="termos">Termos de uso e de serviço</h2>
+    <p><em>Texto modelo — substituir pelos termos oficiais da loja antes de publicar.</em></p>
+    <h3>Orçamento e aprovação</h3>
+    <p>Nenhum reparo é executado sem a sua aprovação do orçamento. Se durante o serviço surgir algo além do combinado, você é avisado antes de qualquer custo adicional.</p>
+    <h3>Diagnóstico</h3>
+    <p>As condições do diagnóstico (incluindo eventual taxa e abatimento em caso de reparo) são informadas antes da abertura do aparelho.</p>
+    <h3>Garantia</h3>
+    <p>Os serviços realizados têm garantia de 3 meses sobre o serviço e a peça instalada, nas condições descritas na página de <a href="#/garantia" style="color:var(--scan)">Garantia</a> e registradas na entrega.</p>
+    <h3>Dados do aparelho</h3>
+    <p>Recomendamos backup antes de qualquer reparo. A loja não acessa arquivos pessoais e não se responsabiliza por dados não copiados em serviços que exijam restauração do sistema — situação sempre avisada antes.</p>
+    <h3>Retirada</h3>
+    <p>Após o aviso de conclusão, o aparelho fica disponível para retirada no horário de funcionamento. Guarde o registro do serviço para fins de garantia.</p>
+    <h3>Conteúdo deste site</h3>
+    <p>VETORFIX é uma marca demonstrativa deste site modelo, substituível. Imagens ilustrativas, sem afiliação com fabricantes. Endereço, horários e depoimentos demonstrativos devem ser substituídos pelos dados reais antes da publicação.</p>
+  </div>
+</section>
+
+<footer>
+
+  <div class="footer-in">
+    <span><strong style="color:var(--ice)">VETORFIX</strong> — Assistência técnica premium</span>
+    <span>Celulares · Notebooks · Computadores</span>
+    <span>WhatsApp (12) 98852-6733 · Garantia de 3 meses</span>
+    <span class="mono">Marca demonstrativa deste site modelo, substituível</span>
+    <span>Imagens ilustrativas, sem afiliação com fabricantes.</span>
+    <a class="btn btn-primary btn-small" data-whatsapp href="#" target="_blank" rel="noopener">Falar no WhatsApp</a>
+    <nav class="footer-nav" aria-label="Links do rodapé">
+      <a href="#/" data-route="home">Início</a>
+      <a href="#/servicos" data-route="servicos">Serviços</a>
+      <a href="#/sobre" data-route="sobre">Sobre</a>
+      <a href="#/garantia" data-route="garantia">Garantia</a>
+      <a href="#/avaliacoes" data-route="avaliacoes">Avaliações</a>
+      <a href="#/agendamento" data-route="agendamento">Agendamento</a>
+      <a href="#/contato" data-route="contato">Contato</a>
+      <a href="#/privacidade" data-route="privacidade">Privacidade</a>
+      <a href="#/termos" data-route="termos">Termos</a>
+    </nav>
+  </div>
+</footer>
+
+<button id="back-top" type="button" aria-label="Voltar ao topo">↑</button>
+
+<script src="assets/audio.js"></script>
+<script src="assets/battery.js"></script>
+<script src="assets/board.js"></script>
+<script src="assets/cameras.js"></script>
+<script src="assets/chassis.js"></script>
+<script src="assets/display.js"></script>
+<script src="assets/faceid.js"></script>
+<script src="assets/front.js"></script>
+<script src="assets/thermal.js"></script>
+<script src="assets/turn-anim-1.js"></script>
+<script src="assets/turn-anim-2.js"></script>
+<script src="assets/turn-anim-3.js"></script>
+<script src="assets/turn-anim-4.js"></script>
+<script src="assets/turn-fallback-1.js"></script>
+<script src="assets/turn-fallback-2.js"></script>
+<script src="assets/turn-fallback-3.js"></script>
+<script src="assets/turn-poster.js"></script>
+<script src="assets/turn-1.js"></script>
+<script src="assets/turn-2.js"></script>
+<script src="assets/turn-3.js"></script>
+<script>
+(function(){var A=window.__A||{};
+document.querySelectorAll("[data-asset]").forEach(function(el){if(A[el.dataset.asset])el.src=A[el.dataset.asset];});
+var v=document.getElementById("turn-video");
+if(v){if(A["turn-poster"])v.poster=A["turn-poster"];
+v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetSrc])s.src=A[s.dataset.assetSrc];});}
+})();
+</script>
+<script>
+(function(){
+  "use strict";
+  var WHATSAPP_NUMBER = "5512988526733";
+  var waBase = "https://wa.me/" + WHATSAPP_NUMBER;
+  document.querySelectorAll("[data-whatsapp]").forEach(function(a){
+    a.href = waBase + "?text=" + encodeURIComponent("Olá! Vim pelo site e quero um orçamento para o meu aparelho. Modelo: ____ | Problema: ____");
+  });
+  document.querySelectorAll("[data-wa-comp]").forEach(function(a){
+    a.href = waBase + "?text=" + encodeURIComponent("Olá! Vim pelo site e quero um orçamento de " + a.getAttribute("data-wa-comp") + ". Meu aparelho é: ____");
+  });
+  document.getElementById("quote-form").addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var name = document.getElementById("f-name").value.trim();
+    var device = document.getElementById("f-device").value.trim();
+    var issue = document.getElementById("f-issue").value;
+    var detail = document.getElementById("f-detail").value.trim();
+    var lines = ["Olá! Vim pelo site e quero um orçamento para o meu aparelho."];
+    if(name) lines.push("Nome: " + name);
+    if(device) lines.push("Aparelho: " + device);
+    lines.push("Problema: " + issue);
+    if(detail) lines.push("Detalhes: " + detail);
+    window.open(waBase + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener");
+  });
+
+  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, {threshold:.08}) : null;
+  document.querySelectorAll(".reveal").forEach(function(el){ io ? io.observe(el) : el.classList.add("in"); });
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.documentElement.classList.add("anim");
+  var currentPage = "home"; /* roteador de páginas internas, no fim do script */
+
+  /* Avaliações: slides laterais com snap, setas, pontos e arrastar
+     (home e página de avaliações usam o mesmo carrossel premium) */
+  function initReviews(suffix){
+    var list = document.getElementById("review-list" + suffix);
+    if(!list) return;
+    var cards = Array.prototype.slice.call(list.querySelectorAll(".review"));
+    var dotsWrap = document.getElementById("review-dots" + suffix);
+    var prev = document.getElementById("review-prev" + suffix);
+    var next = document.getElementById("review-next" + suffix);
+    var dots = cards.map(function(_, i){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-label", "Depoimento " + (i + 1) + " de " + cards.length);
+      b.addEventListener("click", function(){ goTo(i); });
+      dotsWrap.appendChild(b);
+      return b;
+    });
+    function step(){ return cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : list.clientWidth; }
+    function current(){ var st = step(); if(!(st > 0)) return 0; return Math.max(0, Math.min(cards.length - 1, Math.round(list.scrollLeft / st))); }
+    function goTo(i){
+      list.scrollTo({left: i * step(), behavior: reduced ? "auto" : "smooth"});
+    }
+    var bar = document.getElementById("review-bar" + suffix);
+    var count = document.getElementById("review-count" + suffix);
+    function update(){
+      var i = current();
+      dots.forEach(function(d, j){ d.setAttribute("aria-current", j === i ? "true" : "false"); });
+      cards.forEach(function(c, j){ c.classList.toggle("is-active", j === i); });
+      if(bar) bar.style.width = ((i + 1) / cards.length * 100).toFixed(1) + "%";
+      if(count) count.textContent = ("0" + (i + 1)).slice(-2) + " / " + ("0" + cards.length).slice(-2);
+      prev.disabled = i <= 0;
+      next.disabled = i >= cards.length - 1;
+    }
+    prev.addEventListener("click", function(){ goTo(current() - 1); });
+    next.addEventListener("click", function(){ goTo(current() + 1); });
+    var ticking = false;
+    list.addEventListener("scroll", function(){
+      if(!ticking){ ticking = true; requestAnimationFrame(function(){ ticking = false; update(); }); }
+    }, {passive:true});
+    window.addEventListener("resize", update);
+    /* arrastar com o mouse no desktop (toque usa a rolagem nativa) */
+    var dragX = null, dragScroll = 0;
+    list.addEventListener("pointerdown", function(ev){
+      if(ev.pointerType !== "mouse") return;
+      dragX = ev.clientX; dragScroll = list.scrollLeft;
+      list.classList.add("dragging");
+    });
+    list.addEventListener("pointermove", function(ev){
+      if(dragX === null) return;
+      list.scrollLeft = dragScroll - (ev.clientX - dragX);
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(t){
+      list.addEventListener(t, function(){ dragX = null; list.classList.remove("dragging"); update(); });
+    });
+    update();
+  }
+  initReviews("");
+  initReviews("-2");
+
+  /* Peças na ordem da jornada. ax/ay = ponto físico fixo do marcador na
+     peça. pw/ph = tamanho máximo de apresentação em relação ao aparelho
+     (largura/altura do stage): peça pequena continua proporcional, sem
+     virar gigante deformada — Face ID é módulo compacto, câmeras são
+     menores que a tela, bateria/placa ficam abaixo do tamanho total. */
+  /* Ordem da desmontagem (jornada). A montagem é o reverso exato:
+     carcaça interna/MagSafe -> placa térmica -> áudio/Taptic/USB-C ->
+     bateria -> placa lógica -> câmeras -> Face ID -> tela -> frente. */
+  var STAGES = [
+    {layer:"display", ax:.5,  ay:.42, pw:1.05, ph:.97},
+    {layer:"faceid",  ax:.5,  ay:.22, pw:1.42, ph:.52},
+    {layer:"cameras", ax:.42, ay:.30, pw:1.12, ph:.72},
+    {layer:"board",   ax:.5,  ay:.30, pw:.95,  ph:.90},
+    {layer:"battery", ax:.5,  ay:.45, pw:1.00, ph:.92},
+    {layer:"audio",   ax:.5,  ay:.72, pw:1.50, ph:.50},
+    {layer:"thermal", ax:.5,  ay:.16, pw:1.02, ph:.95},
+    {layer:"chassis", ax:.5,  ay:.56, pw:1.04, ph:.97}
+  ];
+  /* Geometria real de cada peça DENTRO da carcaça (stage = frente
+     904x1927; left/w em % da largura, top/h em % da altura):
+     carcaça aberta vista por dentro é a base; placa térmica sobre ela;
+     áudio/Taptic/USB-C na base; bateria no compartimento esquerdo;
+     placa lógica no trilho direito; câmeras no platô superior
+     esquerdo; Face ID no topo; tela fechando por último sobre tudo.
+     Nenhuma peça interna tem tamanho de aparelho inteiro nem fica
+     fora do contorno da carcaça. fitZ = profundidade no conjunto. */
+  var LAYERS = {
+    front:   {w:100, left:0,   top:0,   h:100, dx:-34, dy:-2,  z:150, stage:-1, fitZ:60},
+    display: {w:95,  left:2.5, top:3.5, h:93,  dx:-20, dy:-1,  z:112, stage:0,  fitZ:50},
+    faceid:  {w:50,  left:42,  top:6,   dx:0,   dy:-6,  z:80,  stage:1,  fitZ:40},
+    cameras: {w:44,  left:4,   top:7,   dx:-10, dy:-3,  z:64,  stage:2,  fitZ:36},
+    board:   {w:33,  left:63,  top:13,  dx:12,  dy:-2,  z:52,  stage:3,  fitZ:32},
+    battery: {w:54,  left:7,   top:30,  dx:-8,  dy:2,   z:40,  stage:4,  fitZ:28},
+    audio:   {w:82,  left:9,   top:77,  dx:0,   dy:5,   z:28,  stage:5,  fitZ:24},
+    thermal: {w:88,  left:6,   top:8,   h:80,  dx:0,   dy:0,   z:16,  stage:6,  fitZ:16},
+    chassis: {w:93,  left:3.5, top:5.5, h:89,  dx:10,  dy:2,   z:0,   stage:7,  fitZ:10}
+  };
+
+  var stageEl = document.getElementById("stage");
+  var stageWrap = document.getElementById("stage-wrap");
+  var progressBar = document.getElementById("page-progress");
+  var headerEl = document.querySelector(".site-header");
+  var layerEls = {};
+  stageEl.querySelectorAll(".layer").forEach(function(img){
+    var key = img.getAttribute("data-layer"), L = LAYERS[key];
+    img.style.width = L.w + "%"; img.style.left = L.left + "%"; img.style.top = L.top + "%";
+    if(L.h) img.style.height = L.h + "%";
+    img.addEventListener("load", function(){ needsRender = true; });
+    layerEls[key] = img;
+  });
+  /* Giro final SEM fundo: WebM VP9 com alpha real onde o navegador
+     decodifica transparência em vídeo (Chrome/Android); onde não
+     (Safari), o mesmo giro em WebP animado com alpha. Nos dois casos
+     o aparelho flutua direto sobre o background da página, opaco. */
+  var turnVideoEl = document.getElementById("turn-video");
+  var turnImgEl = document.getElementById("turn-fallback");
+  var turnFreezeEl = document.getElementById("turn-freeze");
+  var turnEl = turnVideoEl, turnIsImg = false, turnImgPlaying = false, turnFrozen = false;
+  var TURN_WEBP = (window.__A&&__A["turn-anim"])||"";
+  var videoOn = false, videoPreloaded = false;
+  function turnPreload(){
+    if(turnIsImg){ var im = new Image(); im.src = TURN_WEBP; }
+    else { turnVideoEl.preload = "auto"; turnVideoEl.load(); }
+  }
+  function turnPlay(){
+    if(turnIsImg){
+      if(turnFrozen){
+        turnImgEl.style.opacity = turnFreezeEl.style.opacity;
+        turnImgEl.style.visibility = turnFreezeEl.style.visibility;
+        turnFreezeEl.style.display = "none";
+        turnImgEl.style.display = "block";
+        turnEl = turnImgEl; turnFrozen = false;
+      }
+      if(!turnImgEl.getAttribute("src")) turnImgEl.src = TURN_WEBP;
+      turnImgPlaying = true;
+    } else if(turnVideoEl.paused){
+      turnVideoEl.playbackRate = .82; /* slow motion */
+      var pr = turnVideoEl.play();
+      if(pr && pr.catch) pr.catch(function(){});
+    }
+  }
+  function turnPause(){
+    if(turnIsImg){
+      /* o WebP animado não tem pausa nativa: congela o quadro atual
+         num canvas com alpha (sem fundo) e retoma ao reativar */
+      if(turnImgPlaying && !turnFrozen && turnImgEl.getAttribute("src")){
+        try{
+          var ctx = turnFreezeEl.getContext("2d");
+          ctx.clearRect(0, 0, turnFreezeEl.width, turnFreezeEl.height);
+          ctx.drawImage(turnImgEl, 0, 0, turnFreezeEl.width, turnFreezeEl.height);
+          turnFreezeEl.style.opacity = turnImgEl.style.opacity;
+          turnFreezeEl.style.visibility = turnImgEl.style.visibility;
+          turnFreezeEl.style.display = "block";
+          turnImgEl.style.display = "none";
+          turnEl = turnFreezeEl; turnFrozen = true; turnImgPlaying = false;
+        }catch(e){}
+      }
+    } else if(!turnVideoEl.paused) turnVideoEl.pause();
+  }
+  function turnReset(){
+    if(turnIsImg){
+      turnImgEl.removeAttribute("src"); turnImgPlaying = false;
+      if(turnFrozen){
+        turnFreezeEl.style.display = "none";
+        turnImgEl.style.display = "block";
+        turnEl = turnImgEl; turnFrozen = false;
+      }
+    }
+    else { turnVideoEl.pause(); try{ turnVideoEl.currentTime = 0; }catch(e){} }
+  }
+  function turnPaused(){ return turnIsImg ? !turnImgPlaying : turnVideoEl.paused; }
+  turnImgEl.addEventListener("error", function(){
+    /* sem WebP animado também: volta ao vídeo (fonte MP4) */
+    if(!turnIsImg || !turnImgEl.getAttribute("src")) return;
+    turnIsImg = false; turnEl = turnVideoEl;
+    turnImgEl.style.display = "none"; turnVideoEl.style.display = "block";
+    var webmSource = turnVideoEl.querySelector('source[type^="video/webm"]');
+    if(webmSource) webmSource.remove();
+    if(videoPreloaded) turnPreload();
+  });
+  (function detectAlphaWebm(){
+    var v = document.createElement("video");
+    v.muted = true; v.setAttribute("playsinline", "");
+    var done = false;
+    function finish(ok){
+      if(done) return; done = true;
+      if(!ok){
+        turnIsImg = true; turnEl = turnImgEl;
+        turnVideoEl.style.display = "none"; turnImgEl.style.display = "block";
+        if(videoPreloaded) turnPreload();
+      }
+    }
+    v.addEventListener("loadeddata", function(){
+      try{
+        var c = document.createElement("canvas"); c.width = 16; c.height = 16;
+        var ctx = c.getContext("2d");
+        ctx.drawImage(v, 0, 0, 16, 16);
+        var corner = ctx.getImageData(0, 0, 1, 1).data;
+        var center = ctx.getImageData(8, 8, 1, 1).data;
+        finish(corner[3] < 16 && center[3] > 200);
+      }catch(e){ finish(false); }
+    });
+    v.addEventListener("error", function(){ finish(false); }, true);
+    setTimeout(function(){ finish(false); }, 2500);
+    /* miniatura 16x16: quadrado vermelho opaco, cantos transparentes */
+    v.src = "data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAOMEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEpTbuMU6uEHFO7a1OsggN27AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjIuMTIuMTAyV0GNTGF2ZjYyLjEyLjEwMkSJiEB/QAAAAAAAFlSua8yuAQAAAAAAAEPXgQFzxYiesZ3nCaiWjZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAT3kNXglLCBELqBEJqBAlPAgQFVsIRVuYEBElTDZ0CAc3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2Mi4xMi4xMDJzc9pjwItjxYiesZ3nCaiWjWfIpUWjh0VOQ09ERVJEh5hMYXZjNjIuMjguMTAyIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjUwMDAwMDAwMAAfQ7Z1QcHngQCgQLyhQIeBAAAAgkmDQgAA8AD2ADgkHBg+AAAgIAB7HH///fVadRP+ED//yjDpAFP5TCNV///ETnYYzf/wz/9D8nsGjdiGhfuZvj8q2GrL1//lE7RwGcfHqTkoYfupJesGmi1CLzNhEKRvrZ//mj+lOnaqAW91VTYNvg00c/9WYcnq1//f/yHA3KrmxgB1oa+mre6BAaWogkmDQgAA8AD2ADgkHBg+AAAwcAAAX2////k/4bf///thQrYM7xhYAKCxoZOBAFMAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBraCxoZOBAKcAhgBAkpwATaAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE2gAAMgAABCQPuBrKCxoZOBAPoAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBraCxoZOBAU0AhgBAkpwATEAAAyAAAEJAdaGWppTugQGlj4YAQJKcAExAAAMgAABCQPuBraCxoZOBAaEAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBrBxTu2uRu4+zgQC3iveBAfGCAa/wgQM=";
+    var p = v.play(); if(p && p.catch) p.catch(function(){});
+  })();
+  var steps = Array.prototype.slice.call(document.querySelectorAll(".comp-step"));
+  var copies = steps.map(function(s){ return s.querySelector(".comp-copy"); });
+  var journeyEl = document.getElementById("componentes");
+  var reassembleEl = document.getElementById("remontagem-jornada");
+  var infoEl = document.getElementById("garantia");
+  var finalEl = document.getElementById("remontagem");
+  var reassembleCopy = reassembleEl.querySelector(".reassemble-copy");
+  var finalCopy = finalEl.querySelector(".final-copy");
+
+  function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+  function smooth(a, b, x){ var t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+  function lerp(a, b, t){ return a + (b - a) * t; }
+  function topOf(el){ return el.getBoundingClientRect().top + window.scrollY; }
+
+  var targetY = window.scrollY, curY = targetY, needsRender = true, renderedOnce = false;
+  var mouseX = 0, mouseY = 0, parX = 0, parY = 0;
+
+  /* Animação automática final (slow motion, sem scroll): só entra com a
+     seção final visível e 3,4s sem rolar/tocar/clicar; qualquer interação
+     devolve o controle ao scroll com blend suave, sem salto. */
+  var lastInteract = performance.now(), autoAmt = 0,
+      finalNear = false, lastFrameTime = 0;
+  function noteInteract(){
+    lastInteract = performance.now();
+    if(videoOn && !turnPaused()) turnPause();
+  }
+  ["wheel","touchstart","pointerdown","keydown"].forEach(function(t){
+    window.addEventListener(t, noteInteract, {passive:true});
+  });
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden) noteInteract();
+  });
+  /* Preview final: VÍDEO real de giro (unboxing), um único aparelho
+     opaco em movimento contínuo — frente, lado com espessura e botões,
+     traseira/câmeras, inclina e mostra o conector USB-C, e retorna.
+     Nada de crossfade entre imagens estáticas (era o que duplicava a
+     tela). Começa após 3,4s parado no final; rolar/tocar pausa o vídeo
+     no quadro atual; sair da seção devolve o aparelho montado. */
+
+  window.addEventListener("scroll", function(){ targetY = window.scrollY; noteInteract(); }, {passive:true});
+  window.addEventListener("resize", function(){ targetY = window.scrollY; needsRender = true; });
+  if(window.matchMedia("(pointer: fine)").matches && !reduced){
+    window.addEventListener("mousemove", function(ev){
+      mouseX = (ev.clientX / window.innerWidth - .5) * 2;
+      mouseY = (ev.clientY / window.innerHeight - .5) * 2;
+    }, {passive:true});
+  }
+
+  function setCaption(copy, o){
+    copy.style.opacity = o.toFixed(3);
+    copy.style.visibility = o > .01 ? "visible" : "hidden";
+    copy.style.pointerEvents = o > .6 ? "auto" : "none";
+    var active = o > .6;
+    if(copy._capActive !== active){
+      copy._capActive = active;
+      copy.setAttribute("aria-hidden", active ? "false" : "true");
+      copy.querySelectorAll("a").forEach(function(a){ a.tabIndex = active ? 0 : -1; });
+    }
+  }
+
+  function applyState(y, time){
+    var vh = window.innerHeight, vw = window.innerWidth;
+    var mobile = vw <= 760;
+    var docMax = document.documentElement.scrollHeight - vh;
+    progressBar.style.width = (docMax > 0 ? clamp01(y / docMax) * 100 : 0).toFixed(2) + "%";
+    headerEl.classList.toggle("is-compact", y > 36);
+
+    var journeyTop = topOf(journeyEl);
+    var stepH = journeyEl.offsetHeight / STAGES.length;
+    var reassembleTop = topOf(reassembleEl);
+    var infoTop = topOf(infoEl);
+    var finalTop = topOf(finalEl);
+
+    /* ===== Desmontagem em carrossel; remontagem pecinha por pecinha =====
+       Desmontagem: frente sai primeiro, depois Tela, Face ID, Câmeras,
+       Placa, Bateria, Áudio, Térmico e por último a carcaça aberta por
+       dentro (câmara de vapor + bobina/ímãs MagSafe internos) — na
+       jornada, cada peça é apresentada ISOLADA no centro.
+       Remontagem = reverso exato, fisicamente coerente: a carcaça
+       interna assenta como base e cada componente DESCE ALINHADO ao
+       seu compartimento dentro dela — placa térmica, áudio/Taptic/
+       USB-C na base, bateria no compartimento, placa no trilho,
+       câmeras no platô, Face ID no topo — assentando antes do
+       próximo. A tela é o último encaixe: desce centrada sobre a
+       carcaça já montada por dentro e fecha o aparelho. Nenhuma peça
+       entra de lado, atravessa câmera ou fica fora do contorno.
+       Rolando para cima, os encaixes se desfazem um por vez. */
+    var seg = (y + vh * .5 - journeyTop) / stepH;      /* i+.5 = centro da peça i */
+    var p = Math.max(0, Math.min(7, seg - .5));
+    var explodeAmt = reduced ? 0 : smooth(vh * .06, journeyTop - vh * .52, y);
+    var slideAmt   = reduced ? 0 : smooth(journeyTop - vh * .44, journeyTop - vh * .14, y);
+    var fitAmt     = reduced ? 0 : smooth(reassembleTop - vh * .62, reassembleTop + vh * 1.62, y);
+    var exitAmt    = reduced ? 0 : smooth(infoTop - vh * .42, infoTop - vh * .04, y);
+    var enterAmt   = reduced ? 0 : smooth(finalTop - vh * 1.05, finalTop - vh * .30, y);
+    var hide = exitAmt * (1 - enterAmt);
+    if(reduced) hide = (y > infoTop - vh * .6 && y < finalTop - vh * .6) ? 1 : 0;
+    /* baseAmt: carcaça interna sai da apresentação e assenta como base.
+       Cada encaixe k (0=Térmico, 1=Áudio, 2=Bateria, 3=Placa,
+       4=Câmeras, 5=Face ID, 6=Tela, 7=frente) tem janela própria de
+       fitAmt com pausa entre um e outro. */
+    var baseAmt = smooth(0, .10, fitAmt);
+    var eE = smooth(0, 1, explodeAmt), regroup = baseAmt,
+        implodeDone = smooth(.94, 1, fitAmt);
+    function fitSlot(k){ return clamp01((fitAmt - (.12 + k * .105)) / .085); }
+    function fitEase(t){ return t * t * t * (t * (t * 6 - 15) + 10); }
+
+    /* Legendas ancoradas: acompanham a peça ativa do carrossel, só
+       crossfade na posição fixa — sem subir/descer e sem contador */
+    var q = Math.max(-.75, Math.min(7, seg - .5)); /* q = i: peça i no centro */
+    var captionGate = slideAmt * (1 - smooth(0, .06, fitAmt));
+    copies.forEach(function(copy, i){
+      var o = reduced ? (Math.abs(q - i) < .5 ? 1 : 0)
+                      : smooth(i - .44, i - .16, q) * (1 - smooth(i + .16, i + .44, q));
+      setCaption(copy, o * captionGate);
+    });
+    /* Legenda da remontagem sai por completo antes do painel de garantia */
+    setCaption(reassembleCopy,
+      smooth(reassembleTop - vh * .42, reassembleTop - vh * .08, y) *
+      (1 - smooth(reassembleTop + vh * 1.62, reassembleTop + vh * 1.95, y)));
+    /* CTA final sempre 100% opaco e legível durante todo o trecho */
+    if(finalCopy) finalCopy.style.opacity = "1";
+
+    parX += (mouseX - parX) * .05;
+    parY += (mouseY - parY) * .05;
+    var stageW = stageEl.clientWidth, stageH = stageEl.clientHeight;
+
+    /* --- vídeo de giro final: começa após 3,4s parado na seção final.
+       Um único aparelho opaco o tempo todo: o vídeo assume o lugar da
+       camada frontal alinhado de frente (sem crossfade, sem fantasma);
+       rolar/tocar pausa no quadro atual; sair da seção restaura o
+       aparelho montado e rebobina o vídeo. --- */
+    var dt = lastFrameTime ? Math.min(50, Math.max(0, time - lastFrameTime)) : 16;
+    lastFrameTime = time;
+    finalNear = y > finalTop - vh * 1.2;
+    if(!videoPreloaded && y > finalTop - vh * 2.4){
+      videoPreloaded = true;
+      turnPreload();
+    }
+    var inFinal = enterAmt > .97 && hide < .1 &&
+                  y > finalTop - vh * .45 && y < finalTop + vh * 1.3;
+    var wantAuto = !reduced && inFinal && (time - lastInteract) > 3400;
+    if(wantAuto){
+      if(!videoOn){
+        videoOn = true;
+        turnEl.style.opacity = "1";
+        turnEl.style.visibility = "visible";
+      }
+      turnPlay();
+    }
+    if(videoOn && (y < finalTop - vh * .5 || y > finalTop + vh * 1.6)){
+      videoOn = false;
+      turnReset();
+      turnEl.style.opacity = "0";
+      turnEl.style.visibility = "hidden";
+    }
+    /* o vídeo vive fora do palco: ao subir e deixar a seção final ele
+       apaga em fade e devolve o aparelho montado, sem flutuar girando
+       sobre os painéis de informação */
+    var videoAmt = videoOn ? smooth(finalTop - vh * .38, finalTop - vh * .27, y) : 0;
+    if(videoOn)
+      turnEl.style.opacity = String(clamp01((1 - hide) * videoAmt));
+    autoAmt += ((videoOn ? 1 : 0) - autoAmt) * Math.min(1, dt * .004);
+    if(!videoOn && autoAmt < .002) autoAmt = 0;
+    var aE = smooth(0, 1, autoAmt);
+    var videoMode = videoAmt;
+    var assembledAmt = clamp01((1 - explodeAmt) + smooth(.85, 1, fitAmt) + enterAmt);
+    var floatY = reduced ? 0 : Math.sin(time * .0011) * 5 * assembledAmt * (1 - hide) * (1 - aE);
+
+    var scale = 1;
+    scale = lerp(scale, .90, eE);
+    scale = lerp(scale, .98, slideAmt);
+    scale = lerp(scale, .92, regroup);
+    scale = lerp(scale, 1, implodeDone);
+    scale *= 1 - .12 * hide;
+
+    var shiftX = 0, shiftY = 0, baseX = "0px";
+    if(mobile){
+      baseX = "50%";
+      shiftY = lerp(-8, -11, eE);
+      shiftY = lerp(shiftY, -12.5, slideAmt);
+      shiftY = lerp(shiftY, -11, regroup);
+      shiftY = lerp(shiftY, -10, implodeDone);
+      shiftY += hide * 7;
+      shiftY = lerp(shiftY, -13.5, enterAmt);
+    } else {
+      shiftX = lerp(0, -46, eE);
+      shiftX = lerp(shiftX, -24, slideAmt);
+      shiftX = lerp(shiftX, -40, regroup);
+      shiftX = lerp(shiftX, 0, implodeDone);
+      shiftX += hide * 115;
+      shiftY = hide * 3;
+    }
+
+    /* giro do conjunto: perspectiva na explosão/remontagem, frontal e
+       limpo na leitura da peça isolada; no final quem gira é o asset */
+    var rotY = -6;
+    rotY = lerp(rotY, -20, eE);
+    rotY = lerp(rotY, -5, slideAmt);
+    rotY = lerp(rotY, -14, regroup);
+    rotY = lerp(rotY, -6, implodeDone);
+    rotY = lerp(rotY, 0, enterAmt);
+    rotY += parX * 3.5 * assembledAmt * (1 - aE) * (1 - enterAmt);
+    var rotX = 2;
+    rotX = lerp(rotX, 5, eE);
+    rotX = lerp(rotX, 1.5, slideAmt);
+    rotX = lerp(rotX, 4, regroup);
+    rotX = lerp(rotX, 2, implodeDone);
+    rotX = lerp(rotX, 0, enterAmt);
+    rotX += parY * -2 * assembledAmt * (1 - aE) * (1 - enterAmt);
+    if(aE > .001){ rotY = lerp(rotY, 0, aE); rotX = lerp(rotX, 0, aE); }
+
+    stageWrap.style.opacity = String(1 - hide);
+    stageWrap.style.visibility = hide > .985 ? "hidden" : "visible";
+    stageEl.style.transform =
+      "translate(" + baseX + ",-50%) translate(" + shiftX.toFixed(1) + "px," + shiftY.toFixed(2) + "vh) translateY(" + floatY.toFixed(1) + "px) " +
+      "perspective(1500px) rotateY(" + rotY.toFixed(2) + "deg) rotateX(" + rotX.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")";
+
+    var innerFadeFinal = 1 - smooth(.35, .65, enterAmt);
+    var stageRect = stageEl.getBoundingClientRect();
+    var stageCenterX = stageRect.left + stageRect.width / 2;
+
+    Object.keys(LAYERS).forEach(function(key){
+      var L = LAYERS[key], img = layerEls[key];
+      var dxE = L.dx / 100 * stageW * (mobile ? .62 : 1);
+      var dyE = L.dy / 100 * stageH;
+      var dx, dy, z, pieceScale = 1, op, bright = 1, sat = 1, hl = 0;
+      var stackZ = 20 - Math.round((150 - L.z) / 10);
+
+      if(key === "front"){
+        /* primeiro a sair; na remontagem é o ÚLTIMO encaixe: desce
+           centrada, alinhada ao contorno, e completa o aparelho sobre
+           a tela já fechada. Antes da sua vez fica invisível. */
+        var outAmt = smooth(0, .38, explodeAmt);
+        var preDx = dxE * outAmt, preDy = dyE * outAmt, preZ = L.z * outAmt;
+        var preOp = Math.max(1 - smooth(.04, .28, explodeAmt), smooth(.5, .95, enterAmt));
+        var tF = fitSlot(7), eF = fitEase(tF);
+        var seqDxF = 0;
+        var seqDyF = -stageH * .025 * (1 - eF)
+          - Math.sin(clamp01((tF - .78) / .22) * Math.PI) * stageH * .005;
+        var opGateF = smooth(0, .05, fitAmt), posGateF = smooth(.06, .10, fitAmt);
+        dx = lerp(preDx, seqDxF, posGateF);
+        dy = lerp(preDy, seqDyF, posGateF);
+        z = lerp(preZ, 54 * (1 - eF), posGateF);
+        pieceScale = lerp(1, 1 + .035 * (1 - eF), posGateF);
+        op = lerp(preOp, smooth(0, .16, tF), opGateF);
+        if(enterAmt > .5) op = Math.max(op, smooth(.5, .95, enterAmt));
+        hl = (tF > 0 && tF < 1) ? Math.sin(Math.PI * tF) * .7 : 0;
+        bright = 1 + hl * .05;
+        op *= (1 - videoMode);
+        img.style.zIndex = "60";
+      } else {
+        var i = L.stage;
+        var pieceW = L.w / 100 * stageW;
+        var ratio = (img.naturalWidth && img.naturalHeight) ? img.naturalHeight / img.naturalWidth : 2.13;
+        var pieceH = L.h ? L.h / 100 * stageH : pieceW * ratio;
+        var cx0 = L.left / 100 * stageW + pieceW / 2;
+        var cy0 = L.top / 100 * stageH + pieceH / 2;
+        /* apresentação: peça isolada no centro, com teto proporcional ao
+           aparelho (STAGES pw/ph) — valoriza sem deformar a escala */
+        var presScale = Math.min(stageH * STAGES[i].ph / pieceH,
+                                 stageW * STAGES[i].pw / pieceW);
+        presScale = Math.max(.6, presScale);
+        var dxP = stageW / 2 - cx0, dyP = stageH / 2 - cy0;
+
+        var e_i = smooth(i * .055, i * .055 + .45, explodeAmt);
+        /* CARROSSEL LATERAL UNIFORME: todas as peças na mesma linha,
+           mesmo centro vertical e escala coerente, em sequência. Ao
+           rolar, a peça atual desliza para a esquerda e sai enquanto a
+           próxima entra pela direita no mesmo movimento contínuo —
+           nada some num lugar para aparecer em outro. Rolando para
+           cima, o carrossel anda ao contrário. No repouso só a ativa
+           fica no centro: as vizinhas estão fora da tela (mobile) ou
+           atrás da máscara da janela (desktop), sem lote parado. */
+        var spacing = mobile ? vw * .96 : vw * .58;
+        var rel = i - q; /* 0 = centro; +1 = próxima à direita */
+        var pres = slideAmt * (1 - baseAmt);
+
+        dx = lerp(0, dxE, e_i); dy = lerp(0, dyE, e_i); z = lerp(0, L.z, e_i);
+        dx = lerp(dx, dxP + rel * spacing, pres);
+        dy = lerp(dy, dyP, pres);
+        z = lerp(z, 60 - Math.min(24, Math.abs(rel) * 18), pres);
+        pieceScale = lerp(1, presScale, pres);
+
+        /* opacidade cheia durante todo o deslize do carrossel; só apaga
+           bem longe do centro, já fora da janela */
+        var carVis = 1 - smooth(1.05, 1.3, Math.abs(rel));
+        if(!mobile){
+          /* janela do carrossel: a peça que sai apaga ao cruzar para a
+             coluna de texto, sem invadir a legenda */
+          carVis *= smooth(vw * .46, vw * .56, stageCenterX + rel * spacing);
+        }
+        var preOp = lerp(1, carVis, slideAmt);
+        hl = (1 - smooth(.2, .55, Math.abs(rel))) * slideAmt * (1 - baseAmt);
+
+        if(i === 7){
+          /* Carcaça interna/MagSafe: assenta no centro como BASE do
+             conjunto e fica — é dentro dela que cada peça encaixa. */
+          dx = lerp(dx, 0, baseAmt); dy = lerp(dy, 0, baseAmt);
+          z = lerp(z, 0, baseAmt);
+          pieceScale = lerp(pieceScale, 1, baseAmt);
+          op = lerp(preOp, 1, baseAmt);
+        } else {
+          /* ENCAIXE NO COMPARTIMENTO: só esta peça se move na sua
+             janela. Ela surge já ALINHADA ao seu lugar dentro da
+             carcaça (mesmo x/y final, levemente acima e maior, como
+             quem baixa a peça na bancada), desce, assenta com leve
+             pressão e fica. Só então a próxima entra. Nada entra de
+             lado nem atravessa outra peça. */
+          var t = fitSlot(6 - i), e = fitEase(t);
+          var seqDx = 0;
+          var seqDy = -stageH * .025 * (1 - e)
+            - Math.sin(clamp01((t - .78) / .22) * Math.PI) * stageH * .005;
+          var opGate = smooth(0, .05, fitAmt), posGate = smooth(.06, .10, fitAmt);
+          dx = lerp(dx, seqDx, posGate);
+          dy = lerp(dy, seqDy, posGate);
+          z = lerp(z, 54 * (1 - e), posGate);
+          pieceScale = lerp(pieceScale, 1 + .035 * (1 - e), posGate);
+          op = lerp(preOp, smooth(0, .16, t), opGate);
+          if(t > 0 && t < 1) hl += Math.sin(Math.PI * t) * .7;
+        }
+        op *= innerFadeFinal * (1 - videoMode);
+        bright = 1 + hl * .05;
+        sat = 1;
+        img.style.zIndex = String(Math.round(
+          lerp(lerp(stackZ, 56 - Math.min(20, Math.abs(rel) * 14), pres), L.fitZ, smooth(0, .1, fitAmt))));
+      }
+
+      img.style.transform =
+        "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px," + z.toFixed(1) + "px)" +
+        " scale(" + pieceScale.toFixed(3) + ")";
+      img.style.opacity = String(clamp01(op));
+      img.style.filter =
+        "drop-shadow(0 22px 34px rgba(0,0,0,.55))" +
+        (hl > .02 ? " drop-shadow(0 0 " + Math.round(24 * hl) + "px rgba(79,156,255," + (.5 * hl).toFixed(2) + "))" : "") +
+        " brightness(" + bright.toFixed(3) + ") saturate(" + sat.toFixed(3) + ")";
+    });
+
+    /* linha conectora: ponto fixo na peça ativa, visível no repouso do
+       carrossel; durante o deslize ela apaga e volta já na próxima peça */
+    var ai = Math.max(0, Math.min(7, Math.round(q)));
+    var readGate = 1 - smooth(.18, .38, Math.abs(q - ai));
+    drawLeader(ai, slideAmt * readGate * (1 - smooth(0, .1, fitAmt)) * (1 - hide), mobile);
+  }
+
+  /* Linha fina e curva: ponto FIXO num ponto físico da peça ativa ->
+     legenda ancorada. Sem pulsar e sem derivar: no repouso do
+     carrossel o ponto fica parado sobre a peça. */
+  var leaderPath = document.getElementById("leader-path");
+  var leaderPt = document.getElementById("leader-pt");
+  var leaderRing = document.getElementById("leader-ring");
+  var leaderNode = document.getElementById("leader-node");
+  function setLeaderOpacity(o){
+    leaderPath.setAttribute("opacity", o); leaderPt.setAttribute("opacity", o);
+    leaderRing.setAttribute("opacity", o); leaderNode.setAttribute("opacity", o);
+  }
+  function anchorOf(idx){
+    var st = STAGES[idx], r = layerEls[st.layer].getBoundingClientRect();
+    return {x: r.left + r.width * st.ax, y: r.top + r.height * st.ay};
+  }
+  function drawLeader(idx, amt, mobile){
+    if(reduced || amt <= .04){ setLeaderOpacity(0); return; }
+    var i0 = Math.max(0, Math.min(7, idx));
+    var a0 = anchorOf(i0);
+    var px = a0.x, py = a0.y;
+    var cr = copies[i0].getBoundingClientRect();
+    var d, nx, ny;
+    if(mobile){
+      nx = cr.left + 21; ny = cr.top + 40;
+      var cy = Math.max(py + 46, ny - 90);
+      d = "M" + px.toFixed(1) + " " + py.toFixed(1) +
+          " C" + px.toFixed(1) + " " + cy.toFixed(1) + " " + nx.toFixed(1) + " " + (ny - 64).toFixed(1) +
+          " " + nx.toFixed(1) + " " + ny.toFixed(1);
+    } else {
+      nx = cr.right + 14; ny = cr.top + 30;
+      var mx = (px + nx) / 2;
+      d = "M" + px.toFixed(1) + " " + py.toFixed(1) +
+          " C" + mx.toFixed(1) + " " + py.toFixed(1) + " " + mx.toFixed(1) + " " + ny.toFixed(1) +
+          " " + nx.toFixed(1) + " " + ny.toFixed(1);
+    }
+    leaderPath.setAttribute("d", d);
+    leaderPath.style.strokeDasharray = "none";
+    leaderPath.style.strokeDashoffset = "0";
+    leaderPt.setAttribute("cx", px); leaderPt.setAttribute("cy", py);
+    leaderRing.setAttribute("cx", px); leaderRing.setAttribute("cy", py);
+    leaderRing.setAttribute("r", 10);
+    leaderNode.setAttribute("cx", nx); leaderNode.setAttribute("cy", ny);
+    setLeaderOpacity(Math.min(.9, amt).toFixed(3));
+  }
+
+  var lastAppliedY = null;
+  function frame(time){
+    requestAnimationFrame(frame);
+    if(Math.abs(targetY - curY) > window.innerHeight * 2) curY = targetY;
+    curY += (targetY - curY) * (reduced ? 1 : .35);
+    if(Math.abs(targetY - curY) < .05) curY = targetY;
+    if(currentPage !== "home"){
+      /* página interna: palco oculto; só barra de progresso e header */
+      var docMaxI = document.documentElement.scrollHeight - window.innerHeight;
+      progressBar.style.width = (docMaxI > 0 ? clamp01(window.scrollY / docMaxI) * 100 : 0).toFixed(2) + "%";
+      headerEl.classList.toggle("is-compact", window.scrollY > 36);
+      lastAppliedY = curY; renderedOnce = true; needsRender = false;
+      return;
+    }
+    var moving = curY !== lastAppliedY ||
+                 Math.abs(mouseX - parX) > .0015 || Math.abs(mouseY - parY) > .0015 ||
+                 (!reduced && targetY < 2) ||
+                 finalNear || videoOn || autoAmt > .001;
+    if(!moving && renderedOnce && !needsRender) return;
+    applyState(curY, time || 0);
+    lastAppliedY = curY;
+    renderedOnce = true; needsRender = false;
+  }
+  requestAnimationFrame(frame);
+
+  /* ===== Páginas internas: rotas hash (#/servicos etc.) =====
+     A home aprovada fica intacta: ao sair, o palco/vídeo são ocultados
+     e a posição de rolagem é guardada; ao voltar, tudo é restaurado
+     no mesmo ponto, com a animação comandada pela rolagem. */
+  var ROUTES = {
+    home:       {el:"page-home",       title:"VETORFIX — Assistência Técnica Premium"},
+    servicos:   {el:"page-servicos",   title:"Serviços — VETORFIX"},
+    sobre:      {el:"page-sobre",      title:"Sobre / Laboratório técnico — VETORFIX"},
+    garantia:   {el:"page-garantia",   title:"Garantia de 3 meses — VETORFIX"},
+    avaliacoes: {el:"page-avaliacoes", title:"Avaliações — VETORFIX"},
+    agendamento:{el:"page-agendamento",title:"Agendamento / Orçamento — VETORFIX"},
+    contato:    {el:"page-contato",    title:"Contato — VETORFIX"},
+    privacidade:{el:"page-legal",      title:"Política de privacidade — VETORFIX", anchor:"privacidade"},
+    termos:     {el:"page-legal",      title:"Termos de uso e de serviço — VETORFIX", anchor:"termos"}
+  };
+  var homeScrollY = 0, firstRoute = true;
+  var menuBtn = document.getElementById("menu-btn");
+  var mobileMenu = document.getElementById("mobile-menu");
+  function closeMenu(){
+    mobileMenu.hidden = true;
+    menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn.setAttribute("aria-label", "Abrir menu");
+  }
+  menuBtn.addEventListener("click", function(){
+    var open = mobileMenu.hidden;
+    mobileMenu.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    menuBtn.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+  });
+  document.addEventListener("keydown", function(ev){
+    if(ev.key === "Escape" && !mobileMenu.hidden){ closeMenu(); menuBtn.focus(); }
+  });
+  document.addEventListener("click", function(ev){
+    if(!mobileMenu.hidden && !mobileMenu.contains(ev.target) && !menuBtn.contains(ev.target)) closeMenu();
+  });
+
+  function showPage(name, homeAnchor){
+    var route = ROUTES[name] || ROUTES.home;
+    if(currentPage === "home" && name !== "home") homeScrollY = window.scrollY;
+    currentPage = name;
+    Object.keys(ROUTES).forEach(function(k){
+      var el = document.getElementById(ROUTES[k].el);
+      if(el) el.hidden = ROUTES[k].el !== route.el;
+    });
+    document.body.classList.toggle("internal", name !== "home");
+    document.title = route.title;
+    document.querySelectorAll("[data-route]").forEach(function(a){
+      if(a.getAttribute("data-route") === name) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    closeMenu();
+    if(name !== "home"){
+      videoOn = false; turnReset();
+      turnEl.style.opacity = "0"; turnEl.style.visibility = "hidden";
+      setLeaderOpacity(0);
+      window.scrollTo(0, 0);
+      if(route.anchor){
+        var anchorEl = document.getElementById(route.anchor);
+        if(anchorEl) window.scrollTo(0, Math.max(0, topOf(anchorEl) - 90));
+      }
+    } else {
+      if(homeAnchor){
+        var target = document.getElementById(homeAnchor);
+        if(target) window.scrollTo(0, topOf(target));
+        else window.scrollTo(0, 0);
+      } else if(!firstRoute) {
+        window.scrollTo(0, homeScrollY);
+      }
+      targetY = curY = window.scrollY;
+      needsRender = true;
+      noteInteract();
+    }
+    firstRoute = false;
+    window.dispatchEvent(new Event("resize")); /* carrosséis recalculam ao exibir a página */
+    updateBackTop();
+  }
+  function routeFromHash(){
+    var hash = window.location.hash || "";
+    if(hash.indexOf("#/") === 0){
+      var name = hash.slice(2).split(/[/?]/)[0] || "home";
+      showPage(ROUTES[name] ? name : "home");
+    } else if(hash.length > 1){
+      /* âncora interna da home (#orcamento, #garantia, #faq…) */
+      if(currentPage !== "home") showPage("home", hash.slice(1));
+    } else if(currentPage !== "home" || firstRoute){
+      showPage("home");
+    }
+  }
+  window.addEventListener("hashchange", routeFromHash);
+  /* clicar no link da página atual: volta ao topo dela */
+  document.querySelectorAll("[data-route]").forEach(function(a){
+    a.addEventListener("click", function(){
+      if(a.getAttribute("data-route") === currentPage){
+        closeMenu();
+        window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"});
+      }
+    });
+  });
+  routeFromHash();
+
+  /* voltar ao topo */
+  var backTop = document.getElementById("back-top");
+  function updateBackTop(){
+    if(!backTop) return;
+    backTop.classList.toggle("show", window.scrollY > window.innerHeight * .8);
+  }
+  window.addEventListener("scroll", updateBackTop, {passive:true});
+  backTop.addEventListener("click", function(){
+    window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"});
+  });
+  updateBackTop();
+
+  /* agendamento/orçamento: valida e monta a mensagem do WhatsApp */
+  var bookingForm = document.getElementById("booking-form");
+  if(bookingForm){
+    var bookingStatus = document.getElementById("booking-status");
+    function fieldWrap(id){ return bookingForm.querySelector('[data-field="' + id + '"]'); }
+    ["name","device","issue"].forEach(function(id){
+      var input = document.getElementById("b-" + id);
+      input.addEventListener("input", function(){ fieldWrap(id).classList.remove("has-error"); });
+      input.addEventListener("change", function(){ fieldWrap(id).classList.remove("has-error"); });
+    });
+    bookingForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var name = document.getElementById("b-name").value.trim();
+      var device = document.getElementById("b-device").value.trim();
+      var issue = document.getElementById("b-issue").value;
+      var timePref = document.getElementById("b-time").value;
+      var detail = document.getElementById("b-detail").value.trim();
+      var checks = [["name", name], ["device", device], ["issue", issue]];
+      var firstBad = null;
+      checks.forEach(function(c){
+        var bad = !c[1];
+        fieldWrap(c[0]).classList.toggle("has-error", bad);
+        if(bad && !firstBad) firstBad = document.getElementById("b-" + c[0]);
+      });
+      if(firstBad){
+        bookingStatus.textContent = "Falta só um pouquinho: confira os campos marcados e tente de novo.";
+        bookingStatus.classList.add("show");
+        firstBad.focus();
+        return;
+      }
+      var lines = ["Olá! Vim pelo site e quero agendar um diagnóstico."];
+      lines.push("Nome: " + name);
+      lines.push("Aparelho: " + device);
+      lines.push("Problema: " + issue);
+      if(timePref) lines.push("Preferência de horário: " + timePref);
+      if(detail) lines.push("Detalhes: " + detail);
+      bookingStatus.textContent = "Tudo certo! Abrindo o WhatsApp com a mensagem pronta — é só conferir e enviar.";
+      bookingStatus.classList.add("show");
+      window.open(waBase + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener");
+    });
+  }
+})();
+</script>
+</body>
+</html>
