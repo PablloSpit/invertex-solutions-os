@@ -65,6 +65,12 @@ test("validação do lead devolvido: contato e atividade", () => {
     validateAgentLead(lead({ lastActivityAt: "2026-12-15T12:00:00.000Z" }), "facebook", NOW).errors,
     [],
   );
+  // Google Maps: sem data de atividade entra (decisão de Pabllo 19/12/2026).
+  assert.deepEqual(validateAgentLead(lead({ lastActivityAt: null }), "google_maps", NOW).errors, []);
+  assert.deepEqual(validateAgentLead(lead({ lastActivityAt: "2026-01-01T12:00:00.000Z" }), "google_maps", NOW).errors, []);
+  // Demais fontes seguem exigindo data ≤7 dias.
+  assert.ok(validateAgentLead(lead({ lastActivityAt: null }), "instagram", NOW)
+    .errors.some((e) => e.includes("atividade")));
 });
 
 test("devolução: repetido e inválido são descartados, novo entra", () => {

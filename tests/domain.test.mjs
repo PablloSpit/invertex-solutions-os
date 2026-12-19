@@ -20,7 +20,9 @@ const lead = (over = {}) => ({
 test("elegibilidade: contato, atividade ≤7 dias e nunca abordar", () => {
   assert.equal(leadEligibility(lead(), NOW).ok, true);
   assert.equal(leadEligibility(lead({ phone: undefined }), NOW).ok, false);
-  assert.equal(leadEligibility(lead({ lastActivityAt: "2026-12-01T12:00:00.000Z" }), NOW).ok, false);
+  assert.equal(leadEligibility(lead({ source: "instagram", lastActivityAt: "2026-12-01T12:00:00.000Z" }), NOW).ok, false);
+  // Google Maps sem data de atividade entra (decisão de Pabllo 19/12/2026).
+  assert.equal(leadEligibility(lead({ lastActivityAt: null }), NOW).ok, true);
   assert.equal(leadEligibility(lead({ status: "nunca_abordar" }), NOW).ok, false);
   assert.equal(facebookPostEligible("2026-12-15T12:00:00.000Z", NOW, true), true);
   assert.equal(facebookPostEligible("2026-12-13T12:00:00.000Z", NOW, true), false);
