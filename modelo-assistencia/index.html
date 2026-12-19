@@ -10,6 +10,100 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="data:,">
 <title>VETORFIX — Assistência Técnica Premium</title>
+<script>
+/* Deploy: assets grandes vivem em scripts de dados separados e só são
+   baixados quando a página pede (data-src preguiçoso, giro perto do CTA).
+   Este loader intercepta src/srcset/poster com caminho virtual assets/* e
+   injeta o script do asset sob demanda; nada pesado carrega na abertura
+   além da frente do hero. */
+(function(){
+  var MANIFEST = {"assets/img-df114c8ad6.webp": ["assets/img-df114c8ad6.js"], "assets/img-2c94844f79.webp": ["assets/img-2c94844f79.js"], "assets/img-1e55a362b0.webp": ["assets/img-1e55a362b0.js"], "assets/img-82828cee2b.webp": ["assets/img-82828cee2b.js"], "assets/img-d6cae6fcfb.webp": ["assets/img-d6cae6fcfb.js"], "assets/img-160d37e496.webp": ["assets/img-160d37e496.js"], "assets/img-1a8c0d4910.webp": ["assets/img-1a8c0d4910.js"], "assets/img-e510d3fd59.webp": ["assets/img-e510d3fd59.js"], "assets/img-5c9c8b70d1.webp": ["assets/img-5c9c8b70d1.js"], "assets/img-81e0e254fa.webp": ["assets/img-81e0e254fa.js"], "assets/img-3da6b9d81d.webp": ["assets/img-3da6b9d81d.js"], "assets/turn-anim-dddc8c240b.webp": ["assets/turn-anim-dddc8c240b-p1.js", "assets/turn-anim-dddc8c240b-p2.js", "assets/turn-anim-dddc8c240b-p3.js", "assets/turn-anim-dddc8c240b-p4.js", "assets/turn-anim-dddc8c240b-p5.js"], "assets/turn-ac997a0a15.webm": ["assets/turn-ac997a0a15-p1.js", "assets/turn-ac997a0a15-p2.js", "assets/turn-ac997a0a15-p3.js"], "assets/turn-fallback-02f280f85b.mp4": ["assets/turn-fallback-02f280f85b-p1.js", "assets/turn-fallback-02f280f85b-p2.js", "assets/turn-fallback-02f280f85b-p3.js"], "assets/turn-poster-68c98a19ca.webp": ["assets/turn-poster-68c98a19ca.js"]};
+  window.__A = window.__A || {};
+  var pending = {};
+  function loadAsset(path){
+    if(pending[path]) return pending[path];
+    var files = MANIFEST[path] || [];
+    pending[path] = files.reduce(function(chain, f){
+      return chain.then(function(){
+        return new Promise(function(resolve){
+          var sc = document.createElement('script');
+          sc.src = f; sc.onload = resolve; sc.onerror = resolve;
+          document.head.appendChild(sc);
+        });
+      });
+    }, Promise.resolve()).then(function(){ return window.__A[path] || ''; });
+    return pending[path];
+  }
+  function isAsset(v){ return typeof v === 'string' && !!MANIFEST[v]; }
+  function pickCandidate(el, srcset){
+    var cands = srcset.split(',').map(function(p){
+      var parts = p.trim().split(/\s+/);
+      return {path: parts[0], w: parseInt(parts[1]) || 0};
+    }).filter(function(c){ return isAsset(c.path); });
+    if(!cands.length) return null;
+    var sizes = el.getAttribute('data-sizes') || el.sizes || '100vw';
+    var need = window.innerWidth;
+    var entries = sizes.split(/,(?![^()]*\))/);
+    for(var i=0;i<entries.length;i++){
+      var e = entries[i].trim();
+      var mm = e.match(/^\(max-width:\s*(\d+)px\)\s*(\d+)px$/);
+      if(mm){ if(window.innerWidth <= +mm[1]){ need = +mm[2]; break; } continue; }
+      var px = e.match(/^(\d+)px$/); if(px){ need = +px[1]; break; }
+      var vw = e.match(/^(\d+)vw$/); if(vw){ need = window.innerWidth * (+vw[1]) / 100; break; }
+    }
+    need = need * Math.min(window.devicePixelRatio || 1, 2);
+    cands.sort(function(a,b){ return a.w - b.w; });
+    for(var j=0;j<cands.length;j++) if(cands[j].w >= need) return cands[j].path;
+    return cands[cands.length-1].path;
+  }
+  var origImgSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  function intercept(proto, prop, isVideo){
+    var desc = Object.getOwnPropertyDescriptor(proto, prop);
+    if(!desc || !desc.set) return;
+    Object.defineProperty(proto, prop, {
+      configurable: true, enumerable: desc.enumerable,
+      get: desc.get,
+      set: function(v){
+        var el = this;
+        if(prop === 'srcset' && typeof v === 'string' && v.indexOf('assets/') !== -1){
+          var picked = pickCandidate(el, v);
+          if(picked){
+            el._pickedAsset = picked;
+            loadAsset(picked).then(function(uri){ if(uri){ desc.set.call(el, ''); origImgSrc.set.call(el, uri); } });
+            return;
+          }
+        }
+        if(isAsset(v)){
+          if(prop === 'src' && el._pickedAsset && el._pickedAsset !== v) return;
+          loadAsset(v).then(function(uri){
+            if(!uri) return;
+            desc.set.call(el, uri);
+            if(isVideo && prop === 'src'){ try{ el.load(); }catch(e){} }
+          });
+          return;
+        }
+        desc.set.call(el, v);
+      }
+    });
+  }
+  intercept(HTMLImageElement.prototype, 'src', false);
+  intercept(HTMLImageElement.prototype, 'srcset', false);
+  if(window.HTMLVideoElement){
+    intercept(HTMLVideoElement.prototype, 'src', true);
+    intercept(HTMLVideoElement.prototype, 'poster', true);
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    var hero = document.querySelector('img[data-hero]');
+    if(hero){
+      if(hero.getAttribute('data-srcset')){
+        hero.sizes = hero.getAttribute('data-sizes') || '100vw';
+        hero.srcset = hero.getAttribute('data-srcset');
+      }
+      hero.src = hero.getAttribute('data-src');
+    }
+  });
+})();
+</script>
 <style>
   :root{
     --bg:#07090D; --graphite:#111722; --surface:#171F2C;
@@ -20,17 +114,18 @@
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
-  body{margin:0;background:
-    radial-gradient(1100px 760px at 80% 26%,rgba(47,128,237,.16) 0%,rgba(47,128,237,.05) 42%,transparent 68%),
-    radial-gradient(900px 700px at 8% 78%,rgba(28,64,120,.20) 0%,transparent 60%),
-    radial-gradient(1400px 900px at 50% -10%,#16233a 0%,#0a0f17 52%,var(--bg) 100%) fixed,var(--bg);
+  body{margin:0;background:var(--bg);
     color:var(--ice);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   ::selection{background:var(--blue);color:#fff}
   a{color:inherit}
   button,input,select,textarea{font:inherit}
 
   /* ---------- fundo premium ---------- */
-  #bg-fx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  #bg-fx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+    background:
+    radial-gradient(1100px 760px at 80% 26%,rgba(47,128,237,.16) 0%,rgba(47,128,237,.05) 42%,transparent 68%),
+    radial-gradient(900px 700px at 8% 78%,rgba(28,64,120,.20) 0%,transparent 60%),
+    radial-gradient(1400px 900px at 50% -10%,#16233a 0%,#0a0f17 52%,var(--bg) 100%),var(--bg)}
   #bg-fx::before{content:"";position:absolute;inset:-2px;
     background-image:
       linear-gradient(rgba(121,184,255,.11) 1px,transparent 1px),
@@ -40,9 +135,9 @@
     background-size:168px 168px,168px 168px,42px 42px,42px 42px;
     -webkit-mask-image:radial-gradient(125% 95% at 70% 42%,#000 42%,rgba(0,0,0,.72) 74%,rgba(0,0,0,.28) 100%);
             mask-image:radial-gradient(125% 95% at 70% 42%,#000 42%,rgba(0,0,0,.72) 74%,rgba(0,0,0,.28) 100%)}
-  #bg-fx::after{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+  #bg-fx::after{content:"";position:absolute;inset:0;opacity:.04;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")}
-  #bg-fx .halo{position:absolute;border-radius:50%;animation:haloPulse 9s ease-in-out infinite alternate}
+  #bg-fx .halo{position:absolute;border-radius:50%;will-change:transform,opacity;animation:haloPulse 9s ease-in-out infinite alternate}
   #bg-fx .halo-a{width:62vw;height:62vw;right:-18vw;top:-22vw;background:radial-gradient(circle,rgba(47,128,237,.20),transparent 64%)}
   #bg-fx .halo-b{width:48vw;height:48vw;left:-20vw;bottom:-18vw;background:radial-gradient(circle,rgba(35,90,180,.18),transparent 64%);animation-delay:-4s}
   @keyframes haloPulse{from{opacity:.65;transform:scale(.96)}to{opacity:1;transform:scale(1.05)}}
@@ -51,7 +146,7 @@
   /* linhas de análise descendo pela tela */
   #bg-fx .scanline{position:absolute;left:0;right:0;height:1px;top:0;
     background:linear-gradient(90deg,transparent,rgba(121,184,255,.42) 42%,rgba(190,222,255,.65) 62%,rgba(121,184,255,.10) 84%,transparent);
-    box-shadow:0 0 18px 2px rgba(79,156,255,.20);
+    box-shadow:0 0 18px 2px rgba(79,156,255,.20);will-change:transform,opacity;
     animation:scanTravel 11s linear infinite}
   #bg-fx .scanline.s2{animation-duration:17s;animation-delay:-6s;opacity:.55}
   #bg-fx .scanline.s3{animation-duration:23s;animation-delay:-13s;opacity:.35}
@@ -59,7 +154,7 @@
   /* feixes verticais descendo em colunas da grade */
   #bg-fx .drop{position:absolute;top:0;width:1px;height:34vh;
     background:linear-gradient(180deg,transparent,rgba(121,184,255,.5) 72%,rgba(220,238,255,.9));
-    animation:dropTravel 8s linear infinite}
+    will-change:transform,opacity;animation:dropTravel 8s linear infinite}
   #bg-fx .drop.d1{left:12%;animation-delay:-2s}
   #bg-fx .drop.d2{left:38%;animation-duration:11s;animation-delay:-7s;opacity:.7}
   #bg-fx .drop.d3{left:64%;animation-duration:9s;animation-delay:-4s}
@@ -89,7 +184,8 @@
   #stage{position:absolute;right:7.5vw;top:50%;width:min(25.5vw,318px);aspect-ratio:904/1927;
     transform-style:preserve-3d;will-change:transform}
   .layer{position:absolute;left:0;top:0;width:100%;height:auto;display:block;object-fit:fill;
-    filter:drop-shadow(0 22px 34px rgba(0,0,0,.55));will-change:transform,opacity;user-select:none;-webkit-user-drag:none}
+    filter:drop-shadow(0 22px 34px rgba(0,0,0,.55));user-select:none;-webkit-user-drag:none}
+  #stage-wrap.layers-live .layer{will-change:transform,opacity}
   #stage-shadow{position:absolute;right:9vw;bottom:4.5vh;width:min(24vw,300px);height:34px;border-radius:50%;
     background:radial-gradient(ellipse,rgba(0,0,0,.65),transparent 68%);filter:blur(6px)}
   /* vídeo real de giro final (unboxing): um único aparelho 100% OPACO
@@ -113,7 +209,8 @@
   #leader .pt{fill:#DCEBFF}
   #leader .ring{fill:none;stroke:rgba(121,184,255,.9);stroke-width:1.2}
   #leader .node{fill:var(--bg);stroke:var(--scan);stroke-width:1.5}
-  #page-progress{position:fixed;top:0;left:0;height:2px;width:0;z-index:60;pointer-events:none;
+  #page-progress{position:fixed;top:0;left:0;height:2px;width:100%;z-index:60;pointer-events:none;
+    transform:scaleX(0);transform-origin:0 50%;
     background:linear-gradient(90deg,var(--blue),var(--scan));box-shadow:0 0 10px rgba(47,128,237,.7)}
 
   /* ---------- header ---------- */
@@ -159,7 +256,7 @@
   /* trecho longo de propósito: cada encaixe da remontagem tem seu
      próprio tempo de rolagem, um componente por vez até a tela fechar */
   .reassemble-step{min-height:235svh;display:flex;align-items:center;padding:0 var(--rail);position:relative}
-  .comp-copy,.reassemble-copy{width:min(410px,38vw);will-change:opacity}
+  .comp-copy,.reassemble-copy{width:min(410px,38vw)}
   /* Legenda ancorada: posição fixa durante toda a etapa, caixa de altura
      estável e transição só por crossfade — sem subir/descer ao rolar. */
   .anim .comp-copy,.anim .reassemble-copy{position:fixed;left:var(--rail);top:50%;transform:translateY(-50%);
@@ -176,7 +273,7 @@
   section.info{position:relative;z-index:36;padding:clamp(3.5rem,8vw,6rem) var(--rail);scroll-margin-top:4.5rem}
   section#garantia{padding-top:clamp(7rem,18vh,12rem)}
   .panel{max-width:min(680px,58vw);background:rgba(10,16,26,.96);border:1px solid var(--line);border-radius:24px;
-    padding:clamp(1.8rem,3.5vw,2.8rem);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    padding:clamp(1.8rem,3.5vw,2.8rem);
     box-shadow:0 30px 80px rgba(0,0,0,.45)}
   .panel h2{font-size:clamp(1.7rem,2.8vw,2.4rem);font-weight:700}
   .panel .intro{color:var(--muted);line-height:1.7;margin:1rem 0 0;max-width:52ch}
@@ -231,8 +328,8 @@
   .review-dots button::after{content:"";width:7px;height:7px;border-radius:50%;background:rgba(121,184,255,.3);transition:background .25s,transform .25s}
   .review-dots button[aria-current="true"]::after{background:var(--scan);transform:scale(1.4)}
   .review-progress{flex:1;height:3px;border-radius:99px;background:rgba(121,184,255,.16);overflow:hidden}
-  .review-progress span{display:block;height:100%;width:33%;border-radius:99px;
-    background:linear-gradient(90deg,var(--blue),var(--scan));transition:width .45s cubic-bezier(.22,.8,.3,1)}
+  .review-progress span{display:block;height:100%;width:100%;border-radius:99px;transform:scaleX(.33);transform-origin:0 50%;
+    background:linear-gradient(90deg,var(--blue),var(--scan));transition:transform .45s cubic-bezier(.22,.8,.3,1)}
   .review-count{font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.68rem;letter-spacing:.18em;color:var(--muted);white-space:nowrap}
   .review-arrows{display:flex;gap:.55rem}
   .review-arrows button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-strong);
@@ -424,8 +521,7 @@
     background:rgba(23,31,44,.65);color:var(--ice);cursor:pointer;place-items:center;flex:none}
   .menu-btn svg{display:block}
   .mobile-menu{position:fixed;z-index:49;left:.8rem;right:.8rem;top:4.6rem;border-radius:18px;padding:.6rem;
-    background:rgba(9,14,22,.97);border:1px solid var(--line-strong);box-shadow:0 30px 70px rgba(0,0,0,.55);
-    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+    background:rgba(9,14,22,.97);border:1px solid var(--line-strong);box-shadow:0 30px 70px rgba(0,0,0,.55)}
   .mobile-menu[hidden]{display:none}
   .mobile-menu a{display:flex;align-items:center;justify-content:space-between;min-height:3rem;padding:.4rem .9rem;
     border-radius:12px;text-decoration:none;font-weight:600;color:var(--muted)}
@@ -627,22 +723,19 @@
   <div id="stage-glow"></div>
   <div id="stage-shadow"></div>
   <div id="stage">
-    <img class="layer" data-layer="chassis" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="" draggable="false">
-    <img class="layer" data-layer="audio" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="audio" alt="" draggable="false">
-    <img class="layer" data-layer="cameras" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="cameras" alt="" draggable="false">
-    <img class="layer" data-layer="thermal" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="thermal" alt="" draggable="false">
-    <img class="layer" data-layer="battery" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="battery" alt="" draggable="false">
-    <img class="layer" data-layer="board" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="board" alt="" draggable="false">
-    <img class="layer" data-layer="faceid" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="faceid" alt="" draggable="false">
-    <img class="layer" data-layer="display" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="display" alt="" draggable="false">
-    <img class="layer" data-layer="front" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="front" alt="" draggable="false">
+    <img class="layer" data-layer="chassis" data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="(max-width:760px) 181px, 416px" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="audio" data-src="assets/img-d6cae6fcfb.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="cameras" data-src="assets/img-160d37e496.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="thermal" data-src="assets/img-1a8c0d4910.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="battery" data-src="assets/img-e510d3fd59.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="board" data-src="assets/img-5c9c8b70d1.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="faceid" data-src="assets/img-81e0e254fa.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="display" data-src="assets/img-3da6b9d81d.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="front" data-hero="1" data-src="assets/img-2c94844f79.webp" data-srcset="assets/img-df114c8ad6.webp 560w, assets/img-2c94844f79.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
   </div>
 </div>
-<video class="turn-media" id="turn-video" muted loop playsinline preload="none" data-asset-poster="turn-poster" aria-hidden="true">
-  <source data-asset-src="turn" type="video/webm; codecs=vp9">
-  <source data-asset-src="turn-fallback" type="video/mp4">
-</video>
-<img class="turn-media" id="turn-fallback" alt="" aria-hidden="true" draggable="false" style="display:none">
+<video class="turn-media" id="turn-video" muted loop playsinline preload="none" disableRemotePlayback aria-hidden="true"></video>
+<img class="turn-media" id="turn-fallback" alt="" aria-hidden="true" draggable="false" decoding="async" style="display:none">
 <canvas class="turn-media" id="turn-freeze" width="512" height="819" aria-hidden="true" style="display:none"></canvas>
 <svg id="leader" aria-hidden="true">
   <path id="leader-path" d="" opacity="0"/>
@@ -862,7 +955,7 @@
            (nos dois lugares: iframe e link) quando houver dados reais. -->
       <div class="map-real">
         <iframe title="Google Maps — localização demonstrativa em São José dos Campos, SP"
-          src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
+          data-src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
           loading="lazy" referrerpolicy="no-referrer-when-downgrade" tabindex="-1" aria-hidden="true"></iframe>
         <a class="map-open" href="https://www.google.com/maps/search/?api=1&amp;query=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP"
            target="_blank" rel="noopener"
@@ -958,49 +1051,49 @@
     <p class="intro">Os mesmos componentes da jornada da página inicial, com orçamento direto por serviço.</p>
     <div class="card-grid">
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="display" alt="Módulo de tela de smartphone" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-3da6b9d81d.webp" alt="Módulo de tela de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Tela</span><h3>Troca de tela</h3>
         <p>Tela trincada, sem imagem, com manchas ou toque falhando: troca com teste de imagem, toque e brilho na entrega.</p>
         <a class="comp-link" data-wa-comp="troca de tela" href="#" target="_blank" rel="noopener">Orçamento para tela →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="battery" alt="Bateria de smartphone" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-e510d3fd59.webp" alt="Bateria de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Energia</span><h3>Bateria</h3>
         <p>Descarregando rápido, desligando sozinho ou bateria estufada: teste de saúde e troca segura, com descarte correto da peça antiga.</p>
         <a class="comp-link" data-wa-comp="troca de bateria" href="#" target="_blank" rel="noopener">Orçamento para bateria →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="board" alt="Placa lógica de smartphone" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-5c9c8b70d1.webp" alt="Placa lógica de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Bancada</span><h3>Placa lógica</h3>
         <p>Não liga, não carrega ou molhou: análise em bancada e reparo em nível de componente, com o estado geral mostrado antes da decisão.</p>
         <a class="comp-link" data-wa-comp="reparo de placa" href="#" target="_blank" rel="noopener">Orçamento para placa →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="cameras" alt="Módulo de câmeras traseiras de smartphone" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-160d37e496.webp" alt="Módulo de câmeras traseiras de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Câmeras</span><h3>Câmeras</h3>
         <p>Foco falhando, imagem tremida, lente trincada ou câmera que não abre: troca e calibração das câmeras traseiras.</p>
         <a class="comp-link" data-wa-comp="câmeras" href="#" target="_blank" rel="noopener">Orçamento para câmeras →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="faceid" alt="Módulo Face ID e sensores frontais" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-81e0e254fa.webp" alt="Módulo Face ID e sensores frontais" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Sensores</span><h3>Face ID e sensores</h3>
         <p>Face ID que não reconhece, câmera frontal, sensores de proximidade e alto-falante auricular diagnosticados e reparados.</p>
         <a class="comp-link" data-wa-comp="Face ID e sensores" href="#" target="_blank" rel="noopener">Orçamento para Face ID →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="audio" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-d6cae6fcfb.webp" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Áudio e carga</span><h3>Áudio e conectores</h3>
         <p>Conector de carga frouxo ou sem contato, alto-falante, microfone e Taptic Engine revisados, limpos ou substituídos.</p>
         <a class="comp-link" data-wa-comp="áudio e conector de carga" href="#" target="_blank" rel="noopener">Orçamento para áudio e carga →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Estrutura</span><h3>Estrutura e MagSafe</h3>
         <p>Carcaça empenada, vidro traseiro quebrado, MagSafe sem força ou vedações comprometidas: estrutura refeita para proteger por dentro.</p>
         <a class="comp-link" data-wa-comp="carcaça, vidro traseiro e MagSafe" href="#" target="_blank" rel="noopener">Orçamento para estrutura →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="thermal" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy"></div>
+        <div class="svc-img"><img data-src="assets/img-1a8c0d4910.webp" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Térmico</span><h3>Sistema térmico</h3>
         <p>Aparelho esquentando ou perdendo desempenho: revisão da câmara de vapor, limpeza interna e interfaces térmicas.</p>
         <a class="comp-link" data-wa-comp="revisão térmica e limpeza interna" href="#" target="_blank" rel="noopener">Orçamento para revisão térmica →</a>
@@ -1081,7 +1174,7 @@
         <li><span><b>Sem surpresa:</b> se surgir algo além do orçamento, você é avisado antes de qualquer custo extra.</span></li>
       </ul>
     </div>
-    <div class="split-img"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="chassis" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy"></div>
+    <div class="split-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy" decoding="async"></div>
   </div>
 
   <div class="section-block">
@@ -1319,7 +1412,7 @@
          (nos dois lugares: iframe e link) quando houver dados reais. -->
     <div class="map-real">
       <iframe title="Google Maps — localização demonstrativa em São José dos Campos, SP"
-        src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
+        data-src="https://www.google.com/maps?q=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP&amp;z=13&amp;output=embed"
         loading="lazy" referrerpolicy="no-referrer-when-downgrade" tabindex="-1" aria-hidden="true"></iframe>
       <a class="map-open" href="https://www.google.com/maps/search/?api=1&amp;query=S%C3%A3o%20Jos%C3%A9%20dos%20Campos%2C%20SP"
          target="_blank" rel="noopener"
@@ -1399,34 +1492,6 @@
 
 <button id="back-top" type="button" aria-label="Voltar ao topo">↑</button>
 
-<script src="assets/audio.js"></script>
-<script src="assets/battery.js"></script>
-<script src="assets/board.js"></script>
-<script src="assets/cameras.js"></script>
-<script src="assets/chassis.js"></script>
-<script src="assets/display.js"></script>
-<script src="assets/faceid.js"></script>
-<script src="assets/front.js"></script>
-<script src="assets/thermal.js"></script>
-<script src="assets/turn-anim-1.js"></script>
-<script src="assets/turn-anim-2.js"></script>
-<script src="assets/turn-anim-3.js"></script>
-<script src="assets/turn-anim-4.js"></script>
-<script src="assets/turn-fallback-1.js"></script>
-<script src="assets/turn-fallback-2.js"></script>
-<script src="assets/turn-fallback-3.js"></script>
-<script src="assets/turn-poster.js"></script>
-<script src="assets/turn-1.js"></script>
-<script src="assets/turn-2.js"></script>
-<script src="assets/turn-3.js"></script>
-<script>
-(function(){var A=window.__A||{};
-document.querySelectorAll("[data-asset]").forEach(function(el){if(A[el.dataset.asset])el.src=A[el.dataset.asset];});
-var v=document.getElementById("turn-video");
-if(v){if(A["turn-poster"])v.poster=A["turn-poster"];
-v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetSrc])s.src=A[s.dataset.assetSrc];});}
-})();
-</script>
 <script>
 (function(){
   "use strict";
@@ -1478,18 +1543,26 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
       dotsWrap.appendChild(b);
       return b;
     });
-    function step(){ return cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : list.clientWidth; }
+    var stepCache = 0;
+    function step(){
+      if(!(stepCache > 0))
+        stepCache = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : list.clientWidth;
+      return stepCache;
+    }
     function current(){ var st = step(); if(!(st > 0)) return 0; return Math.max(0, Math.min(cards.length - 1, Math.round(list.scrollLeft / st))); }
     function goTo(i){
       list.scrollTo({left: i * step(), behavior: reduced ? "auto" : "smooth"});
     }
     var bar = document.getElementById("review-bar" + suffix);
     var count = document.getElementById("review-count" + suffix);
+    var shownIndex = -1;
     function update(){
       var i = current();
+      if(i === shownIndex) return;
+      shownIndex = i;
       dots.forEach(function(d, j){ d.setAttribute("aria-current", j === i ? "true" : "false"); });
       cards.forEach(function(c, j){ c.classList.toggle("is-active", j === i); });
-      if(bar) bar.style.width = ((i + 1) / cards.length * 100).toFixed(1) + "%";
+      if(bar) bar.style.transform = "scaleX(" + ((i + 1) / cards.length).toFixed(3) + ")";
       if(count) count.textContent = ("0" + (i + 1)).slice(-2) + " / " + ("0" + cards.length).slice(-2);
       prev.disabled = i <= 0;
       next.disabled = i >= cards.length - 1;
@@ -1500,7 +1573,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     list.addEventListener("scroll", function(){
       if(!ticking){ ticking = true; requestAnimationFrame(function(){ ticking = false; update(); }); }
     }, {passive:true});
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", function(){ stepCache = 0; shownIndex = -1; update(); });
     /* arrastar com o mouse no desktop (toque usa a rolagem nativa) */
     var dragX = null, dragScroll = 0;
     list.addEventListener("pointerdown", function(ev){
@@ -1567,9 +1640,37 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     var key = img.getAttribute("data-layer"), L = LAYERS[key];
     img.style.width = L.w + "%"; img.style.left = L.left + "%"; img.style.top = L.top + "%";
     if(L.h) img.style.height = L.h + "%";
-    img.addEventListener("load", function(){ needsRender = true; });
+    img.addEventListener("load", function(){ needsRender = true; kick(); });
     layerEls[key] = img;
   });
+  var LAYER_LOAD_ORDER = ["display","faceid","cameras","board","battery","audio","thermal","chassis"];
+  var layersRequested = {};
+  function loadLayer(key){
+    if(layersRequested[key]) return;
+    layersRequested[key] = true;
+    var img = layerEls[key];
+    if(!img || !img.getAttribute("data-src")) return;
+    if(img.getAttribute("data-srcset")){
+      img.srcset = img.getAttribute("data-srcset");
+      img.sizes = img.getAttribute("data-sizes") || "100vw";
+    }
+    img.src = img.getAttribute("data-src");
+    if(img.decode) img.decode().then(function(){ needsRender = true; kick(); }, function(){});
+  }
+  function loadAllLayers(){ LAYER_LOAD_ORDER.forEach(loadLayer); }
+  function scheduleIdle(fn){
+    if("requestIdleCallback" in window) requestIdleCallback(fn, {timeout:2500});
+    else setTimeout(fn, 350);
+  }
+  var idleLayerIdx = 0;
+  var saveData = !!(navigator.connection &&
+    (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || "")));
+  function idleLoadNext(){
+    if(currentPage !== "home" || idleLayerIdx >= LAYER_LOAD_ORDER.length) return;
+    loadLayer(LAYER_LOAD_ORDER[idleLayerIdx++]);
+    scheduleIdle(idleLoadNext);
+  }
+  if(!saveData) window.addEventListener("load", function(){ scheduleIdle(idleLoadNext); });
   /* Giro final SEM fundo: WebM VP9 com alpha real onde o navegador
      decodifica transparência em vídeo (Chrome/Android); onde não
      (Safari), o mesmo giro em WebP animado com alpha. Nos dois casos
@@ -1578,11 +1679,31 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
   var turnImgEl = document.getElementById("turn-fallback");
   var turnFreezeEl = document.getElementById("turn-freeze");
   var turnEl = turnVideoEl, turnIsImg = false, turnImgPlaying = false, turnFrozen = false;
-  var TURN_WEBP = (window.__A&&__A["turn-anim"])||"";
+  var TURN_WEBP = "assets/turn-anim-dddc8c240b.webp";
+  var TURN_WEBM = "assets/turn-ac997a0a15.webm";
+  var TURN_MP4 = "assets/turn-fallback-02f280f85b.mp4";
+  var TURN_POSTER = "assets/turn-poster-68c98a19ca.webp";
   var videoOn = false, videoPreloaded = false;
+  /* Só UMA versão do giro é baixada: WebM com alpha onde há suporte,
+     WebP animado com alpha onde não há (Safari), MP4 só se o WebP
+     falhar. E só quando a rolagem se aproxima do CTA final. */
+  var turnMode = null, turnDetectStarted = false, turnPreloadWanted = false;
+  function doTurnPreload(){
+    if(turnMode === "webp"){
+      var im = new Image(); im.src = TURN_WEBP;
+    } else {
+      if(!turnVideoEl.getAttribute("src")){
+        turnVideoEl.poster = TURN_POSTER;
+        turnVideoEl.src = turnMode === "mp4" ? TURN_MP4 : TURN_WEBM;
+      }
+      turnVideoEl.preload = "auto";
+      turnVideoEl.load();
+    }
+  }
   function turnPreload(){
-    if(turnIsImg){ var im = new Image(); im.src = TURN_WEBP; }
-    else { turnVideoEl.preload = "auto"; turnVideoEl.load(); }
+    turnPreloadWanted = true;
+    if(!turnMode){ startTurnDetect(); return; }
+    doTurnPreload();
   }
   function turnPlay(){
     if(turnIsImg){
@@ -1591,11 +1712,13 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
         turnImgEl.style.visibility = turnFreezeEl.style.visibility;
         turnFreezeEl.style.display = "none";
         turnImgEl.style.display = "block";
+        turnImgEl._styleCache = {}; turnFreezeEl._styleCache = {};
         turnEl = turnImgEl; turnFrozen = false;
       }
       if(!turnImgEl.getAttribute("src")) turnImgEl.src = TURN_WEBP;
       turnImgPlaying = true;
     } else if(turnVideoEl.paused){
+      if(!turnVideoEl.getAttribute("src")) turnPreload();
       turnVideoEl.playbackRate = .82; /* slow motion */
       var pr = turnVideoEl.play();
       if(pr && pr.catch) pr.catch(function(){});
@@ -1614,6 +1737,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
           turnFreezeEl.style.visibility = turnImgEl.style.visibility;
           turnFreezeEl.style.display = "block";
           turnImgEl.style.display = "none";
+          turnImgEl._styleCache = {}; turnFreezeEl._styleCache = {};
           turnEl = turnFreezeEl; turnFrozen = true; turnImgPlaying = false;
         }catch(e){}
       }
@@ -1625,6 +1749,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
       if(turnFrozen){
         turnFreezeEl.style.display = "none";
         turnImgEl.style.display = "block";
+        turnImgEl._styleCache = {}; turnFreezeEl._styleCache = {};
         turnEl = turnImgEl; turnFrozen = false;
       }
     }
@@ -1634,23 +1759,28 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
   turnImgEl.addEventListener("error", function(){
     /* sem WebP animado também: volta ao vídeo (fonte MP4) */
     if(!turnIsImg || !turnImgEl.getAttribute("src")) return;
-    turnIsImg = false; turnEl = turnVideoEl;
+    turnIsImg = false; turnEl = turnVideoEl; turnMode = "mp4";
     turnImgEl.style.display = "none"; turnVideoEl.style.display = "block";
-    var webmSource = turnVideoEl.querySelector('source[type^="video/webm"]');
-    if(webmSource) webmSource.remove();
-    if(videoPreloaded) turnPreload();
+    if(turnPreloadWanted) doTurnPreload();
   });
-  (function detectAlphaWebm(){
+  function startTurnDetect(){
+    if(turnDetectStarted) return;
+    turnDetectStarted = true;
     var v = document.createElement("video");
+    if(!v.canPlayType || !v.canPlayType('video/webm; codecs="vp9"')){ finishTurnDetect(false); return; }
     v.muted = true; v.setAttribute("playsinline", "");
     var done = false;
     function finish(ok){
       if(done) return; done = true;
+      finishTurnDetect(ok);
+    }
+    function finishTurnDetect(ok){
+      turnMode = ok ? "webm" : "webp";
       if(!ok){
         turnIsImg = true; turnEl = turnImgEl;
         turnVideoEl.style.display = "none"; turnImgEl.style.display = "block";
-        if(videoPreloaded) turnPreload();
       }
+      if(turnPreloadWanted) doTurnPreload();
     }
     v.addEventListener("loadeddata", function(){
       try{
@@ -1667,7 +1797,8 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     /* miniatura 16x16: quadrado vermelho opaco, cantos transparentes */
     v.src = "data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAOMEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEpTbuMU6uEHFO7a1OsggN27AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjIuMTIuMTAyV0GNTGF2ZjYyLjEyLjEwMkSJiEB/QAAAAAAAFlSua8yuAQAAAAAAAEPXgQFzxYiesZ3nCaiWjZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAT3kNXglLCBELqBEJqBAlPAgQFVsIRVuYEBElTDZ0CAc3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2Mi4xMi4xMDJzc9pjwItjxYiesZ3nCaiWjWfIpUWjh0VOQ09ERVJEh5hMYXZjNjIuMjguMTAyIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjUwMDAwMDAwMAAfQ7Z1QcHngQCgQLyhQIeBAAAAgkmDQgAA8AD2ADgkHBg+AAAgIAB7HH///fVadRP+ED//yjDpAFP5TCNV///ETnYYzf/wz/9D8nsGjdiGhfuZvj8q2GrL1//lE7RwGcfHqTkoYfupJesGmi1CLzNhEKRvrZ//mj+lOnaqAW91VTYNvg00c/9WYcnq1//f/yHA3KrmxgB1oa+mre6BAaWogkmDQgAA8AD2ADgkHBg+AAAwcAAAX2////k/4bf///thQrYM7xhYAKCxoZOBAFMAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBraCxoZOBAKcAhgBAkpwATaAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE2gAAMgAABCQPuBrKCxoZOBAPoAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBraCxoZOBAU0AhgBAkpwATEAAAyAAAEJAdaGWppTugQGlj4YAQJKcAExAAAMgAABCQPuBraCxoZOBAaEAhgBAkpwATwAAAyAAAEJAdaGWppTugQGlj4YAQJKcAE8AAAMgAABCQPuBrBxTu2uRu4+zgQC3iveBAfGCAa/wgQM=";
     var p = v.play(); if(p && p.catch) p.catch(function(){});
-  })();
+  }
+  scheduleIdle(startTurnDetect);
   var steps = Array.prototype.slice.call(document.querySelectorAll(".comp-step"));
   var copies = steps.map(function(s){ return s.querySelector(".comp-copy"); });
   var journeyEl = document.getElementById("componentes");
@@ -1693,12 +1824,14 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
   function noteInteract(){
     lastInteract = performance.now();
     if(videoOn && !turnPaused()) turnPause();
+    kick();
   }
   ["wheel","touchstart","pointerdown","keydown"].forEach(function(t){
     window.addEventListener(t, noteInteract, {passive:true});
   });
   document.addEventListener("visibilitychange", function(){
-    if(!document.hidden) noteInteract();
+    if(document.hidden){ if(videoOn) turnPause(); }
+    else noteInteract();
   });
   /* Preview final: VÍDEO real de giro (unboxing), um único aparelho
      opaco em movimento contínuo — frente, lado com espessura e botões,
@@ -1707,19 +1840,34 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
      tela). Começa após 3,4s parado no final; rolar/tocar pausa o vídeo
      no quadro atual; sair da seção devolve o aparelho montado. */
 
-  window.addEventListener("scroll", function(){ targetY = window.scrollY; noteInteract(); }, {passive:true});
-  window.addEventListener("resize", function(){ targetY = window.scrollY; needsRender = true; });
+  window.addEventListener("scroll", function(){
+    targetY = window.scrollY;
+    if(currentPage === "home" && geo && targetY > geo.vh * .2) loadAllLayers();
+    noteInteract();
+  }, {passive:true});
+  window.addEventListener("resize", function(){
+    targetY = window.scrollY; needsMeasure = true; needsRender = true; kick();
+  });
   if(window.matchMedia("(pointer: fine)").matches && !reduced){
     window.addEventListener("mousemove", function(ev){
       mouseX = (ev.clientX / window.innerWidth - .5) * 2;
       mouseY = (ev.clientY / window.innerHeight - .5) * 2;
+      kick();
     }, {passive:true});
+  }
+  /* FAQ abrindo/fechando muda a altura da página: remedida pontual,
+     nunca leitura de layout por frame */
+  document.querySelectorAll(".faq details").forEach(function(d){
+    d.addEventListener("toggle", function(){ needsMeasure = true; needsRender = true; kick(); });
+  });
+  if("ResizeObserver" in window){
+    new ResizeObserver(function(){ needsMeasure = true; kick(); }).observe(document.body);
   }
 
   function setCaption(copy, o){
-    copy.style.opacity = o.toFixed(3);
-    copy.style.visibility = o > .01 ? "visible" : "hidden";
-    copy.style.pointerEvents = o > .6 ? "auto" : "none";
+    setStyle(copy, "opacity", o.toFixed(3));
+    setStyle(copy, "visibility", o > .01 ? "visible" : "hidden");
+    setStyle(copy, "pointerEvents", o > .6 ? "auto" : "none");
     var active = o > .6;
     if(copy._capActive !== active){
       copy._capActive = active;
@@ -1728,18 +1876,56 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     }
   }
 
-  function applyState(y, time){
+  /* Geometria medida só quando algo muda (resize, rota, FAQ, load):
+     o frame de rolagem não lê layout, só escreve transform/opacity. */
+  var geo = null, needsMeasure = true, frameDtMs = 16.7, waitingAuto = false;
+  function measure(){
+    needsMeasure = false;
     var vh = window.innerHeight, vw = window.innerWidth;
-    var mobile = vw <= 760;
-    var docMax = document.documentElement.scrollHeight - vh;
-    progressBar.style.width = (docMax > 0 ? clamp01(y / docMax) * 100 : 0).toFixed(2) + "%";
-    headerEl.classList.toggle("is-compact", y > 36);
+    var homeVisible = currentPage === "home" && journeyEl.offsetHeight > 0;
+    geo = {vh:vh, vw:vw, mobile:vw <= 760, valid:homeVisible,
+           docMax:document.documentElement.scrollHeight - vh};
+    if(homeVisible){
+      geo.journeyTop = topOf(journeyEl);
+      geo.stepH = journeyEl.offsetHeight / STAGES.length;
+      geo.reassembleTop = topOf(reassembleEl);
+      geo.infoTop = topOf(infoEl);
+      geo.finalTop = topOf(finalEl);
+      geo.stageW = stageEl.clientWidth;
+      geo.stageH = stageEl.clientHeight;
+      geo.captionRects = copies.map(function(c){
+        var r = c.getBoundingClientRect();
+        return {left:r.left, top:r.top, width:r.width, bottom:r.bottom};
+      });
+    }
+  }
+  function setStyle(el, prop, val){
+    var cache = el._styleCache || (el._styleCache = {});
+    if(cache[prop] !== val){ cache[prop] = val; el.style[prop] = val; }
+  }
+  var headerCompact = null;
+  function setHeaderCompact(v){
+    if(headerCompact === v) return;
+    headerCompact = v;
+    headerEl.classList.toggle("is-compact", v);
+  }
+  function setProgress(y){
+    var p = geo && geo.docMax > 0 ? clamp01(y / geo.docMax) : 0;
+    setStyle(progressBar, "transform", "scaleX(" + p.toFixed(4) + ")");
+  }
+  var LAYER_KEYS = Object.keys(LAYERS);
 
-    var journeyTop = topOf(journeyEl);
-    var stepH = journeyEl.offsetHeight / STAGES.length;
-    var reassembleTop = topOf(reassembleEl);
-    var infoTop = topOf(infoEl);
-    var finalTop = topOf(finalEl);
+  function applyState(y, time){
+    var vh = geo.vh, vw = geo.vw;
+    var mobile = geo.mobile;
+    setProgress(y);
+    setHeaderCompact(y > 36);
+
+    var journeyTop = geo.journeyTop;
+    var stepH = geo.stepH;
+    var reassembleTop = geo.reassembleTop;
+    var infoTop = geo.infoTop;
+    var finalTop = geo.finalTop;
 
     /* ===== Desmontagem em carrossel; remontagem pecinha por pecinha =====
        Desmontagem: frente sai primeiro, depois Tela, Face ID, Câmeras,
@@ -1772,6 +1958,34 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
        Cada encaixe k (0=Térmico, 1=Áudio, 2=Bateria, 3=Placa,
        4=Câmeras, 5=Face ID, 6=Tela, 7=frente) tem janela própria de
        fitAmt com pausa entre um e outro. */
+    if(hide > .985 && enterAmt < .005 && !videoOn){
+      /* trechos de informação: palco oculto, nada de recalcular peças
+         nem legendas a cada frame — só progresso, header e a
+         pré-carga do giro quando o CTA final se aproxima */
+      if(!applyState._stageHidden){
+        applyState._stageHidden = true;
+        copies.forEach(function(copy){ setCaption(copy, 0); });
+        setCaption(reassembleCopy, 0);
+        setLeaderOpacity(0);
+        setStyle(stageWrap, "opacity", "0");
+        setStyle(stageWrap, "visibility", "hidden");
+        if(stageWrap._layersLive){
+          stageWrap._layersLive = false;
+          stageWrap.classList.remove("layers-live");
+        }
+      }
+      waitingAuto = false;
+      if(autoAmt > 0){
+        autoAmt *= Math.exp(-frameDtMs / 250);
+        if(autoAmt < .002) autoAmt = 0;
+      }
+      if(!videoPreloaded && y > finalTop - vh * 3.2){
+        videoPreloaded = true;
+        turnPreload();
+      }
+      return;
+    }
+    applyState._stageHidden = false;
     var baseAmt = smooth(0, .10, fitAmt);
     var eE = smooth(0, 1, explodeAmt), regroup = baseAmt,
         implodeDone = smooth(.94, 1, fitAmt);
@@ -1791,22 +2005,20 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     setCaption(reassembleCopy,
       smooth(reassembleTop - vh * .42, reassembleTop - vh * .08, y) *
       (1 - smooth(reassembleTop + vh * 1.62, reassembleTop + vh * 1.95, y)));
-    /* CTA final sempre 100% opaco e legível durante todo o trecho */
-    if(finalCopy) finalCopy.style.opacity = "1";
-
-    parX += (mouseX - parX) * .05;
-    parY += (mouseY - parY) * .05;
-    var stageW = stageEl.clientWidth, stageH = stageEl.clientHeight;
+    /* CTA final sempre 100% opaco e legível durante todo o trecho
+       (opacidade padrão do CSS, sem escrita por frame) */
+    var pk = 1 - Math.exp(-frameDtMs / 320);
+    parX += (mouseX - parX) * pk;
+    parY += (mouseY - parY) * pk;
+    var stageW = geo.stageW, stageH = geo.stageH;
 
     /* --- vídeo de giro final: começa após 3,4s parado na seção final.
        Um único aparelho opaco o tempo todo: o vídeo assume o lugar da
        camada frontal alinhado de frente (sem crossfade, sem fantasma);
        rolar/tocar pausa no quadro atual; sair da seção restaura o
        aparelho montado e rebobina o vídeo. --- */
-    var dt = lastFrameTime ? Math.min(50, Math.max(0, time - lastFrameTime)) : 16;
-    lastFrameTime = time;
     finalNear = y > finalTop - vh * 1.2;
-    if(!videoPreloaded && y > finalTop - vh * 2.4){
+    if(!videoPreloaded && y > finalTop - vh * 3.2){
       videoPreloaded = true;
       turnPreload();
     }
@@ -1816,16 +2028,17 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     if(wantAuto){
       if(!videoOn){
         videoOn = true;
-        turnEl.style.opacity = "1";
-        turnEl.style.visibility = "visible";
+        setStyle(turnEl, "opacity", "1");
+        setStyle(turnEl, "visibility", "visible");
       }
       turnPlay();
     }
+    waitingAuto = !reduced && inFinal && (!videoOn || turnPaused());
     if(videoOn && (y < finalTop - vh * .5 || y > finalTop + vh * 1.6)){
       videoOn = false;
       turnReset();
-      turnEl.style.opacity = "0";
-      turnEl.style.visibility = "hidden";
+      setStyle(turnEl, "opacity", "0");
+      setStyle(turnEl, "visibility", "hidden");
     }
     /* o vídeo vive fora do palco: ao subir e deixar a seção final ele
        apaga em fade e devolve o aparelho montado, sem flutuar girando
@@ -1834,8 +2047,8 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
       ? smooth(finalTop - vh * .38, finalTop - vh * .27, y)
       : smooth(finalTop - vh * .12, finalTop - vh * .02, y)) : 0;
     if(videoOn)
-      turnEl.style.opacity = String(clamp01((1 - hide) * videoAmt));
-    autoAmt += ((videoOn ? 1 : 0) - autoAmt) * Math.min(1, dt * .004);
+      setStyle(turnEl, "opacity", clamp01((1 - hide) * videoAmt).toFixed(3));
+    autoAmt += ((videoOn ? 1 : 0) - autoAmt) * Math.min(1, frameDtMs * .004);
     if(!videoOn && autoAmt < .002) autoAmt = 0;
     var aE = smooth(0, 1, autoAmt);
     var videoMode = videoAmt;
@@ -1890,15 +2103,20 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     rotX += parY * -2 * assembledAmt * (1 - aE) * (1 - enterAmt);
     if(aE > .001){ rotY = lerp(rotY, 0, aE); rotX = lerp(rotX, 0, aE); }
 
-    stageWrap.style.opacity = String(1 - hide);
-    stageWrap.style.visibility = hide > .985 ? "hidden" : "visible";
-    stageEl.style.transform =
+    setStyle(stageWrap, "opacity", (1 - hide).toFixed(3));
+    setStyle(stageWrap, "visibility", hide > .985 ? "hidden" : "visible");
+    var layersLive = hide < .98 && y > 40 && enterAmt < .999;
+    if(stageWrap._layersLive !== layersLive){
+      stageWrap._layersLive = layersLive;
+      stageWrap.classList.toggle("layers-live", layersLive);
+    }
+    setStyle(stageEl, "transform",
       "translate(" + baseX + ",-50%) translate(" + shiftX.toFixed(1) + "px," + shiftY.toFixed(2) + "vh) translateY(" + floatY.toFixed(1) + "px) " +
-      "perspective(1500px) rotateY(" + rotY.toFixed(2) + "deg) rotateX(" + rotX.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")";
+      "perspective(1500px) rotateY(" + rotY.toFixed(2) + "deg) rotateX(" + rotX.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")");
 
     var innerFadeFinal = 1 - smooth(.35, .65, enterAmt);
 
-    Object.keys(LAYERS).forEach(function(key){
+    LAYER_KEYS.forEach(function(key){
       var L = LAYERS[key], img = layerEls[key];
       var dxE = L.dx / 100 * stageW * (mobile ? .62 : 1);
       var dyE = L.dy / 100 * stageH;
@@ -1926,7 +2144,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
         hl = (tF > 0 && tF < 1) ? Math.sin(Math.PI * tF) * .7 : 0;
         bright = 1 + hl * .05;
         op *= (1 - videoMode);
-        img.style.zIndex = "60";
+        setStyle(img, "zIndex", "60");
       } else {
         var i = L.stage;
         var pieceW = L.w / 100 * stageW;
@@ -1998,18 +2216,22 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
         op *= innerFadeFinal * (1 - videoMode);
         bright = 1 + hl * .05;
         sat = 1;
-        img.style.zIndex = String(Math.round(
-          lerp(lerp(stackZ, 56 - Math.min(20, Math.abs(rel) * 14), pres), L.fitZ, smooth(0, .1, fitAmt))));
+        setStyle(img, "zIndex", String(Math.round(
+          lerp(lerp(stackZ, 56 - Math.min(20, Math.abs(rel) * 14), pres), L.fitZ, smooth(0, .1, fitAmt)))));
       }
 
-      img.style.transform =
+      setStyle(img, "transform",
         "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px," + z.toFixed(1) + "px)" +
-        " scale(" + pieceScale.toFixed(3) + ")";
-      img.style.opacity = String(clamp01(op));
-      img.style.filter =
-        "drop-shadow(0 22px 34px rgba(0,0,0,.55))" +
-        (hl > .02 ? " drop-shadow(0 0 " + Math.round(24 * hl) + "px rgba(79,156,255," + (.5 * hl).toFixed(2) + "))" : "") +
-        " brightness(" + bright.toFixed(3) + ") saturate(" + sat.toFixed(3) + ")";
+        " scale(" + pieceScale.toFixed(3) + ")");
+      setStyle(img, "opacity", clamp01(op).toFixed(3));
+      var hlQ = Math.round(hl * 20) / 20;
+      if(img._hlQ !== hlQ){
+        img._hlQ = hlQ;
+        img.style.filter =
+          "drop-shadow(0 22px 34px rgba(0,0,0,.55))" +
+          (hlQ > .02 ? " drop-shadow(0 0 " + Math.round(24 * hlQ) + "px rgba(79,156,255," + (.5 * hlQ).toFixed(2) + "))" : "") +
+          " brightness(" + (1 + hlQ * .05).toFixed(3) + ") saturate(" + sat.toFixed(3) + ")";
+      }
     });
 
     /* linha conectora: ponto fixo na peça ativa, visível no repouso do
@@ -2026,7 +2248,10 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
   var leaderPt = document.getElementById("leader-pt");
   var leaderRing = document.getElementById("leader-ring");
   var leaderNode = document.getElementById("leader-node");
+  var leaderOpacityShown = null;
   function setLeaderOpacity(o){
+    if(leaderOpacityShown === o) return;
+    leaderOpacityShown = o;
     leaderPath.setAttribute("opacity", o); leaderPt.setAttribute("opacity", o);
     leaderRing.setAttribute("opacity", o); leaderNode.setAttribute("opacity", o);
   }
@@ -2039,7 +2264,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     var i0 = Math.max(0, Math.min(7, idx));
     var a0 = anchorOf(i0);
     var px = a0.x, py = a0.y;
-    var cr = copies[i0].getBoundingClientRect();
+    var cr = geo.captionRects[i0];
     var d, nx, ny;
     if(mobile){
       nx = cr.left + 21; ny = cr.top + 40;
@@ -2066,30 +2291,62 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     setLeaderOpacity(Math.min(.9, amt).toFixed(3));
   }
 
-  var lastAppliedY = null;
+  var lastAppliedY = null, rafId = null;
+  function kick(){
+    if(rafId === null) rafId = requestAnimationFrame(frame);
+  }
   function frame(time){
-    requestAnimationFrame(frame);
-    if(Math.abs(targetY - curY) > window.innerHeight * 2) curY = targetY;
-    curY += (targetY - curY) * (reduced ? 1 : .35);
+    rafId = null;
+    frameDtMs = lastFrameTime ? Math.min(50, Math.max(1, time - lastFrameTime)) : 16.7;
+    lastFrameTime = time;
+    if(needsMeasure) measure();
+    if(Math.abs(targetY - curY) > geo.vh * 2) curY = targetY;
+    curY += (targetY - curY) * (reduced ? 1 : 1 - Math.exp(-frameDtMs / 40));
     if(Math.abs(targetY - curY) < .05) curY = targetY;
     if(currentPage !== "home"){
       /* página interna: palco oculto; só barra de progresso e header */
-      var docMaxI = document.documentElement.scrollHeight - window.innerHeight;
-      progressBar.style.width = (docMaxI > 0 ? clamp01(window.scrollY / docMaxI) * 100 : 0).toFixed(2) + "%";
-      headerEl.classList.toggle("is-compact", window.scrollY > 36);
+      setProgress(window.scrollY);
+      setHeaderCompact(window.scrollY > 36);
       lastAppliedY = curY; renderedOnce = true; needsRender = false;
+      if(curY !== targetY) kick();
       return;
     }
-    var moving = curY !== lastAppliedY ||
-                 Math.abs(mouseX - parX) > .0015 || Math.abs(mouseY - parY) > .0015 ||
-                 (!reduced && targetY < 2) ||
-                 finalNear || videoOn || autoAmt > .001;
-    if(!moving && renderedOnce && !needsRender) return;
-    applyState(curY, time || 0);
-    lastAppliedY = curY;
-    renderedOnce = true; needsRender = false;
+    if(!geo.valid){
+      measure();
+      if(!geo.valid) return;
+    }
+    var parallaxMoving = Math.abs(mouseX - parX) > .0015 || Math.abs(mouseY - parY) > .0015;
+    var ambient = !reduced && (targetY < 2 || waitingAuto || (autoAmt > .001 && autoAmt < .999));
+    if(curY !== lastAppliedY || parallaxMoving || ambient || !renderedOnce || needsRender){
+      applyState(curY, time || 0);
+      lastAppliedY = curY;
+      renderedOnce = true; needsRender = false;
+    }
+    if(curY !== targetY || parallaxMoving || ambient || needsRender || needsMeasure) kick();
   }
-  requestAnimationFrame(frame);
+  kick();
+
+  /* Imagens das páginas internas e mapas: só quando se aproximam do uso */
+  function activateLazy(el){
+    if(el._lazyDone) return;
+    el._lazyDone = true;
+    if(el.getAttribute("data-srcset")){
+      el.srcset = el.getAttribute("data-srcset");
+      el.sizes = el.getAttribute("data-sizes") || "100vw";
+    }
+    el.src = el.getAttribute("data-src");
+  }
+  var lazyEls = document.querySelectorAll("img[data-src]:not(.layer), iframe[data-src]");
+  if("IntersectionObserver" in window){
+    var lazyIO = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if(e.isIntersecting){ activateLazy(e.target); lazyIO.unobserve(e.target); }
+      });
+    }, {rootMargin:"700px 0px"});
+    lazyEls.forEach(function(el){ lazyIO.observe(el); });
+  } else {
+    lazyEls.forEach(activateLazy);
+  }
 
   /* ===== Páginas internas: rotas hash (#/servicos etc.) =====
      A home aprovada fica intacta: ao sair, o palco/vídeo são ocultados
@@ -2127,6 +2384,13 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     if(!mobileMenu.hidden && !mobileMenu.contains(ev.target) && !menuBtn.contains(ev.target)) closeMenu();
   });
 
+  function jumpTo(y){
+    var de = document.documentElement, prev = de.style.scrollBehavior;
+    de.style.scrollBehavior = "auto";
+    window.scrollTo(0, y);
+    de.style.scrollBehavior = prev;
+    targetY = curY = window.scrollY;
+  }
   function showPage(name, homeAnchor){
     var route = ROUTES[name] || ROUTES.home;
     if(currentPage === "home" && name !== "home") homeScrollY = window.scrollY;
@@ -2144,27 +2408,30 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     closeMenu();
     if(name !== "home"){
       videoOn = false; turnReset();
-      turnEl.style.opacity = "0"; turnEl.style.visibility = "hidden";
+      setStyle(turnEl, "opacity", "0"); setStyle(turnEl, "visibility", "hidden");
       setLeaderOpacity(0);
-      window.scrollTo(0, 0);
+      jumpTo(0);
       if(route.anchor){
         var anchorEl = document.getElementById(route.anchor);
-        if(anchorEl) window.scrollTo(0, Math.max(0, topOf(anchorEl) - 90));
+        if(anchorEl) jumpTo(Math.max(0, topOf(anchorEl) - 90));
       }
     } else {
       if(homeAnchor){
         var target = document.getElementById(homeAnchor);
-        if(target) window.scrollTo(0, topOf(target));
-        else window.scrollTo(0, 0);
+        if(target) jumpTo(topOf(target));
+        else jumpTo(0);
       } else if(!firstRoute) {
-        window.scrollTo(0, homeScrollY);
+        jumpTo(homeScrollY);
       }
       targetY = curY = window.scrollY;
       needsRender = true;
       noteInteract();
     }
     firstRoute = false;
+    needsMeasure = true; needsRender = true;
+    if(name === "home" && !saveData) scheduleIdle(idleLoadNext);
     window.dispatchEvent(new Event("resize")); /* carrosséis recalculam ao exibir a página */
+    kick();
     updateBackTop();
   }
   function routeFromHash(){
@@ -2193,9 +2460,13 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
 
   /* voltar ao topo */
   var backTop = document.getElementById("back-top");
+  var backTopShown = null;
   function updateBackTop(){
     if(!backTop) return;
-    backTop.classList.toggle("show", window.scrollY > window.innerHeight * .8);
+    var show = window.scrollY > window.innerHeight * .8;
+    if(show === backTopShown) return;
+    backTopShown = show;
+    backTop.classList.toggle("show", show);
   }
   window.addEventListener("scroll", updateBackTop, {passive:true});
   backTop.addEventListener("click", function(){
