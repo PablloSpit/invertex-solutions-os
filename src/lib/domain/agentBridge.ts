@@ -79,8 +79,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Valida um lead devolvido: empresa e contato obrigatórios, atividade
- * recente (≤7 dias; Facebook ≤48h). Sem isso, o lead é recusado na
- * devolução — não entra nem aguardando aprovação.
+ * recente (≤7 dias; Facebook ≤48h). Exceção de Pabllo (19/12/2026):
+ * Google Maps aceita sem data de atividade confirmável — perfil do Maps
+ * raramente expõe data, e a regra zerava a fonte.
  */
 export function validateAgentLead(
   lead: AgentLeadInput, source: string | null, nowIso: string,
@@ -93,7 +94,9 @@ export function validateAgentLead(
   if (!hasContact) errors.push("contato obrigatório (telefone, e-mail ou Instagram)");
   const maxAgeDays = source === "facebook" ? 2 : 7;
   const activity = lead.lastActivityAt ? Date.parse(lead.lastActivityAt) : NaN;
-  if (Number.isNaN(activity)) {
+  if (source === "google_maps") {
+    // Maps: sem exigência de data de atividade (decisão de Pabllo).
+  } else if (Number.isNaN(activity)) {
     errors.push("última atividade obrigatória");
   } else if (Date.parse(nowIso) - activity > maxAgeDays * DAY_MS) {
     errors.push(source === "facebook"

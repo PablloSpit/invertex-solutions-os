@@ -231,7 +231,7 @@ export async function createSearch(
     quantity,
     filters: {
       regra: SEARCH_SOURCES.find((s) => s.id === source)?.rule ?? "",
-      atividade_max_dias: source === "facebook" ? 2 : 7,
+      atividade_max_dias: source === "google_maps" ? null : source === "facebook" ? 2 : 7,
       contato_obrigatorio: true,
       sem_site_ou_sem_link_prioridade: true,
       deduplicar: true,

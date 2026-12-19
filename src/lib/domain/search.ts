@@ -1,7 +1,7 @@
 import { daysBetween, err, ok, type Result, type SearchSource, type TaskStatus } from "./types.ts";
 
 export const SEARCH_SOURCES: { id: SearchSource; label: string; rule: string }[] = [
-  { id: "google_maps", label: "Google Maps", rule: "Comércios locais com contato confirmado; atividade ≤7 dias." },
+  { id: "google_maps", label: "Google Maps", rule: "Comércios locais com contato confirmado; sem exigência de data de atividade." },
   { id: "instagram", label: "Instagram", rule: "Perfil ativo ≤7 dias, prioridade sem link na bio e com contato." },
   { id: "threads", label: "Threads", rule: "Posts por nicho/cidade; contato pelo Instagram do mesmo usuário." },
   { id: "facebook", label: "Facebook", rule: "Páginas/grupos públicos; post do dono nas últimas 48h; nunca entrar no grupo nem postar oferta." },
@@ -83,7 +83,7 @@ export function cancelTask(task: MuseTask): Result<MuseTask> {
 export const SEARCH_SOURCE_DETAILS: Record<SearchSource, string[]> = {
   google_maps: [
     "Comércios locais da cidade/estado informados, com telefone ou contato confirmado.",
-    "Só entra negócio com atividade recente (≤7 dias); sem data ou inativo é descartado antes do lote.",
+    "Sem exigência de data de atividade no Maps: entra com contato confirmado, mesmo sem data confirmável.",
     "Prioridade para quem não tem site ou tem presença fraca no Maps.",
     "Oferta de otimização do Google Maps e placas NFC somente em São José dos Campos e Jacareí; nas demais cidades, foco em sites.",
   ],
