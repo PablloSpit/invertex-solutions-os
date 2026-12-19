@@ -53,7 +53,7 @@ export async function materializeScheduledSearches(): Promise<{ok:boolean;date?:
           }), agendamento_id: schedule.id }
         : {
         regra: SEARCH_SOURCES.find((x) => x.id === source)?.rule ?? "",
-        atividade_max_dias: source === "facebook" ? 2 : 7,
+        atividade_max_dias: source === "google_maps" ? null : source === "facebook" ? 2 : 7,
         contato_obrigatorio: true, sem_site_ou_sem_link_prioridade: true,
         deduplicar: true, anti_repeticao: true, excluir_ja_existentes: true,
         consultar_chaves_antes_de_devolver: true, aprovacao_manual: true,
