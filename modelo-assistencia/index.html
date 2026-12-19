@@ -517,6 +517,90 @@
     .mobile-menu{top:4.35rem}
     #back-top{right:.9rem}
   }
+
+  /* ---------- desktop e tablet: texto no topo, aparelho embaixo ----------
+     Composição própria para telas largas (o mobile aprovado, abaixo de
+     761px, não muda): título e CTAs centrados no topo, aparelho grande
+     e centrado na parte de baixo do palco, legenda de cada componente
+     ancorada no topo sem sobrepor a peça, e painéis de informação
+     centrados com largura de leitura controlada — sem vão gigante no
+     meio, sem texto perdido embaixo e sem aparelho no cantinho. O
+     tamanho do aparelho é limitado pela altura da janela para caber
+     abaixo do texto em qualquer monitor. */
+  @media (min-width:761px){
+    :root{
+      --rail:clamp(1.4rem,4vw,3.5rem);
+      --stage-w:min(400px,44vw,calc((100svh - clamp(300px,37svh,430px)) * .469));
+    }
+    .site-header{padding-left:max(1.4rem,calc((100vw - 1280px) / 2));
+      padding-right:max(1.4rem,calc((100vw - 1280px) / 2))}
+
+    /* palco centrado: sem máscara lateral, peça no centro da tela */
+    #stage-wrap{-webkit-mask-image:none;mask-image:none}
+    #stage{left:50%;right:auto;top:50%;width:var(--stage-w)}
+    #stage-glow{left:50%;right:auto;top:63%;width:min(74vw,920px);
+      transform:translate(-50%,-50%)}
+    #stage-shadow{left:50%;right:auto;bottom:2.2vh;width:calc(var(--stage-w) * .96);
+      transform:translateX(-50%)}
+    /* giro final no mesmo centro do aparelho montado na seção final */
+    .turn-media{left:50%;top:67.5svh;
+      height:calc(1.185 * var(--stage-w) * 1927 / 904)}
+
+    /* hero: texto centrado no topo, aparelho logo abaixo */
+    .hero{align-items:flex-start;justify-content:center;text-align:center;
+      padding:clamp(5.6rem,11svh,6.8rem) var(--rail) 2rem}
+    .hero-copy{width:min(1080px,94vw);margin:0 auto}
+    .hero .kicker,.final-copy .kicker{justify-content:center;margin-bottom:.85rem}
+    .hero .kicker::after,.final-copy .kicker::after{content:"";width:34px;height:1px;background:var(--blue)}
+    h1{font-size:clamp(2.55rem,3.55vw,3.7rem)}
+    h1 .thin{display:inline}
+    .lead{margin:.85rem auto 0;max-width:72ch}
+    .hero .cta-row,.final-copy .cta-row{justify-content:center;margin-top:1.25rem}
+    /* a dica de rolagem sairia sobre o topo do aparelho: o texto de
+       apoio já convida a rolar, então ela fica só no mobile */
+    .scroll-hint{display:none}
+
+    /* legenda do componente ancorada no topo, centrada, compacta:
+       nome, descrição curta e link sem invadir a peça abaixo */
+    .comp-copy,.reassemble-copy{width:min(820px,92vw);text-align:center}
+    .anim .comp-copy,.anim .reassemble-copy{left:50%;top:5.4rem;
+      transform:translateX(-50%)}
+    .comp-num{justify-content:center;margin-bottom:.5rem}
+    .comp-copy h2,.reassemble-copy h2{font-size:clamp(2.1rem,3vw,2.7rem);min-height:0}
+    .comp-copy p.desc,.reassemble-copy p.desc{margin:.65rem auto 0;
+      max-width:54ch;min-height:0}
+    .comp-link{margin-top:.55rem}
+
+    /* informações: painel centrado, largura controlada */
+    section.info{padding:clamp(3.5rem,7vw,5.5rem) var(--rail)}
+    section#garantia{padding-top:clamp(6rem,14vh,9rem)}
+    .panel{max-width:min(800px,94vw);margin-inline:auto}
+    .footer-in{max-width:min(800px,94vw);margin-inline:auto}
+    body.internal .footer-in{max-width:1220px}
+    .internal-page{max-width:1220px}
+
+    /* CTA final: texto no topo, aparelho centrado embaixo */
+    section.final{align-items:flex-start;justify-content:center;text-align:center;
+      padding:clamp(5.6rem,10svh,6.8rem) var(--rail) 3rem}
+    .final-copy{width:min(1080px,94vw);margin:0 auto}
+    .internal-page .lead{margin-left:0;margin-right:0}
+    .final-copy h2{font-size:clamp(2.3rem,3.4vw,3.4rem)}
+    .final-copy p{margin:.8rem auto 0;max-width:72ch}
+  }
+  /* telas largas e baixas (notebook): texto mais compacto para o
+     aparelho continuar grande e inteiro abaixo dele */
+  @media (min-width:761px) and (max-height:820px){
+    .hero{padding-top:4.9rem}
+    h1{font-size:clamp(2.2rem,3.2vw,2.9rem)}
+    .lead{font-size:.97rem;margin-top:.65rem}
+    .hero .cta-row{margin-top:1rem}
+    .scroll-hint{display:none}
+    .anim .comp-copy,.anim .reassemble-copy{top:4.7rem}
+    .comp-copy h2,.reassemble-copy h2{font-size:2.05rem}
+    .comp-copy p.desc,.reassemble-copy p.desc{font-size:.98rem;margin-top:.45rem}
+    section.final{padding-top:4.9rem}
+    .final-copy h2{font-size:clamp(2.05rem,3.1vw,2.8rem)}
+  }
 </style>
 </head>
 <body>
@@ -605,7 +689,7 @@
 <div class="hero" id="inicio">
   <div class="hero-copy">
     <p class="kicker">Diagnóstico visual · peça por peça</p>
-    <h1>Seu aparelho,<span class="thin">entendido por dentro.</span></h1>
+    <h1>Seu aparelho, <span class="thin">entendido por dentro.</span></h1>
     <div class="hero-visual-space" aria-hidden="true"></div>
     <p class="lead">Role e veja o aparelho abrir peça por peça, cada componente ligado ao seu serviço.</p>
     <div class="cta-row">
@@ -1677,7 +1761,11 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     var slideAmt   = reduced ? 0 : smooth(journeyTop - vh * .44, journeyTop - vh * .14, y);
     var fitAmt     = reduced ? 0 : smooth(reassembleTop - vh * .62, reassembleTop + vh * 1.62, y);
     var exitAmt    = reduced ? 0 : smooth(infoTop - vh * .42, infoTop - vh * .04, y);
-    var enterAmt   = reduced ? 0 : smooth(finalTop - vh * 1.05, finalTop - vh * .30, y);
+    /* desktop: o aparelho só reentra quando o texto final já chegou ao
+       topo, subindo centrado abaixo dele sem cruzar o texto no caminho */
+    var enterAmt   = reduced ? 0 : (mobile
+      ? smooth(finalTop - vh * 1.05, finalTop - vh * .30, y)
+      : smooth(finalTop - vh * .38, finalTop - vh * .02, y));
     var hide = exitAmt * (1 - enterAmt);
     if(reduced) hide = (y > infoTop - vh * .6 && y < finalTop - vh * .6) ? 1 : 0;
     /* baseAmt: carcaça interna sai da apresentação e assenta como base.
@@ -1742,7 +1830,9 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
     /* o vídeo vive fora do palco: ao subir e deixar a seção final ele
        apaga em fade e devolve o aparelho montado, sem flutuar girando
        sobre os painéis de informação */
-    var videoAmt = videoOn ? smooth(finalTop - vh * .38, finalTop - vh * .27, y) : 0;
+    var videoAmt = videoOn ? (mobile
+      ? smooth(finalTop - vh * .38, finalTop - vh * .27, y)
+      : smooth(finalTop - vh * .12, finalTop - vh * .02, y)) : 0;
     if(videoOn)
       turnEl.style.opacity = String(clamp01((1 - hide) * videoAmt));
     autoAmt += ((videoOn ? 1 : 0) - autoAmt) * Math.min(1, dt * .004);
@@ -1769,12 +1859,17 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
       shiftY += hide * 7;
       shiftY = lerp(shiftY, -13.5, enterAmt);
     } else {
-      shiftX = lerp(0, -46, eE);
-      shiftX = lerp(shiftX, -24, slideAmt);
-      shiftX = lerp(shiftX, -40, regroup);
-      shiftX = lerp(shiftX, 0, implodeDone);
-      shiftX += hide * 115;
-      shiftY = hide * 3;
+      /* desktop/tablet: aparelho sempre centrado na horizontal, abaixo
+         do texto. O centro vertical muda por fase: hero e CTA final
+         mais embaixo (texto com CTAs no topo), componentes um pouco
+         acima (legenda compacta no topo, peça grande no palco). */
+      baseX = "-50%";
+      shiftY = lerp(17.5, 15.5, eE);
+      shiftY = lerp(shiftY, 11, slideAmt);
+      shiftY = lerp(shiftY, 12.5, regroup);
+      shiftY = lerp(shiftY, 14, implodeDone);
+      shiftY += hide * 8;
+      shiftY = lerp(shiftY, 17.5, enterAmt);
     }
 
     /* giro do conjunto: perspectiva na explosão/remontagem, frontal e
@@ -1802,8 +1897,6 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
       "perspective(1500px) rotateY(" + rotY.toFixed(2) + "deg) rotateX(" + rotX.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")";
 
     var innerFadeFinal = 1 - smooth(.35, .65, enterAmt);
-    var stageRect = stageEl.getBoundingClientRect();
-    var stageCenterX = stageRect.left + stageRect.width / 2;
 
     Object.keys(LAYERS).forEach(function(key){
       var L = LAYERS[key], img = layerEls[key];
@@ -1857,7 +1950,7 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
            cima, o carrossel anda ao contrário. No repouso só a ativa
            fica no centro: as vizinhas estão fora da tela (mobile) ou
            atrás da máscara da janela (desktop), sem lote parado. */
-        var spacing = mobile ? vw * .96 : vw * .58;
+        var spacing = mobile ? vw * .96 : Math.max(vw * .76, stageW * 2.3);
         var rel = i - q; /* 0 = centro; +1 = próxima à direita */
         var pres = slideAmt * (1 - baseAmt);
 
@@ -1869,12 +1962,10 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
 
         /* opacidade cheia durante todo o deslize do carrossel; só apaga
            bem longe do centro, já fora da janela */
-        var carVis = 1 - smooth(1.05, 1.3, Math.abs(rel));
-        if(!mobile){
-          /* janela do carrossel: a peça que sai apaga ao cruzar para a
-             coluna de texto, sem invadir a legenda */
-          carVis *= smooth(vw * .46, vw * .56, stageCenterX + rel * spacing);
-        }
+        /* peça centrada no palco: as vizinhas ficam fora da tela pelo
+           espaçamento do carrossel e só apagam já bem longe do centro */
+        var carVis = mobile ? 1 - smooth(1.05, 1.3, Math.abs(rel))
+                            : 1 - smooth(.92, 1.08, Math.abs(rel));
         var preOp = lerp(1, carVis, slideAmt);
         hl = (1 - smooth(.2, .55, Math.abs(rel))) * slideAmt * (1 - baseAmt);
 
@@ -1957,10 +2048,12 @@ v.querySelectorAll("[data-asset-src]").forEach(function(s){if(A[s.dataset.assetS
           " C" + px.toFixed(1) + " " + cy.toFixed(1) + " " + nx.toFixed(1) + " " + (ny - 64).toFixed(1) +
           " " + nx.toFixed(1) + " " + ny.toFixed(1);
     } else {
-      nx = cr.right + 14; ny = cr.top + 30;
-      var mx = (px + nx) / 2;
+      /* legenda no topo: a linha sobe do ponto fixo na peça até o
+         centro da base da legenda, sem cruzar o texto */
+      nx = cr.left + cr.width / 2; ny = cr.bottom + 12;
+      var cy1 = py - Math.max(50, (py - ny) * .45);
       d = "M" + px.toFixed(1) + " " + py.toFixed(1) +
-          " C" + mx.toFixed(1) + " " + py.toFixed(1) + " " + mx.toFixed(1) + " " + ny.toFixed(1) +
+          " C" + px.toFixed(1) + " " + cy1.toFixed(1) + " " + nx.toFixed(1) + " " + (ny + 56).toFixed(1) +
           " " + nx.toFixed(1) + " " + ny.toFixed(1);
     }
     leaderPath.setAttribute("d", d);
