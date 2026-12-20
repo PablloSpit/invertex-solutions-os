@@ -254,8 +254,6 @@
     background:rgba(47,128,237,.14);border-radius:14px;padding:.7rem 1rem;line-height:1.5;font-size:.86rem;font-weight:600;color:var(--ice);width:fit-content}
   .service-chip.show{display:block}
   .service-chip b{color:var(--scan)}
-  .scroll-hint{margin-top:2.4rem;font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(167,181,201,.85)}
-  .scroll-hint b{color:var(--scan);font-weight:500}
 
   main{position:relative;z-index:2}
 
@@ -288,13 +286,11 @@
   .also{margin-top:1.6rem;padding-top:1.3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.92rem;line-height:1.65}
   .also b{color:var(--ice)}
 
-  .warranty{display:grid;grid-template-columns:auto 1fr;gap:2rem;align-items:center;margin-top:1.8rem}
-  .warranty-badge{width:172px;flex:none;display:grid;place-items:center}
+  .warranty{display:grid;grid-template-columns:auto 1fr;gap:1.6rem;align-items:center;margin-top:1.6rem}
+  .warranty-badge{width:116px;flex:none;display:grid;place-items:center}
   .warranty-seal{width:100%;height:auto;display:block;
-    filter:drop-shadow(0 22px 42px rgba(0,0,0,.55)) drop-shadow(0 0 26px rgba(47,128,237,.28))}
-  .warranty-seal .seal-shine{animation:sealShine 5.5s ease-in-out infinite}
-  @keyframes sealShine{0%,100%{opacity:.25}50%{opacity:.85}}
-  .seal-mini{width:40px;height:auto;flex:none;filter:drop-shadow(0 8px 16px rgba(0,0,0,.5))}
+    filter:drop-shadow(0 16px 28px rgba(0,0,0,.55)) drop-shadow(0 6px 18px rgba(47,128,237,.22))}
+  .seal-mini{width:36px;height:auto;flex:none;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}
   .warranty-points{list-style:none;margin:0;padding:0;display:grid;gap:.85rem}
   .warranty-points li{display:flex;gap:.8rem;color:var(--muted);line-height:1.6;font-size:.95rem}
   .warranty-points li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--blue);flex:none;margin-top:.5rem;box-shadow:0 0 10px rgba(47,128,237,.8)}
@@ -423,7 +419,7 @@
     .site-nav a:nth-child(3){display:none}
     .comp-copy,.reassemble-copy{width:38vw}
     .panel,.footer-in{max-width:56vw}
-    .warranty{grid-template-columns:1fr;gap:1.6rem}
+    .warranty{gap:1.3rem}
   }
 
   /* ---------- mobile: fluxo limpo, sem card sobre o aparelho ---------- */
@@ -452,7 +448,6 @@
     .cta-row{margin-top:1.15rem}
     .hero .cta-row{flex-wrap:nowrap}
     .hero .cta-row .btn{flex:1;padding:.78rem .6rem;font-size:.85rem;white-space:nowrap}
-    .scroll-hint{margin-top:1.05rem;text-align:center}
 
     .comp-step{min-height:100svh;align-items:flex-end;padding:0}
     .reassemble-step{min-height:228svh;align-items:flex-end;padding:0}
@@ -470,8 +465,10 @@
 
     section.info{padding:2.3rem 1rem;scroll-margin-top:.5rem}
     .panel{max-width:none;background:rgba(10,16,26,.97);border-radius:20px;padding:1.65rem 1.3rem}
-    .warranty{grid-template-columns:1fr;gap:1.6rem;justify-items:start}
-    .warranty-badge{width:150px}
+    .warranty{grid-template-columns:auto 1fr;gap:1.1rem;margin-top:1.4rem}
+    .warranty-badge{width:92px}
+    .warranty-points{gap:.75rem}
+    .warranty-points li{font-size:.92rem;line-height:1.55}
     .map-real{height:260px}
     .review{flex-basis:89%;min-height:264px;padding:1.45rem 1.35rem 1.3rem}
     .review p{font-size:.97rem}
@@ -497,7 +494,6 @@
     h1{font-size:1.85rem}
     .hero-visual-space{min-height:225px}
     .lead{font-size:.9rem}
-    .scroll-hint{display:none}
   }
   @media (max-width:400px){
     h1{font-size:1.95rem}
@@ -657,7 +653,6 @@
     h1 .thin{display:inline}
     .lead{margin:.85rem auto 0;max-width:72ch}
     .hero .cta-row,.final-copy .cta-row{justify-content:center;margin-top:1.25rem}
-    .scroll-hint{margin-top:1rem;text-align:center}
 
     /* legenda do componente ancorada no topo, centrada, compacta:
        nome, descrição curta e link sem invadir a peça abaixo */
@@ -702,6 +697,75 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="sealEdge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F4FBFF"/><stop offset=".18" stop-color="#A9D2FF"/>
+      <stop offset=".4" stop-color="#3D8BFF"/><stop offset=".62" stop-color="#0B3D91"/>
+      <stop offset=".84" stop-color="#7DB8FF"/><stop offset="1" stop-color="#E3F3FF"/>
+    </linearGradient>
+    <radialGradient id="sealFace" cx=".36" cy=".18" r="1">
+      <stop offset="0" stop-color="#2E548F"/><stop offset=".42" stop-color="#152C52"/>
+      <stop offset=".76" stop-color="#0A1830"/><stop offset="1" stop-color="#050D1D"/>
+    </radialGradient>
+    <linearGradient id="sealSheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".5"/>
+      <stop offset=".55" stop-color="#FFFFFF" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sealNum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#DEEEFF"/>
+      <stop offset="1" stop-color="#8FC2FF"/>
+    </linearGradient>
+    <radialGradient id="sealMedal" cx=".35" cy=".28" r=".95">
+      <stop offset="0" stop-color="#CFEAFF"/><stop offset=".45" stop-color="#4A9BFF"/>
+      <stop offset=".8" stop-color="#1663D9"/><stop offset="1" stop-color="#0B3D91"/>
+    </radialGradient>
+    <pattern id="sealBrush" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+      <path d="M0 .5H4" stroke="rgba(255,255,255,.055)" stroke-width="1"/>
+    </pattern>
+    <clipPath id="sealClip">
+      <path d="M80 19 L131 32 V95 C131 124 108 146 80 158 C52 146 29 124 29 95 V32 Z"/>
+    </clipPath>
+    <filter id="sealBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <symbol id="seal-3meses" viewBox="0 0 160 176">
+      <!-- corpo metálico: borda com gradiente de metal, face escura em relevo -->
+      <path d="M80 4 L148 20 V96 C148 132 120 158 80 172 C40 158 12 132 12 96 V20 Z"
+        fill="url(#sealEdge)" stroke="rgba(6,18,38,.65)" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M80 11 L141 25 V95 C141 128 116 152 80 165 C44 152 19 128 19 95 V25 Z"
+        fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M80 19 L131 32 V95 C131 124 108 146 80 158 C52 146 29 124 29 95 V32 Z"
+        fill="url(#sealFace)" stroke="rgba(4,10,24,.8)" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M80 19 L131 32 V95 C131 124 108 146 80 158 C52 146 29 124 29 95 V32 Z" fill="url(#sealBrush)"/>
+      <g clip-path="url(#sealClip)">
+        <ellipse cx="52" cy="34" rx="62" ry="34" fill="url(#sealSheen)" filter="url(#sealBlur)" transform="rotate(-18 52 34)"/>
+        <path d="M34 128 C52 148 108 148 126 128 L126 160 L34 160 Z" fill="rgba(0,0,0,.34)" filter="url(#sealBlur)"/>
+      </g>
+      <path d="M80 21.5 L129 34 V95 C129 122 107 143 80 155 C53 143 31 122 31 95 V34 Z"
+        fill="none" stroke="rgba(190,222,255,.32)" stroke-width="1" stroke-linejoin="round"/>
+      <!-- parafusos da placa -->
+      <g stroke="rgba(230,245,255,.6)" stroke-width=".7">
+        <circle cx="33" cy="35" r="3.4" fill="url(#sealMedal)"/>
+        <circle cx="127" cy="35" r="3.4" fill="url(#sealMedal)"/>
+      </g>
+      <path d="M30.8 35h4.4M124.8 35h4.4" stroke="rgba(6,24,52,.75)" stroke-width="1.1" stroke-linecap="round"/>
+      <!-- medalhão com check -->
+      <circle cx="80" cy="45" r="15" fill="url(#sealMedal)" stroke="#E3F3FF" stroke-width="1.3"/>
+      <circle cx="80" cy="45" r="12.2" fill="none" stroke="rgba(255,255,255,.4)" stroke-width=".9"/>
+      <path d="M72 46.2 L77.6 51.8 L88.6 39.4" fill="none" stroke="rgba(4,20,48,.45)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 1.3)"/>
+      <path d="M72 46.2 L77.6 51.8 L88.6 39.4" fill="none" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- texto em relevo -->
+      <text x="80" y="110.5" text-anchor="middle" font-size="58" font-weight="800" fill="rgba(0,0,0,.55)">3</text>
+      <text x="80" y="108" text-anchor="middle" font-size="58" font-weight="800" fill="url(#sealNum)">3</text>
+      <text x="80" y="129" text-anchor="middle" font-size="20" font-weight="800" fill="#A8D2FF" letter-spacing="4" textLength="80" lengthAdjust="spacingAndGlyphs">MESES</text>
+      <path d="M42 137h22M96 137h22" stroke="rgba(168,210,255,.55)" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M80 133.5l3.5 3.5-3.5 3.5-3.5-3.5Z" fill="url(#sealMedal)"/>
+      <text x="80" y="152" text-anchor="middle" font-size="14" font-weight="700" fill="#E1EEFC" letter-spacing="1.6" textLength="70" lengthAdjust="spacingAndGlyphs">DE GARANTIA</text>
+    </symbol>
+  </defs>
+</svg>
 
 <div id="bg-fx" aria-hidden="true">
   <div class="halo halo-a"></div><div class="halo halo-b"></div>
@@ -733,7 +797,7 @@
     <img class="layer" data-layer="board" data-src="assets/img-5ad00d15b4.webp" alt="" draggable="false" decoding="async">
     <img class="layer" data-layer="faceid" data-src="assets/img-ce08a42c08.webp" alt="" draggable="false" decoding="async">
     <img class="layer" data-layer="display" data-src="assets/img-7d1ed81c7f.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="front" data-hero="1" data-src="assets/img-923b0f9c9e.webp" data-srcset="assets/img-d2c08942b8.webp 560w, assets/img-923b0f9c9e.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
+    <img class="layer" data-layer="front" data-hero="1" data-src="assets/img-923b0f9c9e.webp" data-sizes="(max-width:760px) 174px, 400px" data-srcset="assets/img-d2c08942b8.webp 560w, assets/img-923b0f9c9e.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
   </div>
 </div>
 <video class="turn-media" id="turn-video" muted loop playsinline preload="none" disableRemotePlayback aria-hidden="true"></video>
@@ -786,7 +850,6 @@
     <p class="kicker">Tela quebrada · bateria acabando · não liga?</p>
     <h1>Não troque de aparelho. <span class="thin">Conserte com quem mostra o problema.</span></h1>
     <div class="hero-visual-space" aria-hidden="true"></div>
-    <p class="scroll-hint"><b>Role e veja peça por peça ↓</b></p>
   </div>
 </div>
 
@@ -874,24 +937,7 @@
       <p class="kicker">Garantia de verdade</p>
       <h2>Consertou aqui, tem 3 meses de garantia. Sem letra miúda.</h2>
       <div class="warranty">
-        <div class="warranty-badge"><svg class="warranty-seal" viewBox="0 0 200 224" role="img" aria-label="Selo de garantia de 3 meses">
-            <defs>
-              <linearGradient id="sealGradHome" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#79B8FF"/><stop offset=".45" stop-color="#2F80ED"/><stop offset="1" stop-color="#0B3D91"/>
-              </linearGradient>
-              <radialGradient id="sealFaceHome" cx=".5" cy=".32" r=".85">
-                <stop offset="0" stop-color="#1D3A66"/><stop offset=".55" stop-color="#0E1E3A"/><stop offset="1" stop-color="#081426"/>
-              </radialGradient>
-            </defs>
-            <path d="M100 6 L172 30 V104 C172 158 142 196 100 218 C58 196 28 158 28 104 V30 Z" fill="url(#sealFaceHome)" stroke="url(#sealGradHome)" stroke-width="5" stroke-linejoin="round"/>
-            <path d="M100 20 L158 40 V103 C158 149 134 182 100 201 C66 182 42 149 42 103 V40 Z" fill="none" stroke="rgba(121,184,255,.45)" stroke-width="1.6" stroke-dasharray="5 5" stroke-linejoin="round"/>
-            <path class="seal-shine" d="M52 34 L92 22 L66 150 L44 118 Z" fill="rgba(190,222,255,.10)"/>
-            <circle cx="100" cy="56" r="17" fill="url(#sealGradHome)"/>
-            <path d="M91 56.5 L97.5 63 L110 49" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-            <text x="100" y="140" text-anchor="middle" font-size="72" font-weight="800" fill="#F4F8FF" letter-spacing="-2">3</text>
-            <text x="100" y="166" text-anchor="middle" font-size="21" font-weight="800" fill="#79B8FF" letter-spacing="6">MESES</text>
-            <text x="100" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#A7B5C9" letter-spacing="3.5">DE GARANTIA</text>
-          </svg></div>
+        <div class="warranty-badge"><svg class="warranty-seal" viewBox="0 0 160 176" role="img" aria-label="Selo de garantia de 3 meses"><use href="#seal-3meses"/></svg></div>
         <ul class="warranty-points">
           <li><span><b>Você sabe antes de aprovar:</b> cobertura e condições vêm junto com o valor, no orçamento.</span></li>
           <li><span><b>Registrado na entrega:</b> o que foi reparado ou trocado fica anotado, com o prazo da garantia.</span></li>
@@ -1054,7 +1100,7 @@
       <div class="cta-row">
         <a class="btn btn-primary btn-cta-main" href="#orcamento" data-orcamento="">Pedir meu orçamento agora</a>
       </div>
-      <p class="trust-line"><svg class="seal-mini" viewBox="0 0 200 224" aria-hidden="true"><path d="M100 6 L172 30 V104 C172 158 142 196 100 218 C58 196 28 158 28 104 V30 Z" fill="#0E1E3A" stroke="#2F80ED" stroke-width="7" stroke-linejoin="round"/><path d="M82 92 L95 106 L122 76" fill="none" stroke="#79B8FF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><text x="100" y="168" text-anchor="middle" font-size="52" font-weight="800" fill="#F4F8FF">3</text></svg><span><strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado · resposta pelo WhatsApp (12) 98852-6733</span></p>
+      <p class="trust-line"><svg class="seal-mini" viewBox="0 0 160 176" aria-hidden="true"><use href="#seal-3meses"/></svg><span><strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado · resposta pelo WhatsApp (12) 98852-6733</span></p>
     </div>
   </section>
 </main>
@@ -1229,24 +1275,7 @@
 
   <div class="panel wide-panel">
     <div class="warranty" style="margin-top:0">
-      <div class="warranty-badge"><svg class="warranty-seal" viewBox="0 0 200 224" role="img" aria-label="Selo de garantia de 3 meses">
-            <defs>
-              <linearGradient id="sealGradPage" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#79B8FF"/><stop offset=".45" stop-color="#2F80ED"/><stop offset="1" stop-color="#0B3D91"/>
-              </linearGradient>
-              <radialGradient id="sealFacePage" cx=".5" cy=".32" r=".85">
-                <stop offset="0" stop-color="#1D3A66"/><stop offset=".55" stop-color="#0E1E3A"/><stop offset="1" stop-color="#081426"/>
-              </radialGradient>
-            </defs>
-            <path d="M100 6 L172 30 V104 C172 158 142 196 100 218 C58 196 28 158 28 104 V30 Z" fill="url(#sealFacePage)" stroke="url(#sealGradPage)" stroke-width="5" stroke-linejoin="round"/>
-            <path d="M100 20 L158 40 V103 C158 149 134 182 100 201 C66 182 42 149 42 103 V40 Z" fill="none" stroke="rgba(121,184,255,.45)" stroke-width="1.6" stroke-dasharray="5 5" stroke-linejoin="round"/>
-            <path class="seal-shine" d="M52 34 L92 22 L66 150 L44 118 Z" fill="rgba(190,222,255,.10)"/>
-            <circle cx="100" cy="56" r="17" fill="url(#sealGradPage)"/>
-            <path d="M91 56.5 L97.5 63 L110 49" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-            <text x="100" y="140" text-anchor="middle" font-size="72" font-weight="800" fill="#F4F8FF" letter-spacing="-2">3</text>
-            <text x="100" y="166" text-anchor="middle" font-size="21" font-weight="800" fill="#79B8FF" letter-spacing="6">MESES</text>
-            <text x="100" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#A7B5C9" letter-spacing="3.5">DE GARANTIA</text>
-          </svg></div>
+      <div class="warranty-badge"><svg class="warranty-seal" viewBox="0 0 160 176" role="img" aria-label="Selo de garantia de 3 meses"><use href="#seal-3meses"/></svg></div>
       <ul class="warranty-points">
         <li><span><b>Você sabe antes de aprovar:</b> cobertura e condições vêm junto com o valor, no orçamento.</span></li>
         <li><span><b>Registrado na entrega:</b> o que foi reparado ou trocado fica anotado, com o prazo da garantia.</span></li>
@@ -1428,7 +1457,7 @@
       <article class="step-card"><span class="step-num">Passo 02</span><h3>Recebe o diagnóstico</h3><p>Respondemos com a orientação, o que precisa ser feito e as condições — incluindo a garantia de 3 meses.</p></article>
       <article class="step-card"><span class="step-num">Passo 03</span><h3>Você decide</h3><p>Só com a sua aprovação o aparelho entra na bancada. Sem aprovação, sem custo de reparo.</p></article>
     </div>
-    <p class="trust-line"><svg class="seal-mini" viewBox="0 0 200 224" aria-hidden="true"><path d="M100 6 L172 30 V104 C172 158 142 196 100 218 C58 196 28 158 28 104 V30 Z" fill="#0E1E3A" stroke="#2F80ED" stroke-width="7" stroke-linejoin="round"/><path d="M82 92 L95 106 L122 76" fill="none" stroke="#79B8FF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><text x="100" y="168" text-anchor="middle" font-size="52" font-weight="800" fill="#F4F8FF">3</text></svg><span><strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado · <a href="#/contato" style="color:var(--scan)">ver localização da loja</a></span></p>
+    <p class="trust-line"><svg class="seal-mini" viewBox="0 0 160 176" aria-hidden="true"><use href="#seal-3meses"/></svg><span><strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado · <a href="#/contato" style="color:var(--scan)">ver localização da loja</a></span></p>
   </div>
 </section>
 
@@ -1525,7 +1554,7 @@
   <div class="footer-in">
     <span><strong style="color:var(--ice)">VETORFIX</strong> — Assistência técnica premium</span>
     <span>Celulares · Notebooks · Computadores</span>
-    <span class="trust-line" style="margin-top:0"><svg class="seal-mini" viewBox="0 0 200 224" aria-hidden="true"><path d="M100 6 L172 30 V104 C172 158 142 196 100 218 C58 196 28 158 28 104 V30 Z" fill="#0E1E3A" stroke="#2F80ED" stroke-width="7" stroke-linejoin="round"/><path d="M82 92 L95 106 L122 76" fill="none" stroke="#79B8FF" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><text x="100" y="168" text-anchor="middle" font-size="52" font-weight="800" fill="#F4F8FF">3</text></svg><span>WhatsApp (12) 98852-6733 · <strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado</span></span>
+    <span class="trust-line" style="margin-top:0"><svg class="seal-mini" viewBox="0 0 160 176" aria-hidden="true"><use href="#seal-3meses"/></svg><span>WhatsApp (12) 98852-6733 · <strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado</span></span>
     <span class="mono">Marca demonstrativa deste site modelo, substituível</span>
     <span>Imagens ilustrativas, sem afiliação com fabricantes.</span>
     <nav class="footer-nav" aria-label="Links do rodapé">
