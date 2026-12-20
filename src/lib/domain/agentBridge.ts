@@ -89,7 +89,9 @@ export function validateAgentLead(
   const errors: string[] = [];
   if (!lead.companyName?.trim()) errors.push("empresa obrigatória");
   const hasContact = Boolean(
-    lead.phone?.trim() || lead.email?.trim() || lead.instagramUrl?.trim(),
+    lead.phone?.trim() || lead.email?.trim() || lead.instagramUrl?.trim() ||
+    // Maps/presencial (Próximo Lead): endereço também é caminho de contato.
+    (source === "google_maps" && lead.address?.trim()),
   );
   if (!hasContact) errors.push("contato obrigatório (telefone, e-mail ou Instagram)");
   const maxAgeDays = source === "facebook" ? 2 : 7;

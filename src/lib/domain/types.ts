@@ -16,6 +16,7 @@ export interface Lead {
   source: SearchSource | "manual" | "planilha";
   city?: string;
   state?: string;
+  address?: string;
   phone?: string;
   email?: string;
   instagramUrl?: string;
