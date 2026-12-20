@@ -5,105 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="VETORFIX — assistência técnica premium. Não troque de aparelho: conserte com diagnóstico claro, 3 meses de garantia e orçamento sem compromisso pelo WhatsApp (12) 98852-6733.">
+<meta name="theme-color" content="#07090D">
+<link rel="canonical" href="https://assistencia-tecnica-premium.vercel.app/">
 <meta property="og:title" content="VETORFIX — Assistência Técnica Premium">
-<meta property="og:description" content="Diagnóstico peça por peça, garantia de 3 meses e orçamento pelo WhatsApp.">
+<meta property="og:description" content="Não troque de aparelho. Diagnóstico peça por peça, 3 meses de garantia e orçamento pelo WhatsApp (12) 98852-6733.">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:,">
+<meta property="og:url" content="https://assistencia-tecnica-premium.vercel.app/">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="VETORFIX">
+<meta property="og:image" content="https://assistencia-tecnica-premium.vercel.app/assets/og-image.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="VETORFIX — Não troque de aparelho. Conserte com diagnóstico claro e 3 meses de garantia. Orçamento pelo WhatsApp (12) 98852-6733.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="VETORFIX — Assistência Técnica Premium">
+<meta name="twitter:description" content="Não troque de aparelho. Diagnóstico peça por peça, 3 meses de garantia e orçamento pelo WhatsApp (12) 98852-6733.">
+<meta name="twitter:image" content="https://assistencia-tecnica-premium.vercel.app/assets/og-image.jpg">
+<meta name="twitter:image:alt" content="VETORFIX — Não troque de aparelho. Conserte com diagnóstico claro e 3 meses de garantia.">
+<link rel="icon" href="assets/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <title>VETORFIX — Assistência Técnica Premium</title>
-<script>
-/* Deploy: assets grandes vivem em scripts de dados separados e só são
-   baixados quando a página pede (data-src preguiçoso, giro perto do CTA).
-   Este loader intercepta src/srcset/poster com caminho virtual assets/* e
-   injeta o script do asset sob demanda; nada pesado carrega na abertura
-   além da frente do hero. */
-(function(){
-  var MANIFEST = {"assets/img-ac9519acbf.webp": ["assets/img-ac9519acbf.js"], "assets/img-c4a182eb59.webp": ["assets/img-c4a182eb59.js"], "assets/img-297b138a9b.webp": ["assets/img-297b138a9b.js"], "assets/img-50e0e3e08e.webp": ["assets/img-50e0e3e08e.js"], "assets/img-48988cd083.webp": ["assets/img-48988cd083.js"], "assets/img-70459b6073.webp": ["assets/img-70459b6073.js"], "assets/img-5ad00d15b4.webp": ["assets/img-5ad00d15b4.js"], "assets/img-ce08a42c08.webp": ["assets/img-ce08a42c08.js"], "assets/img-7d1ed81c7f.webp": ["assets/img-7d1ed81c7f.js"], "assets/img-923b0f9c9e.webp": ["assets/img-923b0f9c9e.js"], "assets/img-d2c08942b8.webp": ["assets/img-d2c08942b8.js"], "assets/turn-anim-24c3c315f2.webp": ["assets/turn-anim-24c3c315f2-p1.js", "assets/turn-anim-24c3c315f2-p2.js", "assets/turn-anim-24c3c315f2-p3.js", "assets/turn-anim-24c3c315f2-p4.js", "assets/turn-anim-24c3c315f2-p5.js"], "assets/turn-29796eb75c.webm": ["assets/turn-29796eb75c-p1.js", "assets/turn-29796eb75c-p2.js", "assets/turn-29796eb75c-p3.js"], "assets/turn-fallback-f83c19b678.mp4": ["assets/turn-fallback-f83c19b678-p1.js", "assets/turn-fallback-f83c19b678-p2.js", "assets/turn-fallback-f83c19b678-p3.js"], "assets/turn-poster-ec8616590d.webp": ["assets/turn-poster-ec8616590d.js"]};
-  window.__A = window.__A || {};
-  var pending = {};
-  function loadAsset(path){
-    if(pending[path]) return pending[path];
-    var files = MANIFEST[path] || [];
-    pending[path] = files.reduce(function(chain, f){
-      return chain.then(function(){
-        return new Promise(function(resolve){
-          var sc = document.createElement('script');
-          sc.src = f; sc.onload = resolve; sc.onerror = resolve;
-          document.head.appendChild(sc);
-        });
-      });
-    }, Promise.resolve()).then(function(){ return window.__A[path] || ''; });
-    return pending[path];
-  }
-  function isAsset(v){ return typeof v === 'string' && !!MANIFEST[v]; }
-  function pickCandidate(el, srcset){
-    var cands = srcset.split(',').map(function(p){
-      var parts = p.trim().split(/\s+/);
-      return {path: parts[0], w: parseInt(parts[1]) || 0};
-    }).filter(function(c){ return isAsset(c.path); });
-    if(!cands.length) return null;
-    var sizes = el.getAttribute('data-sizes') || el.sizes || '100vw';
-    var need = window.innerWidth;
-    var entries = sizes.split(/,(?![^()]*\))/);
-    for(var i=0;i<entries.length;i++){
-      var e = entries[i].trim();
-      var mm = e.match(/^\(max-width:\s*(\d+)px\)\s*(\d+)px$/);
-      if(mm){ if(window.innerWidth <= +mm[1]){ need = +mm[2]; break; } continue; }
-      var px = e.match(/^(\d+)px$/); if(px){ need = +px[1]; break; }
-      var vw = e.match(/^(\d+)vw$/); if(vw){ need = window.innerWidth * (+vw[1]) / 100; break; }
-    }
-    need = need * Math.min(window.devicePixelRatio || 1, 2);
-    cands.sort(function(a,b){ return a.w - b.w; });
-    for(var j=0;j<cands.length;j++) if(cands[j].w >= need) return cands[j].path;
-    return cands[cands.length-1].path;
-  }
-  var origImgSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-  function intercept(proto, prop, isVideo){
-    var desc = Object.getOwnPropertyDescriptor(proto, prop);
-    if(!desc || !desc.set) return;
-    Object.defineProperty(proto, prop, {
-      configurable: true, enumerable: desc.enumerable,
-      get: desc.get,
-      set: function(v){
-        var el = this;
-        if(prop === 'srcset' && typeof v === 'string' && v.indexOf('assets/') !== -1){
-          var picked = pickCandidate(el, v);
-          if(picked){
-            el._pickedAsset = picked;
-            loadAsset(picked).then(function(uri){ if(uri){ desc.set.call(el, ''); origImgSrc.set.call(el, uri); } });
-            return;
-          }
-        }
-        if(isAsset(v)){
-          if(prop === 'src' && el._pickedAsset && el._pickedAsset !== v) return;
-          loadAsset(v).then(function(uri){
-            if(!uri) return;
-            desc.set.call(el, uri);
-            if(isVideo && prop === 'src'){ try{ el.load(); }catch(e){} }
-          });
-          return;
-        }
-        desc.set.call(el, v);
-      }
-    });
-  }
-  intercept(HTMLImageElement.prototype, 'src', false);
-  intercept(HTMLImageElement.prototype, 'srcset', false);
-  if(window.HTMLVideoElement){
-    intercept(HTMLVideoElement.prototype, 'src', true);
-    intercept(HTMLVideoElement.prototype, 'poster', true);
-  }
-  document.addEventListener('DOMContentLoaded', function(){
-    var hero = document.querySelector('img[data-hero]');
-    if(hero){
-      if(hero.getAttribute('data-srcset')){
-        hero.sizes = hero.getAttribute('data-sizes') || '100vw';
-        hero.srcset = hero.getAttribute('data-srcset');
-      }
-      hero.src = hero.getAttribute('data-src');
-    }
-  });
-})();
-</script>
 <style>
   :root{
     --bg:#07090D; --graphite:#111722; --surface:#171F2C;
@@ -111,11 +35,12 @@
     --line:rgba(157,170,189,.16); --line-strong:rgba(121,184,255,.35);
     --bottom-pad:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
     --rail:clamp(1.1rem,5vw,4.5rem);
+    --ease:cubic-bezier(.16,1,.3,1);
   }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
+  html{scroll-behavior:smooth;scroll-padding-top:5.5rem}
   body{margin:0;position:relative;background:var(--bg);
-    color:var(--ice);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+    color:var(--ice);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;overflow-x:clip}
   ::selection{background:var(--blue);color:#fff}
   a{color:inherit}
   button,input,select,textarea{font:inherit}
@@ -214,13 +139,21 @@
     background:linear-gradient(90deg,var(--blue),var(--scan));box-shadow:0 0 10px rgba(47,128,237,.7)}
 
   /* ---------- header ---------- */
-  .site-header{position:relative;z-index:50;display:flex;align-items:center;gap:2rem;
+  /* navbar retrátil inteligente: grudada no topo ocupando o espaço
+     original (sem salto de layout nem cobrir o hero), translúcida com
+     blur + hairline; some rolando para baixo, volta rolando para cima,
+     sempre visível no topo e ao receber foco de teclado */
+  .site-header{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:2rem;
     padding:.65rem clamp(1.1rem,4vw,3rem);background:rgba(8,12,20,.58);
     border-bottom:1px solid rgba(157,170,189,.1);
     backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
-    transition:padding .3s ease,background .3s ease}
-  .brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;font-weight:700;letter-spacing:.02em;font-size:.95rem;min-height:2.75rem}
-  .brand-mark{width:26px;height:26px;flex:none}
+    transition:transform .45s var(--ease),background .35s var(--ease),box-shadow .35s var(--ease),border-color .35s var(--ease)}
+  .site-header.nav-scrolled{background:rgba(8,12,20,.82);border-bottom-color:rgba(121,184,255,.22);
+    box-shadow:0 14px 40px rgba(0,0,0,.42)}
+  .site-header.nav-hidden{transform:translateY(calc(-100% - 1.2rem))}
+  .site-header:focus-within{transform:none}
+  .brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;font-weight:700;letter-spacing:.02em;font-size:.95rem;min-height:2.75rem;cursor:pointer}
+  .brand-mark{width:26px;height:26px;flex:none;transition:transform .35s var(--ease)}
   .brand small{display:block;font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-weight:400;font-size:.58rem;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
   .site-nav{display:flex;gap:1.6rem;margin-left:auto}
   .site-nav a{text-decoration:none;color:var(--muted);font-size:.88rem;font-weight:600;display:inline-flex;align-items:center;min-height:2.75rem;transition:color .2s}
@@ -425,7 +358,7 @@
   /* ---------- mobile: fluxo limpo, sem card sobre o aparelho ---------- */
   @media (max-width:760px){
     .site-nav{display:none}
-    .site-header{margin:.6rem .8rem 0;gap:.8rem;padding:.5rem .55rem .5rem .9rem;
+    .site-header{top:.6rem;margin:.6rem .8rem 0;gap:.8rem;padding:.5rem .55rem .5rem .9rem;
       border:1px solid rgba(157,170,189,.16);border-radius:16px;background:rgba(9,14,22,.66)}
     .brand{font-size:.86rem;white-space:nowrap;min-height:2.2rem;gap:.5rem}
     .brand-mark{width:21px;height:21px}
@@ -521,8 +454,10 @@
   .menu-btn{display:none;margin-left:.2rem;width:2.6rem;height:2.6rem;border-radius:12px;border:1px solid var(--line-strong);
     background:rgba(23,31,44,.65);color:var(--ice);cursor:pointer;place-items:center;flex:none}
   .menu-btn svg{display:block}
-  .mobile-menu{position:absolute;z-index:49;left:.8rem;right:.8rem;top:4.9rem;border-radius:18px;padding:.6rem;
-    background:rgba(9,14,22,.97);border:1px solid var(--line-strong);box-shadow:0 30px 70px rgba(0,0,0,.55)}
+  .mobile-menu{position:absolute;z-index:49;left:.8rem;right:.8rem;top:calc(100% + .55rem);border-radius:18px;padding:.6rem;
+    background:rgba(9,14,22,.97);border:1px solid var(--line-strong);box-shadow:0 30px 70px rgba(0,0,0,.55);
+    animation:menuIn .32s var(--ease) both}
+  @keyframes menuIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
   .mobile-menu[hidden]{display:none}
   .mobile-menu a{display:flex;align-items:center;justify-content:space-between;min-height:3rem;padding:.4rem .9rem;
     border-radius:12px;text-decoration:none;font-weight:600;color:var(--muted)}
@@ -611,7 +546,7 @@
     .internal-page h1{font-size:2.05rem}
     .section-block{margin-top:2.6rem}
     .svc-card .svc-img{height:150px}
-    .mobile-menu{top:4.55rem}
+    .mobile-menu{left:0;right:0}
     #back-top{right:.9rem}
   }
 
@@ -681,6 +616,78 @@
     .final-copy h2{font-size:clamp(2.2rem,3.1vw,3rem)}
     .final-copy p{margin:.8rem auto 0;max-width:72ch}
   }
+  /* ---------- os 9 detalhes: scroll, hover, animações, footer ---------- */
+  /* 2. scroll personalizado: fino, azul elétrico sobre grafite, só desktop */
+  @media (hover:hover) and (pointer:fine){
+    html{scrollbar-width:thin;scrollbar-color:#2F80ED #0B111C}
+    ::-webkit-scrollbar{width:10px;height:10px}
+    ::-webkit-scrollbar-track{background:#0B111C}
+    ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#4A93F5,#1D5FC4);
+      border-radius:99px;border:2px solid #0B111C}
+    ::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,#79B8FF,#2F80ED)}
+    ::-webkit-scrollbar-corner{background:#0B111C}
+  }
+  /* 7/8. animações fluidas + hover profissional (só onde há mouse) */
+  .btn{transition:transform .3s var(--ease),background .3s var(--ease),border-color .3s var(--ease),box-shadow .3s var(--ease)}
+  .comp-link{transition:color .25s var(--ease),border-color .25s var(--ease),transform .3s var(--ease)}
+  .site-nav a{transition:color .25s var(--ease)}
+  .site-nav a::after{content:"";position:absolute;left:0;right:0;bottom:6px;height:2px;border-radius:2px;
+    background:var(--blue);box-shadow:0 0 10px rgba(47,128,237,.8);
+    transform:scaleX(0);transform-origin:0 50%;transition:transform .35s var(--ease)}
+  .site-nav a[aria-current="page"]::after{transform:scaleX(1)}
+  .svc-card,.step-card{transition:transform .4s var(--ease),border-color .35s var(--ease),box-shadow .4s var(--ease)}
+  .menu-btn{transition:border-color .25s var(--ease),background .25s var(--ease),transform .3s var(--ease)}
+  .faq summary{transition:color .25s var(--ease)}
+  .faq summary::after{transition:transform .35s var(--ease),color .25s var(--ease)}
+  .footer-nav a{transition:color .25s var(--ease),transform .3s var(--ease)}
+  .field input,.field select,.field textarea{transition:border-color .25s var(--ease),box-shadow .25s var(--ease)}
+  .field input:focus,.field select:focus,.field textarea:focus{box-shadow:0 0 0 3px rgba(47,128,237,.22)}
+  @media (hover:hover){
+    .brand:hover .brand-mark{transform:translateY(-1px) scale(1.06)}
+    .site-nav a:hover::after{transform:scaleX(1)}
+    .btn-primary:hover{box-shadow:0 14px 40px rgba(47,128,237,.48)}
+    .btn-ghost:hover{background:rgba(47,128,237,.14)}
+    .comp-link:hover{transform:translateX(3px)}
+    .svc-card:hover{transform:translateY(-4px);border-color:rgba(121,184,255,.42);
+      box-shadow:0 30px 64px rgba(0,0,0,.48),0 14px 44px rgba(47,128,237,.14)}
+    .step-card:hover{transform:translateY(-3px);border-color:rgba(121,184,255,.38)}
+    .menu-btn:hover{border-color:var(--scan);background:rgba(47,128,237,.2)}
+    .faq summary:hover{color:var(--scan)}
+    .footer-nav a:hover{transform:translateY(-1px)}
+    .footer-top:hover{border-color:var(--scan);background:rgba(47,128,237,.2);transform:translateY(-2px)}
+    .footer-wa:hover{color:#fff;border-color:#fff}
+  }
+  .btn:active,.menu-btn:active,.footer-top:active{transform:translateY(0) scale(.98)}
+  @media (hover:none){
+    .btn:hover,.comp-link:hover,.svc-card:hover,.step-card:hover,.footer-nav a:hover{transform:none}
+  }
+  /* 9. footer criativo: assinatura azul, marca clicável, meta e topo */
+  .footer-in{position:relative;overflow:hidden}
+  .footer-in::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,transparent,var(--blue) 30%,var(--scan) 55%,transparent)}
+  .footer-brand{display:flex;align-items:center;gap:.65rem;text-decoration:none;cursor:pointer;
+    font-weight:700;color:var(--ice);min-height:2.75rem}
+  .footer-brand .brand-mark{width:24px;height:24px}
+  .footer-brand small{display:block;font-family:ui-monospace,"SF Mono",Consolas,monospace;font-weight:400;
+    font-size:.56rem;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+  .footer-tag{width:100%;margin:0;color:var(--muted);line-height:1.65}
+  .footer-tag b{color:var(--ice)}
+  .footer-wa{color:var(--scan);font-weight:700;text-decoration:none;
+    border-bottom:1px solid rgba(121,184,255,.45);padding-bottom:.1rem;
+    transition:color .25s var(--ease),border-color .25s var(--ease)}
+  .footer-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.4rem;width:100%;
+    padding-top:.9rem;border-top:1px solid var(--line)}
+  .footer-top{margin-left:auto;display:inline-flex;align-items:center;gap:.45rem;min-height:2.6rem;
+    padding:.5rem 1rem;border-radius:999px;border:1px solid var(--line-strong);cursor:pointer;
+    background:rgba(23,31,44,.65);color:var(--ice);font-weight:700;font-size:.84rem;
+    transition:border-color .25s var(--ease),background .25s var(--ease),transform .3s var(--ease)}
+  @media (prefers-reduced-motion:reduce){
+    .site-header,.brand-mark,.btn,.comp-link,.site-nav a,.site-nav a::after,
+    .svc-card,.step-card,.menu-btn,.faq summary,.faq summary::after,
+    .footer-nav a,.footer-top,.footer-wa{transition:none}
+    .mobile-menu{animation:none}
+  }
+
   /* telas largas e baixas (notebook): texto mais compacto para o
      aparelho continuar grande e inteiro abaixo dele */
   @media (min-width:761px) and (max-height:820px){
@@ -695,6 +702,100 @@
     .final-copy h2{font-size:clamp(2.05rem,3.1vw,2.8rem)}
   }
 </style>
+<script>
+/* Deploy: assets grandes vivem em scripts de dados separados e só são
+   baixados quando a página pede (data-src preguiçoso, giro perto do CTA).
+   Este loader intercepta src/srcset/poster com caminho virtual assets/* e
+   injeta o script do asset sob demanda; nada pesado carrega na abertura
+   além da frente do hero. */
+(function(){
+  var MANIFEST = {"assets/img-1e55a362b0.webp": ["assets/img-1e55a362b0.js"], "assets/img-82828cee2b.webp": ["assets/img-82828cee2b.js"], "assets/img-d6cae6fcfb.webp": ["assets/img-d6cae6fcfb.js"], "assets/img-160d37e496.webp": ["assets/img-160d37e496.js"], "assets/img-1a8c0d4910.webp": ["assets/img-1a8c0d4910.js"], "assets/img-e510d3fd59.webp": ["assets/img-e510d3fd59.js"], "assets/img-5c9c8b70d1.webp": ["assets/img-5c9c8b70d1.js"], "assets/img-81e0e254fa.webp": ["assets/img-81e0e254fa.js"], "assets/img-3da6b9d81d.webp": ["assets/img-3da6b9d81d.js"], "assets/img-2c94844f79.webp": ["assets/img-2c94844f79.js"], "assets/img-df114c8ad6.webp": ["assets/img-df114c8ad6.js"], "assets/turn-anim-dddc8c240b.webp": ["assets/turn-anim-dddc8c240b-p1.js", "assets/turn-anim-dddc8c240b-p2.js", "assets/turn-anim-dddc8c240b-p3.js", "assets/turn-anim-dddc8c240b-p4.js", "assets/turn-anim-dddc8c240b-p5.js"], "assets/turn-ac997a0a15.webm": ["assets/turn-ac997a0a15-p1.js", "assets/turn-ac997a0a15-p2.js", "assets/turn-ac997a0a15-p3.js"], "assets/turn-fallback-02f280f85b.mp4": ["assets/turn-fallback-02f280f85b-p1.js", "assets/turn-fallback-02f280f85b-p2.js", "assets/turn-fallback-02f280f85b-p3.js"], "assets/turn-poster-68c98a19ca.webp": ["assets/turn-poster-68c98a19ca.js"]};
+  window.__A = window.__A || {};
+  var pending = {};
+  function loadAsset(path){
+    if(pending[path]) return pending[path];
+    var files = MANIFEST[path] || [];
+    pending[path] = files.reduce(function(chain, f){
+      return chain.then(function(){
+        return new Promise(function(resolve){
+          var sc = document.createElement('script');
+          sc.src = f; sc.onload = resolve; sc.onerror = resolve;
+          document.head.appendChild(sc);
+        });
+      });
+    }, Promise.resolve()).then(function(){ return window.__A[path] || ''; });
+    return pending[path];
+  }
+  function isAsset(v){ return typeof v === 'string' && !!MANIFEST[v]; }
+  function pickCandidate(el, srcset){
+    var cands = srcset.split(',').map(function(p){
+      var parts = p.trim().split(/\s+/);
+      return {path: parts[0], w: parseInt(parts[1]) || 0};
+    }).filter(function(c){ return isAsset(c.path); });
+    if(!cands.length) return null;
+    var sizes = el.getAttribute('data-sizes') || el.sizes || '100vw';
+    var need = window.innerWidth;
+    var entries = sizes.split(/,(?![^()]*\))/);
+    for(var i=0;i<entries.length;i++){
+      var e = entries[i].trim();
+      var mm = e.match(/^\(max-width:\s*(\d+)px\)\s*(\d+)px$/);
+      if(mm){ if(window.innerWidth <= +mm[1]){ need = +mm[2]; break; } continue; }
+      var px = e.match(/^(\d+)px$/); if(px){ need = +px[1]; break; }
+      var vw = e.match(/^(\d+)vw$/); if(vw){ need = window.innerWidth * (+vw[1]) / 100; break; }
+    }
+    need = need * Math.min(window.devicePixelRatio || 1, 2);
+    cands.sort(function(a,b){ return a.w - b.w; });
+    for(var j=0;j<cands.length;j++) if(cands[j].w >= need) return cands[j].path;
+    return cands[cands.length-1].path;
+  }
+  var origImgSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  function intercept(proto, prop, isVideo){
+    var desc = Object.getOwnPropertyDescriptor(proto, prop);
+    if(!desc || !desc.set) return;
+    Object.defineProperty(proto, prop, {
+      configurable: true, enumerable: desc.enumerable,
+      get: desc.get,
+      set: function(v){
+        var el = this;
+        if(prop === 'srcset' && typeof v === 'string' && v.indexOf('assets/') !== -1){
+          var picked = pickCandidate(el, v);
+          if(picked){
+            el._pickedAsset = picked;
+            loadAsset(picked).then(function(uri){ if(uri){ desc.set.call(el, ''); origImgSrc.set.call(el, uri); } });
+            return;
+          }
+        }
+        if(isAsset(v)){
+          if(prop === 'src' && el._pickedAsset && el._pickedAsset !== v) return;
+          loadAsset(v).then(function(uri){
+            if(!uri) return;
+            desc.set.call(el, uri);
+            if(isVideo && prop === 'src'){ try{ el.load(); }catch(e){} }
+          });
+          return;
+        }
+        desc.set.call(el, v);
+      }
+    });
+  }
+  intercept(HTMLImageElement.prototype, 'src', false);
+  intercept(HTMLImageElement.prototype, 'srcset', false);
+  if(window.HTMLVideoElement){
+    intercept(HTMLVideoElement.prototype, 'src', true);
+    intercept(HTMLVideoElement.prototype, 'poster', true);
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    var hero = document.querySelector('img[data-hero]');
+    if(hero){
+      if(hero.getAttribute('data-srcset')){
+        hero.sizes = hero.getAttribute('data-sizes') || '100vw';
+        hero.srcset = hero.getAttribute('data-srcset');
+      }
+      hero.src = hero.getAttribute('data-src');
+    }
+  });
+})();
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -789,15 +890,15 @@
   <div id="stage-glow"></div>
   <div id="stage-shadow"></div>
   <div id="stage">
-    <img class="layer" data-layer="chassis" data-src="assets/img-ac9519acbf.webp" data-srcset="assets/img-c4a182eb59.webp 600w, assets/img-ac9519acbf.webp 1029w" data-sizes="(max-width:760px) 181px, 416px" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="audio" data-src="assets/img-297b138a9b.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="cameras" data-src="assets/img-50e0e3e08e.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="thermal" data-src="assets/img-48988cd083.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="battery" data-src="assets/img-70459b6073.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="board" data-src="assets/img-5ad00d15b4.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="faceid" data-src="assets/img-ce08a42c08.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="display" data-src="assets/img-7d1ed81c7f.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="front" data-hero="1" data-src="assets/img-923b0f9c9e.webp" data-sizes="(max-width:760px) 174px, 400px" data-srcset="assets/img-d2c08942b8.webp 560w, assets/img-923b0f9c9e.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
+    <img class="layer" data-layer="chassis" data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="(max-width:760px) 181px, 416px" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="audio" data-src="assets/img-d6cae6fcfb.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="cameras" data-src="assets/img-160d37e496.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="thermal" data-src="assets/img-1a8c0d4910.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="battery" data-src="assets/img-e510d3fd59.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="board" data-src="assets/img-5c9c8b70d1.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="faceid" data-src="assets/img-81e0e254fa.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="display" data-src="assets/img-3da6b9d81d.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="front" src="assets/img-2c94844f79.webp" srcset="assets/img-df114c8ad6.webp 560w, assets/img-2c94844f79.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
   </div>
 </div>
 <video class="turn-media" id="turn-video" muted loop playsinline preload="none" disableRemotePlayback aria-hidden="true"></video>
@@ -812,7 +913,7 @@
 <div id="page-progress" aria-hidden="true"></div>
 
 <header class="site-header">
-  <a class="brand" href="#/" data-route="home" aria-label="VETORFIX — página inicial">
+  <a class="brand" href="#/" data-route="home" data-logo aria-label="VETORFIX — voltar ao início da página">
     <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <path d="M4 5l9.5 22h5L28 5h-6.2L16 19.6 10.2 5H4Z" fill="#2F80ED"/>
       <circle cx="16" cy="27.5" r="1.8" fill="#79B8FF"/>
@@ -831,17 +932,17 @@
   <button class="menu-btn" id="menu-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-menu">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Menu" hidden>
+    <a href="#/" data-route="home">Início <span aria-hidden="true">→</span></a>
+    <a href="#/servicos" data-route="servicos">Serviços <span aria-hidden="true">→</span></a>
+    <a href="#/sobre" data-route="sobre">Sobre / laboratório <span aria-hidden="true">→</span></a>
+    <a href="#/garantia" data-route="garantia">Garantia <span aria-hidden="true">→</span></a>
+    <a href="#/avaliacoes" data-route="avaliacoes">Avaliações <span aria-hidden="true">→</span></a>
+    <a href="#/agendamento" data-route="agendamento" data-orcamento="">Pedir orçamento <span aria-hidden="true">→</span></a>
+    <a href="#/contato" data-route="contato">Contato <span aria-hidden="true">→</span></a>
+    <a href="#/privacidade" data-route="privacidade">Privacidade e termos <span aria-hidden="true">→</span></a>
+  </nav>
 </header>
-<nav class="mobile-menu" id="mobile-menu" aria-label="Menu" hidden>
-  <a href="#/" data-route="home">Início <span aria-hidden="true">→</span></a>
-  <a href="#/servicos" data-route="servicos">Serviços <span aria-hidden="true">→</span></a>
-  <a href="#/sobre" data-route="sobre">Sobre / laboratório <span aria-hidden="true">→</span></a>
-  <a href="#/garantia" data-route="garantia">Garantia <span aria-hidden="true">→</span></a>
-  <a href="#/avaliacoes" data-route="avaliacoes">Avaliações <span aria-hidden="true">→</span></a>
-  <a href="#/agendamento" data-route="agendamento" data-orcamento="">Pedir orçamento <span aria-hidden="true">→</span></a>
-  <a href="#/contato" data-route="contato">Contato <span aria-hidden="true">→</span></a>
-  <a href="#/privacidade" data-route="privacidade">Privacidade e termos <span aria-hidden="true">→</span></a>
-</nav>
 
 <div id="page-home" class="page">
 <!-- HERO limpo: aparelho montado -->
@@ -1124,49 +1225,49 @@
     <p class="intro">Escolha o problema: o formulário de orçamento já abre com o serviço selecionado.</p>
     <div class="card-grid">
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-7d1ed81c7f.webp" alt="Módulo de tela de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-3da6b9d81d.webp" alt="Módulo de tela de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Tela</span><h3>Troca de tela</h3>
         <p>Tela trincada, sem imagem, com manchas ou toque falhando: troca com teste de imagem, toque e brilho na entrega.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Troca de tela" data-issue="Tela quebrada ou sem imagem">Pedir orçamento de tela →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-70459b6073.webp" alt="Bateria de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-e510d3fd59.webp" alt="Bateria de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Energia</span><h3>Bateria</h3>
         <p>Descarregando rápido, desligando sozinho ou bateria estufada: teste de saúde e troca segura, com descarte correto da peça antiga.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Troca de bateria" data-issue="Bateria descarregando rápido">Pedir orçamento de bateria →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-5ad00d15b4.webp" alt="Placa lógica de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-5c9c8b70d1.webp" alt="Placa lógica de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Bancada</span><h3>Placa lógica</h3>
         <p>Não liga, não carrega ou molhou: análise em bancada e reparo em nível de componente, com o estado geral mostrado antes da decisão.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Reparo de placa" data-issue="Não liga / não carrega">Pedir orçamento de placa →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-50e0e3e08e.webp" alt="Módulo de câmeras traseiras de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-160d37e496.webp" alt="Módulo de câmeras traseiras de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Câmeras</span><h3>Câmeras</h3>
         <p>Foco falhando, imagem tremida, lente trincada ou câmera que não abre: troca e calibração das câmeras traseiras.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Câmeras" data-issue="Câmera, áudio ou botões">Pedir orçamento de câmeras →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-ce08a42c08.webp" alt="Módulo Face ID e sensores frontais" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-81e0e254fa.webp" alt="Módulo Face ID e sensores frontais" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Sensores</span><h3>Face ID e sensores</h3>
         <p>Face ID que não reconhece, câmera frontal, sensores de proximidade e alto-falante auricular diagnosticados e reparados.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Face ID e sensores" data-issue="Face ID / sensores">Pedir orçamento de Face ID →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-297b138a9b.webp" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-d6cae6fcfb.webp" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Áudio e carga</span><h3>Áudio e conectores</h3>
         <p>Conector de carga frouxo ou sem contato, alto-falante, microfone e Taptic Engine revisados, limpos ou substituídos.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Áudio e conector de carga" data-issue="Câmera, áudio ou botões">Pedir orçamento de áudio e carga →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-ac9519acbf.webp" data-srcset="assets/img-c4a182eb59.webp 600w, assets/img-ac9519acbf.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Estrutura</span><h3>Estrutura e MagSafe</h3>
         <p>Carcaça empenada, vidro traseiro quebrado, MagSafe sem força ou vedações comprometidas: estrutura refeita para proteger por dentro.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Estrutura, vidro traseiro e MagSafe" data-issue="Estrutura / vidro traseiro / MagSafe">Pedir orçamento de estrutura →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-48988cd083.webp" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/img-1a8c0d4910.webp" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Térmico</span><h3>Sistema térmico</h3>
         <p>Aparelho esquentando ou perdendo desempenho: revisão da câmara de vapor, limpeza interna e interfaces térmicas.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Revisão térmica e limpeza" data-issue="Limpeza / esquentando">Pedir orçamento de revisão térmica →</a>
@@ -1247,7 +1348,7 @@
         <li><span><b>Sem surpresa:</b> se surgir algo além do orçamento, você é avisado antes de qualquer custo extra.</span></li>
       </ul>
     </div>
-    <div class="split-img"><img data-src="assets/img-ac9519acbf.webp" data-srcset="assets/img-c4a182eb59.webp 600w, assets/img-ac9519acbf.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy" decoding="async"></div>
+    <div class="split-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy" decoding="async"></div>
   </div>
 
   <div class="section-block">
@@ -1552,11 +1653,16 @@
 <footer>
 
   <div class="footer-in">
-    <span><strong style="color:var(--ice)">VETORFIX</strong> — Assistência técnica premium</span>
+    <a class="footer-brand" href="#/" data-route="home" data-logo aria-label="VETORFIX — voltar ao início da página">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M4 5l9.5 22h5L28 5h-6.2L16 19.6 10.2 5H4Z" fill="#2F80ED"/>
+        <circle cx="16" cy="27.5" r="1.8" fill="#79B8FF"/>
+      </svg>
+      <span>VETORFIX<small>Assistência técnica premium</small></span>
+    </a>
     <span>Celulares · Notebooks · Computadores</span>
-    <span class="trust-line" style="margin-top:0"><svg class="seal-mini" viewBox="0 0 160 176" aria-hidden="true"><use href="#seal-3meses"/></svg><span>WhatsApp (12) 98852-6733 · <strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado</span></span>
-    <span class="mono">Marca demonstrativa deste site modelo, substituível</span>
-    <span>Imagens ilustrativas, sem afiliação com fabricantes.</span>
+    <p class="footer-tag"><b>Não troque de aparelho.</b> Diagnóstico claro, peça por peça — você aprova o orçamento antes de qualquer reparo.</p>
+    <span class="trust-line" style="margin-top:0"><svg class="seal-mini" viewBox="0 0 160 176" aria-hidden="true"><use href="#seal-3meses"/></svg><span><a class="footer-wa" href="#/agendamento" data-route="agendamento" data-orcamento="">WhatsApp (12) 98852-6733</a> · <strong style="color:var(--ice)">3 meses de garantia</strong> no serviço realizado</span></span>
     <nav class="footer-nav" aria-label="Links do rodapé">
       <a href="#/" data-route="home">Início</a>
       <a href="#/servicos" data-route="servicos">Serviços</a>
@@ -1568,6 +1674,12 @@
       <a href="#/privacidade" data-route="privacidade">Privacidade</a>
       <a href="#/termos" data-route="termos">Termos</a>
     </nav>
+    <div class="footer-meta">
+      <span>© <span id="footer-year">2026</span> VETORFIX — Assistência técnica premium</span>
+      <span class="mono">Marca demonstrativa deste site modelo, substituível</span>
+      <span>Imagens ilustrativas, sem afiliação com fabricantes.</span>
+      <button class="footer-top" id="footer-top" type="button" aria-label="Voltar ao topo da página">Voltar ao topo <span aria-hidden="true">↑</span></button>
+    </div>
   </div>
 </footer>
 
@@ -1825,10 +1937,10 @@
   var turnImgEl = document.getElementById("turn-fallback");
   var turnFreezeEl = document.getElementById("turn-freeze");
   var turnEl = turnVideoEl, turnIsImg = false, turnImgPlaying = false, turnFrozen = false;
-  var TURN_WEBP = "assets/turn-anim-24c3c315f2.webp";
-  var TURN_WEBM = "assets/turn-29796eb75c.webm";
-  var TURN_MP4 = "assets/turn-fallback-f83c19b678.mp4";
-  var TURN_POSTER = "assets/turn-poster-ec8616590d.webp";
+  var TURN_WEBP = "assets/turn-anim-dddc8c240b.webp";
+  var TURN_WEBM = "assets/turn-ac997a0a15.webm";
+  var TURN_MP4 = "assets/turn-fallback-02f280f85b.mp4";
+  var TURN_POSTER = "assets/turn-poster-68c98a19ca.webp";
   var videoOn = false, videoPreloaded = false;
   /* Só UMA versão do giro é baixada: WebM com alpha onde há suporte,
      WebP animado com alpha onde não há (Safari), MP4 só se o WebP
@@ -2049,8 +2161,33 @@
     var cache = el._styleCache || (el._styleCache = {});
     if(cache[prop] !== val){ cache[prop] = val; el.style[prop] = val; }
   }
-  /* header no fluxo normal da página (não fixo): some ao rolar,
-     sem compactar nem causar salto de layout */
+  /* Navbar retrátil inteligente: sempre visível no topo (<=140px),
+     esconde rolando para baixo e reaparece rolando para cima, com
+     limiar anti-jitter (delta > 6px acumulado). Menu aberto ou foco
+     de teclado dentro dela mantém a barra visível. */
+  var navLastY = window.scrollY, navTicking = false;
+  function updateNavbar(){
+    navTicking = false;
+    if(!headerEl) return;
+    var y = window.scrollY;
+    headerEl.classList.toggle("nav-scrolled", y > 10);
+    var menuOpen = mobileMenuEl && !mobileMenuEl.hidden;
+    if(y <= 140 || menuOpen || headerEl.contains(document.activeElement)){
+      headerEl.classList.remove("nav-hidden");
+      navLastY = y;
+      return;
+    }
+    var delta = y - navLastY;
+    if(delta > 6){ headerEl.classList.add("nav-hidden"); navLastY = y; }
+    else if(delta < -6){ headerEl.classList.remove("nav-hidden"); navLastY = y; }
+  }
+  var mobileMenuEl = document.getElementById("mobile-menu");
+  window.addEventListener("scroll", function(){
+    if(!navTicking){ navTicking = true; requestAnimationFrame(updateNavbar); }
+  }, {passive:true});
+  if(headerEl) headerEl.addEventListener("focusin", function(){
+    headerEl.classList.remove("nav-hidden");
+  });
   function setHeaderCompact(v){}
   function setProgress(y){
     var p = geo && geo.docMax > 0 ? clamp01(y / geo.docMax) : 0;
@@ -2561,7 +2698,7 @@
     } else {
       if(homeAnchor){
         var target = document.getElementById(homeAnchor);
-        if(target) jumpTo(topOf(target));
+        if(target) jumpTo(Math.max(0, topOf(target) - 88));
         else jumpTo(0);
       } else if(!firstRoute) {
         jumpTo(homeScrollY);
@@ -2600,6 +2737,19 @@
     });
   });
   routeFromHash();
+
+  /* logo clicável (header e footer): sempre volta ao topo da home,
+     mesmo vindo de uma página interna */
+  document.querySelectorAll("[data-logo]").forEach(function(a){
+    a.addEventListener("click", function(){ homeScrollY = 0; });
+  });
+  /* footer: ano atual + voltar ao topo suave */
+  var footerYear = document.getElementById("footer-year");
+  if(footerYear) footerYear.textContent = String(new Date().getFullYear());
+  var footerTop = document.getElementById("footer-top");
+  if(footerTop) footerTop.addEventListener("click", function(){
+    window.scrollTo({top:0, behavior: reduced ? "auto" : "smooth"});
+  });
 
   /* voltar ao topo */
   var backTop = document.getElementById("back-top");
