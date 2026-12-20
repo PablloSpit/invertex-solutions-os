@@ -27,6 +27,7 @@ export interface LeadRow {
   source: string | null;
   state: string | null;
   city: string | null;
+  address?: string | null;
   phone: string | null;
   email: string | null;
   website: string | null;
@@ -65,6 +66,7 @@ export function mapLeadRow(row: LeadRow): Lead {
       : "planilha",
     city: row.city ?? undefined,
     state: row.state ?? undefined,
+    address: row.address ?? undefined,
     phone: row.phone ?? undefined,
     email: row.email ?? undefined,
     instagramUrl: row.instagram_url ?? undefined,
@@ -90,7 +92,7 @@ export function mapLeadRow(row: LeadRow): Lead {
 }
 
 const LEAD_COLUMNS =
-  "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
+  "id,company_name,niche,source,state,city,address,phone,email,website,instagram_url," +
   "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,created_at,notes,other_links";
 
 

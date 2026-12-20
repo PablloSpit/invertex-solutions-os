@@ -179,3 +179,16 @@ Devolução: `POST /api/agent/tasks/:id/offers` com `{ offers: [...] }`
 prints e até 3 `ideas` por oferta — trocar público/ângulo/formato, preço
 R$ 19,90–47). O servidor recalcula a nota 0–10, recusa fora da régua e
 deduplica por link da página ou anunciante+nome, gravando histórico.
+
+## Próximo Lead (presencial por localização)
+
+Tarefa `source=google_maps` (lote `origin=proximo_lead`, filtros
+`proximo_lead: true`, `latitude`/`longitude` da localização atual e
+`raio_km` de 1 a 14): buscar o nicho no Google Maps só dentro do raio.
+Devolver cada estabelecimento com coordenadas em `otherLinks.lat` e
+`otherLinks.lng` (obrigatórias — o servidor recusa sem coordenadas ou
+fora do raio), endereço, e o snapshot do Perfil Google quando existir de
+verdade: `otherLinks.avaliacoes`, `nota`, `fotos`, `perfil_incompleto`,
+`fotos_desatualizadas`, `problemas`. A tela monta a rota ordenada e o
+script de abordagem: foco plaquinha NFC de avaliação; perfil precário,
+NFC + Otimização Google. Anti-repetição e aprovação manual valem igual.
