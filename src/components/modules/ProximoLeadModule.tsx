@@ -1,10 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  buildApproachScript, formatKm, googleMapsRouteUrl, idealProduct,
-  IDEAL_PRODUCT_LABELS, planRoute, profileSnapshot, wazeUrl,
-  PROXIMO_RADIUS_MAX_KM, PROXIMO_RADIUS_MIN_KM, type GeoPoint,
+  buildApproachScript, destinationFromFilters, formatKm, googleMapsRouteUrl,
+  idealProduct, IDEAL_PRODUCT_LABELS, parseGeocodeResult, planRoute,
+  profileSnapshot, suggestDestinationIcon, validateSavedDestination, wazeUrl,
+  DESTINATION_ICONS, DESTINATION_ICON_LABELS,
+  PROXIMO_RADIUS_MAX_KM, PROXIMO_RADIUS_MIN_KM,
+  type DestinationIcon, type FinalDestination, type GeoPoint, type SavedDestination,
 } from "@/lib/domain/proximo-lead";
+import {
+  deleteSavedDestination, fetchSavedDestinations, saveDestination,
+} from "@/lib/data/savedDestinations";
 import {
   approveSearchBatch, batchHasRunningTask, cancelSearchTask,
   createProximoLeadSearch, discardSearchBatch, fetchSearchState,
@@ -21,6 +27,29 @@ function formatDateTime(iso: string | null): string {
   });
 }
 
+/** Ícone do destaque de destino, desenhado em SVG próprio. */
+function DestinationIconGlyph({ icon, size = 26 }: { icon: DestinationIcon; size?: number }) {
+  const paths: Record<DestinationIcon, string> = {
+    casa: "M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+    trabalho: "M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm5 0V6a3 3 0 0 1 3-3h0a3 3 0 0 1 3 3v2m-11 5h16",
+    familia: "M12 20s-7-4.3-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.7-9 9-9 9z",
+    academia: "M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10",
+    mercado: "M4 5h2l2.4 11h9.8L20 8H7m2 12a1.6 1.6 0 1 0 0 .01M17 20a1.6 1.6 0 1 0 0 .01",
+    escola: "M12 5 2 10l10 5 10-5zm-6 3v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 10v6",
+    igreja: "M12 3v4M10 5h4M6 21v-8l6-4 6 4v8m-9 0v-4a3 3 0 0 1 6 0v4M4 21h16",
+    outro: "M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10zm0-8a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 12 13z",
+  };
+  return (
+    <svg
+      width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[icon]} />
+    </svg>
+  );
+}
+
 /**
  * Próximo Lead — prospecção presencial a partir da localização atual.
  * Nicho + raio de 1 a 14 km no Google Maps; a Muse devolve os
@@ -35,6 +64,15 @@ export function ProximoLeadModule() {
   const [radiusKm, setRadiusKm] = useState(5);
   const [quantity, setQuantity] = useState(30);
   const [sender, setSender] = useState("Pablo");
+  const [savedDestinations, setSavedDestinations] = useState<SavedDestination[]>([]);
+  const [destination, setDestination] = useState<FinalDestination | null>(null);
+  const [destLabel, setDestLabel] = useState("");
+  const [destIcon, setDestIcon] = useState<DestinationIcon>("casa");
+  const [iconTouched, setIconTouched] = useState(false);
+  const [destAddress, setDestAddress] = useState("");
+  const [editingDestId, setEditingDestId] = useState<string | null>(null);
+  const [confirmDeleteDestId, setConfirmDeleteDestId] = useState<string | null>(null);
+  const [geocoding, setGeocoding] = useState(false);
   const [scriptOpen, setScriptOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [data, setData] = useState<SearchState>({ tasks: [], batches: [], pendingLeads: [], configured: true });
@@ -59,6 +97,9 @@ export function ProximoLeadModule() {
       setData(result);
       if (result.error) setError(result.error);
       setLoading(false);
+    });
+    fetchSavedDestinations(client).then((result) => {
+      if (!cancelled && !result.error) setSavedDestinations(result.destinations);
     });
     return () => { cancelled = true; };
   }, [client]);
@@ -101,16 +142,136 @@ export function ProximoLeadModule() {
     );
   }
 
+  function applyDestination(saved: SavedDestination) {
+    setDestination({ label: saved.label, icon: saved.icon, address: saved.address, coords: saved.coords });
+    setDestLabel(saved.label);
+    setDestIcon(saved.icon ?? "outro");
+    setIconTouched(true);
+    setDestAddress(saved.address);
+    setEditingDestId(null);
+    setConfirmDeleteDestId(null);
+    setMessage(`Destino final: ${saved.label}. A rota termina na parada mais perto dele.`);
+  }
+
+  function clearDestination() {
+    setDestination(null);
+    setDestLabel("");
+    setDestIcon("casa");
+    setIconTouched(false);
+    setDestAddress("");
+    setEditingDestId(null);
+    setConfirmDeleteDestId(null);
+  }
+
+  /** Localiza o endereço escrito (geocodificador aberto, sem chave). */
+  async function geocodeAddress(address: string): Promise<GeoPoint | null> {
+    const query = address.trim();
+    if (!query) return null;
+    setGeocoding(true);
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(query)}`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!response.ok) return null;
+      return parseGeocodeResult(await response.json());
+    } catch {
+      return null;
+    } finally {
+      setGeocoding(false);
+    }
+  }
+
+  /** Destino atual dos campos, localizando o endereço se faltar coordenada. */
+  async function currentDestination(): Promise<FinalDestination | null> {
+    if (!destAddress.trim() && !destination?.coords) return null;
+    const coords = destination?.coords && destination.address === destAddress.trim()
+      ? destination.coords
+      : await geocodeAddress(destAddress);
+    const current: FinalDestination = {
+      label: destLabel.trim() || "Destino final",
+      icon: destIcon,
+      address: destAddress.trim(),
+      coords,
+    };
+    setDestination(current);
+    return current;
+  }
+
+  async function saveCurrentDestination() {
+    setError(null);
+    const current = await currentDestination();
+    if (!current) {
+      setError("Informe o endereço do destino final ou use sua localização atual como destino.");
+      return;
+    }
+    const invalid = validateSavedDestination(current);
+    if (invalid) { setError(invalid); return; }
+    setBusy("save-destination");
+    const result = await saveDestination(client, { ...current, id: editingDestId ?? undefined });
+    setBusy(null);
+    if (result.error || !result.destination) {
+      setError(result.error ?? "Não consegui salvar o destino.");
+      return;
+    }
+    const saved = result.destination;
+    setSavedDestinations((list) => {
+      const rest = list.filter((item) => item.id !== saved.id && item.label !== saved.label);
+      return [...rest, saved];
+    });
+    setEditingDestId(null);
+    setMessage(
+      `Destino "${saved.label}" salvo como destaque.` +
+      (saved.coords ? "" : " Não localizei o endereço no mapa: a rota usa o endereço escrito no Google Maps."),
+    );
+  }
+
+  function editDestination(saved: SavedDestination) {
+    applyDestination(saved);
+    setEditingDestId(saved.id);
+    setMessage(`Editando "${saved.label}": ajuste nome/endereço e toque em Salvar destino.`);
+  }
+
+  async function removeDestination(saved: SavedDestination) {
+    setBusy(`delete-destination-${saved.id}`);
+    const result = await deleteSavedDestination(client, saved.id);
+    setBusy(null);
+    if (result.error) { setError(result.error); return; }
+    setSavedDestinations((list) => list.filter((item) => item.id !== saved.id));
+    if (destination?.label === saved.label) clearDestination();
+    setConfirmDeleteDestId(null);
+    setMessage(`Destino "${saved.label}" apagado.`);
+  }
+
+  function useOriginAsDestination() {
+    if (!origin) {
+      setError("Ative a localização atual primeiro para usar este ponto como destino final.");
+      return;
+    }
+    const current: FinalDestination = {
+      label: destLabel.trim() || "Destino final",
+      icon: destIcon,
+      address: destAddress.trim(),
+      coords: origin,
+    };
+    setDestination(current);
+    setMessage("Destino final marcado na sua localização atual. Salve como destaque se quiser reutilizar.");
+  }
+
   async function queueSearch() {
     setBusy("create");
     setError(null);
     setMessage(null);
-    const result = await createProximoLeadSearch(client, { niche, radiusKm, quantity, origin });
+    const finalDestination = await currentDestination();
+    const result = await createProximoLeadSearch(client, {
+      niche, radiusKm, quantity, origin, destination: finalDestination,
+    });
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Busca criada: ${niche.trim()} num raio de ${radiusKm} km da sua localização. ` +
-      "Quando voltar, a rota aparece aqui ordenada com o script de cada parada — nada é enviado automaticamente.",
+      `Busca criada: ${niche.trim()} num raio de ${radiusKm} km da sua localização` +
+      (finalDestination ? `, terminando perto de ${finalDestination.label}` : "") +
+      ". Quando voltar, a rota aparece aqui ordenada com o script de cada parada — nada é enviado automaticamente.",
     );
     await reload(true);
   }
@@ -210,6 +371,135 @@ export function ProximoLeadModule() {
             </select>
           </label>
         </div>
+        <h3>Destino final da rota</h3>
+        {savedDestinations.length > 0 && (
+          <div
+            className="actions" role="list" aria-label="Destinos salvos"
+            style={{ alignItems: "flex-start", overflowX: "auto", flexWrap: "nowrap", paddingBottom: 4 }}
+          >
+            {savedDestinations.map((saved) => {
+              const selected = destination?.label === saved.label && !editingDestId;
+              return (
+                <span key={saved.id} role="listitem" style={{ textAlign: "center", flex: "0 0 auto", width: 76 }}>
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`Usar destino ${saved.label}`}
+                    onClick={() => applyDestination(saved)}
+                    style={{
+                      width: 60, height: 60, borderRadius: "50%", cursor: "pointer",
+                      border: selected ? "3px solid var(--blue)" : "2px solid var(--border-strong)",
+                      background: selected ? "var(--blue-soft)" : "#fff",
+                      color: "var(--navy)", display: "inline-flex",
+                      alignItems: "center", justifyContent: "center",
+                    }}
+                  >
+                    <DestinationIconGlyph icon={saved.icon ?? "outro"} />
+                  </button>
+                  <small style={{ display: "block", marginTop: 4, fontWeight: selected ? 800 : 600 }}>
+                    {saved.label}
+                  </small>
+                  <span className="actions" style={{ justifyContent: "center", margin: "2px 0 0" }}>
+                    <button type="button" className="btn btn-ghost" onClick={() => editDestination(saved)}>
+                      Editar
+                    </button>
+                    {confirmDeleteDestId === saved.id ? (
+                      <button
+                        type="button" className="btn btn-ghost"
+                        disabled={busy !== null}
+                        onClick={() => void removeDestination(saved)}
+                      >
+                        {busy === `delete-destination-${saved.id}` ? "Apagando…" : "Confirmar apagar"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button" className="btn btn-ghost"
+                        onClick={() => setConfirmDeleteDestId(saved.id)}
+                      >
+                        Apagar
+                      </button>
+                    )}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+        <div className="form-grid">
+          <label className="field">Nome do destino
+            <input
+              value={destLabel}
+              onChange={(e) => {
+                setDestLabel(e.target.value);
+                if (!iconTouched) setDestIcon(suggestDestinationIcon(e.target.value));
+              }}
+              placeholder="Ex.: Casa, Trabalho, Casa da avó"
+            />
+          </label>
+          <label className="field">Endereço final
+            <input
+              value={destAddress}
+              onChange={(e) => {
+                setDestAddress(e.target.value);
+                if (destination && destination.address !== e.target.value.trim()) {
+                  setDestination({ ...destination, coords: null });
+                }
+              }}
+              placeholder="Rua, número, bairro, cidade"
+            />
+          </label>
+        </div>
+        <div className="field">
+          <span id="destino-icone">Ícone do destaque</span>
+          <div className="actions" role="radiogroup" aria-labelledby="destino-icone" style={{ marginTop: 7 }}>
+            {DESTINATION_ICONS.map((icon) => (
+              <button
+                key={icon} type="button" role="radio" aria-checked={destIcon === icon}
+                aria-label={DESTINATION_ICON_LABELS[icon]}
+                title={DESTINATION_ICON_LABELS[icon]}
+                onClick={() => { setDestIcon(icon); setIconTouched(true); }}
+                style={{
+                  width: 48, height: 48, borderRadius: "50%", cursor: "pointer",
+                  border: destIcon === icon ? "3px solid var(--blue)" : "2px solid var(--border-strong)",
+                  background: destIcon === icon ? "var(--blue-soft)" : "#fff",
+                  color: "var(--navy)", display: "inline-flex",
+                  alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <DestinationIconGlyph icon={icon} size={22} />
+              </button>
+            ))}
+            <span className="badge">{DESTINATION_ICON_LABELS[destIcon]}</span>
+          </div>
+        </div>
+        <div className="actions">
+          <button
+            type="button" className="btn btn-secondary"
+            disabled={busy !== null || geocoding}
+            onClick={() => void saveCurrentDestination()}
+          >
+            {geocoding ? "Localizando endereço…" : busy === "save-destination" ? "Salvando…" : editingDestId ? "Salvar alterações do destino" : "Salvar destino"}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={useOriginAsDestination}>
+            Usar minha localização como destino
+          </button>
+          {(destination || destAddress || destLabel) && (
+            <button type="button" className="btn btn-ghost" onClick={clearDestination}>
+              Limpar destino
+            </button>
+          )}
+          {destination && (
+            <span className="badge">
+              Termina perto de: {destination.label}
+              {destination.coords ? "" : " (endereço escrito)"}
+            </span>
+          )}
+        </div>
+        <p className="note">
+          Com destino final, a última parada é o estabelecimento mais perto
+          dele — terminou as visitas, volta direto para lá. Destinos salvos
+          ficam como destaques: tocou, preencheu.
+        </p>
         <p className="note">
           Raio de 1 a 14 km da sua posição. Perfil precário ou desatualizado
           recebe oferta de plaquinha NFC + Otimização Google; os demais, foco
@@ -274,7 +564,8 @@ export function ProximoLeadModule() {
             typeof task?.filters.latitude === "number" && typeof task?.filters.longitude === "number"
               ? { lat: task.filters.latitude, lng: task.filters.longitude }
               : origin;
-          const stops = batchOrigin ? planRoute(batchOrigin, leads) : [];
+          const batchDestination = destinationFromFilters(task?.filters) ?? destination;
+          const stops = batchOrigin ? planRoute(batchOrigin, leads, batchDestination) : [];
           const routePoints = stops.flatMap((stop) => (stop.coords ? [stop.coords] : []));
           const totalKm = stops.reduce<number | null>(
             (acc, stop) => (stop.totalKm != null ? stop.totalKm : acc), null,
@@ -292,14 +583,16 @@ export function ProximoLeadModule() {
               ) : (
                 <>
                   <p className="note">
-                    {stops.length} parada(s){totalKm != null ? ` · rota de ${formatKm(totalKm)}` : ""},
-                    da mais perto para a mais longe, sem voltar caminho.
+                    {stops.length} parada(s){totalKm != null ? ` · rota de ${formatKm(totalKm)}` : ""}
+                    {batchDestination
+                      ? `, terminando na parada mais perto de ${batchDestination.label}.`
+                      : ", da mais perto para a mais longe, sem voltar caminho."}
                   </p>
                   <div className="actions">
                     {routePoints.length > 0 && (
                       <a
                         className="btn btn-secondary"
-                        href={googleMapsRouteUrl(batchOrigin, routePoints)}
+                        href={googleMapsRouteUrl(batchOrigin, routePoints, batchDestination)}
                         target="_blank" rel="noreferrer"
                       >
                         Abrir rota no Google Maps
@@ -321,6 +614,12 @@ export function ProximoLeadModule() {
                           <span>
                             <strong>{index + 1}. {lead.companyName}</strong>{" "}
                             <span className="badge">{IDEAL_PRODUCT_LABELS[product]}</span>
+                            {stop.isLastNearDestination && batchDestination && (
+                              <span className="badge badge-ok">
+                                Última parada · mais perto de {batchDestination.label}
+                                {stop.toDestinationKm != null ? ` (${formatKm(stop.toDestinationKm)})` : ""}
+                              </span>
+                            )}
                             <small>
                               {stop.legKm != null ? ` · ${formatKm(stop.legKm)} da parada anterior` : " · sem coordenadas"}
                               {snapshot.reviews != null ? ` · ${snapshot.reviews} avaliações` : ""}
