@@ -9,6 +9,9 @@ import {
 import {
   buildOtimizacaoTaskFilters, validateOtimizacaoSearch, type OtimizacaoSearchInput,
 } from "../domain/otimizacao-search.ts";
+import {
+  buildProximoLeadTaskFilters, validateProximoLead, type ProximoLeadInput,
+} from "../domain/proximo-lead.ts";
 
 /**
  * Fila real de buscas (ponte Muse) no Supabase.
@@ -94,7 +97,7 @@ const TASK_COLUMNS =
   "id,batch_id,source,niche,country,state,city,quantity,status,result_count,error_message,created_at,finished_at,filters";
 const BATCH_COLUMNS = "id,origin,status,created_at,approved_at";
 const PENDING_LEAD_COLUMNS =
-  "id,company_name,niche,source,state,city,phone,email,website,instagram_url," +
+  "id,company_name,niche,source,state,city,address,phone,email,website,instagram_url," +
   "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at," +
   "next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,search_batch_id,notes,other_links";
 
@@ -337,6 +340,49 @@ export async function createOtimizacaoSearch(
   if (taskError) {
     await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
     return { error: `Lote de otimização criado, mas a tarefa não entrou na fila: ${taskError.message}` };
+  }
+  return { batchId: batch.id, taskCount: 1 };
+}
+
+/**
+ * Próximo Lead: lote origin=proximo_lead + UMA tarefa google_maps na fila
+ * da Muse, com localização atual e raio de 1 a 14 km. Leads voltam
+ * aguardando aprovação manual, com coordenadas para a rota presencial.
+ */
+export async function createProximoLeadSearch(
+  client: SupabaseClient | null,
+  input: ProximoLeadInput,
+): Promise<CreateSearchResult> {
+  if (!client) return { error: NOT_CONFIGURED };
+  const invalid = validateProximoLead(input);
+  if (invalid) return { error: invalid };
+  const { data: auth } = await client.auth.getUser();
+  if (!auth.user) return { error: "Sessão expirada. Entre de novo para buscar o próximo lead." };
+
+  const { data: batch, error: batchError } = await client
+    .from("search_batches")
+    .insert({ origin: "proximo_lead", status: "em_execucao", created_by: auth.user.id })
+    .select("id")
+    .single();
+  if (batchError) return { error: batchError.message };
+
+  const { error: taskError } = await client.from("search_tasks").insert({
+    batch_id: batch.id,
+    task_type: "search",
+    source: "google_maps",
+    niche: input.niche.trim(),
+    country: "Brasil",
+    state: null,
+    city: "Localização atual",
+    quantity: input.quantity,
+    filters: buildProximoLeadTaskFilters(input),
+    status: "queued",
+    requested_by: auth.user.id,
+    idempotency_key: `search:${batch.id}:google_maps:proximo_lead`,
+  });
+  if (taskError) {
+    await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
+    return { error: `Lote criado, mas a tarefa não entrou na fila: ${taskError.message}` };
   }
   return { batchId: batch.id, taskCount: 1 };
 }
