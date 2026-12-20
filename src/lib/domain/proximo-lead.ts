@@ -11,12 +11,113 @@
 
 export interface GeoPoint { lat: number; lng: number }
 
+/** Destino final da rota (ex.: Casa): a última parada é a mais perto dele. */
+/** Ícones dos destaques de destino (escolhidos ao salvar). */
+export const DESTINATION_ICONS = [
+  "casa", "trabalho", "familia", "academia", "mercado", "escola", "igreja", "outro",
+] as const;
+export type DestinationIcon = (typeof DESTINATION_ICONS)[number];
+
+export const DESTINATION_ICON_LABELS: Record<DestinationIcon, string> = {
+  casa: "Casa",
+  trabalho: "Trabalho",
+  familia: "Família",
+  academia: "Academia",
+  mercado: "Mercado",
+  escola: "Escola",
+  igreja: "Igreja",
+  outro: "Outro",
+};
+
+export function normalizeDestinationIcon(value: unknown): DestinationIcon {
+  return DESTINATION_ICONS.includes(value as DestinationIcon)
+    ? (value as DestinationIcon)
+    : "outro";
+}
+
+/** Sugere o ícone pelo nome escrito (Casa, Trabalho, Casa da avó…). */
+export function suggestDestinationIcon(label: string): DestinationIcon {
+  const text = label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/trabalho|empresa|escritorio|loja/.test(text)) return "trabalho";
+  if (/avo|mae|pai|familia|tia|tio|irma/.test(text)) return "familia";
+  if (/academia|treino/.test(text)) return "academia";
+  if (/mercado|supermercado|feira/.test(text)) return "mercado";
+  if (/escola|faculdade|curso/.test(text)) return "escola";
+  if (/igreja|culto|missa/.test(text)) return "igreja";
+  if (/casa|lar|apartamento/.test(text)) return "casa";
+  return "outro";
+}
+
+export interface FinalDestination {
+  label: string;
+  address: string;
+  coords: GeoPoint | null;
+  icon?: DestinationIcon;
+}
+
+/** Destino salvo como destaque clicável (Casa, Trabalho, Casa da avó…). */
+export interface SavedDestination extends FinalDestination {
+  id: string;
+}
+
 export interface ProximoLeadInput {
   niche: string;
   /** Raio da busca em km: 1 a 14. */
   radiusKm: number;
   quantity: number;
   origin: GeoPoint | null;
+  /** Destino final opcional: rota termina na parada mais perto dele. */
+  destination?: FinalDestination | null;
+}
+
+export function validCoords(point: GeoPoint | null | undefined): point is GeoPoint {
+  return !!point && Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+    Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180;
+}
+
+/** Destino final válido: endereço escrito ou coordenadas capturadas. */
+export function validateFinalDestination(destination: FinalDestination | null | undefined): string | null {
+  if (!destination) return null;
+  if (!destination.address.trim() && !validCoords(destination.coords)) {
+    return "Informe o endereço do destino final ou use sua localização atual como destino.";
+  }
+  if (destination.coords && !validCoords(destination.coords)) {
+    return "Coordenadas do destino final inválidas. Localize o endereço de novo.";
+  }
+  return null;
+}
+
+/** Destaque salvo precisa de nome (Casa, Trabalho…) e endereço/coordenadas. */
+export function validateSavedDestination(destination: FinalDestination): string | null {
+  if (!destination.label.trim()) return "Dê um nome ao destino salvo (ex.: Casa, Trabalho, Casa da avó).";
+  return validateFinalDestination(destination);
+}
+
+/** Lê o destino final gravado nos filtros da tarefa, se houver. */
+export function destinationFromFilters(
+  filters: Record<string, unknown> | null | undefined,
+): FinalDestination | null {
+  const raw = filters?.destino_final;
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const lat = typeof item.lat === "number" ? item.lat : null;
+  const lng = typeof item.lng === "number" ? item.lng : null;
+  const destination: FinalDestination = {
+    label: typeof item.label === "string" && item.label.trim() ? item.label : "Destino final",
+    icon: normalizeDestinationIcon(item.icon),
+    address: typeof item.address === "string" ? item.address : "",
+    coords: lat != null && lng != null && validCoords({ lat, lng }) ? { lat, lng } : null,
+  };
+  return validateFinalDestination(destination) ? null : destination;
+}
+
+/** Primeiro resultado do geocodificador (Nominatim) em coordenadas, se válido. */
+export function parseGeocodeResult(payload: unknown): GeoPoint | null {
+  if (!Array.isArray(payload) || payload.length === 0) return null;
+  const first = payload[0] as Record<string, unknown>;
+  const lat = Number(first?.lat);
+  const lng = Number(first?.lon);
+  return validCoords({ lat, lng }) ? { lat, lng } : null;
 }
 
 export const PROXIMO_RADIUS_MIN_KM = 1;
@@ -31,11 +132,10 @@ export function validateProximoLead(input: ProximoLeadInput): string | null {
   if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 30) {
     return "Quantidade deve ser de 1 a 30 estabelecimentos por busca.";
   }
-  if (!input.origin || !Number.isFinite(input.origin.lat) || !Number.isFinite(input.origin.lng) ||
-      Math.abs(input.origin.lat) > 90 || Math.abs(input.origin.lng) > 180) {
+  if (!validCoords(input.origin)) {
     return "Ative a localização atual para buscar perto de você.";
   }
-  return null;
+  return validateFinalDestination(input.destination);
 }
 
 /** Filtros gravados na tarefa da fila (search_tasks.filters). */
@@ -56,6 +156,15 @@ export function buildProximoLeadTaskFilters(input: ProximoLeadInput): Record<str
     registrar_avaliacoes_e_nota: true,
     registrar_fotos_e_problemas: true,
     marcar_origem_proximo_lead: true,
+    destino_final: input.destination
+      ? {
+          label: input.destination.label.trim() || "Destino final",
+          icon: normalizeDestinationIcon(input.destination.icon),
+          address: input.destination.address.trim(),
+          lat: input.destination.coords?.lat ?? null,
+          lng: input.destination.coords?.lng ?? null,
+        }
+      : null,
     atividade_max_dias: null,
     contato_obrigatorio: false,
     anti_repeticao: true,
@@ -99,6 +208,10 @@ export interface RouteStop<T> {
   legKm: number | null;
   /** Distância acumulada da rota até esta parada em km. */
   totalKm: number | null;
+  /** Distância desta parada até o destino final em km; null sem destino/coordenadas. */
+  toDestinationKm: number | null;
+  /** Última parada com coordenadas: a mais perto do destino final. */
+  isLastNearDestination: boolean;
 }
 
 /**
@@ -109,6 +222,7 @@ export interface RouteStop<T> {
 export function planRoute<T extends { otherLinks?: Record<string, unknown> | null }>(
   origin: GeoPoint,
   leads: T[],
+  destination?: FinalDestination | null,
 ): RouteStop<T>[] {
   const withCoords = leads
     .map((lead) => ({ lead, coords: leadCoords(lead) }))
@@ -118,6 +232,18 @@ export function planRoute<T extends { otherLinks?: Record<string, unknown> | nul
   let current = origin;
   let total = 0;
   const remaining = [...withCoords];
+  // Com destino final, a parada mais perto dele fica reservada para o fim:
+  // terminou as visitas, é dali que volta para casa/trabalho.
+  let reservedLast: { lead: T; coords: GeoPoint } | null = null;
+  if (validCoords(destination?.coords) && remaining.length > 1) {
+    let bestIndex = 0;
+    let bestKm = Infinity;
+    remaining.forEach((item, index) => {
+      const km = distanceKm(item.coords, destination.coords as GeoPoint);
+      if (km < bestKm) { bestKm = km; bestIndex = index; }
+    });
+    [reservedLast] = remaining.splice(bestIndex, 1);
+  }
   while (remaining.length > 0) {
     let bestIndex = 0;
     let bestKm = Infinity;
@@ -127,23 +253,59 @@ export function planRoute<T extends { otherLinks?: Record<string, unknown> | nul
     });
     const [next] = remaining.splice(bestIndex, 1);
     total += bestKm;
-    stops.push({ lead: next.lead, coords: next.coords, legKm: bestKm, totalKm: total });
+    stops.push({
+      lead: next.lead, coords: next.coords, legKm: bestKm, totalKm: total,
+      toDestinationKm: validCoords(destination?.coords)
+        ? distanceKm(next.coords, destination.coords) : null,
+      isLastNearDestination: false,
+    });
     current = next.coords;
   }
+  if (reservedLast) {
+    const legKm = distanceKm(current, reservedLast.coords);
+    total += legKm;
+    stops.push({
+      lead: reservedLast.lead, coords: reservedLast.coords, legKm, totalKm: total,
+      toDestinationKm: distanceKm(reservedLast.coords, destination?.coords as GeoPoint),
+      isLastNearDestination: true,
+    });
+  } else if (validCoords(destination?.coords) && stops.length > 0) {
+    stops[stops.length - 1].isLastNearDestination = true;
+  }
   for (const lead of withoutCoords) {
-    stops.push({ lead, coords: null, legKm: null, totalKm: null });
+    stops.push({
+      lead, coords: null, legKm: null, totalKm: null,
+      toDestinationKm: null, isLastNearDestination: false,
+    });
   }
   return stops;
 }
 
-/** Rota completa no Google Maps (origem + paradas na ordem). */
-export function googleMapsRouteUrl(origin: GeoPoint, stops: GeoPoint[]): string {
+/**
+ * Rota completa no Google Maps (origem + paradas na ordem). Com destino
+ * final, ele vira o ponto de chegada (coordenadas ou endereço escrito) e
+ * todas as paradas entram como pontos de passagem.
+ */
+export function googleMapsRouteUrl(
+  origin: GeoPoint,
+  stops: GeoPoint[],
+  destination?: FinalDestination | null,
+): string {
   const params = new URLSearchParams({
     api: "1",
     origin: `${origin.lat},${origin.lng}`,
     travelmode: "driving",
   });
-  if (stops.length > 0) {
+  const finalPoint = validCoords(destination?.coords)
+    ? `${destination.coords.lat},${destination.coords.lng}`
+    : destination?.address.trim() || null;
+  if (finalPoint) {
+    params.set("destination", finalPoint);
+    const waypoints = stops.slice(0, 9);
+    if (waypoints.length > 0) {
+      params.set("waypoints", waypoints.map((p) => `${p.lat},${p.lng}`).join("|"));
+    }
+  } else if (stops.length > 0) {
     params.set("destination", `${stops[stops.length - 1].lat},${stops[stops.length - 1].lng}`);
     const waypoints = stops.slice(0, -1).slice(0, 9);
     if (waypoints.length > 0) {
