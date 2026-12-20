@@ -27,5 +27,27 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/assets/og-image.jpg",
+      "destination": "/api/asset?name=og-image"
+    },
+    {
+      "source": "/assets/favicon.ico",
+      "destination": "/api/asset?name=favicon.ico"
+    },
+    {
+      "source": "/assets/favicon-32.png",
+      "destination": "/api/asset?name=favicon-32"
+    },
+    {
+      "source": "/assets/favicon-192.png",
+      "destination": "/api/asset?name=favicon-192"
+    },
+    {
+      "source": "/assets/apple-touch-icon.png",
+      "destination": "/api/asset?name=apple-touch-icon"
+    }
   ]
 }
