@@ -6,6 +6,7 @@ import {
 import {
   authenticateAgent, fetchOwnedTask, resolveOwnerPerson,
 } from "@/lib/server/agentAuth";
+import { distanceKm, leadCoords } from "@/lib/domain/proximo-lead";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,11 +108,12 @@ export async function POST(
   // Fora do filtro = recusado e reportado, nunca entra escondido.
   const nfc = task.filters?.nfc_placa === true;
   const otimizacao = task.filters?.otimizacao_google === true;
+  const proximoLead = task.filters?.proximo_lead === true;
   const scopedInvalid: { index: number; errors: string[] }[] = [];
-  const scoped = (nfc || otimizacao)
+  const scoped = (nfc || otimizacao || proximoLead)
     ? candidates.filter((lead, index) => {
         const errors: string[] = [];
-        const label = otimizacao ? "Otimização" : "NFC";
+        const label = proximoLead ? "Próximo Lead" : otimizacao ? "Otimização" : "NFC";
         const reviews = lead.otherLinks?.avaliacoes;
         const maxReviews = task.filters?.max_avaliacoes;
         if (typeof maxReviews === "number") {
@@ -120,6 +122,19 @@ export async function POST(
         }
         if (task.filters?.somente_com_whatsapp === true && !lead.phone?.trim()) {
           errors.push(`${label}: telefone/WhatsApp visível obrigatório`);
+        }
+        if (proximoLead) {
+          const coords = leadCoords(lead);
+          const originLat = task.filters?.latitude;
+          const originLng = task.filters?.longitude;
+          const radiusKm = task.filters?.raio_km;
+          if (!coords) {
+            errors.push("Próximo Lead: registrar coordenadas (otherLinks.lat, otherLinks.lng)");
+          } else if (typeof originLat === "number" && typeof originLng === "number" &&
+              typeof radiusKm === "number" &&
+              distanceKm({ lat: originLat, lng: originLng }, coords) > radiusKm) {
+            errors.push(`Próximo Lead: estabelecimento fora do raio de ${radiusKm} km`);
+          }
         }
         if (otimizacao) {
           const photos = lead.otherLinks?.fotos;
@@ -176,19 +191,23 @@ export async function POST(
       email: lead.email ?? null,
       website: lead.website ?? null,
       instagram_url: lead.instagramUrl ?? null,
-      other_links: otimizacao
-        ? { ...(lead.otherLinks ?? {}), origem_otimizacao: true, otimizacao_google: true }
-        : nfc
-          ? { ...(lead.otherLinks ?? {}), origem_nfc: true, nfc_placa: true }
-          : lead.otherLinks ?? {},
+      other_links: proximoLead
+        ? { ...(lead.otherLinks ?? {}), origem_proximo_lead: true, proximo_lead: true }
+        : otimizacao
+          ? { ...(lead.otherLinks ?? {}), origem_otimizacao: true, otimizacao_google: true }
+          : nfc
+            ? { ...(lead.otherLinks ?? {}), origem_nfc: true, nfc_placa: true }
+            : lead.otherLinks ?? {},
       last_activity_at: lead.lastActivityAt,
       score: lead.score ?? null,
       pain: lead.pain ?? null,
-      notes: otimizacao
-        ? [lead.notes, "Origem: Otimização Buscar (perfil do Google)"].filter(Boolean).join(" · ")
-        : nfc
-          ? [lead.notes, "Origem: NFC Buscar (plaquinha de avaliação)"].filter(Boolean).join(" · ")
-          : lead.notes ?? null,
+      notes: proximoLead
+        ? [lead.notes, "Origem: Próximo Lead (presencial por localização)"].filter(Boolean).join(" · ")
+        : otimizacao
+          ? [lead.notes, "Origem: Otimização Buscar (perfil do Google)"].filter(Boolean).join(" · ")
+          : nfc
+            ? [lead.notes, "Origem: NFC Buscar (plaquinha de avaliação)"].filter(Boolean).join(" · ")
+            : lead.notes ?? null,
       status: "aguardando_aprovacao",
       search_batch_id: task.batch_id,
       prospected_by: person.personId,
