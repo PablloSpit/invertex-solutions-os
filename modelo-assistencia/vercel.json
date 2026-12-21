@@ -48,6 +48,66 @@
     {
       "source": "/assets/apple-touch-icon.png",
       "destination": "/api/asset?name=apple-touch-icon"
+    },
+    {
+      "source": "/assets/layer-chassis-0cb6c7ee0d.webp",
+      "destination": "/api/asset?name=layer-chassis-0cb6c7ee0d"
+    },
+    {
+      "source": "/assets/layer-audio-42e49c79bc.webp",
+      "destination": "/api/asset?name=layer-audio-42e49c79bc"
+    },
+    {
+      "source": "/assets/layer-cameras-5071d5569f.webp",
+      "destination": "/api/asset?name=layer-cameras-5071d5569f"
+    },
+    {
+      "source": "/assets/layer-thermal-e13b95e88d.webp",
+      "destination": "/api/asset?name=layer-thermal-e13b95e88d"
+    },
+    {
+      "source": "/assets/layer-battery-febc522f17.webp",
+      "destination": "/api/asset?name=layer-battery-febc522f17"
+    },
+    {
+      "source": "/assets/layer-board-e70e659dac.webp",
+      "destination": "/api/asset?name=layer-board-e70e659dac"
+    },
+    {
+      "source": "/assets/layer-faceid-b54814095d.webp",
+      "destination": "/api/asset?name=layer-faceid-b54814095d"
+    },
+    {
+      "source": "/assets/layer-display-0144f7dea5.webp",
+      "destination": "/api/asset?name=layer-display-0144f7dea5"
+    },
+    {
+      "source": "/assets/layer-chassis-m-a348e97e60.webp",
+      "destination": "/api/asset?name=layer-chassis-m-a348e97e60"
+    },
+    {
+      "source": "/assets/layer-front-ea04f6197b.webp",
+      "destination": "/api/asset?name=layer-front-ea04f6197b"
+    },
+    {
+      "source": "/assets/layer-front-m-61e0970d1a.webp",
+      "destination": "/api/asset?name=layer-front-m-61e0970d1a"
+    },
+    {
+      "source": "/assets/turn-anim-0fd5558347.webp",
+      "destination": "/api/asset?name=turn-anim-0fd5558347"
+    },
+    {
+      "source": "/assets/turn-6576ccc738.webm",
+      "destination": "/api/asset?name=turn-6576ccc738"
+    },
+    {
+      "source": "/assets/turn-fallback-8625151558.mp4",
+      "destination": "/api/asset?name=turn-fallback-8625151558"
+    },
+    {
+      "source": "/assets/turn-poster-70f951985c.webp",
+      "destination": "/api/asset?name=turn-poster-70f951985c"
     }
   ]
 }
