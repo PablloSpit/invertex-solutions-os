@@ -4,6 +4,7 @@ import {
   buildApproachScript, destinationFromFilters, formatKm, googleMapsRouteUrl,
   idealProduct, IDEAL_PRODUCT_LABELS, parseGeocodeResult, planRoute,
   profileSnapshot, suggestDestinationIcon, validateSavedDestination, wazeUrl,
+  distanceKm, nextStopIndex, projectRoutePoints, routeProgress,
   DESTINATION_ICONS, DESTINATION_ICON_LABELS,
   PROXIMO_RADIUS_MAX_KM, PROXIMO_RADIUS_MIN_KM,
   type DestinationIcon, type FinalDestination, type GeoPoint, type SavedDestination,
@@ -50,6 +51,68 @@ function DestinationIconGlyph({ icon, size = 26 }: { icon: DestinationIcon; size
   );
 }
 
+/** Mapa esquemático da rota: pinos numerados, linha do trajeto e GPS ao vivo. */
+function RouteMap({ origin, live, stops, currentIndex, visited, destination }: {
+  origin: GeoPoint; live: GeoPoint | null;
+  stops: { coords: GeoPoint | null; lead: { companyName: string } }[];
+  currentIndex: number; visited: Set<number>; destination: FinalDestination | null;
+}) {
+  const stopPoints = stops.flatMap((stop) => (stop.coords ? [stop.coords] : []));
+  const all = [origin, ...(live ? [live] : []), ...stopPoints,
+    ...(destination?.coords ? [destination.coords] : [])];
+  const projected = projectRoutePoints(all);
+  const originPt = projected[0];
+  const livePt = live ? projected[1] : null;
+  const stopPts = projected.slice(live ? 2 : 1, (live ? 2 : 1) + stopPoints.length);
+  const destPt = destination?.coords ? projected[projected.length - 1] : null;
+  const line = [originPt, ...stopPts, ...(destPt ? [destPt] : [])]
+    .map((pt) => `${pt.x},${pt.y}`).join(" ");
+  const pinByStop = new Map<number, number>();
+  stops.forEach((stop, index) => { if (stop.coords) pinByStop.set(index, pinByStop.size); });
+  return (
+    <svg viewBox="0 0 640 420" role="img" aria-label="Mapa da rota com paradas numeradas"
+      style={{ width: "100%", height: "auto", borderRadius: 16, background: "#eef3ea", border: "1px solid var(--border-strong)" }}>
+      {Array.from({ length: 9 }, (_, i) => (
+        <line key={`v${i}`} x1={i * 80} y1="0" x2={i * 80} y2="420" stroke="#ffffff" strokeWidth="10" />
+      ))}
+      {Array.from({ length: 6 }, (_, i) => (
+        <line key={`h${i}`} x1="0" y1={i * 84} x2="640" y2={i * 84} stroke="#ffffff" strokeWidth="10" />
+      ))}
+      <polyline points={line} fill="none" stroke="#0057FF" strokeWidth="5"
+        strokeLinejoin="round" strokeLinecap="round" strokeDasharray="1 0" opacity="0.9" />
+      <circle cx={originPt.x} cy={originPt.y} r="11" fill="#0A1628" stroke="#fff" strokeWidth="3" />
+      <text x={originPt.x} y={originPt.y + 4} textAnchor="middle" fontSize="11" fill="#fff" fontWeight="800">Eu</text>
+      {stops.map((stop, index) => {
+        if (!stop.coords) return null;
+        const pt = stopPts[pinByStop.get(index) ?? 0];
+        const isCurrent = index === currentIndex;
+        const done = visited.has(index);
+        return (
+          <g key={index}>
+            <circle cx={pt.x} cy={pt.y} r={isCurrent ? 19 : 15}
+              fill={done ? "#5B6B82" : isCurrent ? "#D92D20" : "#0057FF"} stroke="#fff" strokeWidth="3" />
+            <text x={pt.x} y={pt.y + 5} textAnchor="middle" fontSize="13" fill="#fff" fontWeight="800">
+              {done ? "✓" : index + 1}
+            </text>
+          </g>
+        );
+      })}
+      {destPt && destination && (
+        <g>
+          <circle cx={destPt.x} cy={destPt.y} r="16" fill="#12805c" stroke="#fff" strokeWidth="3" />
+          <text x={destPt.x} y={destPt.y + 5} textAnchor="middle" fontSize="12" fill="#fff" fontWeight="800">⌂</text>
+        </g>
+      )}
+      {livePt && (
+        <g>
+          <circle cx={livePt.x} cy={livePt.y} r="16" fill="#0057FF" opacity="0.25" />
+          <circle cx={livePt.x} cy={livePt.y} r="8" fill="#0057FF" stroke="#fff" strokeWidth="3" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 /**
  * Próximo Lead — prospecção presencial a partir da localização atual.
  * Nicho + raio de 1 a 14 km no Google Maps; a Muse devolve os
@@ -81,6 +144,33 @@ export function ProximoLeadModule() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [client] = useState(() => createClient());
+  const [live, setLive] = useState<GeoPoint | null>(null);
+  const [gpsOn, setGpsOn] = useState(false);
+  const [visitedByBatch, setVisitedByBatch] = useState<Record<string, number[]>>(() => {
+    try { return JSON.parse(localStorage.getItem("proximo-lead-visitadas") ?? "{}"); }
+    catch { return {}; }
+  });
+
+  useEffect(() => {
+    if (!gpsOn || !("geolocation" in navigator)) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setLive(point); setOrigin(point);
+      },
+      () => setError("GPS ao vivo não liberado. Permita a localização e tente de novo."),
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [gpsOn]);
+
+  function markVisited(batchId: string, index: number) {
+    setVisitedByBatch((prev) => {
+      const next = { ...prev, [batchId]: [...new Set([...(prev[batchId] ?? []), index])] };
+      try { localStorage.setItem("proximo-lead-visitadas", JSON.stringify(next)); } catch { /* segue sem salvar */ }
+      return next;
+    });
+  }
 
   const reload = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -111,7 +201,7 @@ export function ProximoLeadModule() {
   const hasRunning = tasks.some((t) => RUNNING_TASK_STATUSES.includes(t.status));
   useEffect(() => {
     if (!hasRunning) return;
-    const timer = setInterval(() => { void reload(true); }, 10000);
+    const timer = setInterval(() => { void reload(true); }, 3000);
     return () => clearInterval(timer);
   }, [hasRunning, reload]);
 
@@ -347,6 +437,11 @@ export function ProximoLeadModule() {
             {locating ? "Localizando…" : origin ? "Atualizar minha localização" : "Ativar localização atual"}
           </button>
           {origin && <span className="badge">Localização ativa</span>}
+          <button type="button" className="btn btn-ghost" aria-pressed={gpsOn}
+            onClick={() => setGpsOn((on) => !on)}>
+            {gpsOn ? "Parar GPS ao vivo" : "Acompanhar no GPS ao vivo"}
+          </button>
+          {gpsOn && live && <span className="badge badge-ok">GPS ao vivo ligado</span>}
         </div>
         <div className="form-grid">
           <label className="field">Nicho
@@ -522,7 +617,7 @@ export function ProximoLeadModule() {
           <button type="button" className="btn btn-ghost" disabled={loading} onClick={() => void reload()}>
             Atualizar
           </button>
-          {hasRunning && <span className="badge">Atualiza sozinha a cada 10s</span>}
+          {hasRunning && <span className="badge">Paradas aparecem conforme a busca acha</span>}
         </div>
         {loading ? <p>Carregando…</p> : tasks.length === 0 ? (
           <p>Nenhuma busca ainda. Ative a localização e crie a primeira acima.</p>
@@ -577,7 +672,7 @@ export function ProximoLeadModule() {
                 <span className="badge">{running ? "Busca em execução" : STATUS_LABELS[batch.status]}</span>
               </h3>
               {leads.length === 0 ? (
-                <p className="note">{running ? "Busca ainda rodando; as paradas aparecem aqui ao terminar." : "Nenhum estabelecimento aguardando nesta rota."}</p>
+                <p className="note">{running ? "Busca rodando: as paradas aparecem aqui conforme forem encontradas." : "Nenhum estabelecimento aguardando nesta rota."}</p>
               ) : !batchOrigin ? (
                 <p className="note">Ative a localização para ordenar a rota desta busca.</p>
               ) : (
@@ -599,6 +694,66 @@ export function ProximoLeadModule() {
                       </a>
                     )}
                   </div>
+                  {(() => {
+                    const visited = new Set(visitedByBatch[batch.id] ?? []);
+                    const currentIndex = nextStopIndex(stops.length, visited);
+                    const progress = routeProgress(stops.length, visited.size);
+                    const current = currentIndex >= 0 ? stops[currentIndex] : null;
+                    const currentScript = current ? buildApproachScript({
+                      companyName: current.lead.companyName, niche: current.lead.niche,
+                      snapshot: profileSnapshot(current.lead), senderName: sender,
+                    }) : null;
+                    return (
+                      <>
+                        <RouteMap origin={batchOrigin} live={live} stops={stops}
+                          currentIndex={currentIndex} visited={visited}
+                          destination={batchDestination} />
+                        <p className="note" role="status">
+                          {running
+                            ? `Busca rodando: ${stops.length} parada(s) já encontrada(s) no mapa, novas entram sozinhas.`
+                            : `${progress.done} de ${stops.length} parada(s) visitada(s) (${progress.percent}%).`}
+                        </p>
+                        <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: "var(--blue-soft)", overflow: "hidden", margin: "8px 0" }}>
+                          <div style={{ width: `${progress.percent}%`, height: "100%", background: "var(--blue)" }} />
+                        </div>
+                        {current ? (
+                          <div className="card" style={{ margin: "12px 0" }}>
+                            <h3>Parada {currentIndex + 1} de {stops.length}: {current.lead.companyName}</h3>
+                            <p className="note">
+                              <span className="badge">{IDEAL_PRODUCT_LABELS[idealProduct(profileSnapshot(current.lead))]}</span>
+                              {live && current.coords
+                                ? ` · ${formatKm(distanceKm(live, current.coords))} de você agora`
+                                : current.legKm != null ? ` · ${formatKm(current.legKm)} do trecho` : ""}
+                              {current.lead.address ? ` · ${current.lead.address}` : ""}
+                            </p>
+                            <div className="actions">
+                              {current.coords && (
+                                <a className="btn btn-secondary" href={wazeUrl(current.coords)} target="_blank" rel="noreferrer">
+                                  Ir para esta parada no Waze
+                                </a>
+                              )}
+                              <button type="button" className="btn btn-ghost"
+                                onClick={() => currentScript && void copyScript(current.lead.id, currentScript)}>
+                                {copied === current.lead.id ? "Script copiado" : "Copiar script desta parada"}
+                              </button>
+                            </div>
+                            {currentScript && (
+                              <div className="note" style={{ whiteSpace: "pre-line" }}>{currentScript}</div>
+                            )}
+                            <button type="button" className="btn btn-primary search-submit"
+                              onClick={() => markVisited(batch.id, currentIndex)}>
+                              {currentIndex + 1 >= stops.length ? "Finalizar rota" : "Próxima parada"}
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="alert alert-ok" role="status">
+                            Rota finalizada: todas as {stops.length} parada(s) visitada(s)
+                            {batchDestination ? ` — agora é voltar para ${batchDestination.label}.` : "."}
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
                   <ol className="rows">
                     {stops.map((stop, index) => {
                       const lead = stop.lead;
