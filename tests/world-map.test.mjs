@@ -117,14 +117,16 @@ test("vendas: lead fechado + contrato sem contar a mesma venda duas vezes", () =
     [["Portugal", 2], ["Brasil", 1], ["Estados Unidos", 1]]);
 });
 
-test("Dashboard: mapa-múndi com camadas e sem textos Supabase/[DEFINIR]", () => {
+test("Dashboard: mapa-múndi só de vendas, sem prospecção nem textos técnicos", () => {
   const dashboard = readFileSync(
     new URL("../src/components/modules/DashboardModule.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(dashboard, /Supabase|\[DEFINIR\]/);
   assert.doesNotMatch(dashboard, /brazil-map/);
   assert.match(dashboard, /world-map/);
   assert.match(dashboard, /Mapa-múndi/);
-  assert.match(dashboard, /Prospecção/);
+  // Dashboard é financeiro/vendas: prospecção e contagem de leads
+  // ficam só no Leads/CRM.
+  assert.doesNotMatch(dashboard, /Prospecção/);
   assert.match(dashboard, /Vendas/);
   assert.match(dashboard, /Sem localização exata/);
 });
