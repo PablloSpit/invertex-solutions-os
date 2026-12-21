@@ -6,6 +6,7 @@ import {
   distanceKm, googleMapsRouteUrl, idealProduct, parseGeocodeResult, planRoute,
   normalizeDestinationIcon, profileSnapshot, suggestDestinationIcon,
   validateProximoLead, validateSavedDestination, wazeUrl,
+  projectRoutePoints, nextStopIndex, routeProgress,
 } from "../src/lib/domain/proximo-lead.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
 
@@ -156,4 +157,19 @@ test("ícone do destaque: sugestão pelo nome e normalização", () => {
   assert.equal(normalizeDestinationIcon("desconhecido"), "outro");
   const sql = readFileSync("supabase/migrations/202612200025_destinos_salvos.sql", "utf8");
   assert.match(sql, /icon text not null default 'outro'/);
+});
+
+test("mapa da rota: projeta pinos dentro do viewBox", () => {
+  const pts = projectRoutePoints([origin, { lat: -23.2, lng: -45.88 }, { lat: -23.25, lng: -45.93 }]);
+  assert.equal(pts.length, 3);
+  for (const pt of pts) { assert.ok(pt.x >= 0 && pt.x <= 640); assert.ok(pt.y >= 0 && pt.y <= 420); }
+  assert.deepEqual(projectRoutePoints([]), []);
+});
+
+test("próxima parada avança até finalizar a rota", () => {
+  assert.equal(nextStopIndex(3, []), 0);
+  assert.equal(nextStopIndex(3, [0, 1]), 2);
+  assert.equal(nextStopIndex(3, [0, 1, 2]), -1);
+  assert.deepEqual(routeProgress(4, 1), { done: 1, remaining: 3, percent: 25, finished: false });
+  assert.equal(routeProgress(4, 4).finished, true);
 });
