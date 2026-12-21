@@ -419,3 +419,36 @@ export function formatKm(km: number | null): string {
   if (km == null) return "sem coordenadas";
   return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
 }
+
+/** Projeta pontos geográficos num viewBox do mapa esquemático da rota. */
+export function projectRoutePoints(
+  points: GeoPoint[], width = 640, height = 420, padding = 44,
+): { x: number; y: number }[] {
+  const valid = points.filter(validCoords);
+  if (valid.length === 0) return [];
+  const lats = valid.map((p) => p.lat); const lngs = valid.map((p) => p.lng);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const spanLat = Math.max(maxLat - minLat, 0.004);
+  const spanLng = Math.max(maxLng - minLng, 0.004);
+  const scale = Math.min((width - padding * 2) / spanLng, (height - padding * 2) / spanLat);
+  const offsetX = (width - spanLng * scale) / 2;
+  const offsetY = (height - spanLat * scale) / 2;
+  return points.map((p) => ({
+    x: offsetX + (p.lng - minLng) * scale,
+    y: height - (offsetY + (p.lat - minLat) * scale),
+  }));
+}
+
+/** Próxima parada não visitada; -1 quando a rota terminou. */
+export function nextStopIndex(total: number, visited: ReadonlySet<number> | number[]): number {
+  const done = visited instanceof Set ? visited : new Set(visited);
+  for (let i = 0; i < total; i++) if (!done.has(i)) return i;
+  return -1;
+}
+
+/** Progresso da rota para a barra e o botão Próxima parada. */
+export function routeProgress(total: number, visitedCount: number) {
+  const done = Math.min(Math.max(visitedCount, 0), total);
+  return { done, remaining: total - done, percent: total ? Math.round((done / total) * 100) : 0, finished: total > 0 && done >= total };
+}
