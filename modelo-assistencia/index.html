@@ -110,6 +110,11 @@
     transform-style:preserve-3d;will-change:transform}
   .layer{position:absolute;left:0;top:0;width:100%;height:auto;display:block;object-fit:fill;
     filter:drop-shadow(0 22px 34px rgba(0,0,0,.55));user-select:none;-webkit-user-drag:none}
+  /* hero montado = só a frente do aparelho. Peça interna nasce
+     invisível e só surge quando a desmontagem começa (o JS comanda a
+     opacidade a cada frame): se a frente atrasar ou falhar, nenhuma
+     peça interna vaza por baixo nem aparece caixa de imagem quebrada */
+  .layer:not([data-layer="front"]){opacity:0}
   #stage-wrap.layers-live .layer{will-change:transform,opacity}
   #stage-shadow{position:absolute;right:9vw;bottom:4.5vh;width:min(24vw,300px);height:34px;border-radius:50%;
     background:radial-gradient(ellipse,rgba(0,0,0,.65),transparent 68%);filter:blur(6px)}
@@ -704,34 +709,44 @@
 </style>
 <script>
 /* Deploy: assets grandes vivem em scripts de dados separados e só são
-   baixados quando a página pede (data-src preguiçoso, giro perto do CTA).
-   Este loader intercepta src/srcset/poster com caminho virtual assets/* e
-   injeta o script do asset sob demanda; nada pesado carrega na abertura
-   além da frente do hero. */
+   baixados quando a página pede. Este loader intercepta src/srcset/poster
+   com caminho virtual assets/* e injeta o script do asset sob demanda;
+   nada pesado carrega na abertura além da frente do hero. Nenhum caminho
+   virtual aparece em src/srcset direto no HTML (parser não busca 404). */
 (function(){
-  var MANIFEST = {"assets/img-1e55a362b0.webp": ["assets/img-1e55a362b0.js"], "assets/img-82828cee2b.webp": ["assets/img-82828cee2b.js"], "assets/img-d6cae6fcfb.webp": ["assets/img-d6cae6fcfb.js"], "assets/img-160d37e496.webp": ["assets/img-160d37e496.js"], "assets/img-1a8c0d4910.webp": ["assets/img-1a8c0d4910.js"], "assets/img-e510d3fd59.webp": ["assets/img-e510d3fd59.js"], "assets/img-5c9c8b70d1.webp": ["assets/img-5c9c8b70d1.js"], "assets/img-81e0e254fa.webp": ["assets/img-81e0e254fa.js"], "assets/img-3da6b9d81d.webp": ["assets/img-3da6b9d81d.js"], "assets/img-2c94844f79.webp": ["assets/img-2c94844f79.js"], "assets/img-df114c8ad6.webp": ["assets/img-df114c8ad6.js"], "assets/turn-anim-dddc8c240b.webp": ["assets/turn-anim-dddc8c240b-p1.js", "assets/turn-anim-dddc8c240b-p2.js", "assets/turn-anim-dddc8c240b-p3.js", "assets/turn-anim-dddc8c240b-p4.js", "assets/turn-anim-dddc8c240b-p5.js"], "assets/turn-ac997a0a15.webm": ["assets/turn-ac997a0a15-p1.js", "assets/turn-ac997a0a15-p2.js", "assets/turn-ac997a0a15-p3.js"], "assets/turn-fallback-02f280f85b.mp4": ["assets/turn-fallback-02f280f85b-p1.js", "assets/turn-fallback-02f280f85b-p2.js", "assets/turn-fallback-02f280f85b-p3.js"], "assets/turn-poster-68c98a19ca.webp": ["assets/turn-poster-68c98a19ca.js"]};
+  var MANIFEST = {"assets/layer-chassis-0cb6c7ee0d.webp": ["assets/layer-chassis-0cb6c7ee0d.js"], "assets/layer-audio-42e49c79bc.webp": ["assets/layer-audio-42e49c79bc.js"], "assets/layer-cameras-5071d5569f.webp": ["assets/layer-cameras-5071d5569f.js"], "assets/layer-thermal-e13b95e88d.webp": ["assets/layer-thermal-e13b95e88d.js"], "assets/layer-battery-febc522f17.webp": ["assets/layer-battery-febc522f17.js"], "assets/layer-board-e70e659dac.webp": ["assets/layer-board-e70e659dac.js"], "assets/layer-faceid-b54814095d.webp": ["assets/layer-faceid-b54814095d.js"], "assets/layer-display-0144f7dea5.webp": ["assets/layer-display-0144f7dea5.js"], "assets/layer-chassis-m-a348e97e60.webp": ["assets/layer-chassis-m-a348e97e60.js"], "assets/layer-front-ea04f6197b.webp": ["assets/layer-front-ea04f6197b.js"], "assets/layer-front-m-61e0970d1a.webp": ["assets/layer-front-m-61e0970d1a.js"], "assets/turn-anim-0fd5558347.webp": ["assets/turn-anim-0fd5558347-p1.js", "assets/turn-anim-0fd5558347-p2.js", "assets/turn-anim-0fd5558347-p3.js", "assets/turn-anim-0fd5558347-p4.js", "assets/turn-anim-0fd5558347-p5.js"], "assets/turn-6576ccc738.webm": ["assets/turn-6576ccc738-p1.js", "assets/turn-6576ccc738-p2.js", "assets/turn-6576ccc738-p3.js"], "assets/turn-fallback-8625151558.mp4": ["assets/turn-fallback-8625151558-p1.js", "assets/turn-fallback-8625151558-p2.js", "assets/turn-fallback-8625151558-p3.js"], "assets/turn-poster-70f951985c.webp": ["assets/turn-poster-70f951985c.js"]};
   window.__A = window.__A || {};
   var pending = {};
+  function loadOnce(f){
+    return new Promise(function(resolve){
+      var sc = document.createElement('script');
+      sc.src = f; sc.onload = function(){ resolve(true); };
+      sc.onerror = function(){ resolve(false); };
+      document.head.appendChild(sc);
+    });
+  }
   function loadAsset(path){
+    if(window.__A[path]) return Promise.resolve(window.__A[path]);
     if(pending[path]) return pending[path];
     var files = MANIFEST[path] || [];
     pending[path] = files.reduce(function(chain, f){
-      return chain.then(function(){
-        return new Promise(function(resolve){
-          var sc = document.createElement('script');
-          sc.src = f; sc.onload = resolve; sc.onerror = resolve;
-          document.head.appendChild(sc);
-        });
-      });
-    }, Promise.resolve()).then(function(){ return window.__A[path] || ''; });
+      return chain.then(function(){ return loadOnce(f).then(function(ok){ return ok || loadOnce(f); }); });
+    }, Promise.resolve()).then(function(){
+      var uri = window.__A[path] || '';
+      if(!uri) delete pending[path];
+      return uri;
+    });
     return pending[path];
   }
   function isAsset(v){ return typeof v === 'string' && !!MANIFEST[v]; }
-  function pickCandidate(el, srcset){
-    var cands = srcset.split(',').map(function(p){
+  function candidates(srcset){
+    return srcset.split(',').map(function(p){
       var parts = p.trim().split(/\s+/);
       return {path: parts[0], w: parseInt(parts[1]) || 0};
-    }).filter(function(c){ return isAsset(c.path); });
+    }).filter(function(c){ return isAsset(c.path); }).sort(function(a,b){ return a.w - b.w; });
+  }
+  function pickCandidate(el, srcset){
+    var cands = candidates(srcset);
     if(!cands.length) return null;
     var sizes = el.getAttribute('data-sizes') || el.sizes || '100vw';
     var need = window.innerWidth;
@@ -744,7 +759,6 @@
       var vw = e.match(/^(\d+)vw$/); if(vw){ need = window.innerWidth * (+vw[1]) / 100; break; }
     }
     need = need * Math.min(window.devicePixelRatio || 1, 2);
-    cands.sort(function(a,b){ return a.w - b.w; });
     for(var j=0;j<cands.length;j++) if(cands[j].w >= need) return cands[j].path;
     return cands[cands.length-1].path;
   }
@@ -761,12 +775,21 @@
           var picked = pickCandidate(el, v);
           if(picked){
             el._pickedAsset = picked;
-            loadAsset(picked).then(function(uri){ if(uri){ desc.set.call(el, ''); origImgSrc.set.call(el, uri); } });
+            var cands = candidates(v);
+            loadAsset(picked).then(function(uri){
+              if(uri){ desc.set.call(el, ''); origImgSrc.set.call(el, uri); return; }
+              /* candidato falhou: tenta o maior (fallback) */
+              var fb = cands[cands.length-1].path;
+              if(fb !== picked) loadAsset(fb).then(function(u2){
+                if(u2){ el._pickedAsset = fb; desc.set.call(el, ''); origImgSrc.set.call(el, u2); }
+              });
+            });
             return;
           }
         }
         if(isAsset(v)){
-          if(prop === 'src' && el._pickedAsset && el._pickedAsset !== v) return;
+          if(prop === 'src' && el._pickedAsset && el._pickedAsset !== v && !(el.dataset && el.dataset.fb)) return;
+          if(el.dataset && el.dataset.fb) el._pickedAsset = v;
           loadAsset(v).then(function(uri){
             if(!uri) return;
             desc.set.call(el, uri);
@@ -890,15 +913,19 @@
   <div id="stage-glow"></div>
   <div id="stage-shadow"></div>
   <div id="stage">
-    <img class="layer" data-layer="chassis" data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="(max-width:760px) 181px, 416px" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="audio" data-src="assets/img-d6cae6fcfb.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="cameras" data-src="assets/img-160d37e496.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="thermal" data-src="assets/img-1a8c0d4910.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="battery" data-src="assets/img-e510d3fd59.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="board" data-src="assets/img-5c9c8b70d1.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="faceid" data-src="assets/img-81e0e254fa.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="display" data-src="assets/img-3da6b9d81d.webp" alt="" draggable="false" decoding="async">
-    <img class="layer" data-layer="front" src="assets/img-2c94844f79.webp" srcset="assets/img-df114c8ad6.webp 560w, assets/img-2c94844f79.webp 904w" sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high">
+    <img class="layer" data-layer="chassis" data-src="assets/layer-chassis-0cb6c7ee0d.webp" data-srcset="assets/layer-chassis-m-a348e97e60.webp 600w, assets/layer-chassis-0cb6c7ee0d.webp 1029w" data-sizes="(max-width:760px) 181px, 416px" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="audio" data-src="assets/layer-audio-42e49c79bc.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="cameras" data-src="assets/layer-cameras-5071d5569f.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="thermal" data-src="assets/layer-thermal-e13b95e88d.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="battery" data-src="assets/layer-battery-febc522f17.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="board" data-src="assets/layer-board-e70e659dac.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="faceid" data-src="assets/layer-faceid-b54814095d.webp" alt="" draggable="false" decoding="async">
+    <img class="layer" data-layer="display" data-src="assets/layer-display-0144f7dea5.webp" alt="" draggable="false" decoding="async">
+    <!-- onerror inline de propósito: dispara já no parse, antes do script
+         do fim da página. Se o candidato do srcset falhar (ex.: arquivo
+         -m ausente na publicação), troca na hora pelo arquivo cheio; se
+         esse também falhar, some sem deixar ícone/caixa de imagem quebrada -->
+    <img class="layer" data-layer="front" data-hero="1" data-src="assets/layer-front-ea04f6197b.webp" data-srcset="assets/layer-front-m-61e0970d1a.webp 560w, assets/layer-front-ea04f6197b.webp 904w" data-sizes="(max-width:760px) 174px, 400px" alt="" draggable="false" decoding="async" fetchpriority="high" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.removeAttribute('srcset');this.removeAttribute('sizes');this.src='assets/layer-front-ea04f6197b.webp'}else{this.dataset.fb='2';this.style.visibility='hidden'}">
   </div>
 </div>
 <video class="turn-media" id="turn-video" muted loop playsinline preload="none" disableRemotePlayback aria-hidden="true"></video>
@@ -1225,49 +1252,49 @@
     <p class="intro">Escolha o problema: o formulário de orçamento já abre com o serviço selecionado.</p>
     <div class="card-grid">
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-3da6b9d81d.webp" alt="Módulo de tela de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-display-0144f7dea5.webp" alt="Módulo de tela de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Tela</span><h3>Troca de tela</h3>
         <p>Tela trincada, sem imagem, com manchas ou toque falhando: troca com teste de imagem, toque e brilho na entrega.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Troca de tela" data-issue="Tela quebrada ou sem imagem">Pedir orçamento de tela →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-e510d3fd59.webp" alt="Bateria de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-battery-febc522f17.webp" alt="Bateria de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Energia</span><h3>Bateria</h3>
         <p>Descarregando rápido, desligando sozinho ou bateria estufada: teste de saúde e troca segura, com descarte correto da peça antiga.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Troca de bateria" data-issue="Bateria descarregando rápido">Pedir orçamento de bateria →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-5c9c8b70d1.webp" alt="Placa lógica de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-board-e70e659dac.webp" alt="Placa lógica de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Bancada</span><h3>Placa lógica</h3>
         <p>Não liga, não carrega ou molhou: análise em bancada e reparo em nível de componente, com o estado geral mostrado antes da decisão.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Reparo de placa" data-issue="Não liga / não carrega">Pedir orçamento de placa →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-160d37e496.webp" alt="Módulo de câmeras traseiras de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-cameras-5071d5569f.webp" alt="Módulo de câmeras traseiras de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Câmeras</span><h3>Câmeras</h3>
         <p>Foco falhando, imagem tremida, lente trincada ou câmera que não abre: troca e calibração das câmeras traseiras.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Câmeras" data-issue="Câmera, áudio ou botões">Pedir orçamento de câmeras →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-81e0e254fa.webp" alt="Módulo Face ID e sensores frontais" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-faceid-b54814095d.webp" alt="Módulo Face ID e sensores frontais" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Sensores</span><h3>Face ID e sensores</h3>
         <p>Face ID que não reconhece, câmera frontal, sensores de proximidade e alto-falante auricular diagnosticados e reparados.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Face ID e sensores" data-issue="Face ID / sensores">Pedir orçamento de Face ID →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-d6cae6fcfb.webp" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-audio-42e49c79bc.webp" alt="Conjunto de áudio, Taptic Engine e conector de carga" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Áudio e carga</span><h3>Áudio e conectores</h3>
         <p>Conector de carga frouxo ou sem contato, alto-falante, microfone e Taptic Engine revisados, limpos ou substituídos.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Áudio e conector de carga" data-issue="Câmera, áudio ou botões">Pedir orçamento de áudio e carga →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-chassis-0cb6c7ee0d.webp" data-srcset="assets/layer-chassis-m-a348e97e60.webp 600w, assets/layer-chassis-0cb6c7ee0d.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone vista por dentro, com bobina MagSafe" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Estrutura</span><h3>Estrutura e MagSafe</h3>
         <p>Carcaça empenada, vidro traseiro quebrado, MagSafe sem força ou vedações comprometidas: estrutura refeita para proteger por dentro.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Estrutura, vidro traseiro e MagSafe" data-issue="Estrutura / vidro traseiro / MagSafe">Pedir orçamento de estrutura →</a>
       </article>
       <article class="svc-card">
-        <div class="svc-img"><img data-src="assets/img-1a8c0d4910.webp" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy" decoding="async"></div>
+        <div class="svc-img"><img data-src="assets/layer-thermal-e13b95e88d.webp" alt="Placa térmica e câmara de vapor de smartphone" loading="lazy" decoding="async"></div>
         <span class="svc-tag">Celular · Térmico</span><h3>Sistema térmico</h3>
         <p>Aparelho esquentando ou perdendo desempenho: revisão da câmara de vapor, limpeza interna e interfaces térmicas.</p>
         <a class="comp-link" href="#/agendamento" data-orcamento="Revisão térmica e limpeza" data-issue="Limpeza / esquentando">Pedir orçamento de revisão térmica →</a>
@@ -1348,7 +1375,7 @@
         <li><span><b>Sem surpresa:</b> se surgir algo além do orçamento, você é avisado antes de qualquer custo extra.</span></li>
       </ul>
     </div>
-    <div class="split-img"><img data-src="assets/img-1e55a362b0.webp" data-srcset="assets/img-82828cee2b.webp 600w, assets/img-1e55a362b0.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy" decoding="async"></div>
+    <div class="split-img"><img data-src="assets/layer-chassis-0cb6c7ee0d.webp" data-srcset="assets/layer-chassis-m-a348e97e60.webp 600w, assets/layer-chassis-0cb6c7ee0d.webp 1029w" data-sizes="200px" alt="Carcaça de smartphone aberta, vista por dentro, com câmara de vapor e bobina MagSafe" loading="lazy" decoding="async"></div>
   </div>
 
   <div class="section-block">
@@ -1898,7 +1925,38 @@
     var key = img.getAttribute("data-layer"), L = LAYERS[key];
     img.style.width = L.w + "%"; img.style.left = L.left + "%"; img.style.top = L.top + "%";
     if(L.h) img.style.height = L.h + "%";
-    img.addEventListener("load", function(){ needsRender = true; kick(); });
+    /* camada só entra em cena depois de carregada de verdade (_ready):
+       imagem quebrada/atrasada nunca desenha ícone, borda ou caixa —
+       no máximo o palco fica no fundo até o arquivo chegar */
+    img._ready = !!(img.complete && img.naturalWidth > 0);
+    img.addEventListener("load", function(){
+      img._ready = img.naturalWidth > 0;
+      if(img._ready) img.style.visibility = "";
+      needsRender = true; kick();
+    });
+    img.addEventListener("error", function(){
+      img._ready = false;
+      if(key === "front"){
+        /* o onerror inline já trocou para o arquivo cheio (fb=1) ou
+           escondeu a camada (fb=2); aqui só registra o estado */
+        if(img.dataset.fb === "2") img.style.visibility = "hidden";
+      } else if(img.getAttribute("srcset") && !img.dataset.fb){
+        /* candidato do srcset falhou: tenta o arquivo cheio do data-src */
+        img.dataset.fb = "1";
+        img.removeAttribute("srcset"); img.removeAttribute("sizes");
+        img.src = img.getAttribute("data-src");
+      } else {
+        img.style.visibility = "hidden";
+      }
+      needsRender = true; kick();
+    });
+    /* frente que já falhou antes deste script rodar (erro perdido):
+       dispara a mesma troca para o arquivo cheio */
+    if(key === "front" && img.complete && !img.naturalWidth && !img.dataset.fb){
+      img.dataset.fb = "1";
+      img.removeAttribute("srcset"); img.removeAttribute("sizes");
+      img.src = "assets/layer-front-ea04f6197b.webp";
+    }
     layerEls[key] = img;
   });
   var LAYER_LOAD_ORDER = ["display","faceid","cameras","board","battery","audio","thermal","chassis"];
@@ -1937,10 +1995,10 @@
   var turnImgEl = document.getElementById("turn-fallback");
   var turnFreezeEl = document.getElementById("turn-freeze");
   var turnEl = turnVideoEl, turnIsImg = false, turnImgPlaying = false, turnFrozen = false;
-  var TURN_WEBP = "assets/turn-anim-dddc8c240b.webp";
-  var TURN_WEBM = "assets/turn-ac997a0a15.webm";
-  var TURN_MP4 = "assets/turn-fallback-02f280f85b.mp4";
-  var TURN_POSTER = "assets/turn-poster-68c98a19ca.webp";
+  var TURN_WEBP = "assets/turn-anim-0fd5558347.webp";
+  var TURN_WEBM = "assets/turn-6576ccc738.webm";
+  var TURN_MP4 = "assets/turn-fallback-8625151558.mp4";
+  var TURN_POSTER = "assets/turn-poster-70f951985c.webp";
   var videoOn = false, videoPreloaded = false;
   /* Só UMA versão do giro é baixada: WebM com alpha onde há suporte,
      WebP animado com alpha onde não há (Safari), MP4 só se o WebP
@@ -2395,6 +2453,12 @@
       "perspective(1500px) rotateY(" + rotY.toFixed(2) + "deg) rotateX(" + rotX.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")");
 
     var innerFadeFinal = 1 - smooth(.35, .65, enterAmt);
+    /* peça interna só aparece com a desmontagem em curso: no hero
+       montado (explodeAmt=0) ela é invisível mesmo já carregada, então
+       atraso/falha da frente nunca expõe o interior do aparelho. A
+       revelação fecha cedo (.10) para o conjunto seguir sólido
+       enquanto a frente sai (.04-.28) */
+    var innerReveal = smooth(.005, .10, explodeAmt);
 
     LAYER_KEYS.forEach(function(key){
       var L = LAYERS[key], img = layerEls[key];
@@ -2423,7 +2487,7 @@
         if(enterAmt > .5) op = Math.max(op, smooth(.5, .95, enterAmt));
         hl = (tF > 0 && tF < 1) ? Math.sin(Math.PI * tF) * .7 : 0;
         bright = 1 + hl * .05;
-        op *= (1 - videoMode);
+        op *= (1 - videoMode) * (img._ready ? 1 : 0);
         setStyle(img, "zIndex", "60");
       } else {
         var i = L.stage;
@@ -2493,7 +2557,7 @@
           op = lerp(preOp, smooth(0, .16, t), opGate);
           if(t > 0 && t < 1) hl += Math.sin(Math.PI * t) * .7;
         }
-        op *= innerFadeFinal * (1 - videoMode);
+        op *= innerFadeFinal * innerReveal * (1 - videoMode) * (img._ready ? 1 : 0);
         bright = 1 + hl * .05;
         sat = 1;
         setStyle(img, "zIndex", String(Math.round(
@@ -2610,6 +2674,20 @@
   function activateLazy(el){
     if(el._lazyDone) return;
     el._lazyDone = true;
+    if(el.tagName === "IMG" && !el._errGuard){
+      el._errGuard = true;
+      el.addEventListener("error", function(){
+        /* candidato do srcset falhou: arquivo cheio; se esse também
+           falhar, some sem ícone de imagem quebrada */
+        if(el.getAttribute("srcset") && !el.dataset.fb){
+          el.dataset.fb = "1";
+          el.removeAttribute("srcset"); el.removeAttribute("sizes");
+          el.src = el.getAttribute("data-src");
+        } else {
+          el.style.visibility = "hidden";
+        }
+      });
+    }
     if(el.getAttribute("data-srcset")){
       el.srcset = el.getAttribute("data-srcset");
       el.sizes = el.getAttribute("data-sizes") || "100vw";
