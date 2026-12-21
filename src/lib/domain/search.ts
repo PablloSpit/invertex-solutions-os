@@ -88,24 +88,24 @@ export const SEARCH_SOURCE_DETAILS: Record<SearchSource, string[]> = {
     "Oferta de otimização do Google Maps e placas NFC somente em São José dos Campos e Jacareí; nas demais cidades, foco em sites.",
   ],
   instagram: [
-    "Perfil comercial ativo nos últimos 7 dias; inativo ou sem data é descartado.",
-    "Prioridade para perfil sem link na bio (sem site) e com contato: telefone, e-mail ou direct aberto.",
-    "Nada de disparo em massa: o contato é manual, pelo canal de origem, em horário comercial.",
+    "Perfil comercial ativo nos últimos 7 dias (post/reel mais recente); inativo ou sem data é descartado.",
+    "Busca por sinônimos do nicho em todas as cidades da região, não só na cidade prioritária; direct/perfil conta como contato.",
+    "Excluído quem tem site, link de agendamento ou wa.me na bio. Nada de disparo em massa: contato manual, pelo canal de origem, em horário comercial.",
   ],
   threads: [
-    "Posts por nicho e cidade, de perfil ativo nos últimos 7 dias.",
-    "Contato pelo Instagram do mesmo usuário (telefone, e-mail ou direct); sem contato, não entra.",
-    "Prioridade para quem não tem site/link na bio.",
+    "Posts por sinônimos do nicho em todas as cidades da região, de perfil ativo nos últimos 7 dias (post mais recente).",
+    "Contato pelo direct/perfil do Threads ou Instagram do mesmo usuário (telefone/e-mail também valem); sem contato, não entra.",
+    "Excluído quem tem site, link de agendamento ou wa.me na bio.",
   ],
   facebook: [
     "Somente páginas e grupos públicos; grupo privado só se já for membro — nunca entrar em grupo nem postar oferta nele.",
-    "Somente postagem do próprio dono falando da loja/produto/serviço nas últimas 48 horas.",
-    "Sem site/link e com contato confirmado; sem DM em massa.",
+    "Somente postagem do próprio dono falando da loja/produto/serviço nas últimas 48 horas, buscando sinônimos do nicho em todas as cidades da região.",
+    "Direct/perfil da página conta como contato; excluído quem tem site, link de agendamento ou wa.me na bio; sem DM em massa.",
   ],
   google: [
-    "Busca web por nicho e região, com filtros de atividade (≤7 dias), contato e duplicidade.",
-    "Prioridade para negócio sem site ou com site fraco/incompleto.",
-    "Resultado sem contato confirmado não entra no lote.",
+    "Busca web por sinônimos do nicho em todas as cidades da região, com atividade ≤7 dias (post/reel mais recente), contato e duplicidade.",
+    "Direct/perfil da rede encontrada conta como contato; cidade comprovada por bio, endereço, DDD ou localização do post.",
+    "Excluído quem tem site, link de agendamento ou wa.me na bio; resultado sem contato confirmado não entra no lote.",
   ],
 };
 
@@ -141,6 +141,210 @@ export const VALE_DO_PARAIBA_CITIES: string[] = [
   "Canas", "Lagoinha", "Lavrinhas", "Natividade da Serra", "Redenção da Serra",
   "São José do Barreiro", "São Luiz do Paraitinga", "Silveiras",
 ];
+
+// ------------------------------------------ estratégia das fontes sociais
+/**
+ * Diagnóstico (21/12/2026): lote só Maps porque nicho com pouca presença
+ * social ativa no Vale (ex.: assistência técnica) era buscado nas fontes
+ * sociais com termo único e preso à cidade prioritária. A estratégia abaixo
+ * vai em `filters.estrategia_busca` de TODA tarefa manual e programada de
+ * instagram/threads/facebook/google (Google Maps fica como está): sinônimos
+ * do nicho, varredura de todas as cidades da região, direct/perfil como
+ * contato válido, cidade comprovada, atividade pelo post/reel mais recente,
+ * exclusões de Pabllo (site, link de agendamento, wa.me na bio) e reposição
+ * até completar a quantidade sem duplicar. Atividade NÃO afrouxa: ≤7 dias,
+ * Facebook ≤48h.
+ */
+export const SOCIAL_SEARCH_SOURCES: SearchSource[] = [
+  "instagram", "threads", "facebook", "google",
+];
+
+export function isSocialSearchSource(source: string): source is SearchSource {
+  return (SOCIAL_SEARCH_SOURCES as string[]).includes(source);
+}
+
+function normalizeSearchTerm(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Grupos de sinônimos: como o comércio se chama na rede, não só o nicho. */
+const NICHE_SYNONYM_GROUPS: { aliases: string[]; terms: string[] }[] = [
+  {
+    aliases: ["assistencia tecnica", "conserto de celular", "manutencao de celular",
+      "troca de tela", "assistencia de celular", "tecnico de celular"],
+    terms: ["assistência técnica", "conserto de celular", "troca de tela",
+      "manutenção de celular", "manutenção de notebook", "conserto de notebook",
+      "troca de bateria", "reparo de celular", "assistência técnica de celular"],
+  },
+  { aliases: ["barbearia"], terms: ["barbearia", "barbeiro", "barber shop", "corte masculino"] },
+  { aliases: ["salao de beleza", "cabeleireiro"], terms: ["salão de beleza", "cabeleireiro", "cabeleireira", "manicure", "esmalteria"] },
+  { aliases: ["restaurante"], terms: ["restaurante", "comida caseira", "marmitex", "marmitaria"] },
+  { aliases: ["pizzaria"], terms: ["pizzaria", "pizza delivery", "delivery de pizza"] },
+  { aliases: ["academia"], terms: ["academia", "musculação", "crossfit", "treinamento funcional", "studio fitness"] },
+  { aliases: ["clinica odontologica", "dentista"], terms: ["clínica odontológica", "dentista", "odontologia", "implante dentário", "ortodontia"] },
+  { aliases: ["pet shop", "petshop"], terms: ["pet shop", "petshop", "banho e tosa"] },
+  { aliases: ["oficina mecanica"], terms: ["oficina mecânica", "mecânica automotiva", "auto center", "troca de óleo"] },
+  { aliases: ["loja de roupas"], terms: ["loja de roupas", "moda feminina", "moda masculina", "boutique"] },
+  { aliases: ["imobiliaria"], terms: ["imobiliária", "corretor de imóveis", "imóveis à venda", "locação de imóveis"] },
+  { aliases: ["clinica de estetica", "estetica"], terms: ["clínica de estética", "esteticista", "harmonização facial", "limpeza de pele"] },
+  { aliases: ["hamburgueria"], terms: ["hamburgueria", "hambúrguer artesanal", "smash burger", "burger"] },
+  { aliases: ["farmacia"], terms: ["farmácia", "drogaria", "farmácia de manipulação"] },
+  { aliases: ["material de construcao"], terms: ["material de construção", "loja de materiais de construção", "depósito de construção", "ferragens"] },
+  { aliases: ["escola de idiomas"], terms: ["escola de idiomas", "curso de inglês", "escola de inglês", "aulas de inglês"] },
+];
+
+/** Sinônimos do nicho (nicho original primeiro, sem repetir). */
+export function nicheSynonyms(niche: string): string[] {
+  const original = niche.trim();
+  const key = normalizeSearchTerm(original);
+  const group = NICHE_SYNONYM_GROUPS
+    .map((g) => ({
+      g,
+      score: Math.max(...g.aliases.map((alias) =>
+        alias === key ? 3 : key.includes(alias) || alias.includes(key) ? 2 : 0)),
+    }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)[0]?.g;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const term of [original, ...(group?.terms ?? [])]) {
+    const termKey = normalizeSearchTerm(term);
+    if (!termKey || seen.has(termKey)) continue;
+    seen.add(termKey);
+    out.push(term);
+  }
+  return out;
+}
+
+export interface SocialSearchStrategyInput {
+  source: string;
+  niche: string;
+  city?: string | null;
+  state?: string | null;
+  /** Cidades da região (programada Vale); sem isto, detecta pelo nome da cidade. */
+  regionCities?: string[] | null;
+  /** Cidade prioritária do dia: começa por ela, mas NÃO para nela. */
+  priorityCity?: string | null;
+  quantity: number;
+}
+
+/**
+ * Monta `filters.estrategia_busca` da fonte social; null para google_maps
+ * e demais fontes (Maps mantém a regra atual, sem estratégia social).
+ */
+export function buildSocialSearchStrategy(input: SocialSearchStrategyInput) {
+  if (!isSocialSearchSource(input.source)) return null;
+  const source = input.source;
+  const niche = input.niche.trim();
+  const terms = nicheSynonyms(niche);
+  const city = (input.city ?? "").trim();
+  const cityKey = normalizeSearchTerm(city);
+  const valeMatch = VALE_DO_PARAIBA_CITIES.find(
+    (c) => normalizeSearchTerm(c) === cityKey);
+  const regionCities = (input.regionCities ?? []).map((c) => c.trim()).filter(Boolean);
+  const isVale = regionCities.length > 1 || Boolean(valeMatch)
+    || cityKey.includes("vale do paraiba");
+  const allCities = regionCities.length > 1
+    ? [...new Set(regionCities)]
+    : isVale ? [...VALE_DO_PARAIBA_CITIES] : [city].filter(Boolean);
+  const priority = (input.priorityCity ?? "").trim()
+    || valeMatch || (isVale ? "São José dos Campos" : city);
+  // Ordem de varredura: prioritária primeiro, depois TODAS as outras.
+  const sweepOrder = [...new Set([priority, ...allCities].filter(Boolean))];
+  const maxDays = source === "facebook" ? 2 : 7;
+  return {
+    versao: 1,
+    fonte: source,
+    nicho_original: niche,
+    termos_busca: terms,
+    sinonimos_nicho: terms.slice(1),
+    gerar_sinonimos_equivalentes: true,
+    regra_termos:
+      "Buscar por TODOS os termos_busca (sinônimos de como o comércio se chama " +
+      "na rede), não só pelo nicho_original; pode gerar sinônimos equivalentes " +
+      "do mesmo segmento sem mudar de nicho. Combinar cada termo com cada " +
+      "cidade da varredura antes de concluir que a fonte não tem lead.",
+    abrangencia: {
+      tipo: sweepOrder.length > 1 ? "regiao" : "cidade",
+      regiao: isVale ? "vale_do_paraiba" : null,
+      cidades: sweepOrder,
+      cidade_prioritaria: priority || null,
+      varrer_todas_as_cidades: true,
+      nao_limitar_a_cidade_prioritaria: true,
+      regra:
+        "Começar pela cidade_prioritaria e varrer TODAS as cidades de " +
+        "abrangencia.cidades (região inteira), distribuindo os leads entre " +
+        "elas; registrar a cidade real comprovada de cada lead. Cidade " +
+        "prioritária é ordem de início, nunca limite da busca.",
+    },
+    contato_valido: {
+      aceita: ["telefone", "e-mail", "direct", "perfil_da_rede"],
+      direct_ou_perfil_conta_como_contato: true,
+      registrar_em: [
+        "otherLinks.perfil_url", "otherLinks.direct_url",
+        "otherLinks.contato_rede", "instagramUrl (Instagram/Threads do mesmo usuário)",
+      ],
+      regra:
+        "Direct aberto ou perfil da rede é contato válido: lead sem telefone/" +
+        "e-mail NÃO é descartado se tiver direct/perfil contactável " +
+        "registrado em otherLinks.perfil_url/direct_url (e instagramUrl " +
+        "quando for Instagram ou o Instagram do mesmo usuário do Threads).",
+    },
+    cidade_comprovacao: {
+      obrigatoria: true,
+      evidencias_aceitas: ["bio", "endereco", "ddd_telefone", "localizacao_do_post"],
+      registrar_em: ["otherLinks.cidade_evidencia", "otherLinks.cidade_evidencia_detalhe"],
+      sem_evidencia_descartar: true,
+      regra:
+        "Cidade só entra comprovada por bio, endereço, DDD do telefone ou " +
+        "localização do post, registrando a evidência em " +
+        "otherLinks.cidade_evidencia (bio|endereco|ddd|localizacao_post). " +
+        "Sem evidência, descarta e repõe. DDD sozinho comprova a região; a " +
+        "cidade específica registrada precisa de bio/endereço/localização " +
+        "compatível — nunca inventar cidade.",
+    },
+    atividade: {
+      max_dias: maxDays,
+      ...(source === "facebook" ? { max_horas: 48 } : {}),
+      referencia: "post_ou_reel_mais_recente",
+      registrar_em: ["lastActivityAt", "otherLinks.atividade_fonte", "otherLinks.atividade_url"],
+      sem_data_descartar: true,
+      nao_afrouxar: true,
+      regra: source === "facebook"
+        ? "Atividade é a postagem do próprio dono nas últimas 48h (sem " +
+          "afrouxar): registrar a data dela em lastActivityAt. Post antigo, " +
+          "de terceiro ou sem data é descartado e reposto."
+        : "Atividade é o post/reel mais recente, há no máximo 7 dias (sem " +
+          "afrouxar): registrar a data dele em lastActivityAt. Perfil sem " +
+          "post/reel datado dentro do prazo é descartado e reposto.",
+    },
+    exclusoes_obrigatorias: [
+      { tipo: "site", regra: "Excluir quem tem site próprio (website ou link de site na bio/perfil)." },
+      { tipo: "link_agendamento", regra: "Excluir quem tem link de agendamento/reserva na bio ou no perfil." },
+      { tipo: "wa_me_na_bio", regra: "Excluir wa.me/api.whatsapp.com na bio (inclusive atrás de link agregador); telefone em texto na bio não é wa.me." },
+    ],
+    reposicao: {
+      completar_quantidade: true,
+      quantidade_alvo: input.quantity,
+      descartado_nao_conta: true,
+      motivos_reposicao: [
+        "duplicado", "ja_existente_no_sistema", "exclusao_obrigatoria",
+        "inativo_ou_sem_data", "sem_contato", "cidade_nao_comprovada",
+      ],
+      sem_duplicar: true,
+      consultar_check_leads_antes_de_devolver: true,
+      regra:
+        "Repor até completar quantidade_alvo: candidato descartado por " +
+        "duplicidade, já existente, exclusão, inatividade, falta de contato " +
+        "ou cidade não comprovada não conta — continuar varrendo os outros " +
+        "termos e cidades. Consultar POST /api/agent/check-leads antes de " +
+        "devolver e nunca devolver repetido (nem dentro da própria lista). " +
+        "Só concluir parcial se esgotar termos × cidades sem completar.",
+    },
+    registrar_origem_em: ["otherLinks.termo_busca", "otherLinks.cidade_busca"],
+  };
+}
 
 /** Sugestão editável de rodízio (um nicho por dia); Pabllo troca na tela. */
 export const DEFAULT_NICHE_ROTATION: string[] = [

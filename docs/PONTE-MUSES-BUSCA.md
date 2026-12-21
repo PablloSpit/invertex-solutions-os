@@ -97,6 +97,36 @@ barra de novo — a camada de dados arquiva duplicados antes e a função
 As tarefas de busca já nascem com `anti_repeticao`,
 `excluir_ja_existentes` e `consultar_chaves_antes_de_devolver` nos filtros.
 
+## Estratégia das fontes sociais (`filters.estrategia_busca`)
+
+Toda tarefa manual e programada de **Instagram, Threads, Facebook e
+Google** nasce com `filters.estrategia_busca` (Google Maps não). Motivo:
+nicho com pouca presença social ativa no Vale (ex.: assistência técnica)
+voltava só do Maps porque a busca social usava termo único e ficava presa
+à cidade prioritária. A Muse executa a estratégia inteira:
+
+- **Sinônimos do nicho** (`termos_busca`): assistência técnica também é
+  conserto de celular, troca de tela, manutenção de celular/notebook etc.
+  Combinar cada termo com cada cidade antes de concluir que não há lead.
+- **Todas as cidades da região** (`abrangencia.cidades`): começar pela
+  `cidade_prioritaria`, mas varrer a região inteira (Vale = 39 cidades),
+  registrando a cidade real de cada lead.
+- **Contato válido inclui direct/perfil da rede**: sem telefone/e-mail,
+  entra com `otherLinks.perfil_url`/`direct_url` (e `instagramUrl` no
+  Instagram/Threads do mesmo usuário). O servidor aceita esse contato na
+  devolução e na aprovação (migration `202612210026`).
+- **Cidade comprovada** por bio, endereço, DDD do telefone ou localização
+  do post (`otherLinks.cidade_evidencia`); sem evidência, descarta. DDD
+  sozinho comprova a região, não inventa cidade específica.
+- **Atividade pelo post/reel mais recente** em `lastActivityAt`, sem
+  afrouxar: **≤7 dias**; **Facebook ≤48h** e só post do próprio dono.
+- **Exclusões de Pabllo**: quem tem site, link de agendamento ou
+  `wa.me` na bio (inclusive atrás de agregador) é excluído.
+- **Reposição sem duplicar**: descartado (duplicado, já existente,
+  exclusão, inativo, sem contato, cidade não comprovada) não conta —
+  continuar varrendo termos × cidades até completar a quantidade, com
+  `check-leads` antes de devolver. Parcial só se esgotar a varredura.
+
 ## Recusas: "cliente não quis"
 
 - Marcar **Não quis** conta recusa (`refusal_count`, visível na tela como

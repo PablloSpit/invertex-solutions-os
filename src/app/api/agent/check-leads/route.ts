@@ -36,6 +36,9 @@ function asIdentity(value: unknown): LeadIdentity {
     instagramUrl: text("instagramUrl") ?? text("instagram_url"),
     website: text("website"),
     externalLeadId: text("externalLeadId") ?? text("external_lead_id"),
+    // Perfil/direct da rede também é chave anti-repetição.
+    otherLinks: (row.otherLinks ?? row.other_links ?? null) as
+      Record<string, unknown> | null,
   };
 }
 

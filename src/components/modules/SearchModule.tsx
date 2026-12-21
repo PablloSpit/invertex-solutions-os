@@ -13,6 +13,7 @@ import {
   pendingBatchCards,
   parseNicheRotation,
   todayInSaoPaulo,
+  valeCityForDate,
   validateScheduledSearch,
   type ScheduledSearch,
 } from "@/lib/domain/search";
@@ -267,6 +268,13 @@ export function SearchModule() {
       niche: nicheForDate(schedule.nicheRotation, schedule.niche, today, schedule.rotationStartDate),
       country: schedule.country ?? "Brasil",
       state: schedule.state ?? "", city: schedule.city ?? "",
+      // Vale inteiro também ao rodar agora: fontes sociais varrem todas as
+      // cidades da região, começando pela prioritária do dia.
+      ...(schedule.region === "vale_do_paraiba" ? {
+        regionCities: schedule.regionCities,
+        priorityCity: valeCityForDate(
+          schedule.regionCities, today, schedule.rotationStartDate),
+      } : {}),
     });
     setBusy(null);
     if (result.error) { setError(result.error); return; }

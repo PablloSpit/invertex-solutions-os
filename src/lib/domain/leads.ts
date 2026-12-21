@@ -10,13 +10,33 @@ export function isBlockedLead(lead: Pick<Lead, "status" | "refusalCount">): bool
     || (lead.refusalCount ?? 0) >= MAX_REFUSALS;
 }
 
+/** Chaves de otherLinks que registram direct/perfil da rede como contato. */
+export const SOCIAL_CONTACT_KEYS = [
+  "perfil_url", "perfilUrl", "direct_url", "directUrl", "contato_rede",
+  "contatoRede", "facebook_url", "threads_url", "profile_url",
+] as const;
+
+/** Direct/perfil da rede registrado em otherLinks (contato válido social). */
+export function socialContactUrl(
+  otherLinks?: Record<string, unknown> | null,
+): string | null {
+  for (const key of SOCIAL_CONTACT_KEYS) {
+    const value = otherLinks?.[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
 /** Elegibilidade antes do lote: atividade ≤7 dias (Facebook ≤48h em search.ts; Google Maps sem exigência de data, decisão de Pabllo em 19/12/2026), contato e não bloqueado. */
 export function leadEligibility(lead: Lead, nowIso: string): Result<Lead> {
   if (isBlockedLead(lead)) {
     return err("Lead na lista Nunca abordar/bloqueado: nunca volta para lote nem reativação.");
   }
-  const hasContact = Boolean(lead.phone || lead.email || lead.instagramUrl);
-  if (!hasContact) return err("Sem telefone, e-mail ou direct confirmado: descartado antes do lote.");
+  const hasContact = Boolean(
+    lead.phone || lead.email || lead.instagramUrl
+    || socialContactUrl(lead.otherLinks),
+  );
+  if (!hasContact) return err("Sem telefone, e-mail ou direct/perfil confirmado: descartado antes do lote.");
   if (lead.source !== "google_maps" && !lead.lastActivityAt) return err("Sem data de última atividade confirmada: descartado antes do lote.");
   if (lead.source !== "google_maps" && lead.lastActivityAt && daysBetween(lead.lastActivityAt, nowIso) > 7) {
     return err("Última atividade há mais de 7 dias: perfil inativo para esta busca.");
@@ -43,6 +63,8 @@ export interface LeadIdentity {
   instagramUrl?: string | null;
   website?: string | null;
   externalLeadId?: string | null;
+  /** Perfil/direct da rede (otherLinks.perfil_url etc.) também identifica. */
+  otherLinks?: Record<string, unknown> | null;
 }
 
 /** Telefone BR normalizado: só DDD+número, sem +55, sem zero de tronco. */
@@ -101,6 +123,15 @@ export function normalizeText(value?: string | null): string | null {
   return text || null;
 }
 
+/** URL de perfil/direct normalizada para identidade (sem protocolo/www). */
+export function normalizeProfileUrl(value?: string | null): string | null {
+  if (!value) return null;
+  const url = value.trim().toLowerCase()
+    .replace(/^https?:\/\//, "").replace(/^www\./, "")
+    .split(/[?#]/)[0].replace(/\/+$/, "");
+  return /^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/.test(url) ? url : null;
+}
+
 /** Chaves de identidade de um lead; bater qualquer uma = já existe. */
 export function leadIdentityKeys(lead: LeadIdentity): string[] {
   const keys: string[] = [];
@@ -117,6 +148,8 @@ export function leadIdentityKeys(lead: LeadIdentity): string[] {
   if (company && city) keys.push(`company:${company}|${city}`);
   const external = lead.externalLeadId?.trim().toLowerCase();
   if (external) keys.push(`external:${external}`);
+  const profile = normalizeProfileUrl(socialContactUrl(lead.otherLinks));
+  if (profile) keys.push(`perfil:${profile}`);
   return keys;
 }
 
