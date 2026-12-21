@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SEARCH_SOURCES } from "../domain/search.ts";
+import { SEARCH_SOURCES, buildSocialSearchStrategy } from "../domain/search.ts";
 import type { BatchStatus, Lead, SearchSource, TaskStatus } from "../domain/types.ts";
 import { mapLeadRow, type LeadRow } from "./repositories.ts";
 import { filterNewLeads, type LeadIdentity } from "../domain/leads.ts";
@@ -71,6 +71,10 @@ export interface CreateSearchInput {
   country: string;
   state?: string;
   city: string;
+  /** Região inteira (ex.: rodar agendamento do Vale agora): fontes sociais
+   *  varrem todas estas cidades, não só a prioritária. */
+  regionCities?: string[];
+  priorityCity?: string;
 }
 
 const NOT_CONFIGURED = "Supabase não conectado neste ambiente: nenhuma busca foi criada nem lida.";
@@ -223,34 +227,45 @@ export async function createSearch(
   if (batchError) return { error: batchError.message };
 
   const unique = [...new Map(input.sources.map((s) => [s.source, s.quantity])).entries()];
-  const rows = unique.map(([source, quantity]) => ({
-    batch_id: batch.id,
-    task_type: "search",
-    source,
-    niche: input.niche.trim(),
-    country: input.country.trim(),
-    state: input.state?.trim() || null,
-    city: input.city.trim(),
-    quantity,
-    filters: {
-      regra: SEARCH_SOURCES.find((s) => s.id === source)?.rule ?? "",
-      atividade_max_dias: source === "google_maps" ? null : source === "facebook" ? 2 : 7,
-      contato_obrigatorio: true,
-      sem_site_ou_sem_link_prioridade: true,
-      deduplicar: true,
-      // Anti-repetição: quem já existe no sistema nunca volta em busca nova,
-      // inclusive bloqueado/nunca abordar/arquivado. A Muse consulta
-      // POST /api/agent/check-leads antes de devolver qualquer lead.
-      anti_repeticao: true,
-      excluir_ja_existentes: true,
-      consultar_chaves_antes_de_devolver: true,
-      aprovacao_manual: true,
-      oferta_maps_nfc_somente: ["São José dos Campos", "Jacareí"],
-    },
-    status: "queued",
-    requested_by: auth.user.id,
-    idempotency_key: `search:${batch.id}:${source}`,
-  }));
+  const rows = unique.map(([source, quantity]) => {
+    // Fontes sociais: sinônimos do nicho, todas as cidades da região,
+    // direct/perfil como contato, cidade comprovada, atividade pelo
+    // post/reel mais recente, exclusões e reposição (≤7 dias; FB 48h).
+    const estrategiaBusca = buildSocialSearchStrategy({
+      source, niche: input.niche, city: input.city, state: input.state,
+      regionCities: input.regionCities, priorityCity: input.priorityCity,
+      quantity,
+    });
+    return {
+      batch_id: batch.id,
+      task_type: "search",
+      source,
+      niche: input.niche.trim(),
+      country: input.country.trim(),
+      state: input.state?.trim() || null,
+      city: input.city.trim(),
+      quantity,
+      filters: {
+        regra: SEARCH_SOURCES.find((s) => s.id === source)?.rule ?? "",
+        atividade_max_dias: source === "google_maps" ? null : source === "facebook" ? 2 : 7,
+        contato_obrigatorio: true,
+        sem_site_ou_sem_link_prioridade: true,
+        deduplicar: true,
+        // Anti-repetição: quem já existe no sistema nunca volta em busca nova,
+        // inclusive bloqueado/nunca abordar/arquivado. A Muse consulta
+        // POST /api/agent/check-leads antes de devolver qualquer lead.
+        anti_repeticao: true,
+        excluir_ja_existentes: true,
+        consultar_chaves_antes_de_devolver: true,
+        aprovacao_manual: true,
+        oferta_maps_nfc_somente: ["São José dos Campos", "Jacareí"],
+        ...(estrategiaBusca ? { estrategia_busca: estrategiaBusca } : {}),
+      },
+      status: "queued",
+      requested_by: auth.user.id,
+      idempotency_key: `search:${batch.id}:${source}`,
+    };
+  });
   const { error: tasksError } = await client.from("search_tasks").insert(rows);
   if (tasksError) {
     await client.from("search_batches").update({ status: "erro" }).eq("id", batch.id);
@@ -471,7 +486,7 @@ export interface ExistingLeadIdentity extends LeadIdentity {
 }
 
 const IDENTITY_COLUMNS =
-  "company_name,city,phone,email,instagram_url,website,external_lead_id,status,search_batch_id";
+  "company_name,city,phone,email,instagram_url,website,external_lead_id,status,search_batch_id,other_links";
 
 /**
  * Identidades de TODOS os leads existentes, qualquer status (inclusive
@@ -488,13 +503,15 @@ export async function fetchExistingLeadIdentities(
       .order("created_at", { ascending: true })
       .range(from, from + pageSize - 1);
     if (error) return { identities: [], error: error.message };
-    const rows = (data ?? []) as unknown as Record<string, string | null>[];
+    const rows = (data ?? []) as unknown as (Record<string, string | null> & {
+      other_links?: Record<string, unknown> | null;
+    })[];
     for (const row of rows) {
       identities.push({
         companyName: row.company_name, city: row.city, phone: row.phone,
         email: row.email, instagramUrl: row.instagram_url, website: row.website,
         externalLeadId: row.external_lead_id, status: row.status ?? "",
-        searchBatchId: row.search_batch_id,
+        searchBatchId: row.search_batch_id, otherLinks: row.other_links ?? null,
       });
     }
     if (rows.length < pageSize) break;
