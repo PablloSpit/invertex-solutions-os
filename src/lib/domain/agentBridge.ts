@@ -1,4 +1,4 @@
-import { filterNewLeads, type LeadIdentity } from "./leads.ts";
+import { filterNewLeads, socialContactUrl, type LeadIdentity } from "./leads.ts";
 
 /**
  * Ponte das Muses — regras puras da chave de agente por pessoa.
@@ -90,10 +90,15 @@ export function validateAgentLead(
   if (!lead.companyName?.trim()) errors.push("empresa obrigatória");
   const hasContact = Boolean(
     lead.phone?.trim() || lead.email?.trim() || lead.instagramUrl?.trim() ||
+    // Fontes sociais: direct/perfil da rede é contato válido
+    // (otherLinks.perfil_url/direct_url), sem exigir telefone/e-mail.
+    (source !== "google_maps" && socialContactUrl(lead.otherLinks)) ||
     // Maps/presencial (Próximo Lead): endereço também é caminho de contato.
     (source === "google_maps" && lead.address?.trim()),
   );
-  if (!hasContact) errors.push("contato obrigatório (telefone, e-mail ou Instagram)");
+  if (!hasContact) {
+    errors.push("contato obrigatório (telefone, e-mail, Instagram ou direct/perfil da rede)");
+  }
   const maxAgeDays = source === "facebook" ? 2 : 7;
   const activity = lead.lastActivityAt ? Date.parse(lead.lastActivityAt) : NaN;
   if (source === "google_maps") {
