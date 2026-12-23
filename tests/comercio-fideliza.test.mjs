@@ -193,3 +193,17 @@ test("fideliza: classe do Wallet recebe marca e locais relevantes", () => {
   assert.match(migration, /hero_image_url/);
   assert.match(migration, /proximity_enabled/);
 });
+
+test("fideliza: classe do Wallet sempre UNDER_REVIEW (criação e sync)", () => {
+  const provider = read("src/lib/server/walletProviders.ts");
+  const start = provider.indexOf("async createProgramClass");
+  const end = provider.indexOf("async issueMemberPass");
+  assert.ok(start >= 0 && end > start);
+  const segment = provider.slice(start, end);
+  // O payload compartilhado (branding) carrega o status válido de gravação;
+  // omitir no PATCH faz o Google recusar o APPROVED atual com 400.
+  assert.match(segment, /const branding[^=]*=\s*\{[^}]*reviewStatus: "UNDER_REVIEW"/s);
+  assert.match(segment, /"PATCH", `\/loyaltyClass\/\$\{encodeURIComponent\(classId\)\}`, branding\)/);
+  assert.match(segment, /"POST", "\/loyaltyClass", \{[^}]*\.\.\.branding/s);
+  assert.doesNotMatch(segment, /reviewStatus: "APPROVED"/);
+});
