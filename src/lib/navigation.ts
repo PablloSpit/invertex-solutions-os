@@ -11,11 +11,15 @@ export type NavIcon =
   | "studio"
   | "projetos"
   | "financeiro"
+  | "comercio-fideliza"
   | "estoque"
   | "usuarios"
   | "configuracoes";
 
-export type NavItem = { href: string; label: string; icon: NavIcon; hint: string; group: string };
+export type NavItem = {
+  href: string; label: string; icon: NavIcon; hint: string; group: string;
+  badge?: string;
+};
 
 /** Ordem oficial: Dashboard 1º, Buscar 2º. */
 export const NAV_ITEMS: NavItem[] = [
@@ -32,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação" },
   { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão" },
+  { href: "/comercio-fideliza", label: "Comércio Fideliza", icon: "comercio-fideliza", hint: "Fidelidade digital", group: "Gestão", badge: "Teste" },
   { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão" },
   { href: "/usuarios", label: "Usuários", icon: "usuarios", hint: "Convites e papéis", group: "Gestão" },
   { href: "/configuracoes", label: "Configurações", icon: "configuracoes", hint: "Integrações", group: "Gestão" },
