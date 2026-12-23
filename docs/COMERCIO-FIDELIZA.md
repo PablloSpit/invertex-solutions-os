@@ -77,6 +77,21 @@ na aba Carteiras. (Retry automático agendado é ponto de extensão futuro.)
 6. Sem credenciais Google, a inscrição mostra
    "Integração Google ainda não configurada" e nenhum cartão é emitido.
 
+## Recuperação do cartão (quem já participa)
+
+Na página pública, quem já tem cadastro preenche o **mesmo nome e
+telefone/e-mail do cadastro** e toca em "Participar ou recuperar meu
+cartão". O servidor confere contato + nome (completo ou primeiro+último,
+sem acento/caixa) e devolve novo link "Adicionar à Carteira do Google"
+do **mesmo cartão** — sem duplicar cliente e sem zerar saldo. Nome que
+não bate recebe erro genérico, sem confirmar cadastro de outra pessoa.
+Se o cartão nunca foi emitido, o QR é rotacionado (o antigo deixa de
+valer) e o cartão é emitido na recuperação; se a integração estiver
+indisponível, o QR do cartão salvo não é invalidado. Toda recuperação
+gera auditoria `member.wallet_recovered` e a rota tem rate limit por IP.
+Limitação conhecida: ainda não há código de verificação por
+WhatsApp/e-mail; a conferência é nome + contato cadastrado.
+
 ## Apple Wallet (pendente intencional)
 
 Falta Apple Developer Program, Pass Type ID, certificado e chave de

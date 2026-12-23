@@ -34,6 +34,29 @@ export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/** Nome comparável: sem acento/caixa, espaços colapsados. */
+export function normalizePersonName(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Recuperação do cartão: o nome informado precisa bater com o cadastro
+ * (nome completo igual, ou primeiro + último nome iguais). Junto do
+ * telefone/e-mail já cadastrado, é a conferência mínima para gerar novo
+ * link de salvamento sem expor dado de outro cliente.
+ */
+export function memberNameMatches(registered: string, informed: string): boolean {
+  const a = normalizePersonName(registered);
+  const b = normalizePersonName(informed);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const pa = a.split(" ");
+  const pb = b.split(" ");
+  return pa.length > 1 && pb.length > 1
+    && pa[0] === pb[0] && pa[pa.length - 1] === pb[pb.length - 1];
+}
+
 export function validateEnrollment(input: {
   name: string; phone?: string; email?: string; consent: boolean;
 }): string | null {

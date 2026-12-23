@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  CONSENT_VERSION, normalizeEmail, normalizePhone, normalizeSlug,
-  validateEnrollment,
+  CONSENT_VERSION, memberNameMatches, normalizeEmail, normalizePhone,
+  normalizeSlug, validateEnrollment,
 } from "@/lib/domain/comercio-fideliza";
 import { extractClientIp } from "@/lib/domain/access-guard";
 import {
@@ -61,6 +61,14 @@ export async function GET(
   });
 }
 
+interface MemberRow {
+  id: string;
+  status: string;
+  customer_name: string;
+  points_balance: number;
+  google_wallet_object_id: string | null;
+}
+
 export async function POST(
   request: Request, { params }: { params: Promise<{ slug: string }> },
 ) {
@@ -86,19 +94,111 @@ export async function POST(
   const { db, merchant, program } = loaded;
   const phone = normalizePhone(body.phone ?? "") || null;
   const email = normalizeEmail(body.email ?? "") || null;
+  const informedName = (body.name as string).trim();
 
-  // Mesmo contato no mesmo programa não duplica cadastro.
-  let existingQuery = db.from("loyalty_members")
-    .select("id,status").eq("merchant_id", merchant.id).eq("program_id", program.id);
-  existingQuery = phone
-    ? existingQuery.eq("customer_phone", phone)
-    : existingQuery.eq("customer_email", email as string);
-  const { data: existing } = await existingQuery.maybeSingle();
-  if (existing) {
+  // Mesmo contato no mesmo programa não duplica cadastro: vira recuperação
+  // do cartão existente (novo link de salvamento, saldo preservado).
+  const memberSelect = "id,status,customer_name,points_balance,google_wallet_object_id";
+  const findBy = async (column: "customer_phone" | "customer_email", value: string) => {
+    const { data } = await db.from("loyalty_members").select(memberSelect)
+      .eq("merchant_id", merchant.id).eq("program_id", program.id)
+      .eq(column, value).maybeSingle();
+    return data as MemberRow | null;
+  };
+  const byPhone = phone ? await findBy("customer_phone", phone) : null;
+  const byEmail = email ? await findBy("customer_email", email) : null;
+  if (byPhone && byEmail && byPhone.id !== byEmail.id) {
     return NextResponse.json({
       ok: false,
-      error: "Este contato já participa do programa. Peça ajuda no caixa para recuperar seu cartão.",
-    }, { status: 409 });
+      error: "Confira o nome e o contato informados e tente de novo.",
+    }, { status: 400 });
+  }
+  const existing = byPhone ?? byEmail;
+
+  const provider = new GoogleWalletProvider();
+  const config = provider.validateConfiguration();
+  const walletReady = config.configured && config.enabled
+    && Boolean(program.google_wallet_class_id);
+
+  if (existing) {
+    // Conferência mínima: contato cadastrado + nome igual ao cadastro.
+    // Nome que não bate não confirma nem nega cadastro existente.
+    if (!memberNameMatches(existing.customer_name, informedName)) {
+      return NextResponse.json({
+        ok: false,
+        error: "Confira o nome e o contato informados e tente de novo. "
+          + "Use o mesmo nome e telefone/e-mail do cadastro.",
+      }, { status: 400 });
+    }
+    if (existing.status !== "active") {
+      return NextResponse.json({
+        ok: false,
+        error: "Este cadastro não está ativo. Peça ajuda no caixa.",
+      }, { status: 403 });
+    }
+
+    let saveUrl: string | null = null;
+    let walletStatus = "nao_configurado";
+    let qrToken: string | null = null;
+
+    if (existing.google_wallet_object_id && walletReady) {
+      // Cartão já emitido: só gera novo link de salvamento do mesmo cartão
+      // (mesmo QR, mesmo saldo) e sincroniza o saldo exibido.
+      await provider.updateMemberPass(
+        existing.google_wallet_object_id, existing.points_balance);
+      const save = await provider.buildSaveUrl(existing.google_wallet_object_id);
+      if (save.ok && save.saveUrl) {
+        saveUrl = save.saveUrl;
+        walletStatus = "emitido";
+      } else {
+        walletStatus = "pendente";
+      }
+    } else if (!existing.google_wallet_object_id) {
+      // Nunca emitiu cartão: rotaciona o QR (o antigo deixa de valer) e
+      // emite agora, se a integração estiver pronta; sem integração, o
+      // cliente recebe o QR novo para usar no caixa.
+      qrToken = newOpaqueToken();
+      await db.from("loyalty_members")
+        .update({ wallet_qr_token_hash: tokenHash(qrToken) })
+        .eq("id", existing.id);
+      if (walletReady) {
+        const issued = await provider.issueMemberPass({
+          classId: program.google_wallet_class_id as string,
+          objectSuffix: `member-${existing.id.replace(/-/g, "")}`,
+          customerName: existing.customer_name,
+          pointsBalance: existing.points_balance,
+          qrToken,
+        });
+        await db.from("wallet_sync_logs").insert({
+          merchant_id: merchant.id, member_id: existing.id, provider: "google",
+          operation: "issue", status: issued.ok ? "success" : "pending",
+          error_message: issued.ok ? null : issued.error.slice(0, 500),
+        });
+        if (issued.ok && issued.id) {
+          saveUrl = issued.saveUrl ?? null;
+          walletStatus = "emitido";
+          await db.from("loyalty_members")
+            .update({ google_wallet_object_id: issued.id }).eq("id", existing.id);
+        } else {
+          walletStatus = "pendente";
+        }
+      }
+    } else {
+      // Cartão emitido, mas integração indisponível agora: não rotaciona o
+      // QR (invalidaria o cartão salvo) e explica sem expor detalhe técnico.
+      walletStatus = "pendente";
+    }
+
+    await audit(merchant.id, null, "member.wallet_recovered", "loyalty_member", existing.id);
+    return NextResponse.json({
+      ok: true,
+      recovered: true,
+      customerName: existing.customer_name,
+      pointsBalance: existing.points_balance,
+      qrToken,
+      walletStatus,
+      saveUrl,
+    });
   }
 
   const publicToken = newOpaqueToken();
@@ -106,7 +206,7 @@ export async function POST(
   const { data: member, error } = await db.from("loyalty_members").insert({
     merchant_id: merchant.id,
     program_id: program.id,
-    customer_name: (body.name as string).trim(),
+    customer_name: informedName,
     customer_phone: phone,
     customer_email: email,
     consent_accepted_at: new Date().toISOString(),
@@ -123,13 +223,11 @@ export async function POST(
   // Google Wallet: só emite com credencial válida e classe criada.
   let saveUrl: string | null = null;
   let walletStatus = "nao_configurado";
-  const provider = new GoogleWalletProvider();
-  const config = provider.validateConfiguration();
-  if (config.configured && config.enabled && program.google_wallet_class_id) {
+  if (walletReady) {
     const issued = await provider.issueMemberPass({
-      classId: program.google_wallet_class_id,
+      classId: program.google_wallet_class_id as string,
       objectSuffix: `member-${member.id.replace(/-/g, "")}`,
-      customerName: (body.name as string).trim(),
+      customerName: informedName,
       pointsBalance: 0,
       qrToken,
     });
@@ -150,7 +248,8 @@ export async function POST(
 
   return NextResponse.json({
     ok: true,
-    customerName: (body.name as string).trim(),
+    recovered: false,
+    customerName: informedName,
     pointsBalance: 0,
     // Token puro aparece só nesta resposta (QR individual do cliente).
     qrToken,
