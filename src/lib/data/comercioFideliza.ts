@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  brandImagePath, validateBrandImageFile, type BrandImageKind,
+} from "@/lib/domain/comercio-fideliza";
 import { createClient } from "@/lib/supabase/client";
 
 /** Dados do Comércio Fideliza via Supabase real com RLS por tenant. */
@@ -26,7 +29,7 @@ export interface MemberRow {
   id: string; merchant_id: string; program_id: string; customer_name: string;
   customer_phone: string | null; customer_email: string | null; status: string;
   points_balance: number; google_wallet_object_id: string | null;
-  enrolled_at: string;
+  enrolled_at: string; deleted_at?: string | null;
 }
 export interface TransactionRow {
   id: string; merchant_id: string; member_id: string; type: string;
@@ -69,7 +72,7 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
       client.from("merchant_locations").select("*").limit(500),
       client.from("loyalty_programs").select("*").order("created_at").limit(500),
       client.from("loyalty_members")
-        .select("id,merchant_id,program_id,customer_name,customer_phone,customer_email,status,points_balance,google_wallet_object_id,enrolled_at")
+        .select("id,merchant_id,program_id,customer_name,customer_phone,customer_email,status,points_balance,google_wallet_object_id,enrolled_at,deleted_at")
         .order("enrolled_at", { ascending: false }).limit(1000),
       client.from("loyalty_transactions").select("*")
         .order("created_at", { ascending: false }).limit(1000),
@@ -81,6 +84,11 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
       client.from("profiles").select("id,full_name,email,role")
         .eq("status", "active").order("email").limit(200),
     ]);
+    if (tables[3].error && /deleted_at/.test(tables[3].error.message)) {
+      tables[3] = await client.from("loyalty_members")
+        .select("id,merchant_id,program_id,customer_name,customer_phone,customer_email,status,points_balance,google_wallet_object_id,enrolled_at")
+        .order("enrolled_at", { ascending: false }).limit(1000) as never;
+    }
     const failed = tables.find((t) => t.error);
     if (failed?.error) {
       return { data: EMPTY, configured: true, error: failed.error.message };
@@ -97,7 +105,7 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
         merchants: (tables[0].data ?? []) as MerchantRow[],
         locations: (tables[1].data ?? []) as LocationRow[],
         programs: (tables[2].data ?? []) as ProgramRow[],
-        members: (tables[3].data ?? []) as MemberRow[],
+        members: ((tables[3].data ?? []) as MemberRow[]).filter((m) => !m.deleted_at),
         transactions: (tables[4].data ?? []) as TransactionRow[],
         merchantUsers: (tables[5].data ?? []) as MerchantUserRow[],
         walletLogs: (tables[6].data ?? []) as WalletLogRow[],
@@ -137,6 +145,29 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
       write((db) => id
         ? db.from("loyalty_programs").update(input).eq("id", id)
         : db.from("loyalty_programs").insert(input)),
+    /** Upload da imagem da marca para o bucket público (RLS: só dono/super). */
+    uploadBrandImage: async (
+      merchantId: string, kind: BrandImageKind, file: File,
+      dimensions?: { width: number; height: number },
+    ): Promise<{ url?: string; error?: string; warning?: string | null }> => {
+      if (!client) return { error: "Conexão não configurada neste ambiente." };
+      const check = validateBrandImageFile(kind, {
+        type: file.type, size: file.size,
+        width: dimensions?.width, height: dimensions?.height,
+      });
+      if (check.error) return { error: check.error };
+      const path = brandImagePath(merchantId, kind, file.type, crypto.randomUUID());
+      if (!path) return { error: "Não foi possível preparar o envio da imagem." };
+      const { error } = await client.storage.from("fideliza-brand")
+        .upload(path, file, { contentType: file.type, upsert: false });
+      if (error) {
+        return { error: /bucket|not found/i.test(error.message)
+          ? "Envio de imagem ainda não ativado no servidor. Cole a URL da imagem por enquanto."
+          : "Não foi possível enviar a imagem. Tente de novo." };
+      }
+      const { data } = client.storage.from("fideliza-brand").getPublicUrl(path);
+      return { url: data.publicUrl, warning: check.warning };
+    },
     setMemberStatus: (id: string, status: string) =>
       write((db) => db.from("loyalty_members").update({ status }).eq("id", id)),
     addMerchantUser: (merchantId: string, profileId: string, role: string) =>

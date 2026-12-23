@@ -205,7 +205,58 @@ export function normalizeBrandColor(value: string): string | null {
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null;
 }
 
-/** Logo/hero: só URL pública https (sem upload na stack atual). */
+export type BrandImageKind = "logo" | "hero";
+export const BRAND_IMAGE_SPECS: Record<BrandImageKind, {
+  width: number; height: number; maxBytes: number; label: string; hint: string;
+}> = {
+  logo: { width: 660, height: 660, maxBytes: 2 * 1024 * 1024, label: "Logo",
+    hint: "660×660 px (quadrado, margem de 15% nas bordas) · PNG, JPG ou WebP · até 2 MB" },
+  hero: { width: 1032, height: 336, maxBytes: 2 * 1024 * 1024, label: "Faixa de imagem da marca",
+    hint: "1032×336 px (faixa larga) · PNG, JPG ou WebP · até 2 MB" },
+};
+export const BRAND_IMAGE_TYPES: Record<string, string> = {
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
+};
+
+/** Valida arquivo de imagem da marca; proporção fora do ideal vira aviso, não bloqueio. */
+export function validateBrandImageFile(
+  kind: BrandImageKind,
+  file: { type: string; size: number; width?: number; height?: number },
+): { error: string | null; warning: string | null } {
+  const spec = BRAND_IMAGE_SPECS[kind];
+  if (!BRAND_IMAGE_TYPES[file.type]) {
+    return { error: `${spec.label}: envie PNG, JPG ou WebP.`, warning: null };
+  }
+  if (!file.size || file.size > spec.maxBytes) {
+    return { error: `${spec.label}: arquivo de até 2 MB.`, warning: null };
+  }
+  let warning: string | null = null;
+  if (file.width && file.height) {
+    const ratio = file.width / file.height;
+    const ideal = spec.width / spec.height;
+    if (Math.abs(ratio - ideal) / ideal > 0.25) {
+      warning = `${spec.label}: a imagem tem ${file.width}×${file.height} px e o recomendado é `
+        + `${spec.width}×${spec.height} px. Ela pode ser cortada no cartão.`;
+    } else if (file.width < spec.width / 2 || file.height < spec.height / 2) {
+      warning = `${spec.label}: imagem pequena (${file.width}×${file.height} px); `
+        + `o recomendado é ${spec.width}×${spec.height} px para não ficar borrada.`;
+    }
+  }
+  return { error: null, warning };
+}
+
+/** Caminho seguro no storage: só id do comércio + tipo + aleatório, sem dado pessoal. */
+export function brandImagePath(
+  merchantId: string, kind: BrandImageKind, contentType: string, random: string,
+): string | null {
+  const ext = BRAND_IMAGE_TYPES[contentType];
+  if (!ext || !/^[0-9a-f-]{36}$/i.test(merchantId)) return null;
+  const safe = random.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40);
+  if (!safe) return null;
+  return `${merchantId}/${kind}-${safe}.${ext}`;
+}
+
+/** Logo/hero por URL: só URL pública https. */
 export function validateBrandImageUrl(value: string, label: string): string | null {
   const v = value.trim();
   if (!v) return null;

@@ -116,12 +116,20 @@ export async function POST(
 
   // Mesmo contato no mesmo programa não duplica cadastro: vira recuperação
   // do cartão existente (novo link de salvamento, saldo preservado).
-  const memberSelect = "id,status,customer_name,points_balance,google_wallet_object_id";
+  const memberSelect = "id,status,customer_name,points_balance,google_wallet_object_id,deleted_at";
   const findBy = async (column: "customer_phone" | "customer_email", value: string) => {
-    const { data } = await db.from("loyalty_members").select(memberSelect)
+    let result = await db.from("loyalty_members").select(memberSelect)
       .eq("merchant_id", merchant.id).eq("program_id", program.id)
-      .eq(column, value).maybeSingle();
-    return data as MemberRow | null;
+      .eq(column, value).order("enrolled_at", { ascending: false }).limit(1);
+    if (result.error) {
+      result = await db.from("loyalty_members")
+        .select("id,status,customer_name,points_balance,google_wallet_object_id")
+        .eq("merchant_id", merchant.id).eq("program_id", program.id)
+        .eq(column, value).order("enrolled_at", { ascending: false }).limit(1) as never;
+    }
+    const row = (result.data?.[0] ?? null) as (MemberRow & { deleted_at?: string | null }) | null;
+    // Cliente apagado não é recuperado: pode se inscrever de novo.
+    return row && !row.deleted_at ? row : null;
   };
   const byPhone = phone ? await findBy("customer_phone", phone) : null;
   const byEmail = email ? await findBy("customer_email", email) : null;

@@ -241,7 +241,7 @@ export function LowTicketModule() {
                     {idea.isFavorite ? "★ Favorita" : "☆ Favoritar ideia"}
                   </button>
                 </div>
-              )) : <p className="empty-line">Nenhuma ideia salva para esta oferta ainda.</p>}
+              )) : <p className="note">Nenhuma ideia salva para esta oferta ainda.</p>}
               {checklistBlock({ offerId: offer.id }, checklist.byOffer[offer.id] ?? [], `offer-${offer.id}`)}
               <button type="button" className="btn btn-secondary btn-sm" disabled={busy === `gen-${offer.id}`}
                 onClick={() => void run(async () => {
@@ -379,7 +379,7 @@ export function LowTicketModule() {
                   </button>
                 </span>
               </div>
-            )) : <p className="empty-line">Nenhuma espionagem programada ainda.</p>}
+            )) : <p className="note">Nenhuma espionagem programada ainda.</p>}
           </div>
         </>
       ) : null}
@@ -412,7 +412,7 @@ export function LowTicketModule() {
               ))}
             </div>
             </>
-          ) : <p className="empty-line">Nenhum nicho ainda — espione as primeiras ofertas na aba Buscar.</p>}
+          ) : <p className="note">Nenhum nicho ainda — espione as primeiras ofertas na aba Buscar.</p>}
         </div>
       ) : null}
 
@@ -464,7 +464,7 @@ export function LowTicketModule() {
               </span>
               {checklistBlock({ ideaId: idea.id }, checklist.byIdea[idea.id] ?? [], `idea-${idea.id}`)}
             </div>
-          )) : <p className="empty-line">Nenhuma ideia ainda — abra uma oferta e gere ideias.</p>}
+          )) : <p className="note">Nenhuma ideia ainda — abra uma oferta e gere ideias.</p>}
         </div>
       ) : null}
 
@@ -582,7 +582,7 @@ export function LowTicketModule() {
                 </article>
               ))}
             </div>
-          ) : <p className="empty-line">Nada no swipe com esse gancho ainda.</p>}
+          ) : <p className="note">Nada no swipe com esse gancho ainda.</p>}
         </>
       ) : null}
 
@@ -604,12 +604,12 @@ export function LowTicketModule() {
                 onClick={() => setNicheFilter("")}>Nicho: {nicheFilter} ✕</button>
             ) : null}
           </div>
-          {loading ? <p className="empty-line">Carregando ofertas…</p>
+          {loading ? <p className="note">Carregando ofertas…</p>
             : visible.length ? (
               <div className="lt-grid">{visible.map(offerCard)}</div>
             ) : (
               <div className="empty-state">
-                <div className="empty-line" aria-hidden="true" />
+                <div className="note" aria-hidden="true" />
                 <h2>{data.offers.length ? "Nenhuma oferta com esses filtros" : "Nenhuma oferta espionada ainda"}</h2>
                 <p>{data.offers.length
                   ? "Ajuste a busca ou limpe os filtros para ver as ofertas salvas."

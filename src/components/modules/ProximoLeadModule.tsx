@@ -475,7 +475,7 @@ export function ProximoLeadModule() {
             {savedDestinations.map((saved) => {
               const selected = destination?.label === saved.label && !editingDestId;
               return (
-                <span key={saved.id} role="listitem" style={{ textAlign: "center", flex: "0 0 auto", width: 76 }}>
+                <span key={saved.id} role="listitem" style={{ textAlign: "center", flex: "0 0 auto", width: 118 }}>
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -484,7 +484,7 @@ export function ProximoLeadModule() {
                     style={{
                       width: 60, height: 60, borderRadius: "50%", cursor: "pointer",
                       border: selected ? "3px solid var(--blue)" : "2px solid var(--border-strong)",
-                      background: selected ? "var(--blue-soft)" : "#fff",
+                      background: selected ? "var(--blue-soft)" : "var(--surface)",
                       color: "var(--navy)", display: "inline-flex",
                       alignItems: "center", justifyContent: "center",
                     }}
@@ -556,7 +556,7 @@ export function ProximoLeadModule() {
                 style={{
                   width: 48, height: 48, borderRadius: "50%", cursor: "pointer",
                   border: destIcon === icon ? "3px solid var(--blue)" : "2px solid var(--border-strong)",
-                  background: destIcon === icon ? "var(--blue-soft)" : "#fff",
+                  background: destIcon === icon ? "var(--blue-soft)" : "var(--surface)",
                   color: "var(--navy)", display: "inline-flex",
                   alignItems: "center", justifyContent: "center",
                 }}

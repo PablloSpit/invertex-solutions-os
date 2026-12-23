@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_BRAND_COLOR, canRedeem, enrollmentUrl, loyaltyCan, memberQrPayload,
-  normalizeBrandColor, normalizeSlug, parseCoordinate, relevantLocations,
-  validateBranding, validateProgram, validateSlug, type LoyaltyRole,
+  BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, canRedeem, enrollmentUrl, loyaltyCan,
+  memberQrPayload, normalizeBrandColor, normalizeSlug, parseCoordinate,
+  relevantLocations, validateBranding, validateProgram, validateSlug,
+  type BrandImageKind, type LoyaltyRole,
 } from "@/lib/domain/comercio-fideliza";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
@@ -207,10 +208,48 @@ export function ComercioFidelizaModule() {
     }
   }
 
+  const [brandWarning, setBrandWarning] = useState<string | null>(null);
+  async function uploadBrand(kind: BrandImageKind, file: File | undefined) {
+    if (!merchant || !file) return;
+    setBusy(true); setError(null); setMessage(null); setBrandWarning(null);
+    const dimensions = await new Promise<{ width: number; height: number } | undefined>(
+      (resolve) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(undefined); };
+        img.src = url;
+      });
+    const result = await db.uploadBrandImage(merchant.id, kind, file, dimensions);
+    setBusy(false);
+    if (result.error || !result.url) { setError(result.error ?? "Não foi possível enviar a imagem."); return; }
+    setBrand((b) => kind === "logo" ? { ...b, logoUrl: result.url as string }
+      : { ...b, heroImageUrl: result.url as string });
+    setBrandWarning(result.warning ?? null);
+    setMessage("Imagem enviada. Confira a prévia e salve para sincronizar o cartão.");
+  }
+
   // --- clientes
   const [memberSearch, setMemberSearch] = useState("");
   const [selectedMember, setSelectedMember] = useState<MemberRow | null>(null);
   const [regeneratedToken, setRegeneratedToken] = useState<string | null>(null);
+  const [deletingMember, setDeletingMember] = useState<MemberRow | null>(null);
+  async function deleteMember(member: MemberRow) {
+    setBusy(true); setError(null); setMessage(null);
+    const response = await fetch(
+      `/api/comercio-fideliza/members/${member.id}/delete`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirmName: member.customer_name }),
+      }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!payload?.ok) { setError(payload?.error ?? "Não foi possível apagar o cliente."); return; }
+    setDeletingMember(null);
+    setSelectedMember(null);
+    setMessage(`Cliente ${member.customer_name} apagado.`);
+    state.reload();
+  }
   const visibleMembers = members.filter((m) =>
     `${m.customer_name} ${m.customer_phone ?? ""} ${m.customer_email ?? ""}`
       .toLowerCase().includes(memberSearch.trim().toLowerCase()));
@@ -399,12 +438,10 @@ export function ComercioFidelizaModule() {
                 <label className="field">Endereço público (slug)
                   <input value={newSlug} onChange={(e) => setNewSlug(e.target.value)}
                     placeholder={normalizeSlug(newName) || "padaria-teste"} /></label>
-                <label className="field">
-                  <span>
-                    <input type="checkbox" checked={newIsTest}
-                      onChange={(e) => setNewIsTest(e.target.checked)} />{" "}
-                    Comércio fictício de teste
-                  </span>
+                <label className="check-row">
+                  <input type="checkbox" checked={newIsTest}
+                    onChange={(e) => setNewIsTest(e.target.checked)} />
+                  <span>Comércio fictício de teste</span>
                 </label>
               </div>
               <button type="button" className="btn btn-secondary" disabled={busy}
@@ -572,88 +609,106 @@ export function ComercioFidelizaModule() {
                   {!canConfigure && (
                     <p className="alert alert-warn">Atendente não altera a personalização.</p>
                   )}
-                  <div className="form-grid">
-                    <label className="field">Logo do comércio (URL https pública)
-                      <input value={brand.logoUrl} disabled={!canConfigure}
-                        placeholder="https://…/logo.png"
-                        onChange={(e) => setBrand({ ...brand, logoUrl: e.target.value })} /></label>
-                    <label className="field">Faixa de imagem da marca (URL https pública)
-                      <input value={brand.heroImageUrl} disabled={!canConfigure}
-                        placeholder="https://…/faixa.jpg (larga, ex.: 1032×336)"
-                        onChange={(e) => setBrand({ ...brand, heroImageUrl: e.target.value })} /></label>
-                    <label className="field">Cor de fundo do cartão
-                      <input type="color" value={normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR}
-                        disabled={!canConfigure}
-                        onChange={(e) => setBrand({ ...brand, brandColor: e.target.value.toUpperCase() })} /></label>
-                    <label className="field">Cor (código)
-                      <input value={brand.brandColor} disabled={!canConfigure}
-                        placeholder="#0A1628"
-                        onChange={(e) => setBrand({ ...brand, brandColor: e.target.value })} /></label>
+                  <div className="fid-brand-fields">
+                    {(["logo", "hero"] as BrandImageKind[]).map((kind) => {
+                      const spec = BRAND_IMAGE_SPECS[kind];
+                      const value = kind === "logo" ? brand.logoUrl : brand.heroImageUrl;
+                      return (
+                        <div key={kind} className="fid-brand-field">
+                          <span className="fid-brand-label">{spec.label}</span>
+                          <span className="fid-brand-hint">Tamanho: {spec.hint}</span>
+                          {value.trim() && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={value.trim()} alt=""
+                              className={kind === "logo" ? "fid-brand-thumb-logo" : "fid-brand-thumb-hero"} />
+                          )}
+                          {canConfigure && (
+                            <label className="btn btn-ghost fid-upload">
+                              {busy ? "Enviando…" : "Selecionar imagem do aparelho"}
+                              <input type="file" accept="image/png,image/jpeg,image/webp"
+                                disabled={busy} className="fid-file-input"
+                                onChange={(e) => {
+                                  void uploadBrand(kind, e.target.files?.[0]);
+                                  e.target.value = "";
+                                }} />
+                            </label>
+                          )}
+                          <label className="field">Ou cole o endereço (URL https)
+                            <input value={value} disabled={!canConfigure}
+                              placeholder={kind === "logo" ? "https://…/logo.png" : "https://…/faixa.jpg"}
+                              onChange={(e) => setBrand(kind === "logo"
+                                ? { ...brand, logoUrl: e.target.value }
+                                : { ...brand, heroImageUrl: e.target.value })} /></label>
+                        </div>
+                      );
+                    })}
+                    <div className="fid-brand-field">
+                      <span className="fid-brand-label">Cor de fundo do cartão</span>
+                      <span className="fid-brand-hint">Toque na cor ou digite o código.</span>
+                      <div className="fid-color-row">
+                        <input type="color" aria-label="Escolher cor de fundo"
+                          value={normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR}
+                          disabled={!canConfigure}
+                          onChange={(e) => setBrand({ ...brand, brandColor: e.target.value.toUpperCase() })} />
+                        <input value={brand.brandColor} disabled={!canConfigure}
+                          aria-label="Código da cor" placeholder="#0A1628"
+                          onChange={(e) => setBrand({ ...brand, brandColor: e.target.value })} />
+                      </div>
+                    </div>
                   </div>
-                  <p className="note">
-                    Sem upload nesta fase: hospede a imagem em endereço público
-                    https e cole a URL. Logo quadrado com fundo transparente e
-                    faixa larga funcionam melhor.
-                  </p>
+                  {brandWarning && <p className="alert alert-warn" role="status">{brandWarning}</p>}
 
                   <h3>Pré-visualização</h3>
-                  <div aria-label="Prévia do cartão na Carteira do Google"
-                    style={{
-                      maxWidth: 360, borderRadius: 18, overflow: "hidden",
-                      color: "#fff", padding: 18,
-                      background: normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR,
-                    }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div className="fid-pass" aria-label="Prévia do cartão na Carteira do Google"
+                    style={{ background: normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR }}>
+                    <div className="fid-pass-head">
                       {brand.logoUrl.trim() ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={brand.logoUrl.trim()} alt=""
-                          style={{ width: 40, height: 40, objectFit: "contain", borderRadius: 8 }} />
+                        <span className="fid-pass-logo">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={brand.logoUrl.trim()} alt="" />
+                        </span>
                       ) : (
-                        <span style={{
-                          width: 40, height: 40, borderRadius: 8, display: "grid",
-                          placeItems: "center", background: "rgba(255,255,255,.18)",
-                          fontWeight: 700,
-                        }}>{merchant.display_name.slice(0, 1)}</span>
+                        <span className="fid-pass-logo fid-pass-logo-fallback">
+                          {merchant.display_name.slice(0, 1)}
+                        </span>
                       )}
-                      <div>
-                        <div style={{ fontSize: 13, opacity: 0.85 }}>{merchant.display_name}</div>
-                        <div style={{ fontWeight: 700 }}>{program?.name ?? "Programa de fidelidade"}</div>
+                      <div className="fid-pass-titles">
+                        <span>{merchant.display_name}</span>
+                        <strong>{program?.name ?? "Programa de fidelidade"}</strong>
                       </div>
                     </div>
                     {brand.heroImageUrl.trim() && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={brand.heroImageUrl.trim()} alt=""
-                        style={{
-                          width: "100%", aspectRatio: "1032/336", objectFit: "cover",
-                          borderRadius: 10, marginTop: 14, display: "block",
-                        }} />
+                      <span className="fid-pass-hero">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={brand.heroImageUrl.trim()} alt="" />
+                      </span>
                     )}
-                    <div style={{ marginTop: 14, fontSize: 13, opacity: 0.85 }}>Pontos</div>
-                    <div style={{ fontSize: 26, fontWeight: 800 }}>0</div>
-                    <div style={{
-                      marginTop: 12, background: "#fff", borderRadius: 10,
-                      padding: 10, width: 108,
-                    }}>
-                      <QrImage text={publicUrl} label="QR ilustrativo da prévia" size={88} />
+                    <div className="fid-pass-foot">
+                      <div>
+                        <span>Pontos</span>
+                        <strong>0</strong>
+                      </div>
+                      <div className="fid-pass-qr">
+                        <QrImage text={publicUrl} label="QR ilustrativo da prévia" size={76} />
+                      </div>
                     </div>
                   </div>
+                  <p className="note">
+                    Prévia do layout da Carteira do Google. Imagem fora do
+                    tamanho recomendado pode ser cortada pelo Google.
+                  </p>
 
                   <h3>Notificação por proximidade</h3>
                   <p className="note">
-                    Com as coordenadas da unidade cadastradas, o celular do
-                    cliente mostra o cartão quando ele está perto do comércio.
-                    A precisão depende do GPS do aparelho (não é exata) e quem
-                    é avisado é o cliente — o restaurante não é notificado nem
-                    rastreia ninguém. Quando o cliente pontua ou resgata no
-                    caixa, a movimentação aparece na aba Operações.
+                    O celular do cliente mostra o cartão quando ele está
+                    perto do comércio. A precisão depende do GPS e quem é
+                    avisado é o cliente — o restaurante não é notificado.
                   </p>
-                  <label className="field">
-                    <span>
-                      <input type="checkbox" checked={brand.proximityEnabled}
-                        disabled={!canConfigure}
-                        onChange={(e) => setBrand({ ...brand, proximityEnabled: e.target.checked })} />{" "}
-                      Avisar o cliente quando estiver perto do comércio
-                    </span>
+                  <label className="check-row">
+                    <input type="checkbox" checked={brand.proximityEnabled}
+                      disabled={!canConfigure}
+                      onChange={(e) => setBrand({ ...brand, proximityEnabled: e.target.checked })} />
+                    <span>Avisar o cliente quando estiver perto do comércio</span>
                   </label>
                   <p className="note">
                     {relevantLocations(locations, brand.proximityEnabled).length} local(is)
@@ -665,28 +720,30 @@ export function ComercioFidelizaModule() {
                       latitude e longitude da loja.
                     </p>
                   ) : locations.map((l) => (
-                    <div key={l.id} className="form-grid">
+                    <div key={l.id} className="fid-location">
                       <p className="note">
-                        {l.name}{l.city ? ` — ${l.city}/${l.state ?? ""}` : ""}
+                        <strong>{l.name}</strong>{l.city ? ` — ${l.city}/${l.state ?? ""}` : ""}
                         {l.latitude != null && l.longitude != null
                           ? ` · ${l.latitude}, ${l.longitude}` : " · sem coordenadas"}
                       </p>
-                      <label className="field">Latitude
-                        <input inputMode="decimal" disabled={!canConfigure}
-                          value={locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? "")}
-                          placeholder="Ex.: -23.2237"
-                          onChange={(e) => setLocCoords({
-                            ...locCoords,
-                            [l.id]: { lat: e.target.value, lng: locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "") },
-                          })} /></label>
-                      <label className="field">Longitude
-                        <input inputMode="decimal" disabled={!canConfigure}
-                          value={locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "")}
-                          placeholder="Ex.: -45.9009"
-                          onChange={(e) => setLocCoords({
-                            ...locCoords,
-                            [l.id]: { lat: locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? ""), lng: e.target.value },
-                          })} /></label>
+                      <div className="form-grid">
+                        <label className="field">Latitude
+                          <input inputMode="decimal" disabled={!canConfigure}
+                            value={locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? "")}
+                            placeholder="Ex.: -23.2237"
+                            onChange={(e) => setLocCoords({
+                              ...locCoords,
+                              [l.id]: { lat: e.target.value, lng: locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "") },
+                            })} /></label>
+                        <label className="field">Longitude
+                          <input inputMode="decimal" disabled={!canConfigure}
+                            value={locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "")}
+                            placeholder="Ex.: -45.9009"
+                            onChange={(e) => setLocCoords({
+                              ...locCoords,
+                              [l.id]: { lat: locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? ""), lng: e.target.value },
+                            })} /></label>
+                      </div>
                       {canConfigure && (
                         <button type="button" className="btn btn-ghost" disabled={busy}
                           onClick={() => void saveLocationCoords(l.id)}>
@@ -697,8 +754,7 @@ export function ComercioFidelizaModule() {
                   ))}
                   <p className="note">
                     Para pegar as coordenadas: abra o Google Maps, toque e
-                    segure no ponto exato da loja e copie os números que
-                    aparecem. Não invente coordenada.
+                    segure no ponto exato da loja e copie os números.
                   </p>
                   {canConfigure && (
                     <button type="button" className="btn btn-secondary" disabled={busy}
@@ -761,7 +817,32 @@ export function ComercioFidelizaModule() {
                               "Status do cliente atualizado.")}>
                             {selectedMember.status === "blocked" ? "Desbloquear" : "Bloquear"}
                           </button>
+                          <button type="button" className="btn btn-danger" disabled={busy}
+                            onClick={() => setDeletingMember(selectedMember)}>
+                            Apagar cliente
+                          </button>
                         </span>
+                      )}
+                      {deletingMember && deletingMember.id === selectedMember.id && (
+                        <div className="alert alert-warn" role="alertdialog"
+                          aria-label={`Apagar ${deletingMember.customer_name}`}>
+                          <p>
+                            Apagar <strong>{deletingMember.customer_name}</strong>?
+                            Ele some da lista, o cartão para de valer e o saldo
+                            de {deletingMember.points_balance} ponto(s) é perdido
+                            para o cliente. O histórico fica guardado na auditoria.
+                          </p>
+                          <span className="actions">
+                            <button type="button" className="btn btn-danger" disabled={busy}
+                              onClick={() => void deleteMember(deletingMember)}>
+                              Sim, apagar {deletingMember.customer_name.split(" ")[0]}
+                            </button>
+                            <button type="button" className="btn btn-ghost" disabled={busy}
+                              onClick={() => setDeletingMember(null)}>
+                              Cancelar
+                            </button>
+                          </span>
+                        </div>
                       )}
                       <h4>Histórico de pontos</h4>
                       <ul>
