@@ -67,6 +67,11 @@ export async function syncMemberWallet(memberId: string): Promise<string> {
   }
   const result = await provider.updateMemberPass(
     member.google_wallet_object_id, member.points_balance);
+  // Migra o QR legado para URL do cartão (best effort, não derruba o saldo).
+  if (result.ok) {
+    await provider.ensureMemberPassBarcodeUrl(member.google_wallet_object_id)
+      .catch(() => null);
+  }
   await db.from("wallet_sync_logs").insert({
     merchant_id: member.merchant_id,
     member_id: member.id,

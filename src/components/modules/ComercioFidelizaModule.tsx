@@ -537,7 +537,7 @@ export function ComercioFidelizaModule() {
                           ? "cartão emitido" : "não configurado/sem cartão"}
                       </p>
                       {regeneratedToken
-                        ? <QrImage text={memberQrPayload(regeneratedToken)}
+                        ? <QrImage text={memberQrPayload(origin, regeneratedToken)}
                             label={`QR de ${selectedMember.customer_name}`} />
                         : (
                           <p className="note">
@@ -581,13 +581,13 @@ export function ComercioFidelizaModule() {
                 <section className="card">
                   <h2>Operações de caixa</h2>
                   <p className="note">
-                    Leia o QR do cliente com a câmera do aparelho ou digite/cole o código.
+                    Escaneie o QR do cartão do cliente ou cole aqui o link/código dele.
                   </p>
                   <div className="form-grid">
                     <label className="field">Código do cliente
                       <input value={code} autoComplete="off"
                         onChange={(e) => setCode(e.target.value)}
-                        placeholder="FIDELIZA:…" /></label>
+                        placeholder="Cole o link do cartão ou o código" /></label>
                   </div>
                   <button type="button" className="btn btn-secondary" disabled={busy || !code.trim()}
                     onClick={() => void lookupMember()}>

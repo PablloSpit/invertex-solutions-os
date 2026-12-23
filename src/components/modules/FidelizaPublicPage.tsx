@@ -195,7 +195,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
               <p>Seu QR individual (mostre no caixa):</p>
               <div className="fid-qr"
                 dangerouslySetInnerHTML={{
-                  __html: qrSvg(memberQrPayload(done.qrToken), "Seu QR de fidelidade"),
+                  __html: qrSvg(memberQrPayload(window.location.origin, done.qrToken), "Seu QR de fidelidade"),
                 }} />
             </>
           ) : done.saveUrl ? (

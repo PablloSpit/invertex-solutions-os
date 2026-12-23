@@ -13,7 +13,16 @@ nem fingir cartão. Apple Wallet é estrutura futura ("Em breve").
 - `/fideliza/{slug}` — inscrição pública do cliente. A mesma URL serve para
   o **QR Code impresso da loja** e para **gravar na placa NFC** (NDEF URL).
   A placa só abre a inscrição; pontos/resgate usam o QR individual no caixa.
+- `/fideliza/cartao/{token}` — página do cartão, conteúdo do QR individual
+  (Carteira do Google e tela). Escanear com qualquer câmera abre esta
+  página: cliente/sem login vê comércio, programa e saldo (só primeiro
+  nome) e a instrução de mostrar o QR no caixa; operador logado com papel
+  no comércio pontua/resgata ali mesmo. O token na URL nunca altera
+  pontos — operação exige sessão autorizada. Cartões antigos com QR
+  `FIDELIZA:<token>` continuam aceitos no caixa e são migrados para a URL
+  na recuperação e na sincronização de saldo (mesmo token, saldo intacto).
 - APIs: `GET/POST /api/fideliza/{slug}` (pública, com rate limit),
+  `GET /api/fideliza/cartao/{token}` (leitura do cartão, com rate limit),
   `POST /api/comercio-fideliza/operations` (caixa, sessão),
   `POST /api/comercio-fideliza/members/{id}/regenerate-qr`,
   `GET/POST /api/comercio-fideliza/wallet`.

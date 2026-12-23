@@ -140,12 +140,16 @@ export async function POST(
     let saveUrl: string | null = null;
     let walletStatus = "nao_configurado";
     let qrToken: string | null = null;
+    let qrFormat: string | null = null;
 
     if (existing.google_wallet_object_id && walletReady) {
-      // Cartão já emitido: só gera novo link de salvamento do mesmo cartão
-      // (mesmo QR, mesmo saldo) e sincroniza o saldo exibido.
+      // Cartão já emitido: novo link de salvamento do mesmo cartão (mesmo
+      // token e saldo), sincroniza o saldo e migra o QR para URL do cartão.
       await provider.updateMemberPass(
         existing.google_wallet_object_id, existing.points_balance);
+      const ensured = await provider.ensureMemberPassBarcodeUrl(
+        existing.google_wallet_object_id);
+      if (ensured.ok) qrFormat = ensured.qrFormat ?? null;
       const save = await provider.buildSaveUrl(existing.google_wallet_object_id);
       if (save.ok && save.saveUrl) {
         saveUrl = save.saveUrl;
@@ -176,6 +180,7 @@ export async function POST(
         });
         if (issued.ok && issued.id) {
           saveUrl = issued.saveUrl ?? null;
+          qrFormat = issued.qrFormat ?? null;
           walletStatus = "emitido";
           await db.from("loyalty_members")
             .update({ google_wallet_object_id: issued.id }).eq("id", existing.id);
@@ -197,6 +202,7 @@ export async function POST(
       pointsBalance: existing.points_balance,
       qrToken,
       walletStatus,
+      qrFormat,
       saveUrl,
     });
   }
@@ -223,6 +229,7 @@ export async function POST(
   // Google Wallet: só emite com credencial válida e classe criada.
   let saveUrl: string | null = null;
   let walletStatus = "nao_configurado";
+  let qrFormat: string | null = null;
   if (walletReady) {
     const issued = await provider.issueMemberPass({
       classId: program.google_wallet_class_id as string,
@@ -238,6 +245,7 @@ export async function POST(
     });
     if (issued.ok && issued.id) {
       saveUrl = issued.saveUrl ?? null;
+      qrFormat = issued.qrFormat ?? null;
       walletStatus = "emitido";
       await db.from("loyalty_members")
         .update({ google_wallet_object_id: issued.id }).eq("id", member.id);
@@ -254,6 +262,7 @@ export async function POST(
     // Token puro aparece só nesta resposta (QR individual do cliente).
     qrToken,
     walletStatus,
+    qrFormat,
     saveUrl,
   });
 }

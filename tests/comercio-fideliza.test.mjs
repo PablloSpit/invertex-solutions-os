@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan, memberNameMatches,
-  memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
+  canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan, memberCardUrl,
+  memberNameMatches, memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
   validateEnrollment, validateProgram, validateSlug, walletEnvStatus,
 } from "../src/lib/domain/comercio-fideliza.ts";
 import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
@@ -51,14 +51,24 @@ test("fideliza: ledger nunca deixa saldo negativo", () => {
   assert.equal(canRedeem(9, 10), false);
 });
 
-test("fideliza: NFC e QR usam a mesma URL; QR do cliente só tem token opaco", () => {
+test("fideliza: QR do cartão é URL do sistema; caixa aceita novo e legado", () => {
   assert.equal(
     enrollmentUrl("https://exemplo.com/", "Loja Teste"),
     "https://exemplo.com/fideliza/loja-teste");
-  const payload = memberQrPayload("token-opaco-123");
-  assert.equal(payload, "FIDELIZA:token-opaco-123");
+  assert.equal(
+    memberCardUrl("https://exemplo.com/", "token-opaco-123"),
+    "https://exemplo.com/fideliza/cartao/token-opaco-123");
+  const payload = memberQrPayload("https://exemplo.com", "token-opaco-123");
+  assert.equal(payload, "https://exemplo.com/fideliza/cartao/token-opaco-123");
   assert.equal(extractMemberToken(payload), "token-opaco-123");
+  assert.equal(
+    extractMemberToken("https://exemplo.com/fideliza/cartao/token-opaco-123?x=1"),
+    "token-opaco-123");
+  // Cartões já salvos no formato antigo continuam valendo no caixa.
+  assert.equal(extractMemberToken("FIDELIZA:token-opaco-123"), "token-opaco-123");
   assert.equal(extractMemberToken("token-opaco-123"), "token-opaco-123");
+  assert.equal(memberQrPayload("", "token-opaco-123"), "FIDELIZA:token-opaco-123");
+  assert.ok(validateSlug("cartao"));
 });
 
 test("fideliza: papéis — atendente só opera, dono configura, super tudo", () => {
