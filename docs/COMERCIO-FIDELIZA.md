@@ -150,3 +150,30 @@ atualização. O código tem `AppleWalletProvider` retornando
 `apple_pass_serial_number` e o card "Em breve" — sem emissão `.pkpass`.
 
 Nenhuma credencial foi escrita no repositório.
+
+## Upload de imagem, tamanhos e apagar cliente (23/12/2026)
+
+Aba **Cartão**: logo e faixa aceitam **selecionar imagem do celular/PC**
+(upload para o bucket público `fideliza-brand` do Supabase Storage, só
+dono do comércio/ADM Master envia pela RLS, caminho
+`<merchant_id>/<tipo>-<aleatório>.<ext>` sem dado pessoal) ou colar URL
+https. Tamanhos exibidos na tela: **logo 660×660 px** (quadrado, margem
+de 15%) e **faixa 1032×336 px**, PNG/JPG/WebP até 2 MB. Proporção muito
+fora do recomendado gera aviso na tela, sem bloquear. Requer a migration
+`202612230030_fideliza_upload_exclusao_cliente.sql`; sem ela, o upload
+avisa que ainda não foi ativado e a URL continua funcionando.
+
+Pré-visualização refeita no formato do passe (logo circular legível,
+faixa sem corte com `object-fit: contain`, saldo e QR proporcionais) e
+páginas públicas (inscrição e cartão) com faixa contida na coluna, sem
+transbordar. A demonstração da Padaria Teste usa logo/faixa claras
+(`icon-dark.png`/`wordmark-dark.png`) sobre o fundo azul-marinho.
+
+**Apagar cliente** (aba Clientes, só dono/ADM Master): confirmação com
+o nome na tela e exclusão lógica (`deleted_at` + status `archived`) —
+some do painel, o cartão para de valer, a recuperação não encontra e o
+cliente pode se inscrever de novo. Ledger imutável e auditoria
+(`member.deleted`) ficam preservados; nada é apagado fisicamente.
+
+Auditoria de layout página por página de 23/12/2026 registrada em
+`docs/AUDITORIA-LAYOUT-2026-12-23.md`.

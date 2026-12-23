@@ -38,8 +38,8 @@ const CARD_CSS = `
 .fideliza-public .field{margin:0 0 12px}
 .fideliza-public .note{font-size:12.5px;line-height:1.5}
 .fideliza-public .fid-brand{display:flex;align-items:center;gap:12px}
-.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px}
-.fideliza-public .fid-hero{width:100%;aspect-ratio:1032/336;object-fit:cover;border-radius:14px;display:block;margin:10px 0 2px}
+.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--border);padding:4px;flex:none}
+.fideliza-public .fid-hero{width:100%;max-height:150px;aspect-ratio:1032/336;object-fit:contain;background:var(--navy);border-radius:14px;display:block;margin:10px 0 8px}
 .fideliza-public .actions{display:flex;gap:10px;flex-wrap:wrap}
 @media (max-width:640px){
   .fideliza-public{padding:14px 12px 28px}

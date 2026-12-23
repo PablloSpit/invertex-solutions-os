@@ -50,8 +50,8 @@ const PUBLIC_CSS = `
 .fideliza-public .field{margin:0 0 12px}
 .fideliza-public .note{font-size:12.5px;line-height:1.5}
 .fideliza-public .fid-brand{display:flex;align-items:center;gap:12px}
-.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px}
-.fideliza-public .fid-hero{width:100%;aspect-ratio:1032/336;object-fit:cover;border-radius:14px;display:block;margin:10px 0 2px}
+.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--border);padding:4px;flex:none}
+.fideliza-public .fid-hero{width:100%;max-height:150px;aspect-ratio:1032/336;object-fit:contain;background:var(--navy);border-radius:14px;display:block;margin:10px 0 8px}
 @media (max-width:640px){
   .fideliza-public{padding:14px 12px 28px}
   .fideliza-public h1{font-size:23px}
@@ -248,10 +248,10 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
               <input value={email} autoComplete="email" inputMode="email"
                 onChange={(e) => setEmail(e.target.value)} /></label>
           </div>
-          <label className="field">
+          <label className="check-row">
+            <input type="checkbox" checked={consent}
+              onChange={(e) => setConsent(e.target.checked)} />
             <span>
-              <input type="checkbox" checked={consent}
-                onChange={(e) => setConsent(e.target.checked)} />{" "}
               Aceito participar e autorizo o uso do meu nome e contato apenas
               para o programa de fidelidade deste comércio.
             </span>

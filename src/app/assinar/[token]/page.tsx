@@ -84,7 +84,7 @@ export default function SignContractPage() {
           </>
         )}
         {(info?.signed || done) ? (
-          <p className="alert alert-success">
+          <p className="alert alert-ok">
             Assinatura registrada
             {info?.signerName ? ` por ${info.signerName}` : ""}
             {(done ?? info?.signedAt)

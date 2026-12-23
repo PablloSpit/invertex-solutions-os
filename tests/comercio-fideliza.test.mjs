@@ -207,3 +207,43 @@ test("fideliza: classe do Wallet sempre UNDER_REVIEW (criação e sync)", () => 
   assert.match(segment, /"POST", "\/loyaltyClass", \{[^}]*\.\.\.branding/s);
   assert.doesNotMatch(segment, /reviewStatus: "APPROVED"/);
 });
+
+test("fideliza: upload de imagem da marca validado com tamanho recomendado", async () => {
+  const domain = await import("../src/lib/domain/comercio-fideliza.ts");
+  assert.equal(domain.BRAND_IMAGE_SPECS.logo.width, 660);
+  assert.equal(domain.BRAND_IMAGE_SPECS.logo.height, 660);
+  assert.equal(domain.BRAND_IMAGE_SPECS.hero.width, 1032);
+  assert.equal(domain.BRAND_IMAGE_SPECS.hero.height, 336);
+  assert.equal(domain.validateBrandImageFile("logo",
+    { type: "image/png", size: 1000, width: 660, height: 660 }).error, null);
+  assert.ok(domain.validateBrandImageFile("logo",
+    { type: "image/gif", size: 1000 }).error);
+  assert.ok(domain.validateBrandImageFile("hero",
+    { type: "image/jpeg", size: 3 * 1024 * 1024 }).error);
+  const warn = domain.validateBrandImageFile("hero",
+    { type: "image/png", size: 1000, width: 1869, height: 362 });
+  assert.equal(warn.error, null);
+  assert.ok(warn.warning);
+  const path = domain.brandImagePath(
+    "123e4567-e89b-12d3-a456-426614174000", "logo", "image/png", "abc-123");
+  assert.equal(path, "123e4567-e89b-12d3-a456-426614174000/logo-abc-123.png");
+  assert.equal(domain.brandImagePath("../etc", "logo", "image/png", "x"), null);
+});
+
+test("fideliza: migration 030 bucket seguro e exclusão lógica de cliente", () => {
+  const sql = read(
+    "supabase/migrations/202612230030_fideliza_upload_exclusao_cliente.sql");
+  assert.match(sql, /fideliza-brand/);
+  assert.match(sql, /loyalty_can_configure/);
+  assert.match(sql, /2097152/);
+  assert.match(sql, /deleted_at/);
+  const route = read("src/app/api/comercio-fideliza/members/[id]/delete/route.ts");
+  assert.match(route, /merchant_owner/);
+  assert.match(route, /confirmName/);
+  assert.match(route, /member\.deleted/);
+  assert.doesNotMatch(route, /\.delete\(\)/);
+  const module_ = read("src/components/modules/ComercioFidelizaModule.tsx");
+  assert.match(module_, /Selecionar imagem do aparelho/);
+  assert.match(module_, /Apagar cliente/);
+  assert.match(module_, /BRAND_IMAGE_SPECS/);
+});
