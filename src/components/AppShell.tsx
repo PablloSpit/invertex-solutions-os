@@ -96,6 +96,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="m5 11 5-4 4 2.5L19 5" />
     </>
   ),
+  "comercio-fideliza": (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
   estoque: (
     <>
       <path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9z" />
@@ -239,7 +245,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       aria-current={isActive(item.href) ? "page" : undefined}>
                       <span className="nav-icon"><NavIconSvg icon={item.icon} /></span>
                       <span className="nav-text">
-                        <span className="nav-label">{item.label}</span>
+                        <span className="nav-label">{item.label}
+                          {item.badge && (
+                            <span className="badge badge-warn nav-badge">{item.badge}</span>
+                          )}
+                        </span>
                         <span className="nav-hint">{item.hint}</span>
                       </span>
                     </Link>
