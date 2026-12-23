@@ -32,7 +32,15 @@ export interface PresenceItem {
   url: string | null;
 }
 
+export interface DecisionMaker {
+  name: string;
+  role: string | null;
+  source: string | null;
+}
+
 export interface LeadProfile {
+  /** Decisor só quando há nome real registrado; nunca inventado. */
+  decisionMaker: DecisionMaker | null;
   score: number;
   scoreLabel: string;
   components: ScoreComponent[];
@@ -59,6 +67,50 @@ function googleEvidence(lead: Lead): boolean {
   return lead.source === "google_maps" || lead.source === "google"
     || reviews != null || rating != null || info.photos != null
     || info.problems.length > 0 || isNfcLead(lead) || isOtimizacaoLead(lead);
+}
+
+const DECISOR_NAME_KEYS = [
+  "decisor_nome", "nome_decisor", "decisor", "responsavel_nome",
+  "nome_responsavel", "contato_nome", "owner_name",
+];
+const DECISOR_ROLE_KEYS = [
+  "decisor_cargo", "cargo_decisor", "responsavel_cargo", "cargo",
+];
+const DECISOR_SOURCE_KEYS = ["decisor_fonte", "fonte_decisor"];
+
+function cleanText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Decisor identificado somente de dado real registrado em otherLinks
+ * (nome do dono/responsável visto no perfil, site ou conversa). Sem nome
+ * registrado — ou nome igual ao da empresa — retorna null: a ficha diz
+ * "não identificado" e manda perguntar quem decide, sem inventar nome.
+ */
+export function decisionMakerOf(lead: Lead): DecisionMaker | null {
+  const links = lead.otherLinks ?? {};
+  let name: string | null = null;
+  let role: string | null = null;
+  let source: string | null = null;
+  for (const key of DECISOR_NAME_KEYS) {
+    const value = links[key];
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      name = cleanText(record.nome) ?? cleanText(record.name);
+      role = cleanText(record.cargo) ?? cleanText(record.role);
+      source = cleanText(record.fonte) ?? cleanText(record.source);
+    } else {
+      name = cleanText(value);
+    }
+    if (name) break;
+  }
+  if (!name) return null;
+  if (name.toLocaleLowerCase("pt-BR")
+    === lead.companyName.trim().toLocaleLowerCase("pt-BR")) return null;
+  role ??= DECISOR_ROLE_KEYS.map((key) => cleanText(links[key])).find(Boolean) ?? null;
+  source ??= DECISOR_SOURCE_KEYS.map((key) => cleanText(links[key])).find(Boolean) ?? null;
+  return { name, role, source };
 }
 
 function presenceOf(lead: Lead): PresenceItem[] {
@@ -349,12 +401,19 @@ export function buildLeadProfile(lead: Lead, nowIso: string = new Date().toISOSt
   const rawScore = components.reduce((sum, c) => sum + c.points, 0);
   const score = blocked ? 0 : Math.min(100, rawScore);
   const pain = messagePainFor(lead);
+  const decisionMaker = decisionMakerOf(lead);
   const whyProspect = blocked
     ? ["Lead bloqueado/nunca abordar: não prospectar."]
-    : components.filter((c) => c.points > 0)
-      .sort((a, b) => b.points - a.points)
-      .map((c) => `${c.detail} (+${c.points})`);
+    : [
+      ...(decisionMaker
+        ? [`Decisor identificado: ${decisionMaker.name}${decisionMaker.role ? ` (${decisionMaker.role})` : ""}`]
+        : []),
+      ...components.filter((c) => c.points > 0)
+        .sort((a, b) => b.points - a.points)
+        .map((c) => `${c.detail} (+${c.points})`),
+    ];
   return {
+    decisionMaker,
     score,
     scoreLabel: blocked ? "Não prospectar"
       : score >= 70 ? "Prioridade alta"
