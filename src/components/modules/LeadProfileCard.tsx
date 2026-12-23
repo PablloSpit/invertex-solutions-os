@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { buildLeadProfile, type PresenceState } from "@/lib/domain/lead-profile";
 import type { Lead } from "@/lib/domain/types";
+import { buildProposalHtml } from "@/lib/domain/proposal";
 import { LeadMessagePreview, SOURCE_LABELS } from "./shared";
 
 const PRESENCE_LABEL: Record<PresenceState, string> = {
@@ -33,6 +34,16 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
           {subtitle && <p className="lead-profile-subtitle">{subtitle}</p>}
           <p className="lead-profile-product">
             Produto ideal: <strong>{profile.productHint}</strong>
+          </p>
+          <p className="lead-profile-decisor">
+            {profile.decisionMaker ? (
+              <>Decisor identificado: <strong>{profile.decisionMaker.name}</strong>
+                {profile.decisionMaker.role ? ` · ${profile.decisionMaker.role}` : ""}
+                {profile.decisionMaker.source ? ` · fonte: ${profile.decisionMaker.source}` : ""}
+              </>
+            ) : (
+              <>Decisor não identificado — perguntar quem decide antes de apresentar.</>
+            )}
           </p>
         </div>
         <div className={`lead-score${profile.blocked ? " is-blocked" : ""}`}
@@ -116,6 +127,15 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
       <div className="lead-profile-message">
         <h4>Mensagem pronta (envio manual)</h4>
         <LeadMessagePreview lead={lead} senderName={senderName} />
+        <span className="actions">
+          <button type="button" className="btn btn-secondary" onClick={() => {
+            const win = window.open("", "_blank");
+            if (win) {
+              win.document.write(buildProposalHtml(lead, senderName));
+              win.document.close();
+            }
+          }}>Proposta imprimível / PDF</button>
+        </span>
       </div>
     </section>
   );

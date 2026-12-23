@@ -26,6 +26,9 @@ const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt"];
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!isSupabaseConfigured) return NextResponse.next();
+  if (pathname.startsWith("/assinar/") || pathname.startsWith("/api/sign/")) {
+    return NextResponse.next();
+  }
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith("/icons/"))) {
     return NextResponse.next();
   }

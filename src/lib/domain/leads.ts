@@ -512,3 +512,247 @@ export function leadsByStage<T extends Pick<Lead, "status" | "nextContactAt" | "
   if (stage === "aguardando_resposta") return awaitingReturnLeads(leads, nowIso);
   return leads.filter((l) => leadStage(l, nowIso) === stage);
 }
+
+/**
+ * Quadro visual por etapa: ação real ao mover o card para a coluna.
+ * Fechou contrato não move por arrastar (gera contrato na tela própria) e
+ * Follow-ups é etapa derivada do prazo, não status gravável: null nos dois.
+ */
+export function stageMoveAction(
+  from: LeadStage | null,
+  to: LeadStage,
+): LeadAction | null {
+  if (!from || from === to) return null;
+  switch (to) {
+    case "aguardando_resposta": return "marcar_enviado";
+    case "respondido": return "respondeu";
+    case "interessado": return "interessado";
+    case "frios": return from === "followups" ? "nao_respondeu" : null;
+    case "fechou_contrato": return null;
+    case "followups": return null;
+  }
+}
+
+/** Contatos registrados hoje (America/Sao_Paulo) pelo último contato. */
+export function countContactsToday(
+  leads: Pick<Lead, "lastContactAt">[],
+  now: Date = new Date(),
+): number {
+  const day = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+  const today = day(now);
+  return leads.filter((lead) =>
+    lead.lastContactAt && day(new Date(lead.lastContactAt)) === today).length;
+}
+
+/** Progresso da meta diária de contatos (0–100, teto na meta). */
+export function dailyGoalProgress(done: number, goal: number): number {
+  if (!Number.isFinite(goal) || goal <= 0) return 0;
+  return Math.min(100, Math.round((Math.max(0, done) / goal) * 100));
+}
+
+export const DAILY_GOAL_SOURCES = [
+  "google_maps", "instagram", "threads", "facebook", "google",
+] as const;
+export const DAILY_GOAL_PER_SOURCE_DEFAULT = 30;
+
+/** Contatos de hoje por fonte/rede social (meta: 30 por fonte). */
+export function countContactsTodayBySource(
+  leads: Pick<Lead, "lastContactAt" | "source">[],
+  now: Date = new Date(),
+): Record<string, number> {
+  const day = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+  const today = day(now);
+  const counts: Record<string, number> = Object.fromEntries(
+    DAILY_GOAL_SOURCES.map((source) => [source, 0]));
+  for (const lead of leads) {
+    if (!lead.lastContactAt || day(new Date(lead.lastContactAt)) !== today) continue;
+    if (lead.source in counts) counts[lead.source] += 1;
+  }
+  return counts;
+}
+
+export interface PartnerRankingEntry {
+  personId: string | null;
+  name: string;
+  contacts: number;
+  replies: number;
+  sales: number;
+}
+
+/**
+ * Ranking Pablo x Matheus (sócios): contatos = leads que a pessoa chamou
+ * (contacted_by), respostas = desses, quem respondeu/interessou/fechou,
+ * vendas = fechados vendidos por ela (sold_by). Sem registro de quem
+ * chamou/vendeu, não conta para ninguém — nunca chuta atribuição.
+ */
+export function buildPartnerRanking(
+  leads: Pick<Lead, "status" | "contactedBy" | "soldBy">[],
+  people: { id: string; fullName: string }[],
+): PartnerRankingEntry[] {
+  const ensure = (name: string) => {
+    const person = people.find((p) =>
+      p.fullName.toLocaleLowerCase("pt-BR").includes(name.toLocaleLowerCase("pt-BR")));
+    return { personId: person?.id ?? null, name: person?.fullName ?? name,
+      contacts: 0, replies: 0, sales: 0 };
+  };
+  const entries = [ensure("Pablo"), ensure("Matheus")];
+  const byId = new Map(entries.filter((e) => e.personId)
+    .map((e) => [e.personId as string, e]));
+  for (const lead of leads) {
+    const caller = lead.contactedBy ? byId.get(lead.contactedBy) : undefined;
+    if (caller) {
+      caller.contacts += 1;
+      if (["respondeu", "interessado", "em_negociacao", "fechado"]
+        .includes(lead.status)) caller.replies += 1;
+    }
+    const seller = lead.soldBy ? byId.get(lead.soldBy) : undefined;
+    if (seller && lead.status === "fechado") seller.sales += 1;
+  }
+  return entries.sort((a, b) =>
+    b.sales - a.sales || b.replies - a.replies || b.contacts - a.contacts);
+}
+
+/** Agenda do dia: follow-ups vencidos/hoje e aguardando retorno. */
+export function agendaToday<T extends Pick<Lead, "status" | "nextContactAt">>(
+  leads: T[],
+  now: Date = new Date(),
+): { overdue: T[]; dueToday: T[]; awaiting: T[] } {
+  const day = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+  const today = day(now);
+  const sent = leads.filter((l) => l.status === "enviado" && l.nextContactAt);
+  return {
+    overdue: sent.filter((l) => day(new Date(l.nextContactAt as string)) < today),
+    dueToday: sent.filter((l) => day(new Date(l.nextContactAt as string)) === today),
+    awaiting: sent.filter((l) => day(new Date(l.nextContactAt as string)) > today),
+  };
+}
+
+export interface SourceFunnel {
+  source: string;
+  total: number;
+  contacted: number;
+  replied: number;
+  interested: number;
+  sales: number;
+  replyRate: number;
+  saleRate: number;
+}
+
+/** Funil de conversão por fonte, só com status real registrado. */
+export function funnelBySource(
+  leads: Pick<Lead, "source" | "status" | "attempts">[],
+): SourceFunnel[] {
+  const bySource = new Map<string, SourceFunnel>();
+  for (const lead of leads) {
+    const source = lead.source ?? "manual";
+    const entry = bySource.get(source) ?? {
+      source, total: 0, contacted: 0, replied: 0, interested: 0,
+      sales: 0, replyRate: 0, saleRate: 0,
+    };
+    entry.total += 1;
+    if ((lead.attempts ?? 0) > 0 ||
+        ["enviado", "respondeu", "interessado", "em_negociacao", "fechado"]
+          .includes(lead.status)) entry.contacted += 1;
+    if (["respondeu", "interessado", "em_negociacao", "fechado"]
+      .includes(lead.status)) entry.replied += 1;
+    if (["interessado", "em_negociacao", "fechado"]
+      .includes(lead.status)) entry.interested += 1;
+    if (lead.status === "fechado") entry.sales += 1;
+    bySource.set(source, entry);
+  }
+  return [...bySource.values()].map((entry) => ({
+    ...entry,
+    replyRate: entry.contacted > 0
+      ? Math.round((entry.replied / entry.contacted) * 100) : 0,
+    saleRate: entry.contacted > 0
+      ? Math.round((entry.sales / entry.contacted) * 100) : 0,
+  })).sort((a, b) => b.sales - a.sales || b.replied - a.replied || b.total - a.total);
+}
+
+/** Visão do relatório semanal (agendamento do envio é separado). */
+export function weeklyReport(
+  leads: Pick<Lead, "source" | "status" | "attempts" | "lastContactAt" | "createdAt">[],
+  now: Date = new Date(),
+) {
+  const cutoff = now.getTime() - 7 * 86_400_000;
+  const inWeek = (iso?: string | null) =>
+    Boolean(iso) && new Date(iso as string).getTime() >= cutoff;
+  const contacted = leads.filter((l) => inWeek(l.lastContactAt));
+  return {
+    newLeads: leads.filter((l) => inWeek(l.createdAt)).length,
+    contacts: contacted.length,
+    replies: contacted.filter((l) =>
+      ["respondeu", "interessado", "em_negociacao", "fechado"].includes(l.status)).length,
+    interested: leads.filter((l) =>
+      ["interessado", "em_negociacao"].includes(l.status)).length,
+    sales: leads.filter((l) => l.status === "fechado" && inWeek(l.lastContactAt)).length,
+    funnel: funnelBySource(leads),
+  };
+}
+
+/** Calendário de follow-ups: próximos dias com vencidos primeiro. */
+export function followUpCalendar<T extends Pick<Lead, "status" | "nextContactAt">>(
+  leads: T[], days = 14, now: Date = new Date(),
+): { date: string; label: string; leads: T[] }[] {
+  const dayKey = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(date);
+  const sent = leads.filter((l) => l.status === "enviado" && l.nextContactAt);
+  const result: { date: string; label: string; leads: T[] }[] = [];
+  const overdue = sent.filter((l) =>
+    dayKey(new Date(l.nextContactAt as string)) < dayKey(now));
+  if (overdue.length > 0) {
+    result.push({ date: "vencidos", label: "Vencidos", leads: overdue });
+  }
+  for (let i = 0; i < days; i += 1) {
+    const date = new Date(now.getTime() + i * 86_400_000);
+    const key = dayKey(date);
+    const dayLeads = sent.filter((l) =>
+      dayKey(new Date(l.nextContactAt as string)) === key);
+    if (dayLeads.length === 0) continue;
+    result.push({
+      date: key,
+      label: i === 0 ? "Hoje" : i === 1 ? "Amanhã"
+        : new Intl.DateTimeFormat("pt-BR", {
+            weekday: "short", day: "2-digit", month: "2-digit",
+            timeZone: "America/Sao_Paulo",
+          }).format(date),
+      leads: dayLeads,
+    });
+  }
+  return result;
+}
+
+/** Mapa de calor por cidade: intensidade por leads, respostas e vendas. */
+export function cityHeatMap(
+  leads: Pick<Lead, "city" | "state" | "status">[],
+): { city: string; state: string; total: number; replies: number;
+     sales: number; heat: number }[] {
+  const byCity = new Map<string, { city: string; state: string;
+    total: number; replies: number; sales: number; heat: number }>();
+  for (const lead of leads) {
+    const city = lead.city?.trim();
+    if (!city) continue;
+    const key = `${city}/${lead.state ?? ""}`;
+    const entry = byCity.get(key) ?? {
+      city, state: lead.state ?? "", total: 0, replies: 0, sales: 0, heat: 0,
+    };
+    entry.total += 1;
+    if (["respondeu", "interessado", "em_negociacao", "fechado"]
+      .includes(lead.status)) entry.replies += 1;
+    if (lead.status === "fechado") entry.sales += 1;
+    byCity.set(key, entry);
+  }
+  const entries = [...byCity.values()];
+  const max = Math.max(1, ...entries.map((e) => e.total + e.replies * 2 + e.sales * 5));
+  return entries.map((entry) => ({
+    ...entry,
+    heat: Math.round(((entry.total + entry.replies * 2 + entry.sales * 5) / max) * 100),
+  })).sort((a, b) => b.heat - a.heat || b.total - a.total);
+}

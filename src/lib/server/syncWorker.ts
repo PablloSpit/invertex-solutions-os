@@ -3,6 +3,8 @@ import {
   CRM_TABS,
   buildCellUpdates,
   buildNewRow,
+  compareLeadWithSheet,
+  missingExtraHeaders,
   columnLetter,
   findLeadRow,
   tabForStatus,
@@ -16,6 +18,7 @@ import {
   type OtimizacaoSheetState, type PaymentSheetState, type SheetTabSpec,
 } from "@/lib/domain/sheetRows";
 import { OTIMIZACAO_CHECKLIST } from "@/lib/domain/otimizacao-google";
+import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import {
   resolveSheetsTransport, type SheetsTransport, type SpreadsheetKey,
 } from "./googleSheets";
@@ -104,7 +107,7 @@ async function claimJobs(db: SupabaseClient, limit: number): Promise<SyncJobRow[
     // Todas as entidades com escrita ligada: lead (abas da CRM), contract
     // (Contratos Fechados + Pagamentos), payment (Pagamentos financeiro)
     // e otimizacao_google (planilha mestre inteira da ficha).
-    .in("entity", ["lead", "contract", "payment", "otimizacao_google"])
+    .in("entity", ["lead", "contract", "payment", "otimizacao_google", "settings", "lead_list"])
     .or(
       `status.eq.pending,and(status.eq.error,next_retry_at.lte.${nowIso}),` +
       `and(status.eq.error,next_retry_at.is.null),and(status.eq.processing,updated_at.lt.${staleIso})`,
@@ -140,7 +143,7 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
   const payload = job.payload ?? {};
   const leadId = typeof payload.lead_id === "string" ? payload.lead_id : null;
   let query = db.from("leads").select(
-    "id,external_lead_id,company_name,niche,source,address,phone,email,website,instagram_url,status,attempts,last_contact_at,next_contact_at,last_activity_at,created_at,notes,assigned_to,contacted_by,prospected_by",
+    "id,external_lead_id,company_name,niche,source,address,city,state,phone,email,website,instagram_url,other_links,batch_id,status,attempts,last_contact_at,next_contact_at,last_activity_at,created_at,notes,assigned_to,contacted_by,prospected_by",
   );
   query = leadId ? query.eq("id", leadId) : query.eq("external_lead_id", job.entity_id);
   const { data: lead, error } = await query.maybeSingle();
@@ -149,10 +152,22 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
   if (!lead.external_lead_id) {
     throw new Error("Lead sem ID do Lead (external_lead_id): não dá para localizar na planilha sem duplicar.");
   }
-  const [calledByName, prospectedByName] = await Promise.all([
+  const [calledByName, prospectedByName, listTask] = await Promise.all([
     personName(db, lead.contacted_by), // quem chamou; reserva (assigned_to) não é contato
     personName(db, lead.prospected_by),
+    lead.batch_id
+      ? db.from("search_tasks").select("filters").eq("batch_id", lead.batch_id).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+  const profile = buildLeadProfile({
+    id: lead.id, companyName: lead.company_name, niche: lead.niche,
+    city: lead.city, state: lead.state, source: lead.source,
+    status: lead.status, attempts: lead.attempts ?? 0,
+    website: lead.website, phone: lead.phone, email: lead.email,
+    instagramUrl: lead.instagram_url, otherLinks: lead.other_links ?? {},
+    lastActivityAt: lead.last_activity_at,
+  } as never);
+  const listFilters = (listTask.data?.filters ?? {}) as Record<string, unknown>;
   return {
     externalLeadId: lead.external_lead_id,
     companyName: lead.company_name,
@@ -172,6 +187,10 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
     notes: lead.notes,
     calledByName,
     prospectedByName,
+    score: profile.score,
+    decisionMakerName: profile.decisionMaker?.name ?? null,
+    decisionMakerRole: profile.decisionMaker?.role ?? null,
+    listName: typeof listFilters.lista_nome === "string" ? listFilters.lista_nome : null,
   };
 }
 
@@ -186,6 +205,21 @@ async function syncLeadToSheet(sheets: SheetsTransport, state: SheetLeadState): 
   if (!targetTab) return "skipped"; // aguardando aprovação não entra na CRM
 
   const tabs = await sheets.readTabs(CRM_TABS);
+  // Colunas novas (Nota/Decisor/Lista) entram no FIM do cabeçalho da aba
+  // de destino, sem apagar nem sobrescrever nada existente.
+  const targetValues = tabs.get(targetTab) ?? [];
+  const targetHeaders0 = targetValues[0] ?? [];
+  if (targetHeaders0.length > 0) {
+    const missing = missingExtraHeaders(targetHeaders0);
+    if (missing.length > 0) {
+      await sheets.updateCells(missing.map((header, i) => ({
+        range: `'${targetTab}'!${columnLetter(targetHeaders0.length + i)}1`,
+        values: [[header]],
+      })));
+      targetValues[0] = [...targetHeaders0, ...missing];
+      tabs.set(targetTab, targetValues);
+    }
+  }
   const found: { tab: CrmTab; rowIndex: number; headers: string[]; row: string[] }[] = [];
   for (const tab of CRM_TABS) {
     const values = tabs.get(tab) ?? [];
@@ -536,6 +570,72 @@ async function syncOtimizacao(db: SupabaseClient, sheets: SheetsTransport, job: 
   }
 }
 
+const META_LIST_TAB = "Metas e Listas";
+const META_LIST_HEADERS = ["Chave", "Tipo", "Detalhe", "Valor", "Atualizado em"];
+
+/** Meta diária e lista criada → aba Metas e Listas da CRM (upsert, sem apagar). */
+async function syncSettingsOrList(
+  db: SupabaseClient, sheets: SheetsTransport, job: SyncJobRow,
+): Promise<void> {
+  const payload = job.payload ?? {};
+  let row: Record<string, string>;
+  if (job.entity === "settings") {
+    const { data } = await db.from("settings").select("value,updated_at")
+      .eq("key", "daily_goal").maybeSingle();
+    const value = (data?.value ?? payload) as Record<string, unknown>;
+    row = {
+      Chave: "meta_diaria", Tipo: "Meta diária",
+      Detalhe: "Contatos por fonte/rede social",
+      Valor: String(value.per_source ?? value.perSource ?? ""),
+      "Atualizado em": String(data?.updated_at ?? new Date().toISOString()),
+    };
+  } else {
+    row = {
+      Chave: `lista:${job.entity_id}`, Tipo: "Lista criada",
+      Detalhe: String(payload.lista_nome ?? payload.niche ?? ""),
+      Valor: [payload.city, payload.state].filter(Boolean).join("/"),
+      "Atualizado em": new Date().toISOString(),
+    };
+  }
+  await syncSpecs(sheets, "crm", [{
+    tab: META_LIST_TAB, headers: META_LIST_HEADERS,
+    rows: [{ values: row, keyHeaders: ["Chave"] }],
+  }]);
+}
+
+/**
+ * Conferência automática site x planilha: lê as abas da CRM e compara
+ * existência, aba, status, nota e decisor de cada lead aprovado.
+ * Só avisa divergência; corrigir é enfileirar o sync do lead (sem apagar).
+ */
+export async function checkSheetDivergence(limit = 500) {
+  const { config, missing } = readSyncWorkerConfig();
+  if (!config) return { configured: false as const, missing, divergences: [] };
+  const db = adminClient(config);
+  const { data: leads, error } = await db.from("leads")
+    .select("id,external_lead_id,status")
+    .neq("status", "aguardando_aprovacao")
+    .not("external_lead_id", "is", null)
+    .limit(limit);
+  if (error) throw new Error(`Leads ilegíveis na conferência: ${error.message}`);
+  const tabs = await config.transport.readTabs(CRM_TABS);
+  const divergences = [];
+  for (const lead of leads ?? []) {
+    const state = await loadLeadState(db, {
+      id: "", entity: "lead", entity_id: lead.external_lead_id,
+      operation: "upsert", destination: "crm",
+      payload: { lead_id: lead.id }, status: "pending", attempts: 0,
+      next_retry_at: null, created_at: "",
+    });
+    divergences.push(...compareLeadWithSheet(state, tabs));
+  }
+  return {
+    configured: true as const,
+    checked: (leads ?? []).length,
+    divergences,
+  };
+}
+
 export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncProcessResult> {
   const { config, missing } = readSyncWorkerConfig();
   if (!config) {
@@ -563,6 +663,8 @@ export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncPr
         await syncPayment(db, sheets, job);
       } else if (job.entity === "otimizacao_google") {
         await syncOtimizacao(db, sheets, job);
+      } else if (job.entity === "settings" || job.entity === "lead_list") {
+        await syncSettingsOrList(db, sheets, job);
       } else {
         throw new Error(`Entidade "${job.entity}" ainda sem worker; job mantido para revisão.`);
       }

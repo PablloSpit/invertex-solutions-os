@@ -36,6 +36,9 @@ export interface LeadRow {
   score: number | null;
   status: string;
   assigned_to: string | null;
+  prospected_by?: string | null;
+  contacted_by?: string | null;
+  sold_by?: string | null;
   claimed_at: string | null;
   external_lead_id: string | null;
   version: number | null;
@@ -77,6 +80,9 @@ export function mapLeadRow(row: LeadRow): Lead {
       ? (row.status as LeadStatus)
       : "frio",
     assignedTo: row.assigned_to,
+    prospectedBy: row.prospected_by ?? null,
+    contactedBy: row.contacted_by ?? null,
+    soldBy: row.sold_by ?? null,
     claimedAt: row.claimed_at,
     externalLeadId: row.external_lead_id,
     version: row.version ?? undefined,
@@ -93,7 +99,7 @@ export function mapLeadRow(row: LeadRow): Lead {
 
 const LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,address,phone,email,website,instagram_url," +
-  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,created_at,notes,other_links";
+  "last_activity_at,score,status,assigned_to,prospected_by,contacted_by,sold_by,claimed_at,attempts,last_contact_at,next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,created_at,notes,other_links";
 
 
 export interface Person { id: string; fullName: string; profileId: string | null }

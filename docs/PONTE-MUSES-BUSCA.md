@@ -165,6 +165,20 @@ pré-pronta usa só dado real, nunca inventado): `otherLinks.avaliacoes` e
 `otherLinks.nota` (Google Maps), `otherLinks.seguidores` e
 `otherLinks.link_na_bio` (true/false) nas fontes sociais.
 
+**Decisor identificado**: quando o nome de quem decide (dono/responsável)
+aparecer de verdade no perfil, site ou conversa, registrar
+as chaves exatas `decisor_nome`, `decisor_cargo` e `decisor_fonte`
+dentro de `otherLinks`. Sem nome real registrado, não registrar nada:
+a ficha mostra "decisor não identificado" e manda perguntar quem decide.
+Nunca inventar nome.
+
+**Criar lista** (`filters.criar_lista = true`): nicho + cidade de qualquer
+lugar do Brasil (`filters.cidade`/`filters.uf`), filtros de qualidade em
+`filters.qualidade`, nota mínima da ficha em `filters.nota_minima` (20) e
+`filters.ordenar_por = "nota_desc"`. Devolver só lead com nota >= mínimo,
+da maior nota para a menor, repondo quem ficar abaixo; lote volta
+aguardando aprovação manual, como toda busca.
+
 **Dossiê para criação do site** (fechou contrato, o Studio monta o dossiê
 automático do contrato + origem): registrar também, só quando existir de
 verdade no perfil — Google Maps: `otherLinks.google_maps_url`,

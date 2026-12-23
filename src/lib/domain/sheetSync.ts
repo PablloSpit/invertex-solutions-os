@@ -28,6 +28,11 @@ export interface SheetLeadState {
   /** Nome de quem chamou de verdade (contacted_by; coluna "Quem chamou"). */
   calledByName?: string | null;
   prospectedByName?: string | null;
+  /** Nota 0-100 da ficha (coluna "Nota"). */
+  score?: number | null;
+  decisionMakerName?: string | null;
+  decisionMakerRole?: string | null;
+  listName?: string | null;
 }
 
 /** Aba de destino por status; null = não entra na CRM (aguardando aprovação). */
@@ -143,7 +148,80 @@ const HEADER_ALIASES: Record<string, string[]> = {
   lastActivityAt: ["ultima atividade"],
   calledByName: ["quem chamou"],
   prospectedByName: ["quem prospectou"],
+  score: ["nota", "nota do lead", "fit score"],
+  decisionMakerName: ["decisor", "nome do decisor"],
+  decisionMakerRole: ["cargo do decisor", "cargo"],
+  listName: ["lista", "nome da lista"],
 };
+
+/** Colunas novas garantidas no fim do cabeçalho, sem apagar/sobrescrever. */
+export const CRM_EXTRA_HEADERS = ["Nota", "Decisor", "Cargo do decisor", "Lista"] as const;
+
+export function missingExtraHeaders(headers: string[]): string[] {
+  const columns = resolveColumns(headers);
+  const fields = ["score", "decisionMakerName", "decisionMakerRole", "listName"];
+  return CRM_EXTRA_HEADERS.filter((_, i) => columns[fields[i]] === undefined);
+}
+
+/** Divergência site x planilha (conferência automática, sem apagar nada). */
+export interface SheetDivergence {
+  externalLeadId: string;
+  companyName: string;
+  kind: "ausente_na_planilha" | "aba_errada" | "status_divergente" |
+    "nota_divergente" | "decisor_divergente" | "duplicado_na_planilha";
+  detail: string;
+}
+
+export function compareLeadWithSheet(
+  state: SheetLeadState,
+  tabs: Map<string, string[][]>,
+): SheetDivergence[] {
+  const target = tabForStatus(state.status);
+  if (!target) return [];
+  const found: { tab: string; row: string[]; headers: string[] }[] = [];
+  for (const tab of CRM_TABS) {
+    const values = tabs.get(tab) ?? [];
+    const hit = findLeadRow(values, state.externalLeadId);
+    if (hit) found.push({ tab, headers: hit.headers, row: values[hit.rowIndex] ?? [] });
+  }
+  const base = { externalLeadId: state.externalLeadId, companyName: state.companyName ?? "" };
+  if (found.length === 0) {
+    return [{ ...base, kind: "ausente_na_planilha",
+      detail: `Não está na planilha; deveria estar em ${target}.` }];
+  }
+  const divergences: SheetDivergence[] = [];
+  if (found.length > 1) {
+    divergences.push({ ...base, kind: "duplicado_na_planilha",
+      detail: `Está em ${found.map((f) => f.tab).join(", ")}; um lead em uma aba só.` });
+  }
+  const inTarget = found.find((f) => f.tab === target);
+  if (!inTarget) {
+    divergences.push({ ...base, kind: "aba_errada",
+      detail: `Está em ${found[0].tab}; pelo status deveria estar em ${target}.` });
+    return divergences;
+  }
+  const columns = resolveColumns(inTarget.headers);
+  const cell = (field: string) => columns[field] === undefined
+    ? null : (inTarget.row[columns[field]] ?? "").trim();
+  const sheetStatus = cell("status");
+  if (sheetStatus !== null && sheetStatus !== sheetStatusLabel(state.status)) {
+    divergences.push({ ...base, kind: "status_divergente",
+      detail: `Planilha: "${sheetStatus || "vazio"}"; site: "${sheetStatusLabel(state.status)}".` });
+  }
+  const sheetScore = cell("score");
+  if (state.score !== null && state.score !== undefined && sheetScore !== null &&
+      sheetScore !== String(state.score)) {
+    divergences.push({ ...base, kind: "nota_divergente",
+      detail: `Planilha: nota "${sheetScore || "vazia"}"; site: ${state.score}.` });
+  }
+  const sheetDecisor = cell("decisionMakerName");
+  if (state.decisionMakerName && sheetDecisor !== null &&
+      sheetDecisor !== state.decisionMakerName) {
+    divergences.push({ ...base, kind: "decisor_divergente",
+      detail: `Planilha: decisor "${sheetDecisor || "vazio"}"; site: ${state.decisionMakerName}.` });
+  }
+  return divergences;
+}
 
 /** Índice (0-based) de cada campo lógico a partir da linha de cabeçalho. */
 export function resolveColumns(headers: string[]): Record<string, number> {
@@ -179,6 +257,10 @@ export function buildCellUpdates(state: SheetLeadState, headers: string[]): Cell
     nextContactAt: sheetDate(state.nextContactAt),
     lastActivityAt: sheetDate(state.lastActivityAt),
   };
+  if (state.score !== null && state.score !== undefined) values.score = String(state.score);
+  if (state.decisionMakerName) values.decisionMakerName = state.decisionMakerName;
+  if (state.decisionMakerRole) values.decisionMakerRole = state.decisionMakerRole;
+  if (state.listName) values.listName = state.listName;
   if (state.calledByName) values.calledByName = state.calledByName;
   if (state.prospectedByName) values.prospectedByName = state.prospectedByName;
   if (["respondeu", "interessado", "em_negociacao", "fechado"].includes(state.status)) {
@@ -219,6 +301,10 @@ export function buildNewRow(state: SheetLeadState, headers: string[]): string[] 
     lastActivityAt: sheetDate(state.lastActivityAt),
     calledByName: state.calledByName ?? "",
     prospectedByName: state.prospectedByName ?? "",
+    score: state.score === null || state.score === undefined ? "" : String(state.score),
+    decisionMakerName: state.decisionMakerName ?? "",
+    decisionMakerRole: state.decisionMakerRole ?? "",
+    listName: state.listName ?? "",
   };
   for (const [field, value] of Object.entries(values)) {
     const column = columns[field];

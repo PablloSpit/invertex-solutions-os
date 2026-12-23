@@ -32,13 +32,20 @@ import {
   type SearchState,
 } from "@/lib/data/search";
 import { createClient } from "@/lib/supabase/client";
+import {
+  LEAD_LIST_MIN_SCORE, buildLeadListFilters, buildLeadListHistory,
+  filterRankedByMinScore,
+  leadListName, rankLeadsByScore, validateLeadList, type LeadListInput,
+} from "@/lib/domain/lead-list";
+import { buildLeadProfile } from "@/lib/domain/lead-profile";
+import { CreateLeadList } from "./CreateLeadList";
 import { Accordion, SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 const SCHEDULE_COLUMNS =
   "id,sources,niche,niche_rotation,region,region_cities,rotation_start_date,country,state,city,quantity_per_source,run_time,timezone,is_active,created_at";
 
-type Tab = SearchSource | "programar";
+type Tab = SearchSource | "programar" | "criar_lista";
 interface SourceForm { niche: string; country: string; state: string; city: string; quantity: number }
 const emptyForm = (): SourceForm => ({ niche: "", country: "Brasil", state: "", city: "", quantity: 30 });
 
@@ -51,7 +58,7 @@ function formatDateTime(iso: string | null): string {
 }
 
 export function SearchModule() {
-  const [tab, setTab] = useState<Tab>("google_maps");
+  const [tab, setTab] = useState<Tab>("criar_lista");
   const [forms, setForms] = useState<Record<SearchSource, SourceForm>>({
     google_maps: emptyForm(), instagram: emptyForm(), threads: emptyForm(),
     facebook: emptyForm(), google: emptyForm(),
@@ -144,6 +151,61 @@ export function SearchModule() {
     await reload(true);
   }
 
+  async function createList(input: LeadListInput) {
+    const invalid = validateLeadList(input);
+    if (invalid) { setError(invalid); return; }
+    setBusy("create-list");
+    setError(null);
+    setMessage(null);
+    const result = await createSearch(client, {
+      sources: input.sources.map((source) => ({
+        source, quantity: input.quantityPerSource,
+      })),
+      niche: input.niche, country: "Brasil",
+      state: input.state, city: input.city,
+      extraFilters: buildLeadListFilters(input),
+    });
+    setBusy(null);
+    if (result.error) { setError(result.error); return; }
+    // Lista também vai para a planilha cérebro (aba Metas e Listas).
+    if (client) {
+      void client.rpc("enqueue_sheet_sync", {
+        p_entity: "lead_list",
+        p_entity_id: `${leadListName(input)}-${Date.now()}`,
+        p_destination: "crm",
+        p_payload: {
+          lista_nome: leadListName(input), niche: input.niche,
+          city: input.city, state: input.state, event_type: "lead_list_created",
+        },
+        p_idempotency_key: `lead_list:${leadListName(input)}:${Date.now()}`,
+      }).then(() => fetch("/api/sync/kick", { method: "POST", keepalive: true })
+        .catch(() => undefined));
+    }
+    setMessage(
+      `Lista "${leadListName(input)}" criada: busca em ${input.sources.length} fonte(s), ` +
+      `só lead com nota ${LEAD_LIST_MIN_SCORE}+, ordenado pela nota, aguardando sua aprovação. ` +
+      "Nada entra aprovado nem é enviado automaticamente.",
+    );
+    await reload(true);
+  }
+
+  /** Lista: lead abaixo da nota mínima nunca aprova, mesmo se voltar na busca. */
+  async function archiveBelowMinScore(batchId: string, source?: SearchSource) {
+    const isList = data.tasks.some(
+      (t) => t.batchId === batchId && t.filters?.criar_lista === true);
+    if (!isList || !client) return 0;
+    const pending = data.pendingLeads.filter((lead) =>
+      lead.batchId === batchId && (!source || lead.source === source));
+    const { belowMin } = filterRankedByMinScore(pending);
+    if (belowMin.length === 0) return 0;
+    const { data: rows } = await client.from("leads")
+      .update({ status: "arquivado" })
+      .in("id", belowMin.map((x) => x.lead.id))
+      .eq("status", "aguardando_aprovacao")
+      .select("id");
+    return rows?.length ?? 0;
+  }
+
   async function cancel(taskId: string) {
     setBusy(taskId);
     setError(null);
@@ -158,12 +220,14 @@ export function SearchModule() {
     setBusy(`approve-${batchId}`);
     setError(null);
     setMessage(null);
+    const belowMin = await archiveBelowMinScore(batchId);
     const result = await approveSearchBatch(client, batchId, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
       `Lote aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads e foram enfileirados ` +
-      `para a planilha; ${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) (já existiam no sistema) descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
+      `para a planilha; ${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s) (já existiam no sistema)` +
+      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
   }
@@ -172,12 +236,14 @@ export function SearchModule() {
     setBusy(`approve-${batchId}-${source}`);
     setError(null);
     setMessage(null);
+    const belowMin = await archiveBelowMinScore(batchId, source);
     const result = await approveSearchBatchSource(client, batchId, source, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
       `${SOURCE_LABELS[source]} aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads; ` +
-      `${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) descartado(s). ` +
+      `${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s)` +
+      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartado(s). ` +
       `As outras fontes seguem aguardando no card do topo.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
@@ -324,6 +390,7 @@ export function SearchModule() {
           {lead.phone ? ` · ${lead.phone}` : lead.email ? ` · ${lead.email}` : lead.instagramUrl ? " · Instagram" : " · sem contato"}
         </small>
       </span>
+      <span className="badge">Nota {buildLeadProfile(lead).score}</span>
     </li>
   );
 
@@ -402,7 +469,7 @@ export function SearchModule() {
             const running = batchSourceRunning(data.tasks, entry.batchId, source);
             return (
               <div key={entry.batchId} style={{ marginBottom: 24 }}>
-                <ul className="rows">{sourceLeads.map(leadRow)}</ul>
+                <ul className="rows">{rankLeadsByScore(sourceLeads).map(({ lead }) => leadRow(lead))}</ul>
                 {otherCount > 0 && (
                   <p className="note">Este lote tem mais {otherCount} lead(s) de outras fontes, que seguem aguardando.</p>
                 )}
@@ -594,7 +661,7 @@ export function SearchModule() {
       <header className="page-head">
         <p className="eyebrow">Prospecção · segunda opção do menu</p>
         <h1>Buscar</h1>
-        <p className="lead">Uma aba por fonte: busca, fila da Muse e lote aguardando aprovação manual.</p>
+        <p className="lead">Crie a lista por nicho e cidade, ou busque por fonte. Tudo volta aguardando aprovação.</p>
         <span className="phase-badge">Busca programada diária às 07h (America/Sao_Paulo) na aba Programar</span>
       </header>
       {!data.configured && (
@@ -653,6 +720,14 @@ export function SearchModule() {
         role="tablist" aria-label="Fontes de busca"
         style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 6, WebkitOverflowScrolling: "touch" }}
       >
+        <button
+          type="button" role="tab" aria-selected={tab === "criar_lista"}
+          className={`btn ${tab === "criar_lista" ? "btn-secondary" : "btn-ghost"}`}
+          style={{ flex: "none", whiteSpace: "nowrap" }}
+          onClick={() => setTab("criar_lista")}
+        >
+          Criar lista
+        </button>
         {SEARCH_SOURCES.map((source) => (
           <button
             key={source.id} type="button" role="tab" aria-selected={tab === source.id}
@@ -674,7 +749,16 @@ export function SearchModule() {
         </button>
       </div>
 
-      {tab === "programar" ? schedulePanel() : sourcePanel(tab)}
+      {tab === "criar_lista" ? (
+        <CreateLeadList
+          pendingLeads={data.pendingLeads}
+          history={buildLeadListHistory(
+            data.tasks, data.batches, data.batchLeads ?? data.pendingLeads)}
+          configured={data.configured}
+          busy={busy === "create-list"}
+          onCreate={(input) => void createList(input)}
+        />
+      ) : tab === "programar" ? schedulePanel() : sourcePanel(tab)}
     </div>
   );
 }

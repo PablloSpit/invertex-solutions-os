@@ -8,6 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
+import { NotificationBell } from "@/components/NotificationBell";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { GuidedTour } from "@/components/GuidedTour";
 import { UserAvatar } from "@/components/UserAvatar";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
 
@@ -128,14 +131,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [leadMatchesRaw, setLeadMatches] = useState<{
+    id: string; companyName: string; niche: string | null;
+    city: string | null; state: string | null;
+  }[]>([]);
   const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
   const today = new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", year: "numeric",
   }).format(new Date());
+  const leadMatches = query.trim().length < 2 ? [] : leadMatchesRaw;
   const matches = query.trim()
     ? NAV_GROUPS.flatMap((g) => g.items).filter((item) =>
         `${item.label} ${item.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
     : [];
+
+  // Busca rápida no topo: empresa/cidade/nicho abre a ficha do lead.
+  useEffect(() => {
+    const term = query.trim().replace(/[%_,()]/g, " ").trim();
+    if (term.length < 2) return;
+    const timer = setTimeout(() => {
+      const supabase = createClient();
+      if (!supabase) return;
+      supabase.from("leads")
+        .select("id,company_name,niche,city,state")
+        .or(`company_name.ilike.%${term}%,city.ilike.%${term}%,niche.ilike.%${term}%`)
+        .order("company_name", { ascending: true }).limit(8)
+        .then(({ data, error }) => {
+          if (error) { setLeadMatches([]); return; }
+          setLeadMatches(((data ?? []) as {
+            id: string; company_name: string; niche: string | null;
+            city: string | null; state: string | null;
+          }[]).map((row) => ({
+            id: row.id, companyName: row.company_name, niche: row.niche,
+            city: row.city, state: row.state,
+          })));
+        }, () => setLeadMatches([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -263,10 +296,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" />
             </svg>
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar módulo…" aria-label="Buscar módulo do sistema" />
-            {matches.length > 0 && (
+              placeholder="Empresa, cidade, nicho ou módulo…"
+              aria-label="Busca rápida por empresa, cidade, nicho ou módulo" />
+            {(leadMatches.length > 0 || matches.length > 0) && (
               <ul className="topbar-search-results">
-                {matches.slice(0, 6).map((item) => (
+                {leadMatches.map((lead) => (
+                  <li key={lead.id}>
+                    <Link href={`/leads?lead=${lead.id}&acao=ficha`}
+                      onClick={() => setQuery("")}>
+                      <strong>{lead.companyName}</strong>
+                      <small>
+                        {[lead.niche, lead.city
+                          ? `${lead.city}${lead.state ? `/${lead.state}` : ""}` : null]
+                          .filter(Boolean).join(" · ") || "Abrir ficha do lead"}
+                      </small>
+                    </Link>
+                  </li>
+                ))}
+                {matches.slice(0, 4).map((item) => (
                   <li key={item.href}>
                     <Link href={item.href} onClick={() => setQuery("")}>
                       <strong>{item.label}</strong><small>{item.hint}</small>
@@ -278,6 +325,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="topbar-spacer" />
           <span className="topbar-date">{today}</span>
+          <GuidedTour />
+          <ThemeToggle />
+          <NotificationBell />
           {profile && (
             <span className="topbar-profile" title={profile.email}>
               <UserAvatar name={profile.name} avatarUrl={profile.avatarUrl} />

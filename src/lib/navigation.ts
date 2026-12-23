@@ -25,6 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/otimizacao-buscar", label: "Otimização Buscar", icon: "otimizacao-buscar", hint: "Perfil do Google", group: "Principal" },
   { href: "/proximo-lead", label: "Próximo Lead", icon: "proximo-lead", hint: "Rota presencial", group: "Principal" },
   { href: "/espiao-ticket", label: "Espião Ticket", icon: "espiao-ticket", hint: "Ofertas validadas", group: "Principal" },
+  { href: "/leads?aba=hoje", label: "Hoje", icon: "leads", hint: "Agenda, metas e follow-ups", group: "Principal" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Principal" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Operação" },
   { href: "/otimizacao-google", label: "Otimização Google", icon: "otimizacao-google", hint: "Perfil da Empresa", group: "Operação" },

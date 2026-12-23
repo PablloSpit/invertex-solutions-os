@@ -26,6 +26,9 @@ export interface Lead {
   status: LeadStatus;
   batchId?: string;
   assignedTo?: string | null;
+  prospectedBy?: string | null;
+  contactedBy?: string | null;
+  soldBy?: string | null;
   claimedAt?: string | null;
   externalLeadId?: string | null;
   version?: number;
