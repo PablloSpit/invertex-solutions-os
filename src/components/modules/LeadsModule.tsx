@@ -11,9 +11,11 @@ import {
 } from "@/lib/data/pullLeads";
 import type { LeadAction } from "@/lib/domain/leads";
 import { isNfcLead, nfcReviewInfo, whatsappLink } from "@/lib/domain/nfc-search";
-import { isOtimizacaoLead, otimizacaoProfileInfo } from "@/lib/domain/otimizacao-search";
+import { isOtimizacaoLead } from "@/lib/domain/otimizacao-search";
 import type { Lead } from "@/lib/domain/types";
-import { Accordion, Chevron, LeadMessagePreview, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
+import { buildLeadProfile } from "@/lib/domain/lead-profile";
+import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
+import { LeadProfileCard } from "./LeadProfileCard";
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
@@ -37,7 +39,6 @@ export function LeadsModule() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
-  const [preview, setPreview] = useState<string | null>(null);
   const [openChoice, setOpenLead] = useState<string | null | undefined>(undefined);
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -256,22 +257,13 @@ export function LeadsModule() {
     const nfc = isNfcLead(lead);
     const otimizacao = isOtimizacaoLead(lead);
     const nfcInfo = nfcReviewInfo(lead);
-    const profileInfo = otimizacaoProfileInfo(lead);
     const reservation = reservationLabel(lead);
     const owner = personName(lead.assignedTo);
+    const profile = buildLeadProfile(lead);
+    // Fatos operacionais do pipeline; dor/presença/nota vivem na ficha.
     const facts: [string, string][] = [
-      ...(lead.niche ? [["Nicho", lead.niche] as [string, string]] : []),
-      ...(lead.city ? [["Cidade", `${lead.city}${lead.state ? `/${lead.state}` : ""}`] as [string, string]] : []),
-      ["Site", lead.website ? "Tem site" : "Sem site"],
-      ["Origem", otimizacao ? "Otimização Buscar (perfil do Google)" : nfc ? "NFC Buscar (plaquinha)" : SOURCE_LABELS[lead.source] ?? lead.source],
-      ...(profileInfo.photos != null ? [["Fotos no perfil", String(profileInfo.photos)] as [string, string]] : []),
-      ...(profileInfo.problems.length > 0 ? [["Problemas do perfil", profileInfo.problems.join(", ")] as [string, string]] : []),
-      ...(nfcInfo.reviews != null ? [["Avaliações no Google", String(nfcInfo.reviews)] as [string, string]] : []),
-      ...(nfcInfo.rating != null ? [["Nota no Google", nfcInfo.rating.toLocaleString("pt-BR")] as [string, string]] : []),
-      ...(lead.phone ? [["WhatsApp/telefone", lead.phone] as [string, string]] : []),
       ["Tentativas", String(lead.attempts)],
       ["Recusas", `${lead.refusalCount ?? 0}/${MAX_REFUSALS}`],
-      ...(dateBR(lead.lastActivityAt) ? [["Última atividade", dateBR(lead.lastActivityAt)!] as [string, string]] : []),
       ...(dateBR(lead.nextContactAt) ? [["Próximo contato", dateBR(lead.nextContactAt)!] as [string, string]] : []),
       ...(owner ? [["Assumido por", owner] as [string, string]] : []),
       ...(reservation ? [["Reserva", reservation] as [string, string]] : []),
@@ -291,6 +283,8 @@ export function LeadsModule() {
               </span>
             </span>
             <span className="lead-badges">
+              <span className={`badge ${profile.blocked ? "badge-danger" : profile.score >= 70 ? "badge-ok" : profile.score >= 45 ? "" : "badge-neutral"}`}
+                title={profile.scoreLabel}>Nota {profile.score}</span>
               {otimizacao && <span className="badge">Otimização</span>}
               {nfc && <span className="badge">NFC</span>}
               <StatusBadge status={lead.status} />
@@ -308,7 +302,8 @@ export function LeadsModule() {
           </button>
           {openLead === lead.id && (
           <div className="lead-detail">
-            <dl className="lead-facts">
+            <LeadProfileCard lead={lead} senderName={person} />
+            <dl className="lead-facts lead-facts-operational">
               {facts.map(([label, value]) => (
                 <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
               ))}
@@ -377,12 +372,7 @@ export function LeadsModule() {
                       {busy === `${lead.id}:reativar` ? "Reativando…" : "Reativar (60 dias)"}
                     </button>
                   )}
-                  <button type="button" className="btn btn-ghost"
-                    onClick={() => setPreview(preview === lead.id ? null : lead.id)}>
-                    {preview === lead.id ? "Fechar mensagem" : otimizacao ? "Ver mensagem de otimização" : nfc ? "Ver mensagem NFC" : "Ver mensagem"}
-                  </button>
                 </span>
-                {preview === lead.id && <LeadMessagePreview lead={lead} senderName={person} />}
             </div>
 
             {!isBlockedLead(lead) && (
