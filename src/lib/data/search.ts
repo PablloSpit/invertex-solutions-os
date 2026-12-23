@@ -56,6 +56,8 @@ export interface SearchState {
   tasks: SearchTask[];
   batches: SearchBatchInfo[];
   pendingLeads: PendingLead[];
+  /** Leads de lotes (sem arquivados) para histórico de listas/nota média. */
+  batchLeads?: PendingLead[];
   configured: boolean;
   error?: string;
 }
@@ -75,6 +77,8 @@ export interface CreateSearchInput {
    *  varrem todas estas cidades, não só a prioritária. */
   regionCities?: string[];
   priorityCity?: string;
+  /** Filtros extras da tarefa (ex.: criar lista: nota mínima/qualidade). */
+  extraFilters?: Record<string, unknown>;
 }
 
 const NOT_CONFIGURED = "Supabase não conectado neste ambiente: nenhuma busca foi criada nem lida.";
@@ -102,7 +106,7 @@ const TASK_COLUMNS =
 const BATCH_COLUMNS = "id,origin,status,created_at,approved_at";
 const PENDING_LEAD_COLUMNS =
   "id,company_name,niche,source,state,city,address,phone,email,website,instagram_url," +
-  "last_activity_at,score,status,assigned_to,claimed_at,attempts,last_contact_at," +
+  "last_activity_at,score,status,assigned_to,prospected_by,contacted_by,sold_by,claimed_at,attempts,last_contact_at," +
   "next_contact_at,external_lead_id,version,refusal_count,last_refusal_at,search_batch_id,notes,other_links";
 
 const TASK_STATUSES = ["queued", "claimed", "running", "done", "partial", "error", "cancelled"] as const;
@@ -181,22 +185,27 @@ export function groupPendingByBatch(leads: PendingLead[]): Map<string, PendingLe
 
 export async function fetchSearchState(client: SupabaseClient | null): Promise<SearchState> {
   if (!client) return { tasks: [], batches: [], pendingLeads: [], configured: false };
-  const [tasksRes, batchesRes, leadsRes] = await Promise.all([
+  const [tasksRes, batchesRes, leadsRes, batchLeadsRes] = await Promise.all([
     client.from("search_tasks").select(TASK_COLUMNS).eq("task_type", "search")
-      .order("created_at", { ascending: false }).limit(60),
+      .order("created_at", { ascending: false }).limit(120),
     client.from("search_batches").select(BATCH_COLUMNS)
-      .in("status", ["em_execucao", "aguardando_aprovacao"])
-      .order("created_at", { ascending: false }).limit(20),
+      .order("created_at", { ascending: false }).limit(40),
     client.from("leads").select(PENDING_LEAD_COLUMNS)
       .eq("status", "aguardando_aprovacao")
       .order("company_name", { ascending: true }).limit(500),
+    client.from("leads").select(PENDING_LEAD_COLUMNS)
+      .not("search_batch_id", "is", null).neq("status", "arquivado")
+      .order("company_name", { ascending: true }).limit(1000),
   ]);
-  const error = tasksRes.error ?? batchesRes.error ?? leadsRes.error;
+  const error = tasksRes.error ?? batchesRes.error ?? leadsRes.error
+    ?? batchLeadsRes.error;
   if (error) return { tasks: [], batches: [], pendingLeads: [], configured: true, error: error.message };
   return {
     tasks: ((tasksRes.data ?? []) as unknown as TaskRow[]).map(mapTaskRow),
     batches: ((batchesRes.data ?? []) as never[]).map(mapBatchRow),
     pendingLeads: ((leadsRes.data ?? []) as unknown as (LeadRow & { search_batch_id: string | null })[])
+      .map((row) => ({ ...mapLeadRow(row), batchId: row.search_batch_id ?? undefined })),
+    batchLeads: ((batchLeadsRes.data ?? []) as unknown as (LeadRow & { search_batch_id: string | null })[])
       .map((row) => ({ ...mapLeadRow(row), batchId: row.search_batch_id ?? undefined })),
     configured: true,
   };
@@ -259,6 +268,7 @@ export async function createSearch(
         consultar_chaves_antes_de_devolver: true,
         aprovacao_manual: true,
         oferta_maps_nfc_somente: ["São José dos Campos", "Jacareí"],
+        ...(input.extraFilters ?? {}),
         ...(estrategiaBusca ? { estrategia_busca: estrategiaBusca } : {}),
       },
       status: "queued",
