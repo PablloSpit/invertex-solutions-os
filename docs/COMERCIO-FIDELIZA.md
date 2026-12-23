@@ -130,6 +130,18 @@ Requer a migration `202612230029_fideliza_personalizacao_proximidade.sql`
 aplicada no Supabase; sem ela o código degrada sem quebrar (páginas sem
 personalização, salvar acusa o erro do banco).
 
+## reviewStatus da classe (Demo x produção)
+
+Criação e sincronização da classe enviam sempre
+`reviewStatus: "UNDER_REVIEW"`. É o único status aceito ao gravar: a
+plataforma promove a classe para `APPROVED` sozinha, e atualizar uma
+classe já aprovada exige reenviar `UNDER_REVIEW` (documentação oficial
+do Google Wallet). Omitir o campo no PATCH faz o Google validar o
+`APPROVED` atual e recusar com 400 `Invalid review status "APPROVED".
+Use "UNDER_REVIEW" instead` — foi o erro ao salvar a personalização em
+23/12/2026, ainda em Demo. Não é rebaixamento: vale igual depois do
+Publishing Access aprovado, sem troca de código.
+
 ## Apple Wallet (pendente intencional)
 
 Falta Apple Developer Program, Pass Type ID, certificado e chave de

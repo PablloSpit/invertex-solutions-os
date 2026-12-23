@@ -167,6 +167,12 @@ export class GoogleWalletProvider implements WalletProvider {
     const logoUri = input.logoUrl?.trim()
       || (baseUrl ? `${baseUrl}/brand/icon.png` : null);
     const branding: Record<string, unknown> = {
+      // Criação e atualização da classe sempre UNDER_REVIEW: é o único
+      // status aceito ao gravar (a plataforma promove para APPROVED).
+      // Omitir no PATCH faz o Google validar o APPROVED atual e recusar
+      // com 400 'Invalid review status "APPROVED"'. Vale em Demo e em
+      // produção — atualizar classe aprovada exige reenviar UNDER_REVIEW.
+      reviewStatus: "UNDER_REVIEW",
       issuerName: input.merchantName,
       programName: input.programName,
       hexBackgroundColor: input.brandColor?.trim() || "#0A1628",
@@ -186,7 +192,6 @@ export class GoogleWalletProvider implements WalletProvider {
     }
     const created = await this.call("POST", "/loyaltyClass", {
       id: classId,
-      reviewStatus: "UNDER_REVIEW",
       countryCode: "BR",
       ...branding,
     });
