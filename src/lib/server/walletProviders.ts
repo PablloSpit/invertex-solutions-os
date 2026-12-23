@@ -1,0 +1,219 @@
+import { createSign } from "node:crypto";
+import { walletEnvStatus } from "@/lib/domain/comercio-fideliza";
+
+/**
+ * Carteiras do Comércio Fideliza — somente servidor.
+ * Google Wallet direto na API oficial (sem white label); Apple é stub
+ * seguro "not_configured" até existir conta/certificado. Sem credencial,
+ * nada é emitido nem fingido.
+ */
+
+export type WalletResult =
+  | { ok: true; id?: string; saveUrl?: string }
+  | { ok: false; status: "not_configured" | "error"; error: string };
+
+export interface WalletProgramInput {
+  merchantName: string;
+  programName: string;
+  rewardTitle: string | null;
+  classSuffix: string;
+  locations: { latitude: number; longitude: number }[];
+}
+
+export interface WalletMemberInput {
+  classId: string;
+  objectSuffix: string;
+  customerName: string;
+  pointsBalance: number;
+  qrToken: string;
+}
+
+export interface WalletProvider {
+  validateConfiguration(): { configured: boolean; enabled: boolean; missing: string[] };
+  createProgramClass(input: WalletProgramInput): Promise<WalletResult>;
+  issueMemberPass(input: WalletMemberInput): Promise<WalletResult>;
+  updateMemberPass(objectId: string, pointsBalance: number): Promise<WalletResult>;
+  getPassStatus(objectId: string): Promise<WalletResult>;
+  buildSaveUrl(objectId: string): Promise<WalletResult>;
+}
+
+const NOT_CONFIGURED: WalletResult = {
+  ok: false, status: "not_configured",
+  error: "Integração Google ainda não configurada.",
+};
+
+function base64url(input: string | Buffer): string {
+  return Buffer.from(input).toString("base64url");
+}
+
+interface ServiceAccount { client_email: string; private_key: string }
+
+function serviceAccount(): ServiceAccount | null {
+  const encoded = process.env.GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64?.trim();
+  if (!encoded) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as ServiceAccount;
+    return parsed.client_email && parsed.private_key ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function signJwt(claims: Record<string, unknown>, account: ServiceAccount): string {
+  const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const payload = base64url(JSON.stringify(claims));
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${header}.${payload}`);
+  const signature = signer.sign(account.private_key).toString("base64url");
+  return `${header}.${payload}.${signature}`;
+}
+
+async function googleAccessToken(account: ServiceAccount): Promise<string | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = signJwt({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/wallet_object.issuer",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now, exp: now + 3600,
+  }, account);
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  const data = await response.json().catch(() => null) as { access_token?: string } | null;
+  return data?.access_token ?? null;
+}
+
+const WALLET_API = "https://walletobjects.googleapis.com/walletobjects/v1";
+
+export class GoogleWalletProvider implements WalletProvider {
+  validateConfiguration() {
+    const status = walletEnvStatus(process.env);
+    return {
+      configured: status.configured && serviceAccount() !== null,
+      enabled: status.enabled,
+      missing: status.missing,
+    };
+  }
+
+  private ready(): { issuerId: string; account: ServiceAccount } | null {
+    const { configured, enabled } = this.validateConfiguration();
+    const issuerId = process.env.GOOGLE_WALLET_ISSUER_ID?.trim();
+    const account = serviceAccount();
+    if (!configured || !enabled || !issuerId || !account) return null;
+    return { issuerId, account };
+  }
+
+  private async call(
+    method: string, path: string, body?: Record<string, unknown>,
+  ): Promise<WalletResult & { data?: Record<string, unknown> }> {
+    const ready = this.ready();
+    if (!ready) return NOT_CONFIGURED;
+    const token = await googleAccessToken(ready.account);
+    if (!token) return { ok: false, status: "error", error: "Falha ao autenticar no Google Wallet." };
+    const response = await fetch(`${WALLET_API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    }).catch(() => null);
+    if (!response) return { ok: false, status: "error", error: "Google Wallet não respondeu." };
+    const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      // Erro sanitizado: nunca devolve corpo bruto/credencial ao cliente.
+      return { ok: false, status: "error", error: `Google Wallet recusou (${response.status}).` };
+    }
+    return { ok: true, id: typeof data.id === "string" ? data.id : undefined, data };
+  }
+
+  async createProgramClass(input: WalletProgramInput): Promise<WalletResult> {
+    const ready = this.ready();
+    if (!ready) return NOT_CONFIGURED;
+    const classId = `${ready.issuerId}.${input.classSuffix}`;
+    const existing = await this.call("GET", `/loyaltyClass/${encodeURIComponent(classId)}`);
+    if (existing.ok) return { ok: true, id: classId };
+    const created = await this.call("POST", "/loyaltyClass", {
+      id: classId,
+      issuerName: input.merchantName,
+      programName: input.programName,
+      reviewStatus: "UNDER_REVIEW",
+      ...(input.locations.length
+        ? { merchantLocations: input.locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude })) }
+        : {}),
+    });
+    return created.ok ? { ok: true, id: classId } : created;
+  }
+
+  async issueMemberPass(input: WalletMemberInput): Promise<WalletResult> {
+    const ready = this.ready();
+    if (!ready) return NOT_CONFIGURED;
+    const objectId = `${ready.issuerId}.${input.objectSuffix}`;
+    const existing = await this.call("GET", `/loyaltyObject/${encodeURIComponent(objectId)}`);
+    if (!existing.ok) {
+      const created = await this.call("POST", "/loyaltyObject", {
+        id: objectId,
+        classId: input.classId,
+        state: "ACTIVE",
+        accountName: input.customerName,
+        loyaltyPoints: { balance: { int: input.pointsBalance }, label: "Pontos" },
+        barcode: { type: "QR_CODE", value: `FIDELIZA:${input.qrToken}` },
+      });
+      if (!created.ok) return created;
+    }
+    const save = await this.buildSaveUrl(objectId);
+    return save.ok ? { ok: true, id: objectId, saveUrl: save.saveUrl } : save;
+  }
+
+  async updateMemberPass(objectId: string, pointsBalance: number): Promise<WalletResult> {
+    if (!this.ready()) return NOT_CONFIGURED;
+    return this.call("PATCH", `/loyaltyObject/${encodeURIComponent(objectId)}`, {
+      loyaltyPoints: { balance: { int: pointsBalance }, label: "Pontos" },
+    });
+  }
+
+  async getPassStatus(objectId: string): Promise<WalletResult> {
+    if (!this.ready()) return NOT_CONFIGURED;
+    return this.call("GET", `/loyaltyObject/${encodeURIComponent(objectId)}`);
+  }
+
+  async buildSaveUrl(objectId: string): Promise<WalletResult> {
+    const ready = this.ready();
+    if (!ready) return NOT_CONFIGURED;
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = signJwt({
+      iss: ready.account.client_email,
+      aud: "google",
+      typ: "savetowallet",
+      iat: now,
+      payload: { loyaltyObjects: [{ id: objectId }] },
+      origins: [process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || ""]
+        .filter(Boolean),
+    }, ready.account);
+    return { ok: true, id: objectId, saveUrl: `https://pay.google.com/gp/v/save/${jwt}` };
+  }
+}
+
+/** Apple Wallet: estrutura pronta, emissão bloqueada até conta/certificado. */
+export class AppleWalletProvider implements WalletProvider {
+  private blocked(): WalletResult {
+    return {
+      ok: false, status: "not_configured",
+      error: "Apple Wallet não configurado / em breve.",
+    };
+  }
+  validateConfiguration() {
+    return { configured: false, enabled: false, missing: ["APPLE_DEVELOPER_PROGRAM"] };
+  }
+  async createProgramClass(): Promise<WalletResult> { return this.blocked(); }
+  async issueMemberPass(): Promise<WalletResult> { return this.blocked(); }
+  async updateMemberPass(): Promise<WalletResult> { return this.blocked(); }
+  async getPassStatus(): Promise<WalletResult> { return this.blocked(); }
+  async buildSaveUrl(): Promise<WalletResult> { return this.blocked(); }
+}

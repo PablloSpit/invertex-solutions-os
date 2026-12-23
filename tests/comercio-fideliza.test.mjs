@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan,
+  memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
+  validateEnrollment, validateProgram, validateSlug, walletEnvStatus,
+} from "../src/lib/domain/comercio-fideliza.ts";
+import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("fideliza: slug, inscrição e programa validados", () => {
+  assert.equal(normalizeSlug("Padaria do Zé!"), "padaria-do-ze");
+  assert.equal(validateSlug("padaria-teste"), null);
+  assert.ok(validateSlug("api"));
+  assert.equal(normalizePhone("(12) 98852-6733"), "12988526733");
+  assert.equal(validateEnrollment({ name: "Ana", phone: "12988526733", consent: true }), null);
+  assert.equal(validateEnrollment({ name: "Ana", email: "ana@exemplo.com", consent: true }), null);
+  assert.ok(validateEnrollment({ name: "Ana", consent: true }));
+  assert.ok(validateEnrollment({ name: "Ana", phone: "12988526733", consent: false }));
+  assert.ok(validateProgram({
+    name: "Clube", rewardTitle: "", pointsPerTransaction: 1,
+    rewardThreshold: 10, status: "active", earningMode: "visit",
+  }));
+  assert.equal(validateProgram({
+    name: "Clube", rewardTitle: "1 café", pointsPerTransaction: 1,
+    rewardThreshold: 10, status: "active", earningMode: "visit",
+  }), null);
+});
+
+test("fideliza: ledger nunca deixa saldo negativo", () => {
+  assert.deepEqual(
+    transactionDelta({ type: "earn", points: 3, balance: 7 }),
+    { ok: true, delta: 3, balanceAfter: 10 });
+  assert.deepEqual(
+    transactionDelta({ type: "redeem", points: 10, balance: 10 }),
+    { ok: true, delta: -10, balanceAfter: 0 });
+  assert.equal(transactionDelta({ type: "redeem", points: 10, balance: 9 }).ok, false);
+  assert.equal(transactionDelta({ type: "adjustment", points: -5, balance: 3 }).ok, false);
+  assert.equal(canRedeem(10, 10), true);
+  assert.equal(canRedeem(9, 10), false);
+});
+
+test("fideliza: NFC e QR usam a mesma URL; QR do cliente só tem token opaco", () => {
+  assert.equal(
+    enrollmentUrl("https://exemplo.com/", "Loja Teste"),
+    "https://exemplo.com/fideliza/loja-teste");
+  const payload = memberQrPayload("token-opaco-123");
+  assert.equal(payload, "FIDELIZA:token-opaco-123");
+  assert.equal(extractMemberToken(payload), "token-opaco-123");
+  assert.equal(extractMemberToken("token-opaco-123"), "token-opaco-123");
+});
+
+test("fideliza: papéis — atendente só opera, dono configura, super tudo", () => {
+  assert.equal(loyaltyCan("merchant_staff", "operate"), true);
+  assert.equal(loyaltyCan("merchant_staff", "configure"), false);
+  assert.equal(loyaltyCan("merchant_owner", "configure"), true);
+  assert.equal(loyaltyCan("merchant_owner", "global"), false);
+  assert.equal(loyaltyCan("super_admin", "global"), true);
+});
+
+test("fideliza: sem credencial Google, estado é não configurado honesto", () => {
+  const empty = walletEnvStatus({});
+  assert.equal(empty.configured, false);
+  assert.equal(empty.enabled, false);
+  assert.equal(empty.issuerMasked, null);
+  assert.equal(empty.missing.length, 4);
+  const full = walletEnvStatus({
+    GOOGLE_WALLET_ISSUER_ID: "1234567890",
+    GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64: "e30=",
+    GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL: "a@b.iam.gserviceaccount.com",
+    GOOGLE_WALLET_PROJECT_ID: "projeto",
+    GOOGLE_WALLET_ENABLED: "true",
+  });
+  assert.equal(full.configured, true);
+  assert.equal(full.issuerMasked, "••••7890");
+});
+
+test("qr: matriz válida, finder e SVG com margem", () => {
+  const qr = qrMatrix("HELLO");
+  assert.equal(qr.version, 1);
+  assert.equal(qr.size, 21);
+  // Finder superior esquerdo.
+  assert.equal(qr.modules[0].slice(0, 7).every(Boolean), true);
+  assert.equal(qr.modules[1][0], true);
+  assert.equal(qr.modules[1][1], false);
+  const url = qrMatrix("https://invertex-solutions-os.vercel.app/fideliza/loja-teste");
+  assert.ok(url.version >= 4);
+  const svg = qrSvg("https://exemplo.com/fideliza/loja", "QR da loja");
+  assert.match(svg, /<svg/);
+  assert.match(svg, /aria-label="QR da loja"/);
+  assert.throws(() => qrMatrix("x".repeat(500)));
+});
+
+test("fideliza: migration multiempresa, RLS e ledger imutável", () => {
+  const sql = read("supabase/migrations/202612220028_comercio_fideliza.sql");
+  for (const table of ["merchants", "merchant_users", "merchant_locations",
+    "loyalty_programs", "loyalty_members", "loyalty_transactions",
+    "wallet_sync_logs", "loyalty_audit_logs"]) {
+    assert.ok(sql.includes(`create table if not exists public.${table}`), table);
+    assert.ok(sql.includes(`alter table public.${table} enable row level security`), table);
+  }
+  assert.match(sql, /loyalty_apply_transaction/);
+  assert.match(sql, /for update/);
+  assert.match(sql, /Ledger de fidelidade é imutável/);
+  assert.match(sql, /revoke insert, update, delete on public\.loyalty_transactions/);
+  assert.match(sql, /wallet_qr_token_hash/);
+  assert.ok(!sql.includes("wallet_qr_token text"));
+});
+
+test("fideliza: navegação com badge Teste e Apple em breve sem emissão", () => {
+  const nav = read("src/lib/navigation.ts");
+  assert.match(nav, /\/comercio-fideliza/);
+  assert.match(nav, /badge: "Teste"/);
+  const providers = read("src/lib/server/walletProviders.ts");
+  assert.match(providers, /class GoogleWalletProvider/);
+  assert.match(providers, /class AppleWalletProvider/);
+  assert.match(providers, /not_configured/);
+  assert.ok(!providers.includes(".pkpass"));
+  const proxy = read("src/proxy.ts");
+  assert.match(proxy, /\/fideliza\//);
+  const env = read(".env.example");
+  for (const key of ["GOOGLE_WALLET_ISSUER_ID",
+    "GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64", "GOOGLE_WALLET_ENABLED=false"]) {
+    assert.ok(env.includes(key), key);
+  }
+});

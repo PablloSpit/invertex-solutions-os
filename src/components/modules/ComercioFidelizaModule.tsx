@@ -1,0 +1,822 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  canRedeem, enrollmentUrl, loyaltyCan, memberQrPayload, normalizeSlug,
+  validateProgram, validateSlug, type LoyaltyRole,
+} from "@/lib/domain/comercio-fideliza";
+import { qrSvg } from "@/lib/domain/qr-code";
+import {
+  createFidelizaData, type FidelizaData, type MemberRow,
+} from "@/lib/data/comercioFideliza";
+import { Accordion, ModuleState, useModuleLoad } from "./shared";
+
+const EMPTY: FidelizaData = {
+  merchants: [], locations: [], programs: [], members: [], transactions: [],
+  merchantUsers: [], walletLogs: [], auditLogs: [], profiles: [],
+  myProfileId: null, myRole: null,
+};
+
+const TABS = [
+  "Visão geral", "Programa", "Clientes", "Operações",
+  "Equipe", "Página pública", "Carteiras", "Auditoria",
+] as const;
+
+const TX_LABELS: Record<string, string> = {
+  earn: "Pontos adicionados", redeem: "Recompensa resgatada",
+  adjustment: "Ajuste", reversal: "Estorno",
+};
+
+function QrImage({ text, label, size = 220 }: { text: string; label: string; size?: number }) {
+  const svg = useMemo(() => {
+    try { return qrSvg(text, label); } catch { return ""; }
+  }, [text, label]);
+  if (!svg) return <p className="note">QR indisponível para este conteúdo.</p>;
+  return (
+    <div style={{ width: size, maxWidth: "100%" }}
+      dangerouslySetInnerHTML={{ __html: svg }} />
+  );
+}
+
+interface LookupMember {
+  id: string; customerName: string; pointsBalance: number; status: string;
+  merchantName: string; isTest: boolean; programName: string;
+  earningMode: string; pointsPerTransaction: number;
+  rewardThreshold: number; rewardTitle: string | null;
+}
+
+export function ComercioFidelizaModule() {
+  const db = useMemo(() => createFidelizaData(), []);
+  const state = useModuleLoad(() => db.load(), EMPTY);
+  const data = state.data;
+  const [merchantId, setMerchantId] = useState("");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Visão geral");
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const merchant = data.merchants.find((m) => m.id === merchantId) ?? data.merchants[0];
+  const myMerchantRole: LoyaltyRole | null = data.myRole === "admin_master"
+    ? "super_admin"
+    : merchant
+      ? ((data.merchantUsers.find(
+          (u) => u.merchant_id === merchant.id && u.profile_id === data.myProfileId && u.active,
+        )?.role as LoyaltyRole | undefined) ?? null)
+      : null;
+  const canConfigure = myMerchantRole ? loyaltyCan(myMerchantRole, "configure") : false;
+  const isSuper = myMerchantRole === "super_admin";
+
+  const programs = merchant ? data.programs.filter((p) => p.merchant_id === merchant.id) : [];
+  const program = programs.find((p) => p.status === "active") ?? programs[0];
+  const members = merchant ? data.members.filter((m) => m.merchant_id === merchant.id) : [];
+  const transactions = merchant
+    ? data.transactions.filter((t) => t.merchant_id === merchant.id) : [];
+  const locations = merchant
+    ? data.locations.filter((l) => l.merchant_id === merchant.id) : [];
+  const team = merchant
+    ? data.merchantUsers.filter((u) => u.merchant_id === merchant.id && u.active) : [];
+  const pointsIssued = transactions
+    .filter((t) => t.type === "earn")
+    .reduce((sum, t) => sum + t.points_delta, 0);
+
+  async function run(action: () => Promise<{ error?: string }>, ok: string) {
+    setBusy(true); setError(null); setMessage(null);
+    const result = await action();
+    setBusy(false);
+    if (result.error) { setError(result.error); return false; }
+    setMessage(ok);
+    state.reload();
+    return true;
+  }
+
+  // --- novo comércio
+  const [newName, setNewName] = useState("");
+  const [newLegal, setNewLegal] = useState("");
+  const [newSlug, setNewSlug] = useState("");
+  const [newIsTest, setNewIsTest] = useState(true);
+  async function createMerchant() {
+    const slug = normalizeSlug(newSlug || newName);
+    const invalid = validateSlug(slug);
+    if (newName.trim().length < 2) { setError("Informe o nome público do comércio."); return; }
+    if (invalid) { setError(invalid); return; }
+    const ok = await run(
+      () => db.createMerchant({
+        displayName: newName.trim(), legalName: newLegal.trim(),
+        slug, isTest: newIsTest, ownerUserId: data.myProfileId,
+      }),
+      `Comércio ${newName.trim()} criado${newIsTest ? " (teste fictício)" : ""}.`,
+    );
+    if (ok) { setNewName(""); setNewLegal(""); setNewSlug(""); }
+  }
+
+  // --- unidade
+  const [locName, setLocName] = useState("");
+  const [locAddress, setLocAddress] = useState("");
+  const [locCity, setLocCity] = useState("");
+  const [locState, setLocState] = useState("");
+  const [locLat, setLocLat] = useState("");
+  const [locLng, setLocLng] = useState("");
+
+  // --- programa
+  const [prog, setProg] = useState({
+    name: "", description: "", status: "draft", earningMode: "visit",
+    pointsPerTransaction: 1, rewardThreshold: 10, rewardTitle: "",
+    rewardDescription: "", termsText: "",
+  });
+  // Recarrega o formulário quando troca de comércio/programa (ajuste no render).
+  const [progForId, setProgForId] = useState<string | null>(null);
+  if (program && progForId !== program.id) {
+    setProgForId(program.id);
+    setProg({
+      name: program.name, description: program.description ?? "",
+      status: program.status, earningMode: program.earning_mode,
+      pointsPerTransaction: program.points_per_transaction,
+      rewardThreshold: program.reward_threshold,
+      rewardTitle: program.reward_title ?? "",
+      rewardDescription: program.reward_description ?? "",
+      termsText: program.terms_text ?? "",
+    });
+  }
+  async function saveProgram() {
+    if (!merchant) return;
+    const invalid = validateProgram({
+      name: prog.name, rewardTitle: prog.rewardTitle,
+      pointsPerTransaction: prog.pointsPerTransaction,
+      rewardThreshold: prog.rewardThreshold,
+      status: prog.status as never, earningMode: prog.earningMode as never,
+    });
+    if (invalid) { setError(invalid); return; }
+    await run(() => db.saveProgram(program?.id ?? null, {
+      merchant_id: merchant.id, name: prog.name.trim(),
+      description: prog.description || null, status: prog.status,
+      earning_mode: prog.earningMode,
+      points_per_transaction: prog.earningMode === "visit" ? 1 : prog.pointsPerTransaction,
+      reward_threshold: prog.rewardThreshold,
+      reward_title: prog.rewardTitle || null,
+      reward_description: prog.rewardDescription || null,
+      terms_text: prog.termsText || null,
+    }), "Programa salvo.");
+  }
+
+  // --- clientes
+  const [memberSearch, setMemberSearch] = useState("");
+  const [selectedMember, setSelectedMember] = useState<MemberRow | null>(null);
+  const [regeneratedToken, setRegeneratedToken] = useState<string | null>(null);
+  const visibleMembers = members.filter((m) =>
+    `${m.customer_name} ${m.customer_phone ?? ""} ${m.customer_email ?? ""}`
+      .toLowerCase().includes(memberSearch.trim().toLowerCase()));
+  async function regenerateQr(member: MemberRow) {
+    setBusy(true); setError(null);
+    const response = await fetch(
+      `/api/comercio-fideliza/members/${member.id}/regenerate-qr`, { method: "POST" },
+    ).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; qrToken?: string; error?: string } | null;
+    setBusy(false);
+    if (!payload?.ok || !payload.qrToken) {
+      setError(payload?.error ?? "Não foi possível regenerar o QR.");
+      return;
+    }
+    setRegeneratedToken(payload.qrToken);
+    setMessage("QR regenerado. O anterior não vale mais — mostre o novo ao cliente.");
+  }
+
+  // --- operações de caixa
+  const [code, setCode] = useState("");
+  const [lookup, setLookup] = useState<LookupMember | null>(null);
+  const [opPoints, setOpPoints] = useState(1);
+  const [opNote, setOpNote] = useState("");
+  const [confirming, setConfirming] = useState<"earn" | "redeem" | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const operationKey = useRef<string>(crypto.randomUUID());
+  async function lookupMember() {
+    setBusy(true); setError(null); setReceipt(null);
+    const response = await fetch("/api/comercio-fideliza/operations", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "lookup", token: code }),
+    }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; member?: LookupMember; error?: string } | null;
+    setBusy(false);
+    if (!payload?.ok || !payload.member) {
+      setLookup(null);
+      setError(payload?.error ?? "Cliente não encontrado.");
+      return;
+    }
+    setLookup(payload.member);
+    setOpPoints(payload.member.pointsPerTransaction);
+    operationKey.current = crypto.randomUUID();
+  }
+  async function applyOperation(type: "earn" | "redeem") {
+    if (!lookup) return;
+    setBusy(true); setError(null);
+    const points = type === "redeem" ? lookup.rewardThreshold : opPoints;
+    const response = await fetch("/api/comercio-fideliza/operations", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "apply", memberId: lookup.id, type, points,
+        note: opNote || undefined,
+        externalReference: `caixa:${operationKey.current}`,
+      }),
+    }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as {
+      ok?: boolean; error?: string; walletSync?: string;
+      transaction?: { pointsDelta: number; balanceAfter: number };
+    } | null;
+    setBusy(false);
+    setConfirming(null);
+    if (!payload?.ok || !payload.transaction) {
+      setError(payload?.error ?? "Não foi possível registrar a operação.");
+      return;
+    }
+    operationKey.current = crypto.randomUUID();
+    setLookup({ ...lookup, pointsBalance: payload.transaction.balanceAfter });
+    setReceipt(
+      `${TX_LABELS[type]}: ${payload.transaction.pointsDelta > 0 ? "+" : ""}` +
+      `${payload.transaction.pointsDelta} ponto(s). Novo saldo: ` +
+      `${payload.transaction.balanceAfter}. Carteira Google: ` +
+      `${payload.walletSync === "sincronizado" ? "atualizada"
+        : payload.walletSync === "pendente" ? "pendente de sincronização"
+        : "não configurada"}.`,
+    );
+    setOpNote("");
+    state.reload();
+  }
+
+  // --- equipe
+  const [teamProfile, setTeamProfile] = useState("");
+  const [teamRole, setTeamRole] = useState("merchant_staff");
+
+  // --- carteiras
+  const [walletStatus, setWalletStatus] = useState<{
+    google: { configured: boolean; enabled: boolean; issuerMasked: string | null; missing: string[] };
+    isSuperAdmin: boolean;
+  } | null>(null);
+  useEffect(() => {
+    fetch("/api/comercio-fideliza/wallet")
+      .then((r) => r.json())
+      .then((payload) => { if (payload?.ok) setWalletStatus(payload); })
+      .catch(() => undefined);
+  }, []);
+  async function walletAction(action: string, extra: Record<string, string>) {
+    setBusy(true); setError(null); setMessage(null);
+    const response = await fetch("/api/comercio-fideliza/wallet", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, ...extra }),
+    }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; error?: string; walletSync?: string } | null;
+    setBusy(false);
+    if (!payload?.ok) { setError(payload?.error ?? "Ação não concluída."); return; }
+    setMessage(action === "create-class"
+      ? "Classe do programa criada no Google Wallet."
+      : `Sincronização: ${payload.walletSync ?? "concluída"}.`);
+    state.reload();
+  }
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const publicUrl = merchant ? enrollmentUrl(origin, merchant.slug) : "";
+  const [copied, setCopied] = useState(false);
+  async function copyPublicUrl() {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { setCopied(false); }
+  }
+  function printQr() {
+    const printWindow = window.open("", "_blank", "width=520,height=680");
+    if (!printWindow || !merchant) return;
+    printWindow.document.write(
+      `<html><head><title>QR ${merchant.display_name}</title></head>` +
+      `<body style="font-family:sans-serif;text-align:center;padding:32px">` +
+      `<h1>${merchant.display_name}</h1>` +
+      `<p>Escaneie o QR Code ou aproxime o celular da placa NFC para participar.</p>` +
+      qrSvg(publicUrl, `QR de inscrição ${merchant.display_name}`) +
+      `<p>${publicUrl}</p></body></html>`,
+    );
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <p className="eyebrow">Fidelidade digital para comércios locais</p>
+        <h1>Comércio Fideliza <span className="badge badge-warn">Teste</span></h1>
+        <p className="lead">Cartões de fidelidade digitais para Google Wallet.</p>
+      </header>
+
+      <ModuleState {...state} />
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <section className="grid" aria-label="Indicadores">
+            <article className="card">
+              <p className="metric-label">Comércios ativos</p>
+              <p className="metric-value">{data.merchants.filter((m) => m.active).length}</p>
+            </article>
+            <article className="card">
+              <p className="metric-label">Programas ativos</p>
+              <p className="metric-value">
+                {data.programs.filter((p) => p.status === "active").length}
+              </p>
+            </article>
+            <article className="card">
+              <p className="metric-label">Membros ativos</p>
+              <p className="metric-value">
+                {data.members.filter((m) => m.status === "active").length}
+              </p>
+            </article>
+            <article className="card">
+              <p className="metric-label">Pontos emitidos</p>
+              <p className="metric-value">{pointsIssued}</p>
+            </article>
+          </section>
+
+          {isSuper && (
+            <Accordion title="Novo comércio" hint="Cadastro pela InVertex. Teste fictício fica rotulado.">
+              <div className="form-grid">
+                <label className="field">Nome público
+                  <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Ex.: Padaria Teste" /></label>
+                <label className="field">Razão social (opcional)
+                  <input value={newLegal} onChange={(e) => setNewLegal(e.target.value)} /></label>
+                <label className="field">Endereço público (slug)
+                  <input value={newSlug} onChange={(e) => setNewSlug(e.target.value)}
+                    placeholder={normalizeSlug(newName) || "padaria-teste"} /></label>
+                <label className="field">
+                  <span>
+                    <input type="checkbox" checked={newIsTest}
+                      onChange={(e) => setNewIsTest(e.target.checked)} />{" "}
+                    Comércio fictício de teste
+                  </span>
+                </label>
+              </div>
+              <button type="button" className="btn btn-secondary" disabled={busy}
+                onClick={() => void createMerchant()}>
+                Criar comércio
+              </button>
+            </Accordion>
+          )}
+
+          {data.merchants.length === 0 ? (
+            <section className="empty-state">
+              <div className="empty-line" aria-hidden="true" />
+              <h2>Nenhum comércio cadastrado ainda</h2>
+              <p>Cadastre o primeiro comércio de teste acima. Nenhum número é inventado.</p>
+            </section>
+          ) : merchant && (
+            <>
+              <section className="card">
+                <div className="form-grid">
+                  <label className="field">Comércio
+                    <select value={merchant.id}
+                      onChange={(e) => { setMerchantId(e.target.value); setSelectedMember(null); }}>
+                      {data.merchants.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name}{m.is_test ? " (teste fictício)" : ""}
+                        </option>
+                      ))}
+                    </select></label>
+                </div>
+                <p className="note">
+                  {merchant.display_name}
+                  {merchant.is_test && <> <span className="badge badge-warn">Teste fictício</span></>}
+                  {" · "}/{merchant.slug}
+                  {myMerchantRole && <> · seu papel: {myMerchantRole}</>}
+                </p>
+              </section>
+
+              <div className="tabs" role="tablist" aria-label="Área do comércio">
+                {TABS.filter((t) => t !== "Auditoria" || canConfigure).map((t) => (
+                  <button key={t} type="button" role="tab" aria-selected={tab === t}
+                    className={tab === t ? "tab active" : "tab"}
+                    onClick={() => setTab(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              {tab === "Visão geral" && (
+                <section className="card">
+                  <h2>{merchant.display_name}</h2>
+                  <p>
+                    {program
+                      ? `Programa ${program.name} (${program.status}) — ` +
+                        `${program.reward_threshold} ponto(s) por ${program.reward_title ?? "recompensa"}.`
+                      : "Nenhum programa criado ainda. Crie na aba Programa."}
+                  </p>
+                  <p className="note">
+                    {members.filter((m) => m.status === "active").length} membro(s) ativo(s) ·{" "}
+                    {locations.length} unidade(s) · {team.length} pessoa(s) na equipe.
+                  </p>
+                  {canConfigure && (
+                    <Accordion title="Nova unidade" hint="Endereço e coordenadas para a carteira.">
+                      <div className="form-grid">
+                        <label className="field">Nome da unidade
+                          <input value={locName} onChange={(e) => setLocName(e.target.value)} /></label>
+                        <label className="field">Endereço
+                          <input value={locAddress} onChange={(e) => setLocAddress(e.target.value)} /></label>
+                        <label className="field">Cidade
+                          <input value={locCity} onChange={(e) => setLocCity(e.target.value)} /></label>
+                        <label className="field">UF
+                          <input value={locState} maxLength={2}
+                            onChange={(e) => setLocState(e.target.value.toUpperCase())} /></label>
+                        <label className="field">Latitude (opcional)
+                          <input value={locLat} inputMode="decimal"
+                            onChange={(e) => setLocLat(e.target.value)} /></label>
+                        <label className="field">Longitude (opcional)
+                          <input value={locLng} inputMode="decimal"
+                            onChange={(e) => setLocLng(e.target.value)} /></label>
+                      </div>
+                      <button type="button" className="btn btn-ghost" disabled={busy || !locName.trim()}
+                        onClick={() => void run(() => db.createLocation(merchant.id, {
+                          name: locName.trim(), address_line: locAddress || null,
+                          city: locCity || null, state: locState || null,
+                          latitude: locLat ? Number(locLat) : null,
+                          longitude: locLng ? Number(locLng) : null,
+                        }), "Unidade cadastrada.")}>
+                        Cadastrar unidade
+                      </button>
+                    </Accordion>
+                  )}
+                  {locations.length > 0 && (
+                    <ul>
+                      {locations.map((l) => (
+                        <li key={l.id}>
+                          {l.name}{l.city ? ` — ${l.city}/${l.state ?? ""}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+
+              {tab === "Programa" && (
+                <section className="card">
+                  <h2>Programa de fidelidade</h2>
+                  {!canConfigure && (
+                    <p className="alert alert-warn">Atendente não altera regras do programa.</p>
+                  )}
+                  <div className="form-grid">
+                    <label className="field">Nome
+                      <input value={prog.name} disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, name: e.target.value })} /></label>
+                    <label className="field">Modo
+                      <select value={prog.earningMode} disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, earningMode: e.target.value })}>
+                        <option value="visit">Visitas (1 ponto por visita)</option>
+                        <option value="points">Pontos</option>
+                      </select></label>
+                    <label className="field">Pontos por operação
+                      <input type="number" min={1} value={prog.pointsPerTransaction}
+                        disabled={!canConfigure || prog.earningMode === "visit"}
+                        onChange={(e) => setProg({ ...prog, pointsPerTransaction: Number(e.target.value) })} /></label>
+                    <label className="field">Quantidade para recompensa
+                      <input type="number" min={1} value={prog.rewardThreshold}
+                        disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, rewardThreshold: Number(e.target.value) })} /></label>
+                    <label className="field">Recompensa
+                      <input value={prog.rewardTitle} disabled={!canConfigure}
+                        placeholder="Ex.: 1 café grátis"
+                        onChange={(e) => setProg({ ...prog, rewardTitle: e.target.value })} /></label>
+                    <label className="field">Status
+                      <select value={prog.status} disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, status: e.target.value })}>
+                        <option value="draft">Rascunho</option>
+                        <option value="active">Ativo</option>
+                        <option value="paused">Pausado</option>
+                        <option value="archived">Arquivado</option>
+                      </select></label>
+                    <label className="field">Descrição
+                      <textarea value={prog.description} disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, description: e.target.value })} /></label>
+                    <label className="field">Regulamento
+                      <textarea value={prog.termsText} disabled={!canConfigure}
+                        onChange={(e) => setProg({ ...prog, termsText: e.target.value })} /></label>
+                  </div>
+                  {canConfigure && (
+                    <button type="button" className="btn btn-secondary" disabled={busy}
+                      onClick={() => void saveProgram()}>
+                      Salvar programa
+                    </button>
+                  )}
+                </section>
+              )}
+
+              {tab === "Clientes" && (
+                <section className="card">
+                  <h2>Clientes</h2>
+                  <label className="field">Pesquisar por nome, telefone ou e-mail
+                    <input value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)} /></label>
+                  {visibleMembers.length === 0
+                    ? <p className="note">Nenhum cliente ainda. Compartilhe a página pública de inscrição.</p>
+                    : (
+                      <ul>
+                        {visibleMembers.map((m) => (
+                          <li key={m.id}>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              onClick={() => { setSelectedMember(m); setRegeneratedToken(null); }}>
+                              {m.customer_name} · {m.points_balance} ponto(s) · {m.status}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  {selectedMember && (
+                    <div>
+                      <h3>{selectedMember.customer_name}</h3>
+                      <p className="note">
+                        Saldo: {selectedMember.points_balance} ponto(s) ·{" "}
+                        inscrição em {new Date(selectedMember.enrolled_at).toLocaleDateString("pt-BR")} ·{" "}
+                        Google Wallet: {selectedMember.google_wallet_object_id
+                          ? "cartão emitido" : "não configurado/sem cartão"}
+                      </p>
+                      {regeneratedToken
+                        ? <QrImage text={memberQrPayload(regeneratedToken)}
+                            label={`QR de ${selectedMember.customer_name}`} />
+                        : (
+                          <p className="note">
+                            Por segurança, o QR guardado não pode ser exibido de novo.
+                            Regenere para mostrar um novo ao cliente (o anterior é invalidado).
+                          </p>
+                        )}
+                      {canConfigure && (
+                        <span className="actions">
+                          <button type="button" className="btn btn-ghost" disabled={busy}
+                            onClick={() => void regenerateQr(selectedMember)}>
+                            Regenerar QR
+                          </button>
+                          <button type="button" className="btn btn-ghost" disabled={busy}
+                            onClick={() => void run(
+                              () => db.setMemberStatus(
+                                selectedMember.id,
+                                selectedMember.status === "blocked" ? "active" : "blocked"),
+                              "Status do cliente atualizado.")}>
+                            {selectedMember.status === "blocked" ? "Desbloquear" : "Bloquear"}
+                          </button>
+                        </span>
+                      )}
+                      <h4>Histórico de pontos</h4>
+                      <ul>
+                        {transactions.filter((t) => t.member_id === selectedMember.id)
+                          .map((t) => (
+                            <li key={t.id}>
+                              {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
+                              {TX_LABELS[t.type] ?? t.type}:{" "}
+                              {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {tab === "Operações" && (
+                <section className="card">
+                  <h2>Operações de caixa</h2>
+                  <p className="note">
+                    Leia o QR do cliente com a câmera do aparelho ou digite/cole o código.
+                  </p>
+                  <div className="form-grid">
+                    <label className="field">Código do cliente
+                      <input value={code} autoComplete="off"
+                        onChange={(e) => setCode(e.target.value)}
+                        placeholder="FIDELIZA:…" /></label>
+                  </div>
+                  <button type="button" className="btn btn-secondary" disabled={busy || !code.trim()}
+                    onClick={() => void lookupMember()}>
+                    Identificar cliente
+                  </button>
+                  {lookup && (
+                    <div>
+                      <h3>{lookup.customerName}
+                        {lookup.isTest && <> <span className="badge badge-warn">Teste fictício</span></>}
+                      </h3>
+                      <p className="note">
+                        {lookup.merchantName} · {lookup.programName} · saldo{" "}
+                        {lookup.pointsBalance} ponto(s)
+                        {lookup.rewardTitle
+                          ? ` · recompensa: ${lookup.rewardTitle} com ${lookup.rewardThreshold}` : ""}
+                      </p>
+                      <div className="form-grid">
+                        <label className="field">Pontos a adicionar
+                          <input type="number" min={1} value={opPoints}
+                            onChange={(e) => setOpPoints(Number(e.target.value))} /></label>
+                        <label className="field">Observação (opcional)
+                          <input value={opNote} onChange={(e) => setOpNote(e.target.value)} /></label>
+                      </div>
+                      {confirming ? (
+                        <div role="alertdialog" aria-label="Revisar operação">
+                          <p>
+                            Confirmar {confirming === "earn"
+                              ? `adicionar ${opPoints} ponto(s)`
+                              : `resgatar ${lookup.rewardTitle ?? "recompensa"} por ${lookup.rewardThreshold} ponto(s)`}
+                            {" "}para {lookup.customerName}?
+                          </p>
+                          <span className="actions">
+                            <button type="button" className="btn btn-secondary" disabled={busy}
+                              onClick={() => void applyOperation(confirming)}>
+                              Confirmar
+                            </button>
+                            <button type="button" className="btn btn-ghost" disabled={busy}
+                              onClick={() => setConfirming(null)}>
+                              Cancelar
+                            </button>
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="actions">
+                          <button type="button" className="btn btn-secondary" disabled={busy}
+                            onClick={() => setConfirming("earn")}>
+                            Adicionar pontos
+                          </button>
+                          <button type="button" className="btn btn-ghost"
+                            disabled={busy || !canRedeem(lookup.pointsBalance, lookup.rewardThreshold)}
+                            onClick={() => setConfirming("redeem")}>
+                            Resgatar recompensa
+                          </button>
+                        </span>
+                      )}
+                      {receipt && <p className="alert alert-ok" role="status">{receipt}</p>}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {tab === "Equipe" && (
+                <section className="card">
+                  <h2>Equipe</h2>
+                  <ul>
+                    {team.map((u) => {
+                      const person = data.profiles.find((p) => p.id === u.profile_id);
+                      return (
+                        <li key={u.id}>
+                          {person?.full_name ?? person?.email ?? u.profile_id} —{" "}
+                          {u.role === "merchant_owner" ? "dono" : "atendente"}
+                          {canConfigure && (
+                            <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                              onClick={() => void run(
+                                () => db.removeMerchantUser(u.id), "Acesso removido.")}>
+                              Remover
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {canConfigure && (
+                    <div className="form-grid">
+                      <label className="field">Pessoa (usuário ativo do sistema)
+                        <select value={teamProfile}
+                          onChange={(e) => setTeamProfile(e.target.value)}>
+                          <option value="">Selecione…</option>
+                          {data.profiles.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.full_name ?? p.email}
+                            </option>
+                          ))}
+                        </select></label>
+                      <label className="field">Papel
+                        <select value={teamRole} onChange={(e) => setTeamRole(e.target.value)}>
+                          <option value="merchant_staff">Atendente</option>
+                          <option value="merchant_owner">Dono do comércio</option>
+                        </select></label>
+                      <button type="button" className="btn btn-secondary"
+                        disabled={busy || !teamProfile}
+                        onClick={() => void run(
+                          () => db.addMerchantUser(merchant.id, teamProfile, teamRole),
+                          "Pessoa adicionada à equipe.")}>
+                        Adicionar à equipe
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {tab === "Página pública" && (
+                <section className="card">
+                  <h2>Inscrição: NFC ou QR Code</h2>
+                  <p>
+                    O cliente entra pela mesma página dos dois jeitos: escaneando o
+                    QR Code impresso ou aproximando o celular da placa NFC gravada
+                    com esta URL.
+                  </p>
+                  <QrImage text={publicUrl} label={`QR de inscrição ${merchant.display_name}`}
+                    size={260} />
+                  <p className="note">{publicUrl}</p>
+                  <span className="actions">
+                    <button type="button" className="btn btn-secondary" onClick={printQr}>
+                      Imprimir QR da loja
+                    </button>
+                    <button type="button" className="btn btn-ghost"
+                      onClick={() => void copyPublicUrl()}>
+                      {copied ? "URL copiada" : "Copiar URL para a placa NFC"}
+                    </button>
+                    <a className="btn btn-ghost" href={publicUrl} target="_blank" rel="noreferrer">
+                      Abrir página pública
+                    </a>
+                  </span>
+                  <p className="note">
+                    Placa NFC: grave a URL acima como link (NDEF URL). Ela só abre a
+                    inscrição — pontos e resgate usam o QR individual do cliente no caixa.
+                  </p>
+                </section>
+              )}
+
+              {tab === "Carteiras" && (
+                <section className="grid">
+                  <article className="card">
+                    <h2>Google Wallet</h2>
+                    {walletStatus?.google.configured && walletStatus.google.enabled ? (
+                      <p>
+                        <span className="badge badge-ok">Configurado</span>{" "}
+                        Emissor {walletStatus.google.issuerMasked}
+                        {program?.google_wallet_class_id
+                          ? ` · classe ${program.google_wallet_class_id}`
+                          : " · classe do programa ainda não criada"}
+                      </p>
+                    ) : (
+                      <p>
+                        <span className="badge badge-warn">Não configurado</span>{" "}
+                        Integração Google ainda não configurada. O módulo funciona sem
+                        emitir cartão; nenhum passe é fingido.
+                        {walletStatus && walletStatus.google.missing.length > 0
+                          ? ` Falta: ${walletStatus.google.missing.join(", ")}.` : ""}
+                      </p>
+                    )}
+                    {isSuper && program && (
+                      <button type="button" className="btn btn-secondary" disabled={busy}
+                        onClick={() => void walletAction("create-class", { programId: program.id })}>
+                        Ativar Google Wallet (criar classe)
+                      </button>
+                    )}
+                    <h3>Últimas sincronizações</h3>
+                    <ul>
+                      {data.walletLogs.filter((l) => l.merchant_id === merchant.id)
+                        .slice(0, 10).map((l) => (
+                          <li key={l.id}>
+                            {new Date(l.created_at).toLocaleString("pt-BR")} — {l.provider}{" "}
+                            {l.operation}: {l.status}
+                            {l.error_message ? ` (${l.error_message})` : ""}
+                            {isSuper && l.member_id && l.status === "pending" && (
+                              <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                                onClick={() => void walletAction(
+                                  "retry-sync", { memberId: l.member_id as string })}>
+                                Tentar de novo
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                  </article>
+                  <article className="card">
+                    <h2>Apple Wallet</h2>
+                    <p>
+                      <span className="badge badge-neutral">Em breve / Não configurado</span>
+                    </p>
+                    <ul>
+                      <li>Apple Developer Program</li>
+                      <li>Pass Type ID</li>
+                      <li>Certificado de assinatura</li>
+                      <li>Chave de atualização</li>
+                    </ul>
+                    <p className="note">
+                      Estrutura pronta no código; nenhum cartão Apple é emitido nesta fase.
+                    </p>
+                  </article>
+                </section>
+              )}
+
+              {tab === "Auditoria" && canConfigure && (
+                <section className="card">
+                  <h2>Auditoria</h2>
+                  <ul>
+                    {data.auditLogs.filter((l) => l.merchant_id === merchant.id)
+                      .map((l) => (
+                        <li key={l.id}>
+                          {new Date(l.created_at).toLocaleString("pt-BR")} — {l.action} ({l.entity})
+                        </li>
+                      ))}
+                    {transactions.map((t) => (
+                      <li key={`tx-${t.id}`}>
+                        {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
+                        {TX_LABELS[t.type] ?? t.type}:{" "}
+                        {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

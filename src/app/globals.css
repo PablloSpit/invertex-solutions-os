@@ -1061,3 +1061,114 @@ html[data-theme="dark"] .tour-card{background:#101f38;color:#e8eef7}
 .heat-map-svg{width:100%;max-width:520px;display:block;margin:0 auto 10px}
 .heat-map-country{fill:#e8f1ff;stroke:#0057FF;stroke-width:1.6}
 html[data-theme="dark"] .heat-map-country{fill:#16283f}
+
+/* Comércio Fideliza: badge discreto no menu, mesmo padrão visual. */
+.nav-badge{margin-left:7px;padding:0 7px;font-size:10.5px;vertical-align:2px}
+
+/* ================================================================
+   Modo escuro completo (correção Pabllo 2026-12-22, capturas):
+   logo/wordmark branca com azul, textos/números/menu/nome em
+   branco visível, contraste em todas as telas. Claro intacto:
+   tudo abaixo só vale com html[data-theme="dark"].
+   ================================================================ */
+.logo-dark{display:none!important}
+html[data-theme="dark"]{
+  --navy:#ffffff; --navy-2:#1a6bff; --blue:#2f7bff; --blue-dark:#8fbcff;
+  --blue-soft:#16283f; --blue-border:#2a4470; --muted:#b3c4db; --ink-2:#dbe7f6;
+  --bg:#0A1628; --surface:#101f38; --border:#22385c; --border-strong:#33507e;
+  --text:#f4f8ff; --danger:#ff9d94; --danger-bg:#3a1a17; --danger-border:#7a352e;
+  --ok:#5ee0a8; --ok-bg:#0e2e22; --ok-border:#1f5c44;
+  --warn:#ffd28a; --warn-bg:#33270e; --warn-border:#6b551f;
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+html[data-theme="dark"] body{background:#0A1628;color:#f4f8ff}
+html[data-theme="dark"] .logo-light{display:none!important}
+html[data-theme="dark"] .logo-dark{display:block!important}
+html[data-theme="dark"] .logo-wordmark.logo-dark{filter:none}
+html[data-theme="dark"] h1,html[data-theme="dark"] h2,html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,html[data-theme="dark"] strong{color:#fff}
+html[data-theme="dark"] .lead,html[data-theme="dark"] .note,
+html[data-theme="dark"] .card p,html[data-theme="dark"] .card-sub,
+html[data-theme="dark"] .metric-label,html[data-theme="dark"] .metric-hint,
+html[data-theme="dark"] small{color:#b3c4db}
+html[data-theme="dark"] .metric-value,html[data-theme="dark"] .dash-kpi-value,
+html[data-theme="dark"] .lead-score-value,html[data-theme="dark"] .lt-stats strong{color:#fff}
+html[data-theme="dark"] .eyebrow{color:#6ea8ff}
+/* Sidebar/menu: fundo escuro, itens e nome em branco */
+html[data-theme="dark"] .sidebar{background:linear-gradient(180deg,#0d1b31,#0A1628);color:#e8eef7;box-shadow:inset -1px 0 0 #22385c}
+html[data-theme="dark"] .nav-group-label{color:#8fa6c4}
+html[data-theme="dark"] .nav-item{color:#dbe7f6}
+html[data-theme="dark"] .nav-item:hover{background:rgba(255,255,255,.08);color:#fff}
+html[data-theme="dark"] .nav-item.active{background:rgba(0,87,255,.28);color:#fff;box-shadow:inset 0 0 0 1px rgba(110,168,255,.55)}
+html[data-theme="dark"] .nav-icon{color:#a9c0dd}
+html[data-theme="dark"] .nav-item.active .nav-icon{background:#0057FF;color:#fff}
+html[data-theme="dark"] .sidebar-foot{border-top-color:#22385c}
+html[data-theme="dark"] .sidebar-foot strong,html[data-theme="dark"] .topbar-profile-text strong{color:#fff}
+html[data-theme="dark"] .sidebar-close,html[data-theme="dark"] .sidebar-signout{background:#16283f;border-color:#2a4470;color:#fff}
+html[data-theme="dark"] .sidebar-signout:hover{background:#1c3353;border-color:#33507e}
+/* Topbar e superfícies claras fixas viram escuras */
+html[data-theme="dark"] .topbar{background:#0d1b31;border-bottom-color:#22385c}
+html[data-theme="dark"] .menu-button,html[data-theme="dark"] .bell-button,
+html[data-theme="dark"] .theme-toggle{background:#16283f;border-color:#2a4470;color:#fff}
+html[data-theme="dark"] .topbar-search{background:#101f38;color:#b3c4db}
+html[data-theme="dark"] .topbar-search:focus-within{background:#0d1b31}
+html[data-theme="dark"] .topbar-search input{color:#fff}
+html[data-theme="dark"] .topbar-search-results,html[data-theme="dark"] .bell-panel,
+html[data-theme="dark"] .lead-list-suggestions,html[data-theme="dark"] dialog,
+html[data-theme="dark"] .notif-prompt{background:#101f38;border-color:#2a4470;color:#f4f8ff}
+html[data-theme="dark"] .topbar-search-results a{color:#fff}
+html[data-theme="dark"] .topbar-date{background:#101f38;color:#dbe7f6}
+html[data-theme="dark"] .card,html[data-theme="dark"] .dash-card,html[data-theme="dark"] .acc-card,
+html[data-theme="dark"] .lt-card,html[data-theme="dark"] .lt-stats>div,
+html[data-theme="dark"] .lead-item,html[data-theme="dark"] .lead-profile,
+html[data-theme="dark"] .kanban-card,html[data-theme="dark"] .message-library-item,
+html[data-theme="dark"] .metric-card,html[data-theme="dark"] .tour-card{
+  background:#101f38;color:#f4f8ff;border-color:#22385c}
+html[data-theme="dark"] .empty-state,html[data-theme="dark"] .dash-empty{background:#0d1b31;border-color:#33507e}
+html[data-theme="dark"] .acc-inline,html[data-theme="dark"] .lead-detail,
+html[data-theme="dark"] .lead-profile-block,html[data-theme="dark"] .lead-profile-message,
+html[data-theme="dark"] .check-card,html[data-theme="dark"] .check-row,
+html[data-theme="dark"] .lt-filters .check-inline,html[data-theme="dark"] .kanban-column{
+  background:#0d1b31;border-color:#22385c;color:#f4f8ff}
+html[data-theme="dark"] .acc-summary:hover,html[data-theme="dark"] .lead-summary:hover,
+html[data-theme="dark"] .lt-ideas .check-inline:hover{background:#14263f}
+html[data-theme="dark"] .tabs,html[data-theme="dark"] .dash-seg,
+html[data-theme="dark"] .lead-list-mode{background:#0d1b31;border-color:#22385c}
+html[data-theme="dark"] .tab{color:#c7d6ee}
+html[data-theme="dark"] .tab:hover{color:#fff}
+html[data-theme="dark"] .tab[aria-selected="true"],html[data-theme="dark"] .tab.active,
+html[data-theme="dark"] .dash-seg button[aria-pressed="true"]{background:#0057FF;color:#fff;border-color:#0057FF}
+html[data-theme="dark"] .btn-primary,html[data-theme="dark"] .btn-secondary,
+html[data-theme="dark"] .dash-btn-primary{background:#0057FF;color:#fff}
+html[data-theme="dark"] .btn-primary:not(:disabled):hover{background:#1a6bff}
+html[data-theme="dark"] .btn-ghost{background:#16283f;color:#fff;border-color:#33507e}
+html[data-theme="dark"] .btn-ghost:not(:disabled):hover{background:#1c3353;color:#fff;border-color:#6ea8ff}
+html[data-theme="dark"] .btn-danger{background:#16283f}
+html[data-theme="dark"] .field,html[data-theme="dark"] .lt-form label,
+html[data-theme="dark"] .star-filter-label,html[data-theme="dark"] .check-inline{color:#fff}
+html[data-theme="dark"] .field input,html[data-theme="dark"] .field select,
+html[data-theme="dark"] .field textarea,html[data-theme="dark"] .row select,
+html[data-theme="dark"] .lt-form input,html[data-theme="dark"] .lt-form select,
+html[data-theme="dark"] .lt-form textarea,html[data-theme="dark"] .login-card input,
+html[data-theme="dark"] .kanban-move select,html[data-theme="dark"] input,
+html[data-theme="dark"] select,html[data-theme="dark"] textarea{
+  background:#0d1b31;color:#fff;border-color:#33507e}
+html[data-theme="dark"] .field input:disabled,html[data-theme="dark"] .field select:disabled,
+html[data-theme="dark"] .field textarea:disabled{background:#101f38;color:#8fa6c4}
+html[data-theme="dark"] select option{background:#101f38;color:#fff}
+html[data-theme="dark"] ::placeholder{color:#7e95b5}
+html[data-theme="dark"] .badge-neutral{background:#16283f;color:#e8eef7}
+html[data-theme="dark"] .dash-badge-dim{background:#16283f;color:#c7d6ee}
+html[data-theme="dark"] .lead-score-bar,html[data-theme="dark"] .daily-goal-bar,
+html[data-theme="dark"] .dash-bar-track{background:#22385c}
+html[data-theme="dark"] .markdown-preview{background:#081120;color:#e6eefc}
+html[data-theme="dark"] .dash-map-svg{background:linear-gradient(180deg,#0d1b31,#101f38)}
+html[data-theme="dark"] .heat-map-country{fill:#16283f}
+html[data-theme="dark"] .lt-print-empty{background:#0d1b31}
+html[data-theme="dark"] .signature-canvas{background:#fff}
+html[data-theme="dark"] .login-card{background:#101f38;border-color:#22385c}
+html[data-theme="dark"] .google-g{color:#0A1628}
+html[data-theme="dark"] a{color:#6ea8ff}
+html[data-theme="dark"] .card-link,html[data-theme="dark"] .dash-kpi{color:#f4f8ff}
