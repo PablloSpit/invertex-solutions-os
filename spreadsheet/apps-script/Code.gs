@@ -46,7 +46,7 @@ var SPREADSHEETS = {
   crm: {
     property: 'CRM_SPREADSHEET_ID',
     tabs: ['Leads Frios', 'Leads Quentes', 'Leads Mornos', 'Leads Bloqueados',
-      'Contratos Fechados', 'Dashboard_Financeiro'],
+      'Contratos Fechados', 'Dashboard_Financeiro', 'Metas e Listas'],
   },
   otimizacao: {
     property: 'OTIMIZACAO_SPREADSHEET_ID',
@@ -310,4 +310,40 @@ function jsonResponse_(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/* ------------------------- backup semanal (preparado) -------------------------
+ * Depende de acesso do dono: rodar installWeeklyBackupTrigger() UMA vez no
+ * editor do Apps Script (conta dona da planilha) e preencher as propriedades
+ * BACKUP_FOLDER_ID (pasta no Drive) e BACKUP_EDITOR_EMAILS (e-mails de
+ * Pablo e Matheus separados por vírgula). A cópia nasce privada e só esses
+ * e-mails recebem acesso de editor. Nada é apagado.
+ */
+function createWeeklyBackup() {
+  var props = PropertiesService.getScriptProperties();
+  var crmId = props.getProperty('CRM_SPREADSHEET_ID');
+  var folderId = props.getProperty('BACKUP_FOLDER_ID');
+  var editors = String(props.getProperty('BACKUP_EDITOR_EMAILS') || '')
+    .split(',').map(function (e) { return e.trim(); }).filter(Boolean);
+  if (!crmId || !folderId) {
+    throw new Error('Defina CRM_SPREADSHEET_ID e BACKUP_FOLDER_ID nas propriedades.');
+  }
+  var stamp = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  var copy = DriveApp.getFileById(crmId)
+    .makeCopy('BACKUP CRM LEADS PROSPECT ' + stamp, DriveApp.getFolderById(folderId));
+  copy.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  editors.forEach(function (email) { copy.addEditor(email); });
+  return copy.getId();
+}
+
+function installWeeklyBackupTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === 'createWeeklyBackup') {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+  ScriptApp.newTrigger('createWeeklyBackup')
+    .timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3)
+    .inTimezone('America/Sao_Paulo').create();
 }
