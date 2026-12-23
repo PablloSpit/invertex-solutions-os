@@ -1172,3 +1172,15 @@ html[data-theme="dark"] .login-card{background:#101f38;border-color:#22385c}
 html[data-theme="dark"] .google-g{color:#0A1628}
 html[data-theme="dark"] a{color:#6ea8ff}
 html[data-theme="dark"] .card-link,html[data-theme="dark"] .dash-kpi{color:#f4f8ff}
+/* Celular: texto compacto, sem transbordar (pedido 23/12) */
+@media (max-width:640px){
+  body{font-size:14.5px}
+  h1{font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+  h2{font-size:17px}
+  .lead{font-size:15px}
+  .card{padding:16px}
+  .metric-value{font-size:26px}
+  .btn{padding:11px 14px;font-size:14.5px;white-space:normal}
+  .tab{padding:9px 12px;font-size:13.5px}
+  p,li,span,div{overflow-wrap:anywhere}
+}
