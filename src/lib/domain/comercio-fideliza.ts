@@ -1,0 +1,152 @@
+/**
+ * Comércio Fideliza (teste interno) — regras puras.
+ * Sem dado inventado: saldo só muda por transação do ledger, carteira sem
+ * credencial fica "não configurada" e token de QR é opaco.
+ */
+
+export type LoyaltyRole = "super_admin" | "merchant_owner" | "merchant_staff";
+export type ProgramStatus = "draft" | "active" | "paused" | "archived";
+export type EarningMode = "visit" | "points";
+export type TransactionType = "earn" | "redeem" | "adjustment" | "reversal";
+
+export const CONSENT_VERSION = "fideliza-teste-v1";
+
+export function normalizeSlug(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().trim().replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 60);
+}
+
+export function validateSlug(value: string): string | null {
+  const slug = normalizeSlug(value);
+  if (slug.length < 3) return "O endereço (slug) precisa de pelo menos 3 caracteres.";
+  if (["api", "login", "dashboard", "fideliza", "comercio-fideliza", "assinar"].includes(slug)) {
+    return "Este endereço é reservado pelo sistema. Escolha outro.";
+  }
+  return null;
+}
+
+export function normalizePhone(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function validateEnrollment(input: {
+  name: string; phone?: string; email?: string; consent: boolean;
+}): string | null {
+  if (input.name.trim().length < 2) return "Informe seu nome.";
+  const phone = normalizePhone(input.phone ?? "");
+  const email = normalizeEmail(input.email ?? "");
+  if (!phone && !email) return "Informe telefone ou e-mail.";
+  if (phone && (phone.length < 10 || phone.length > 15)) return "Telefone inválido.";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "E-mail inválido.";
+  if (!input.consent) return "É preciso aceitar os termos para participar.";
+  return null;
+}
+
+export function validateProgram(input: {
+  name: string; rewardTitle: string; pointsPerTransaction: number;
+  rewardThreshold: number; status: ProgramStatus; earningMode: EarningMode;
+}): string | null {
+  if (input.name.trim().length < 2) return "Informe o nome do programa.";
+  if (!Number.isInteger(input.pointsPerTransaction) || input.pointsPerTransaction < 1) {
+    return "Pontos por operação deve ser um inteiro a partir de 1.";
+  }
+  if (!Number.isInteger(input.rewardThreshold) || input.rewardThreshold < 1) {
+    return "A quantidade para recompensa deve ser um inteiro a partir de 1.";
+  }
+  if (input.status === "active" && input.rewardTitle.trim().length < 2) {
+    return "Programa ativo precisa de recompensa definida.";
+  }
+  return null;
+}
+
+/** Delta assinado de uma operação; resgate nunca deixa saldo negativo. */
+export function transactionDelta(input: {
+  type: TransactionType; points: number; balance: number;
+  rewardThreshold?: number;
+}): { ok: true; delta: number; balanceAfter: number } | { ok: false; error: string } {
+  const points = Math.trunc(input.points);
+  if (!Number.isFinite(points) || points === 0) {
+    return { ok: false, error: "Informe uma quantidade de pontos diferente de zero." };
+  }
+  let delta: number;
+  if (input.type === "earn") {
+    if (points < 0) return { ok: false, error: "Adicionar pontos exige quantidade positiva." };
+    delta = points;
+  } else if (input.type === "redeem") {
+    const cost = Math.abs(points);
+    if (input.balance < cost) {
+      return { ok: false, error: `Saldo insuficiente: ${input.balance} ponto(s), resgate custa ${cost}.` };
+    }
+    delta = -cost;
+  } else {
+    delta = points; // adjustment / reversal: sinal livre, nunca abaixo de zero
+  }
+  const balanceAfter = input.balance + delta;
+  if (balanceAfter < 0) return { ok: false, error: "O saldo não pode ficar negativo." };
+  return { ok: true, delta, balanceAfter };
+}
+
+export function canRedeem(balance: number, rewardThreshold: number): boolean {
+  return rewardThreshold > 0 && balance >= rewardThreshold;
+}
+
+/** URL pública única: serve para QR impresso e para gravar na placa NFC. */
+export function enrollmentUrl(origin: string, slug: string): string {
+  return `${origin.replace(/\/$/, "")}/fideliza/${normalizeSlug(slug)}`;
+}
+
+/** O QR do cliente carrega só o token opaco — sem id, contato ou saldo. */
+export function memberQrPayload(token: string): string {
+  return `FIDELIZA:${token}`;
+}
+
+export function extractMemberToken(raw: string): string {
+  const value = raw.trim();
+  return value.startsWith("FIDELIZA:") ? value.slice("FIDELIZA:".length).trim() : value;
+}
+
+export interface WalletEnvStatus {
+  enabled: boolean;
+  configured: boolean;
+  issuerMasked: string | null;
+  missing: string[];
+}
+
+/** Status honesto da carteira a partir das variáveis (sem expor segredo). */
+export function walletEnvStatus(env: Record<string, string | undefined>): WalletEnvStatus {
+  const required = [
+    "GOOGLE_WALLET_ISSUER_ID",
+    "GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64",
+    "GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL",
+    "GOOGLE_WALLET_PROJECT_ID",
+  ];
+  const missing = required.filter((key) => !env[key]?.trim());
+  const issuer = env.GOOGLE_WALLET_ISSUER_ID?.trim() ?? "";
+  return {
+    enabled: env.GOOGLE_WALLET_ENABLED?.trim().toLowerCase() === "true",
+    configured: missing.length === 0,
+    issuerMasked: issuer ? `••••${issuer.slice(-4)}` : null,
+    missing,
+  };
+}
+
+export function loyaltyRoleLabel(role: LoyaltyRole): string {
+  return {
+    super_admin: "InVertex (super admin)",
+    merchant_owner: "Dono do comércio",
+    merchant_staff: "Atendente",
+  }[role];
+}
+
+/** Atendente opera caixa; dono configura; super admin vê tudo. */
+export function loyaltyCan(role: LoyaltyRole, action:
+  "operate" | "configure" | "manage_team" | "audit" | "global"): boolean {
+  if (role === "super_admin") return true;
+  if (role === "merchant_owner") return action !== "global";
+  return action === "operate";
+}
