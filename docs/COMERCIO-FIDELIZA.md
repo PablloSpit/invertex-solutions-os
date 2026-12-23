@@ -101,6 +101,35 @@ gera auditoria `member.wallet_recovered` e a rota tem rate limit por IP.
 Limitação conhecida: ainda não há código de verificação por
 WhatsApp/e-mail; a conferência é nome + contato cadastrado.
 
+## Personalização do cartão e proximidade (23/12/2026)
+
+Aba **Cartão** do painel, por comércio: logo (URL https pública), cor de
+fundo (`#RRGGBB`), faixa de imagem da marca (hero, larga — ex.:
+1032×336) e pré-visualização fiel ao layout fixo do Google Wallet (logo
+pequeno no topo, nome do programa, faixa larga, saldo, QR). Não há
+upload nesta fase: a imagem precisa estar hospedada em URL pública
+https. Ao salvar, a classe do Google é atualizada
+(`programLogo`/`hexBackgroundColor`/`heroImage`) e os cartões já
+emitidos refletem a identidade nova; página pública e página do cartão
+mostram logo/faixa/cor do comércio. Trocar a imagem funciona; remover a
+faixa já enviada ao Google pode exigir nova sincronização manual (o
+PATCH sem `heroImage` não apaga a anterior).
+
+Proximidade: interruptor por comércio + latitude/longitude de cada
+unidade (aba Cartão; pegar no Google Maps tocando e segurando no ponto
+da loja — nunca inventar coordenada). Ligado, os locais vão como
+`merchantLocations` (locais relevantes, limite de 10) na classe e o
+Android mostra o cartão ao cliente perto do comércio. Precisão depende
+do GPS do aparelho, não é exata de 10 m, e quem é avisado é o
+**cliente**: o passe não avisa o restaurante nem rastreia ninguém.
+Desligar limpa os locais na classe. O aviso ao comércio é a
+movimentação no caixa: aba Operações lista as movimentações recentes
+(cliente, tipo, pontos, saldo) assim que pontua/resgata.
+
+Requer a migration `202612230029_fideliza_personalizacao_proximidade.sql`
+aplicada no Supabase; sem ela o código degrada sem quebrar (páginas sem
+personalização, salvar acusa o erro do banco).
+
 ## Apple Wallet (pendente intencional)
 
 Falta Apple Developer Program, Pass Type ID, certificado e chave de

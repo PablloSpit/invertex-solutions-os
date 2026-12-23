@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  canRedeem, enrollmentUrl, loyaltyCan, memberQrPayload, normalizeSlug,
-  validateProgram, validateSlug, type LoyaltyRole,
+  DEFAULT_BRAND_COLOR, canRedeem, enrollmentUrl, loyaltyCan, memberQrPayload,
+  normalizeBrandColor, normalizeSlug, parseCoordinate, relevantLocations,
+  validateBranding, validateProgram, validateSlug, type LoyaltyRole,
 } from "@/lib/domain/comercio-fideliza";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
@@ -17,7 +18,7 @@ const EMPTY: FidelizaData = {
 };
 
 const TABS = [
-  "Visão geral", "Programa", "Clientes", "Operações",
+  "Visão geral", "Programa", "Cartão", "Clientes", "Operações",
   "Equipe", "Página pública", "Carteiras", "Auditoria",
 ] as const;
 
@@ -157,6 +158,55 @@ export function ComercioFidelizaModule() {
     }), "Programa salvo.");
   }
 
+  // --- personalização do cartão + proximidade
+  const [brand, setBrand] = useState({
+    logoUrl: "", heroImageUrl: "", brandColor: DEFAULT_BRAND_COLOR,
+    proximityEnabled: false,
+  });
+  const [brandForId, setBrandForId] = useState<string | null>(null);
+  if (merchant && brandForId !== merchant.id) {
+    setBrandForId(merchant.id);
+    setBrand({
+      logoUrl: merchant.logo_url ?? "",
+      heroImageUrl: merchant.hero_image_url ?? "",
+      brandColor: merchant.brand_color ?? DEFAULT_BRAND_COLOR,
+      proximityEnabled: merchant.proximity_enabled === true,
+    });
+  }
+  const [locCoords, setLocCoords] = useState<Record<string, { lat: string; lng: string }>>({});
+  async function saveBranding() {
+    if (!merchant) return;
+    const invalid = validateBranding(brand);
+    if (invalid) { setError(invalid); return; }
+    const ok = await run(() => db.updateMerchant(merchant.id, {
+      logo_url: brand.logoUrl.trim() || null,
+      hero_image_url: brand.heroImageUrl.trim() || null,
+      brand_color: normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR,
+      proximity_enabled: brand.proximityEnabled,
+    }), "Personalização salva.");
+    if (ok && program) {
+      await walletAction("sync-class", { programId: program.id });
+    }
+  }
+  async function saveLocationCoords(locationId: string) {
+    const coords = locCoords[locationId];
+    if (!coords) return;
+    const latitude = parseCoordinate(coords.lat, "lat");
+    const longitude = parseCoordinate(coords.lng, "lng");
+    if ((coords.lat.trim() && latitude === null)
+      || (coords.lng.trim() && longitude === null)
+      || (latitude === null) !== (longitude === null)) {
+      setError("Coordenadas inválidas: informe latitude e longitude válidas, ou deixe as duas vazias.");
+      return;
+    }
+    const ok = await run(
+      () => db.updateLocation(locationId, { latitude, longitude }),
+      "Coordenadas da unidade salvas.");
+    if (ok && program && brand.proximityEnabled) {
+      await walletAction("sync-class", { programId: program.id });
+    }
+  }
+
   // --- clientes
   const [memberSearch, setMemberSearch] = useState("");
   const [selectedMember, setSelectedMember] = useState<MemberRow | null>(null);
@@ -269,7 +319,9 @@ export function ComercioFidelizaModule() {
     if (!payload?.ok) { setError(payload?.error ?? "Ação não concluída."); return; }
     setMessage(action === "create-class"
       ? "Classe do programa criada no Google Wallet."
-      : `Sincronização: ${payload.walletSync ?? "concluída"}.`);
+      : action === "sync-class"
+        ? "Cartão sincronizado no Google Wallet: personalização e proximidade atualizadas nos cartões já emitidos."
+        : `Sincronização: ${payload.walletSync ?? "concluída"}.`);
     state.reload();
   }
 
@@ -507,6 +559,156 @@ export function ComercioFidelizaModule() {
                 </section>
               )}
 
+              {tab === "Cartão" && (
+                <section className="card">
+                  <h2>Personalização do cartão</h2>
+                  <p className="note">
+                    Cada comércio tem seu cartão: logo, cor de fundo e faixa de
+                    imagem da marca. O Google Wallet usa layout fixo — logo
+                    pequeno no topo, nome do programa e faixa larga de imagem;
+                    não é design livre de ponta a ponta. Ao salvar, os cartões
+                    já emitidos atualizam sozinhos.
+                  </p>
+                  {!canConfigure && (
+                    <p className="alert alert-warn">Atendente não altera a personalização.</p>
+                  )}
+                  <div className="form-grid">
+                    <label className="field">Logo do comércio (URL https pública)
+                      <input value={brand.logoUrl} disabled={!canConfigure}
+                        placeholder="https://…/logo.png"
+                        onChange={(e) => setBrand({ ...brand, logoUrl: e.target.value })} /></label>
+                    <label className="field">Faixa de imagem da marca (URL https pública)
+                      <input value={brand.heroImageUrl} disabled={!canConfigure}
+                        placeholder="https://…/faixa.jpg (larga, ex.: 1032×336)"
+                        onChange={(e) => setBrand({ ...brand, heroImageUrl: e.target.value })} /></label>
+                    <label className="field">Cor de fundo do cartão
+                      <input type="color" value={normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR}
+                        disabled={!canConfigure}
+                        onChange={(e) => setBrand({ ...brand, brandColor: e.target.value.toUpperCase() })} /></label>
+                    <label className="field">Cor (código)
+                      <input value={brand.brandColor} disabled={!canConfigure}
+                        placeholder="#0A1628"
+                        onChange={(e) => setBrand({ ...brand, brandColor: e.target.value })} /></label>
+                  </div>
+                  <p className="note">
+                    Sem upload nesta fase: hospede a imagem em endereço público
+                    https e cole a URL. Logo quadrado com fundo transparente e
+                    faixa larga funcionam melhor.
+                  </p>
+
+                  <h3>Pré-visualização</h3>
+                  <div aria-label="Prévia do cartão na Carteira do Google"
+                    style={{
+                      maxWidth: 360, borderRadius: 18, overflow: "hidden",
+                      color: "#fff", padding: 18,
+                      background: normalizeBrandColor(brand.brandColor) ?? DEFAULT_BRAND_COLOR,
+                    }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {brand.logoUrl.trim() ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={brand.logoUrl.trim()} alt=""
+                          style={{ width: 40, height: 40, objectFit: "contain", borderRadius: 8 }} />
+                      ) : (
+                        <span style={{
+                          width: 40, height: 40, borderRadius: 8, display: "grid",
+                          placeItems: "center", background: "rgba(255,255,255,.18)",
+                          fontWeight: 700,
+                        }}>{merchant.display_name.slice(0, 1)}</span>
+                      )}
+                      <div>
+                        <div style={{ fontSize: 13, opacity: 0.85 }}>{merchant.display_name}</div>
+                        <div style={{ fontWeight: 700 }}>{program?.name ?? "Programa de fidelidade"}</div>
+                      </div>
+                    </div>
+                    {brand.heroImageUrl.trim() && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={brand.heroImageUrl.trim()} alt=""
+                        style={{
+                          width: "100%", aspectRatio: "1032/336", objectFit: "cover",
+                          borderRadius: 10, marginTop: 14, display: "block",
+                        }} />
+                    )}
+                    <div style={{ marginTop: 14, fontSize: 13, opacity: 0.85 }}>Pontos</div>
+                    <div style={{ fontSize: 26, fontWeight: 800 }}>0</div>
+                    <div style={{
+                      marginTop: 12, background: "#fff", borderRadius: 10,
+                      padding: 10, width: 108,
+                    }}>
+                      <QrImage text={publicUrl} label="QR ilustrativo da prévia" size={88} />
+                    </div>
+                  </div>
+
+                  <h3>Notificação por proximidade</h3>
+                  <p className="note">
+                    Com as coordenadas da unidade cadastradas, o celular do
+                    cliente mostra o cartão quando ele está perto do comércio.
+                    A precisão depende do GPS do aparelho (não é exata) e quem
+                    é avisado é o cliente — o restaurante não é notificado nem
+                    rastreia ninguém. Quando o cliente pontua ou resgata no
+                    caixa, a movimentação aparece na aba Operações.
+                  </p>
+                  <label className="field">
+                    <span>
+                      <input type="checkbox" checked={brand.proximityEnabled}
+                        disabled={!canConfigure}
+                        onChange={(e) => setBrand({ ...brand, proximityEnabled: e.target.checked })} />{" "}
+                      Avisar o cliente quando estiver perto do comércio
+                    </span>
+                  </label>
+                  <p className="note">
+                    {relevantLocations(locations, brand.proximityEnabled).length} local(is)
+                    com coordenada entrarão no cartão (limite de 10 do Google).
+                  </p>
+                  {locations.length === 0 ? (
+                    <p className="note">
+                      Nenhuma unidade cadastrada. Cadastre na Visão geral com
+                      latitude e longitude da loja.
+                    </p>
+                  ) : locations.map((l) => (
+                    <div key={l.id} className="form-grid">
+                      <p className="note">
+                        {l.name}{l.city ? ` — ${l.city}/${l.state ?? ""}` : ""}
+                        {l.latitude != null && l.longitude != null
+                          ? ` · ${l.latitude}, ${l.longitude}` : " · sem coordenadas"}
+                      </p>
+                      <label className="field">Latitude
+                        <input inputMode="decimal" disabled={!canConfigure}
+                          value={locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? "")}
+                          placeholder="Ex.: -23.2237"
+                          onChange={(e) => setLocCoords({
+                            ...locCoords,
+                            [l.id]: { lat: e.target.value, lng: locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "") },
+                          })} /></label>
+                      <label className="field">Longitude
+                        <input inputMode="decimal" disabled={!canConfigure}
+                          value={locCoords[l.id]?.lng ?? (l.longitude?.toString() ?? "")}
+                          placeholder="Ex.: -45.9009"
+                          onChange={(e) => setLocCoords({
+                            ...locCoords,
+                            [l.id]: { lat: locCoords[l.id]?.lat ?? (l.latitude?.toString() ?? ""), lng: e.target.value },
+                          })} /></label>
+                      {canConfigure && (
+                        <button type="button" className="btn btn-ghost" disabled={busy}
+                          onClick={() => void saveLocationCoords(l.id)}>
+                          Salvar coordenadas de {l.name}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <p className="note">
+                    Para pegar as coordenadas: abra o Google Maps, toque e
+                    segure no ponto exato da loja e copie os números que
+                    aparecem. Não invente coordenada.
+                  </p>
+                  {canConfigure && (
+                    <button type="button" className="btn btn-secondary" disabled={busy}
+                      onClick={() => void saveBranding()}>
+                      Salvar personalização e sincronizar cartão
+                    </button>
+                  )}
+                </section>
+              )}
+
               {tab === "Clientes" && (
                 <section className="card">
                   <h2>Clientes</h2>
@@ -645,6 +847,24 @@ export function ComercioFidelizaModule() {
                       )}
                       {receipt && <p className="alert alert-ok" role="status">{receipt}</p>}
                     </div>
+                  )}
+                  <h3>Movimentações recentes no caixa</h3>
+                  {transactions.length === 0 ? (
+                    <p className="note">Nenhuma movimentação ainda neste comércio.</p>
+                  ) : (
+                    <ul>
+                      {transactions.slice(0, 15).map((t) => {
+                        const who = members.find((m) => m.id === t.member_id);
+                        return (
+                          <li key={t.id}>
+                            {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
+                            {who?.customer_name ?? "Cliente"}:{" "}
+                            {TX_LABELS[t.type] ?? t.type}{" "}
+                            {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
+                          </li>
+                        );
+                      })}
+                    </ul>
                   )}
                 </section>
               )}

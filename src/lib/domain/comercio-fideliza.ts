@@ -195,3 +195,71 @@ export function loyaltyCan(role: LoyaltyRole, action:
   if (role === "merchant_owner") return action !== "global";
   return action === "operate";
 }
+
+/** Personalização do cartão por comércio (layout fixo do Google Wallet). */
+export const DEFAULT_BRAND_COLOR = "#0A1628";
+export const MAX_RELEVANT_LOCATIONS = 10;
+
+export function normalizeBrandColor(value: string): string | null {
+  const v = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null;
+}
+
+/** Logo/hero: só URL pública https (sem upload na stack atual). */
+export function validateBrandImageUrl(value: string, label: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  let url: URL;
+  try { url = new URL(v); } catch { return `${label}: informe uma URL válida.`; }
+  if (url.protocol !== "https:") return `${label}: a URL precisa começar com https://`;
+  if (v.length > 500) return `${label}: URL longa demais.`;
+  return null;
+}
+
+export function validateBranding(input: {
+  logoUrl: string; heroImageUrl: string; brandColor: string;
+}): string | null {
+  return validateBrandImageUrl(input.logoUrl, "Logo")
+    ?? validateBrandImageUrl(input.heroImageUrl, "Imagem de destaque")
+    ?? (input.brandColor.trim() && !normalizeBrandColor(input.brandColor)
+      ? "Cor do cartão: use o formato #RRGGBB, ex.: #0A1628." : null);
+}
+
+/** Coordenada manual: aceita vírgula decimal, valida faixa. */
+export function parseCoordinate(value: string, kind: "lat" | "lng"): number | null {
+  const v = value.trim().replace(",", ".");
+  if (!v) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const limit = kind === "lat" ? 90 : 180;
+  return n >= -limit && n <= limit ? n : null;
+}
+
+export interface RelevantLocation { latitude: number; longitude: number }
+
+/**
+ * Locais relevantes do passe (notificação de proximidade no celular do
+ * cliente). Desligado ou sem coordenada = lista vazia (limpa no Google).
+ * Limite da API do Google Wallet: 10 locais por classe.
+ */
+export function relevantLocations(
+  locations: { latitude: number | null; longitude: number | null; active?: boolean }[],
+  proximityEnabled: boolean,
+): RelevantLocation[] {
+  if (!proximityEnabled) return [];
+  const seen = new Set<string>();
+  const out: RelevantLocation[] = [];
+  for (const l of locations) {
+    if (l.active === false || l.latitude == null || l.longitude == null) continue;
+    const latitude = Number(l.latitude);
+    const longitude = Number(l.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue;
+    const key = `${latitude},${longitude}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ latitude, longitude });
+    if (out.length >= MAX_RELEVANT_LOCATIONS) break;
+  }
+  return out;
+}

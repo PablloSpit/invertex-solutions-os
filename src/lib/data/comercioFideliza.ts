@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 export interface MerchantRow {
   id: string; owner_user_id: string | null; legal_name: string | null;
   display_name: string; slug: string; active: boolean; is_test: boolean;
-  logo_url: string | null; created_at: string;
+  logo_url: string | null; brand_color?: string | null;
+  hero_image_url?: string | null; proximity_enabled?: boolean;
+  created_at: string;
 }
 export interface LocationRow {
   id: string; merchant_id: string; name: string; address_line: string | null;
@@ -129,6 +131,8 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
       write((db) => db.from("merchants").update(patch).eq("id", id)),
     createLocation: (merchantId: string, input: Record<string, unknown>) =>
       write((db) => db.from("merchant_locations").insert({ merchant_id: merchantId, ...input })),
+    updateLocation: (id: string, patch: Record<string, unknown>) =>
+      write((db) => db.from("merchant_locations").update(patch).eq("id", id)),
     saveProgram: (id: string | null, input: Record<string, unknown>) =>
       write((db) => id
         ? db.from("loyalty_programs").update(input).eq("id", id)

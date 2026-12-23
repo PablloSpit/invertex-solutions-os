@@ -15,9 +15,24 @@ export const dynamic = "force-dynamic";
 async function loadPublicProgram(slug: string) {
   const db = adminDb();
   if (!db) return { error: "Servidor não configurado.", status: 503 as const };
-  const { data: merchant } = await db.from("merchants")
-    .select("id,display_name,slug,active,is_test")
+  // Personalização (migration 029) com fallback se ainda não aplicada.
+  interface PublicMerchant {
+    id: string; display_name: string; slug: string; active: boolean;
+    is_test: boolean; logo_url: string | null;
+    brand_color?: string | null; hero_image_url?: string | null;
+  }
+  let merchant: PublicMerchant | null = null;
+  const branded = await db.from("merchants")
+    .select("id,display_name,slug,active,is_test,logo_url,brand_color,hero_image_url")
     .eq("slug", normalizeSlug(slug)).maybeSingle();
+  if (!branded.error) {
+    merchant = branded.data as PublicMerchant | null;
+  } else {
+    const plain = await db.from("merchants")
+      .select("id,display_name,slug,active,is_test,logo_url")
+      .eq("slug", normalizeSlug(slug)).maybeSingle();
+    merchant = plain.data as PublicMerchant | null;
+  }
   if (!merchant || !merchant.active) {
     return { error: "Comércio não encontrado.", status: 404 as const };
   }
@@ -46,6 +61,9 @@ export async function GET(
       displayName: loaded.merchant.display_name,
       slug: loaded.merchant.slug,
       isTest: loaded.merchant.is_test,
+      logoUrl: loaded.merchant.logo_url ?? null,
+      brandColor: loaded.merchant.brand_color ?? null,
+      heroImageUrl: loaded.merchant.hero_image_url ?? null,
     },
     program: {
       name: loaded.program.name,

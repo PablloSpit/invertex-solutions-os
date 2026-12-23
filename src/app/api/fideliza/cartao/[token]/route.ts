@@ -41,9 +41,19 @@ export async function GET(
     return NextResponse.json(
       { ok: false, error: "Cartão não encontrado." }, { status: 404 });
   }
-  const [{ data: merchant }, { data: program }] = await Promise.all([
-    db.from("merchants").select("display_name,slug,is_test,active")
-      .eq("id", member.merchant_id).maybeSingle(),
+  const brandedMerchant = await db.from("merchants")
+    .select("display_name,slug,is_test,active,logo_url,brand_color,hero_image_url")
+    .eq("id", member.merchant_id).maybeSingle();
+  const plainMerchant = brandedMerchant.error
+    ? await db.from("merchants").select("display_name,slug,is_test,active,logo_url")
+        .eq("id", member.merchant_id).maybeSingle()
+    : brandedMerchant;
+  const merchant = plainMerchant.data as {
+    display_name: string; slug: string; is_test: boolean; active: boolean;
+    logo_url: string | null; brand_color?: string | null;
+    hero_image_url?: string | null;
+  } | null;
+  const [{ data: program }] = await Promise.all([
     db.from("loyalty_programs")
       .select("name,earning_mode,points_per_transaction,reward_threshold,reward_title")
       .eq("id", member.program_id).maybeSingle(),
@@ -65,6 +75,9 @@ export async function GET(
       displayName: merchant.display_name,
       slug: merchant.slug,
       isTest: merchant.is_test,
+      logoUrl: merchant.logo_url ?? null,
+      brandColor: merchant.brand_color ?? null,
+      heroImageUrl: merchant.hero_image_url ?? null,
     },
     program: {
       name: program.name,
