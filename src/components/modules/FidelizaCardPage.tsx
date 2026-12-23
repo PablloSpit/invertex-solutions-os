@@ -5,7 +5,11 @@ import { Logo } from "@/components/Logo";
 
 interface CardData {
   canOperate: boolean;
-  merchant: { displayName: string; slug: string; isTest: boolean };
+  merchant: {
+    displayName: string; slug: string; isTest: boolean;
+    logoUrl?: string | null; brandColor?: string | null;
+    heroImageUrl?: string | null;
+  };
   program: { name: string; rewardTitle: string | null; rewardThreshold: number };
   card: {
     firstName: string;
@@ -33,6 +37,9 @@ const CARD_CSS = `
 .fideliza-public .alert{padding:12px 14px;font-size:14px;margin:0 0 14px}
 .fideliza-public .field{margin:0 0 12px}
 .fideliza-public .note{font-size:12.5px;line-height:1.5}
+.fideliza-public .fid-brand{display:flex;align-items:center;gap:12px}
+.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px}
+.fideliza-public .fid-hero{width:100%;aspect-ratio:1032/336;object-fit:cover;border-radius:14px;display:block;margin:10px 0 2px}
 .fideliza-public .actions{display:flex;gap:10px;flex-wrap:wrap}
 @media (max-width:640px){
   .fideliza-public{padding:14px 12px 28px}
@@ -146,17 +153,34 @@ export function FidelizaCardPage({ token }: { token: string }) {
     <main className="page fideliza-public">
       <style>{CARD_CSS}</style>
       <header className="page-head">
-        <Logo />
-        <p className="eyebrow">Cartão de fidelidade</p>
+        {merchant.logoUrl ? (
+          <div className="fid-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={merchant.logoUrl} alt={`Logo de ${merchant.displayName}`} />
+            <p className="eyebrow">Cartão de fidelidade</p>
+          </div>
+        ) : (
+          <>
+            <Logo />
+            <p className="eyebrow">Cartão de fidelidade</p>
+          </>
+        )}
         <h1>{merchant.displayName}
           {merchant.isTest && <> <span className="badge badge-warn">Teste fictício</span></>}
         </h1>
         <p className="lead">{program.name}</p>
+        {merchant.heroImageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="fid-hero" src={merchant.heroImageUrl}
+            alt={`Imagem de ${merchant.displayName}`} />
+        )}
       </header>
 
       <section className="card">
         <h2>{data.canOperate ? card.customerName : `Olá, ${card.firstName}`}</h2>
-        <p className="fid-balance">{card.pointsBalance} ponto(s)</p>
+        <p className="fid-balance"
+          style={merchant.brandColor ? { color: merchant.brandColor } : undefined}>
+          {card.pointsBalance} ponto(s)</p>
         <p>
           {missing > 0
             ? `Faltam ${missing} ponto(s) para resgatar ${reward}.`

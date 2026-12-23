@@ -20,6 +20,9 @@ export interface WalletProgramInput {
   rewardTitle: string | null;
   classSuffix: string;
   locations: { latitude: number; longitude: number }[];
+  logoUrl?: string | null;
+  heroImageUrl?: string | null;
+  brandColor?: string | null;
 }
 
 export interface WalletMemberInput {
@@ -150,24 +153,42 @@ export class GoogleWalletProvider implements WalletProvider {
     return { ok: true, id: typeof data.id === "string" ? data.id : undefined, data };
   }
 
+  /**
+   * Cria ou atualiza a classe do programa: personalização do comércio
+   * (logo, cor de fundo, faixa hero) e locais relevantes de proximidade
+   * refletem nos cartões já emitidos. Layout é fixo do Google Wallet:
+   * logo pequeno no topo, nome do programa e faixa de imagem larga.
+   */
   async createProgramClass(input: WalletProgramInput): Promise<WalletResult> {
     const ready = this.ready();
     if (!ready) return NOT_CONFIGURED;
     const classId = `${ready.issuerId}.${input.classSuffix}`;
-    const existing = await this.call("GET", `/loyaltyClass/${encodeURIComponent(classId)}`);
-    if (existing.ok) return { ok: true, id: classId };
-    const baseUrl = process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
-    const created = await this.call("POST", "/loyaltyClass", {
-      id: classId,
+    const baseUrl = appBaseUrl();
+    const logoUri = input.logoUrl?.trim()
+      || (baseUrl ? `${baseUrl}/brand/icon.png` : null);
+    const branding: Record<string, unknown> = {
       issuerName: input.merchantName,
       programName: input.programName,
+      hexBackgroundColor: input.brandColor?.trim() || "#0A1628",
+      // Lista vazia limpa os locais quando a proximidade é desligada.
+      merchantLocations: input.locations.map(
+        (l) => ({ latitude: l.latitude, longitude: l.longitude })),
+    };
+    if (logoUri) branding.programLogo = { sourceUri: { uri: logoUri } };
+    if (input.heroImageUrl?.trim()) {
+      branding.heroImage = { sourceUri: { uri: input.heroImageUrl.trim() } };
+    }
+    const existing = await this.call("GET", `/loyaltyClass/${encodeURIComponent(classId)}`);
+    if (existing.ok) {
+      const patched = await this.call(
+        "PATCH", `/loyaltyClass/${encodeURIComponent(classId)}`, branding);
+      return patched.ok ? { ok: true, id: classId } : patched;
+    }
+    const created = await this.call("POST", "/loyaltyClass", {
+      id: classId,
       reviewStatus: "UNDER_REVIEW",
       countryCode: "BR",
-      hexBackgroundColor: "#0A1628",
-      ...(baseUrl ? { programLogo: { sourceUri: { uri: `${baseUrl.replace(/\/$/, "")}/brand/icon.png` } } } : {}),
-      ...(input.locations.length
-        ? { merchantLocations: input.locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude })) }
-        : {}),
+      ...branding,
     });
     return created.ok ? { ok: true, id: classId } : created;
   }

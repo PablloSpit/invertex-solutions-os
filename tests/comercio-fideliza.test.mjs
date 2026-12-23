@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan, memberCardUrl,
+  normalizeBrandColor, parseCoordinate, relevantLocations, validateBranding,
   memberNameMatches, memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
   validateEnrollment, validateProgram, validateSlug, walletEnvStatus,
 } from "../src/lib/domain/comercio-fideliza.ts";
@@ -144,4 +145,51 @@ test("fideliza: navegação com badge Teste e Apple em breve sem emissão", () =
     "GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64", "GOOGLE_WALLET_ENABLED=false"]) {
     assert.ok(env.includes(key), key);
   }
+});
+
+test("fideliza: personalização do cartão validada (cor e imagens https)", () => {
+  assert.equal(normalizeBrandColor("#0a1628"), "#0A1628");
+  assert.equal(normalizeBrandColor("azul"), null);
+  assert.equal(validateBranding({
+    logoUrl: "https://loja.exemplo/logo.png",
+    heroImageUrl: "https://loja.exemplo/faixa.jpg", brandColor: "#8A4B12",
+  }), null);
+  assert.equal(validateBranding({ logoUrl: "", heroImageUrl: "", brandColor: "" }), null);
+  assert.ok(validateBranding({
+    logoUrl: "http://loja.exemplo/logo.png", heroImageUrl: "", brandColor: "#0A1628",
+  }));
+  assert.ok(validateBranding({ logoUrl: "", heroImageUrl: "", brandColor: "vermelho" }));
+});
+
+test("fideliza: proximidade só com interruptor ligado e coordenada válida", () => {
+  const locs = [
+    { latitude: -23.2237, longitude: -45.9009, active: true },
+    { latitude: -23.2237, longitude: -45.9009, active: true },
+    { latitude: null, longitude: null, active: true },
+    { latitude: 999, longitude: 0, active: true },
+    { latitude: -23.1, longitude: -45.8, active: false },
+  ];
+  assert.deepEqual(relevantLocations(locs, false), []);
+  assert.deepEqual(relevantLocations(locs, true),
+    [{ latitude: -23.2237, longitude: -45.9009 }]);
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    latitude: -23 - i / 100, longitude: -45 - i / 100, active: true,
+  }));
+  assert.equal(relevantLocations(many, true).length, 10);
+  assert.equal(parseCoordinate("-23,2237", "lat"), -23.2237);
+  assert.equal(parseCoordinate("999", "lat"), null);
+  assert.equal(parseCoordinate("", "lng"), null);
+});
+
+test("fideliza: classe do Wallet recebe marca e locais relevantes", () => {
+  const provider = read("src/lib/server/walletProviders.ts");
+  assert.match(provider, /hexBackgroundColor/);
+  assert.match(provider, /heroImage/);
+  assert.match(provider, /programLogo/);
+  assert.match(provider, /merchantLocations/);
+  const migration = read(
+    "supabase/migrations/202612230029_fideliza_personalizacao_proximidade.sql");
+  assert.match(migration, /brand_color/);
+  assert.match(migration, /hero_image_url/);
+  assert.match(migration, /proximity_enabled/);
 });

@@ -5,7 +5,11 @@ import { qrSvg } from "@/lib/domain/qr-code";
 import { Logo } from "@/components/Logo";
 
 interface PublicProgram {
-  merchant: { displayName: string; slug: string; isTest: boolean };
+  merchant: {
+    displayName: string; slug: string; isTest: boolean;
+    logoUrl?: string | null; brandColor?: string | null;
+    heroImageUrl?: string | null;
+  };
   program: {
     name: string; description: string | null; earningMode: string;
     pointsPerTransaction: number; rewardThreshold: number;
@@ -45,6 +49,9 @@ const PUBLIC_CSS = `
 .fideliza-public .alert{padding:12px 14px;font-size:14px;margin:0 0 14px}
 .fideliza-public .field{margin:0 0 12px}
 .fideliza-public .note{font-size:12.5px;line-height:1.5}
+.fideliza-public .fid-brand{display:flex;align-items:center;gap:12px}
+.fideliza-public .fid-brand img{width:52px;height:52px;object-fit:contain;border-radius:12px}
+.fideliza-public .fid-hero{width:100%;aspect-ratio:1032/336;object-fit:cover;border-radius:14px;display:block;margin:10px 0 2px}
 @media (max-width:640px){
   .fideliza-public{padding:14px 12px 28px}
   .fideliza-public h1{font-size:23px}
@@ -133,11 +140,26 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
     <main className="page fideliza-public">
       <style>{PUBLIC_CSS}</style>
       <header className="page-head">
-        <Logo />
-        <p className="eyebrow">Programa de fidelidade</p>
+        {merchant.logoUrl ? (
+          <div className="fid-brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={merchant.logoUrl} alt={`Logo de ${merchant.displayName}`} />
+            <p className="eyebrow">Programa de fidelidade</p>
+          </div>
+        ) : (
+          <>
+            <Logo />
+            <p className="eyebrow">Programa de fidelidade</p>
+          </>
+        )}
         <h1>{merchant.displayName}
           {merchant.isTest && <> <span className="badge badge-warn">Teste fictício</span></>}
         </h1>
+        {merchant.heroImageUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="fid-hero" src={merchant.heroImageUrl}
+            alt={`Imagem de ${merchant.displayName}`} />
+        )}
         <p className="lead">
           {program.description
             ?? `Junte ${program.rewardThreshold} ponto(s) e ganhe ${reward}.`}
