@@ -1,6 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { awaitingReturnLeads, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadsByStage, MAX_REFUSALS, type LeadStage } from "@/lib/domain/leads";
+import { useRouter } from "next/navigation";
+import { agendaToday, awaitingReturnLeads, buildPartnerRanking, countContactsTodayBySource, DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, dailyGoalProgress, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadStage, leadsByStage, LEAD_STAGES, MAX_REFUSALS, cityHeatMap, followUpCalendar, stageMoveAction, weeklyReport, type LeadStage } from "@/lib/domain/leads";
+import {
+  buildLeadListCsv, focusProgress, leadListCsvFilename, nextFocusIndex,
+  rankLeadsByScore,
+} from "@/lib/domain/lead-list";
+import { downloadCsv } from "@/lib/client/downloadCsv";
+import { BRAZIL_MAP_VIEWBOX, BRAZIL_OUTLINE_PATH, locateCity, projectBrazil } from "@/lib/domain/brazil-map";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import { createRepositories, type Person } from "@/lib/data/repositories";
@@ -16,6 +23,7 @@ import type { Lead } from "@/lib/domain/types";
 import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 import { LeadProfileCard } from "./LeadProfileCard";
+import { MessageLibrary } from "./MessageLibrary";
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : null;
@@ -34,6 +42,7 @@ function reservationLabel(lead: Lead): string | null {
 }
 
 export function LeadsModule() {
+  const router = useRouter();
   const { leads, loading, configured, error, reload, applyLead } = useLeads();
   const [person, setPerson] = useState("Pablo");
   const [query, setQuery] = useState("");
@@ -49,7 +58,16 @@ export function LeadsModule() {
   const [pulling, setPulling] = useState(false);
   const [pulledIds, setPulledIds] = useState<string[]>([]);
   const [myPersonId, setMyPersonId] = useState<string | null>(null);
-  type LeadsTab = "fila" | LeadStage | "puxar" | "todos";
+  type LeadsTab = "agenda" | "fila" | "foco" | "quadro" | "mensagens" | LeadStage | "puxar" | "todos";
+  const [focusIds, setFocusIds] = useState<string[]>([]);
+  const [focusIndex, setFocusIndex] = useState(0);
+  const [dailyGoal, setDailyGoal] = useState(() => {
+    if (typeof window === "undefined") return DAILY_GOAL_PER_SOURCE_DEFAULT;
+    const saved = Number(window.localStorage.getItem("invertex-meta-diaria-por-fonte"));
+    return Number.isInteger(saved) && saved > 0 ? saved : DAILY_GOAL_PER_SOURCE_DEFAULT;
+  });
+  const [dragLeadId, setDragLeadId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<LeadStage | null>(null);
   const [tabChoice, setTab] = useState<LeadsTab | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [deletingCold, setDeletingCold] = useState(false);
@@ -64,8 +82,12 @@ export function LeadsModule() {
     () => "",
   );
   const deepParams = new URLSearchParams(search);
-  const deepLeadId = deepParams.get("acao") === "resposta" ? deepParams.get("lead") : null;
-  const tab = tabChoice ?? (deepLeadId ? "followups" : "fila");
+  const deepAction = deepParams.get("acao");
+  const deepLeadId = deepAction === "resposta" || deepAction === "ficha"
+    ? deepParams.get("lead") : null;
+  const tab = tabChoice ?? (deepAction === "ficha" ? "todos"
+    : deepLeadId ? "followups"
+    : deepParams.get("aba") === "hoje" ? "agenda" : "fila");
   const openLead = openChoice === undefined ? deepLeadId : openChoice;
 
   useEffect(() => {
@@ -184,6 +206,102 @@ export function LeadsModule() {
       (ids.has(lead.id) || (myPersonId && lead.assignedTo === myPersonId)) &&
       !isBlockedLead(lead) && lead.status !== "fechado" && lead.status !== "enviado");
   }, [leads, pulledIds, myPersonId]);
+
+  const contactsBySource = useMemo(
+    () => countContactsTodayBySource(leads), [leads]);
+  const dailyGoalTotal = dailyGoal * DAILY_GOAL_SOURCES.length;
+  const contactsTotalGoal = DAILY_GOAL_SOURCES.reduce(
+    (sum, source) => sum + (contactsBySource[source] ?? 0), 0);
+  const ranking = useMemo(
+    () => buildPartnerRanking(leads, people), [leads, people]);
+  const agenda = useMemo(() => agendaToday(leads), [leads]);
+  const weekly = useMemo(() => weeklyReport(leads), [leads]);
+  const calendar = useMemo(() => followUpCalendar(leads), [leads]);
+  const heatMap = useMemo(() => cityHeatMap(leads), [leads]);
+  const focusQueue = useMemo(
+    () => rankLeadsByScore(myQueue).map((x) => x.lead), [myQueue]);
+  const focusLead = focusIds.length > 0
+    ? leads.find((lead) => lead.id === focusIds[focusIndex]) ?? null
+    : null;
+  const startFocus = () => {
+    setFocusIds(focusQueue.map((lead) => lead.id));
+    setFocusIndex(0);
+    setTab("foco");
+  };
+  const advanceFocus = () => {
+    const next = nextFocusIndex(focusIndex, focusIds.length);
+    setFocusIndex(next ?? focusIds.length);
+  };
+  const saveDailyGoal = (value: number) => {
+    const goal = Math.max(1, Math.min(200, Math.floor(value) || 1));
+    setDailyGoal(goal);
+    window.localStorage.setItem("invertex-meta-diaria-por-fonte", String(goal));
+    // Cérebro é a planilha: meta grava em settings e entra na fila de
+    // sincronização (aba Metas e Listas da CRM), sem apagar nada.
+    void (async () => {
+      const supabase = createClient();
+      if (!supabase) return;
+      await supabase.from("settings").upsert(
+        { key: "daily_goal", value: { per_source: goal }, is_secret: false },
+        { onConflict: "key" });
+      await supabase.rpc("enqueue_sheet_sync", {
+        p_entity: "settings", p_entity_id: "daily_goal",
+        p_destination: "crm",
+        p_payload: { per_source: goal, event_type: "daily_goal" },
+        p_idempotency_key: `settings:daily_goal:${goal}:${Date.now()}`,
+      });
+      void fetch("/api/sync/kick", { method: "POST", keepalive: true })
+        .catch(() => undefined);
+    })();
+  };
+  const [divergence, setDivergence] = useState<{
+    state: "idle" | "loading" | "ok" | "error";
+    text: string;
+    items: { companyName: string; detail: string }[];
+  }>({ state: "idle", text: "", items: [] });
+  const checkDivergence = async () => {
+    setDivergence({ state: "loading", text: "Conferindo site x planilha…", items: [] });
+    try {
+      const response = await fetch("/api/sync/check", { method: "POST" });
+      const body = await response.json() as {
+        ok: boolean; checked?: number; error?: string;
+        divergences?: { companyName: string; detail: string }[];
+      };
+      if (!body.ok) {
+        setDivergence({ state: "error",
+          text: body.error ?? "Conferência indisponível (ponte da planilha não configurada).",
+          items: [] });
+        return;
+      }
+      const items = body.divergences ?? [];
+      setDivergence({ state: "ok", items,
+        text: items.length === 0
+          ? `Sem divergência: ${body.checked ?? 0} lead(s) conferidos, site e planilha batem.`
+          : `${items.length} divergência(s) em ${body.checked ?? 0} lead(s) conferidos.` });
+    } catch {
+      setDivergence({ state: "error", text: "Falha ao conferir site x planilha.", items: [] });
+    }
+  };
+  const moveLeadToStage = async (lead: Lead, to: LeadStage) => {
+    if (to === "fechou_contrato") {
+      router.push(`/contratos?lead=${lead.id}`);
+      return;
+    }
+    const action = stageMoveAction(leadStage(lead), to);
+    if (!action) {
+      setFeedback({
+        kind: "error",
+        text: to === "followups"
+          ? "Follow-ups é etapa do prazo: o lead entra sozinho após 2 dias sem retorno."
+          : `${lead.companyName} já está nessa etapa ou o movimento não é válido.`,
+      });
+      return;
+    }
+    await runAction(lead, action,
+      action === "marcar_enviado"
+        ? `Registrar que você já chamou ${lead.companyName}? O envio é manual; aqui só registra.`
+        : undefined);
+  };
 
   const statusCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -457,14 +575,84 @@ export function LeadsModule() {
 
       {!loading && configured && !error && (
         <>
-          <section className="grid stats-grid" aria-label="Contagens de leads">
+          {tab !== "foco" && (<section className="grid stats-grid" aria-label="Contagens de leads">
             <article className="card metric-card"><p className="metric-label">Total</p><p className="metric-value">{leads.length}</p><p className="metric-hint">leads no CRM</p></article>
             <article className="card metric-card"><p className="metric-label">Não chamados (frios)</p><p className="metric-value">{notCalled}</p><p className="metric-hint">prontos para puxar</p></article>
             <article className="card metric-card"><p className="metric-label">Enviados</p><p className="metric-value">{sent}</p><p className="metric-hint">já prospectados</p></article>
             <article className="card metric-card"><p className="metric-label">Mostrando no filtro</p><p className="metric-value">{filtered.length}</p><p className="metric-hint">na lista abaixo</p></article>
-          </section>
+          </section>)}
 
-          {role === "admin_master" && coldCount > 0 && (
+          {tab !== "foco" && (
+          <section className="card daily-goal" aria-label="Meta diária de contatos por fonte">
+            <div className="card-head">
+              <h2>Meta de hoje</h2>
+              <span className="badge">
+                Total {contactsTotalGoal} de {dailyGoalTotal} contatos
+              </span>
+            </div>
+            <div className="daily-goal-bar" role="progressbar"
+              aria-valuenow={dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}
+              aria-valuemin={0} aria-valuemax={100}
+              aria-label={`Progresso total da meta diária: ${contactsTotalGoal} de ${dailyGoalTotal}`}>
+              <span style={{ width: `${dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}%` }} />
+            </div>
+            <ul className="daily-goal-sources">
+              {DAILY_GOAL_SOURCES.map((source) => {
+                const done = contactsBySource[source] ?? 0;
+                return (
+                  <li key={source}>
+                    <span className="daily-goal-source-head">
+                      <strong>{SOURCE_LABELS[source] ?? source}</strong>
+                      <span>{done}/{dailyGoal}</span>
+                    </span>
+                    <span className="daily-goal-bar daily-goal-bar-sm" role="progressbar"
+                      aria-valuenow={dailyGoalProgress(done, dailyGoal)}
+                      aria-valuemin={0} aria-valuemax={100}
+                      aria-label={`Meta ${SOURCE_LABELS[source] ?? source}: ${done} de ${dailyGoal}`}>
+                      <span style={{ width: `${dailyGoalProgress(done, dailyGoal)}%` }} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <label className="field daily-goal-field">Meta por fonte/rede social
+              <input type="number" min={1} max={200} value={dailyGoal}
+                onChange={(e) => saveDailyGoal(e.target.valueAsNumber)} />
+            </label>
+            <p className="note">
+              {contactsTotalGoal >= dailyGoalTotal
+                ? "Meta total batida hoje."
+                : `Faltam ${dailyGoalTotal - contactsTotalGoal} contato(s) no total de hoje.`}
+            </p>
+          </section>)}
+
+          {tab !== "foco" && (
+          <section className="card" aria-label="Ranking Pablo x Matheus">
+            <div className="card-head">
+              <h2>Ranking Pablo x Matheus</h2>
+              <span className="badge badge-neutral">contatos · respostas · vendas</span>
+            </div>
+            <ul className="rows">
+              {ranking.map((entry, index) => (
+                <li key={entry.name} className="row">
+                  <span>
+                    <strong>{index + 1}º {entry.name}</strong>
+                    <small>
+                      {" "}· {entry.contacts} contato(s) · {entry.replies} resposta(s)
+                      {" "}· {entry.sales} venda(s)
+                    </small>
+                  </span>
+                  <span className="badge">
+                    {entry.contacts > 0
+                      ? `${Math.round((entry.replies / entry.contacts) * 100)}% responde`
+                      : "sem contato registrado"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>)}
+
+          {tab !== "foco" && role === "admin_master" && coldCount > 0 && (
             <section className="card" aria-label="Apagar leads frios">
               <div className="card-head"><h2>Limpeza de frios</h2><span className="badge">{coldCount} não chamado(s)</span></div>
               <p className="note">Apaga em massa só os frios nunca chamados, do sistema e da planilha. Chamados/enviados ficam.</p>
@@ -494,7 +682,7 @@ export function LeadsModule() {
             </section>
           )}
 
-          {role === "admin_master" && leads.length > 0 && (
+          {tab !== "foco" && role === "admin_master" && leads.length > 0 && (
             <section className="card" aria-label="Limpar todos os leads">
               <div className="card-head"><h2>Limpar todos os leads</h2><span className="badge">{leads.length} lead(s) no total</span></div>
               <p className="note">Apaga todos os leads do sistema e da planilha, inclusive enviados. Só ADM Master.</p>
@@ -521,13 +709,17 @@ export function LeadsModule() {
 
           <div className="tabs" role="tablist" aria-label="Leads">
             {([
+              ["agenda", "Hoje", agenda.overdue.length + agenda.dueToday.length],
               ["fila", "Minha fila", myQueue.length],
+              ["foco", "Modo foco", myQueue.length],
+              ["quadro", "Quadro", leads.length],
               ["frios", "Frios", stageLeads.frios.length],
               ["aguardando_resposta", "Aguardando resposta", stageLeads.aguardando_resposta.length],
               ["respondido", "Respondido", stageLeads.respondido.length],
               ["interessado", "Interessado", stageLeads.interessado.length],
               ["fechou_contrato", "Fechou contrato", stageLeads.fechou_contrato.length],
               ["followups", "Follow-ups", stageLeads.followups.length],
+              ["mensagens", "Mensagens", 0],
               ["puxar", "Puxar leads", pullAvailable],
               ["todos", "Todos", leads.length],
             ] as [LeadsTab, string, number][]).map(([id, label, count]) => (
@@ -537,6 +729,307 @@ export function LeadsModule() {
             ))}
           </div>
 
+          {tab === "agenda" && (
+            <section className="card" aria-label="Hoje">
+              <div className="card-head">
+                <h2>Hoje</h2>
+                <span className="badge">
+                  Meta {contactsTotalGoal}/{dailyGoalTotal} contatos
+                </span>
+              </div>
+              <div className="daily-goal-bar" role="progressbar"
+                aria-valuenow={dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}
+                aria-valuemin={0} aria-valuemax={100}
+                aria-label={`Meta do dia: ${contactsTotalGoal} de ${dailyGoalTotal}`}>
+                <span style={{ width: `${dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}%` }} />
+              </div>
+              <ul className="daily-goal-sources">
+                {DAILY_GOAL_SOURCES.map((source) => {
+                  const done = contactsBySource[source] ?? 0;
+                  return (
+                    <li key={source}>
+                      <span className="daily-goal-source-head">
+                        <strong>{SOURCE_LABELS[source] ?? source}</strong>
+                        <span>{done}/{dailyGoal}</span>
+                      </span>
+                      <span className="daily-goal-bar daily-goal-bar-sm">
+                        <span style={{ width: `${dailyGoalProgress(done, dailyGoal)}%` }} />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <h3>Follow-ups vencidos ({agenda.overdue.length})</h3>
+              {agenda.overdue.length > 0
+                ? <ul className="lead-list">{agenda.overdue.map(renderLeadItem)}</ul>
+                : <p className="note">Nenhum follow-up vencido.</p>}
+              <h3>Follow-ups de hoje ({agenda.dueToday.length})</h3>
+              {agenda.dueToday.length > 0
+                ? <ul className="lead-list">{agenda.dueToday.map(renderLeadItem)}</ul>
+                : <p className="note">Nenhum follow-up vence hoje.</p>}
+              <h3>Aguardando retorno ({agenda.awaiting.length})</h3>
+              {agenda.awaiting.length > 0
+                ? <ul className="lead-list">{agenda.awaiting.map(renderLeadItem)}</ul>
+                : <p className="note">Ninguém aguardando retorno.</p>}
+              <h3>Calendário de follow-ups</h3>
+              {calendar.length === 0
+                ? <p className="note">Nenhum follow-up agendado nos próximos 14 dias.</p>
+                : calendar.map((day) => (
+                  <div key={day.date}>
+                    <p className="note">
+                      <strong>{day.label}</strong> · {day.leads.length} follow-up(s)
+                    </p>
+                    <ul className="lead-list">{day.leads.map(renderLeadItem)}</ul>
+                  </div>
+                ))}
+              <h3>Mapa de calor por cidade</h3>
+              {heatMap.length === 0
+                ? <p className="note">Sem cidade registrada nos leads ainda.</p>
+                : (
+                  <>
+                  <svg className="heat-map-svg" viewBox={BRAZIL_MAP_VIEWBOX}
+                    role="img" aria-label="Mapa de calor do Brasil por cidade e estado">
+                    <path d={BRAZIL_OUTLINE_PATH} className="heat-map-country" />
+                    {heatMap.map((entry) => {
+                      const place = locateCity(entry.city, entry.state);
+                      if (!place) return null;
+                      const point = projectBrazil(place.lat, place.lng);
+                      return (
+                        <circle key={`${entry.city}/${entry.state}`}
+                          cx={point.x} cy={point.y}
+                          r={4 + entry.heat / 9}
+                          fill={`rgba(255,${Math.max(40, 170 - entry.heat)},40,0.72)`}
+                          stroke="#b91c1c" strokeWidth="1">
+                          <title>
+                            {entry.city}/{entry.state}: {entry.total} lead(s),{" "}
+                            {entry.replies} resposta(s), {entry.sales} venda(s)
+                          </title>
+                        </circle>
+                      );
+                    })}
+                  </svg>
+                  <p className="note">
+                    Ponto maior e mais vermelho = mais leads, respostas e vendas
+                    na cidade. Cidade fora da tabela de coordenadas aparece na
+                    lista abaixo, sem ponto inventado.
+                  </p>
+                  <ul className="heat-map">
+                    {heatMap.slice(0, 24).map((entry) => (
+                      <li key={`${entry.city}/${entry.state}`}
+                        style={{ background: `rgba(0,87,255,${0.08 + entry.heat / 160})` }}>
+                        <strong>{entry.city}{entry.state ? `/${entry.state}` : ""}</strong>
+                        <small>
+                          {entry.total} lead(s) · {entry.replies} resposta(s) ·{" "}
+                          {entry.sales} venda(s)
+                        </small>
+                        <span className="badge">{entry.heat}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                  </>
+                )}
+              <h3>Relatório da semana</h3>
+              <p className="note">
+                {weekly.newLeads} lead(s) novo(s) · {weekly.contacts} contato(s) ·{" "}
+                {weekly.replies} resposta(s) · {weekly.interested} interessado(s) ·{" "}
+                {weekly.sales} venda(s) nos últimos 7 dias.
+              </p>
+              <h3>Funil de conversão por fonte</h3>
+              <ul className="rows">
+                {weekly.funnel.map((entry) => (
+                  <li key={entry.source} className="row">
+                    <span>
+                      <strong>{SOURCE_LABELS[entry.source] ?? entry.source}</strong>
+                      <small>
+                        {" "}· {entry.total} lead(s) → {entry.contacted} chamado(s) →{" "}
+                        {entry.replied} respondeu → {entry.interested} interessado →{" "}
+                        {entry.sales} venda(s)
+                      </small>
+                    </span>
+                    <span className="badge">
+                      {entry.replyRate}% responde · {entry.saleRate}% fecha
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <h3>Conferência site x planilha</h3>
+              <p className="note">
+                {divergence.text ||
+                  "Compara existência, aba, status, nota e decisor com a planilha CRM."}
+              </p>
+              {divergence.items.length > 0 && (
+                <ul className="rows">
+                  {divergence.items.slice(0, 30).map((item, index) => (
+                    <li key={index} className="row">
+                      <span><strong>{item.companyName}</strong>
+                        <small> · {item.detail}</small></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <span className="actions">
+                <button type="button" className="btn btn-secondary"
+                  disabled={divergence.state === "loading"}
+                  onClick={() => void checkDivergence()}>
+                  {divergence.state === "loading" ? "Conferindo…" : "Conferir agora"}
+                </button>
+                <button type="button" className="btn btn-primary"
+                  disabled={myQueue.length === 0} onClick={startFocus}>
+                  Começar modo foco ({myQueue.length} na fila)
+                </button>
+              </span>
+            </section>
+          )}
+
+          {tab === "mensagens" && (
+            <MessageLibrary leads={leads} senderName={person} />
+          )}
+
+          {tab === "foco" && (
+            focusIds.length === 0 || focusIndex >= focusIds.length ? (
+              <section className="empty-state focus-empty">
+                <div className="empty-line" aria-hidden="true" />
+                <h2>{focusIds.length > 0 ? "Fila do foco concluída" : "Modo foco"}</h2>
+                <p>
+                  {focusIds.length > 0
+                    ? `Você passou pelos ${focusIds.length} lead(s) da fila. Meta de hoje: ${contactsTotalGoal} de ${dailyGoalTotal} contatos.`
+                    : myQueue.length > 0
+                      ? "Um lead por vez, ficha e mensagem pronta, sem distração."
+                      : "Sua fila está vazia. Puxe leads para começar o foco."}
+                </p>
+                <span className="actions">
+                  {myQueue.length > 0 && (
+                    <button type="button" className="btn btn-primary" onClick={startFocus}>
+                      {focusIds.length > 0 ? "Recomeçar foco" : "Começar foco"}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-ghost"
+                    onClick={() => setTab(myQueue.length > 0 ? "fila" : "puxar")}>
+                    {myQueue.length > 0 ? "Voltar para a fila" : "Puxar leads"}
+                  </button>
+                </span>
+              </section>
+            ) : focusLead ? (
+              <section className="card focus-card" aria-label="Modo foco">
+                <div className="focus-head">
+                  <span className="badge">
+                    Lead {focusIndex + 1} de {focusIds.length}
+                  </span>
+                  <span className="badge badge-neutral">
+                    Meta hoje: {contactsTotalGoal}/{dailyGoalTotal}
+                  </span>
+                  <label className="field focus-person">Quem está chamando
+                    <select value={person} onChange={(e) => setPerson(e.target.value)}>
+                      <option>Pablo</option><option>Matheus</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="daily-goal-bar" role="progressbar"
+                  aria-valuenow={focusProgress(focusIndex, focusIds.length)}
+                  aria-valuemin={0} aria-valuemax={100}
+                  aria-label={`Progresso do foco: lead ${focusIndex + 1} de ${focusIds.length}`}>
+                  <span style={{ width: `${focusProgress(focusIndex, focusIds.length)}%` }} />
+                </div>
+                <LeadProfileCard lead={focusLead} senderName={person} />
+                <div className="focus-actions">
+                  <span className="actions">
+                    <button type="button" className="btn btn-primary" disabled={busy !== null}
+                      onClick={async () => {
+                        await runAction(focusLead, "marcar_enviado");
+                        advanceFocus();
+                      }}>
+                      Marcar enviado e próximo
+                    </button>
+                    <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                      onClick={async () => {
+                        await runAction(focusLead, "respondeu");
+                        advanceFocus();
+                      }}>Respondeu</button>
+                    <button type="button" className="btn btn-ghost" disabled={busy !== null}
+                      onClick={async () => {
+                        await runAction(focusLead, "interessado");
+                        advanceFocus();
+                      }}>Interessado</button>
+                    <button type="button" className="btn btn-ghost btn-danger" disabled={busy !== null}
+                      onClick={async () => {
+                        await runAction(focusLead, "nao_quis",
+                          `Registrar que ${focusLead.companyName} não quis?`);
+                        advanceFocus();
+                      }}>Não quis</button>
+                  </span>
+                  <button type="button" className="btn btn-secondary focus-next"
+                    disabled={busy !== null} onClick={advanceFocus}>
+                    {focusIndex + 1 >= focusIds.length ? "Finalizar foco" : "Próximo lead"}
+                  </button>
+                  <button type="button" className="btn btn-ghost"
+                    onClick={() => setTab("fila")}>Sair do foco</button>
+                </div>
+              </section>
+            ) : null
+          )}
+
+          {tab === "quadro" && (
+            <section className="kanban" aria-label="Quadro por etapa">
+              <p className="note">
+                Arraste o card para outra coluna ou use “Mover para”.
+                Fechou contrato abre a geração do contrato.
+              </p>
+              <div className="kanban-board">
+                {LEAD_STAGES.map((stage) => (
+                  <div key={stage.id}
+                    className={`kanban-column${dragOverStage === stage.id ? " is-over" : ""}`}
+                    onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage.id); }}
+                    onDragLeave={() => setDragOverStage(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverStage(null);
+                      const lead = leads.find((l) => l.id === dragLeadId);
+                      setDragLeadId(null);
+                      if (lead) void moveLeadToStage(lead, stage.id);
+                    }}>
+                    <h3>{stage.label}
+                      <span className="tab-count">{stageLeads[stage.id].length}</span>
+                    </h3>
+                    <ul className="kanban-cards">
+                      {rankLeadsByScore(stageLeads[stage.id]).map(({ lead, score }) => (
+                        <li key={lead.id} className="kanban-card" draggable
+                          onDragStart={() => setDragLeadId(lead.id)}
+                          onDragEnd={() => { setDragLeadId(null); setDragOverStage(null); }}>
+                          <button type="button" className="kanban-card-main"
+                            onClick={() => { setOpenLead(lead.id); setTab("todos"); }}>
+                            <strong>{lead.companyName}</strong>
+                            <small>
+                              {lead.city ? `${lead.city}${lead.state ? `/${lead.state}` : ""} · ` : ""}
+                              {lead.niche ?? SOURCE_LABELS[lead.source] ?? lead.source}
+                            </small>
+                          </button>
+                          <span className="badge">Nota {score}</span>
+                          <label className="kanban-move">Mover para
+                            <select value="" aria-label={`Mover ${lead.companyName} para outra etapa`}
+                              disabled={busy !== null}
+                              onChange={(e) => {
+                                if (e.target.value) {
+                                  void moveLeadToStage(lead, e.target.value as LeadStage);
+                                }
+                              }}>
+                              <option value="">Escolher etapa…</option>
+                              {LEAD_STAGES.filter((s) => s.id !== stage.id).map((s) => (
+                                <option key={s.id} value={s.id}>{s.label}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </li>
+                      ))}
+                      {stageLeads[stage.id].length === 0 && (
+                        <li className="kanban-empty">Nenhum lead aqui.</li>
+                      )}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {tab === "fila" && (
             myQueue.length > 0 ? (
               <section className="card" aria-label="Minha fila de prospecção">
@@ -544,7 +1037,18 @@ export function LeadsModule() {
                   <h2>Minha fila de prospecção</h2>
                   <span className="badge">{myQueue.length} lead(s) · reserva até meia-noite</span>
                 </div>
-                <p className="note">Toque em um lead para abrir contato e ações.</p>
+                <span className="actions">
+                  <button type="button" className="btn btn-primary" onClick={startFocus}>
+                    Modo foco: um lead por vez
+                  </button>
+                  <button type="button" className="btn btn-ghost"
+                    onClick={() => downloadCsv(
+                      leadListCsvFilename("minha-fila"),
+                      buildLeadListCsv(myQueue))}>
+                    Exportar CSV
+                  </button>
+                </span>
+                <p className="note">Ordenada pela nota no modo foco. Toque em um lead para abrir contato e ações.</p>
                 <ul className="lead-list">{myQueue.map(renderLeadItem)}</ul>
               </section>
             ) : (
