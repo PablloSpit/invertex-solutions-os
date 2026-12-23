@@ -20,7 +20,7 @@ export function normalizeSlug(value: string): string {
 export function validateSlug(value: string): string | null {
   const slug = normalizeSlug(value);
   if (slug.length < 3) return "O endereço (slug) precisa de pelo menos 3 caracteres.";
-  if (["api", "login", "dashboard", "fideliza", "comercio-fideliza", "assinar"].includes(slug)) {
+  if (["api", "login", "dashboard", "fideliza", "comercio-fideliza", "assinar", "cartao"].includes(slug)) {
     return "Este endereço é reservado pelo sistema. Escolha outro.";
   }
   return null;
@@ -123,14 +123,36 @@ export function enrollmentUrl(origin: string, slug: string): string {
   return `${origin.replace(/\/$/, "")}/fideliza/${normalizeSlug(slug)}`;
 }
 
-/** O QR do cliente carrega só o token opaco — sem id, contato ou saldo. */
-export function memberQrPayload(token: string): string {
-  return `FIDELIZA:${token}`;
+/**
+ * URL do cartão do cliente: é o conteúdo do QR (Carteira e tela).
+ * Escanear com qualquer câmera abre a página do cartão no sistema —
+ * nunca um texto cru. O token continua opaco: sem id, contato ou saldo.
+ */
+export function memberCardUrl(origin: string, token: string): string {
+  return `${origin.replace(/\/$/, "")}/fideliza/cartao/${encodeURIComponent(token)}`;
 }
 
+/** Conteúdo do QR do cliente: URL do cartão (legado FIDELIZA: sem origem). */
+export function memberQrPayload(origin: string, token: string): string {
+  return origin ? memberCardUrl(origin, token) : `FIDELIZA:${token}`;
+}
+
+/**
+ * Aceita o formato novo (URL do cartão), o legado "FIDELIZA:<token>"
+ * (cartões já salvos) e o token puro colado no caixa.
+ */
 export function extractMemberToken(raw: string): string {
   const value = raw.trim();
-  return value.startsWith("FIDELIZA:") ? value.slice("FIDELIZA:".length).trim() : value;
+  if (value.startsWith("FIDELIZA:")) return value.slice("FIDELIZA:".length).trim();
+  const match = value.match(/\/fideliza\/cartao\/([^/?#\s]+)/);
+  if (match) {
+    try {
+      return decodeURIComponent(match[1]).trim();
+    } catch {
+      return match[1].trim();
+    }
+  }
+  return value;
 }
 
 export interface WalletEnvStatus {

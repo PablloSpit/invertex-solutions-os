@@ -1,5 +1,7 @@
 import { createSign } from "node:crypto";
-import { walletEnvStatus } from "@/lib/domain/comercio-fideliza";
+import {
+  extractMemberToken, memberCardUrl, walletEnvStatus,
+} from "@/lib/domain/comercio-fideliza";
 
 /**
  * Carteiras do Comércio Fideliza — somente servidor.
@@ -9,7 +11,7 @@ import { walletEnvStatus } from "@/lib/domain/comercio-fideliza";
  */
 
 export type WalletResult =
-  | { ok: true; id?: string; saveUrl?: string }
+  | { ok: true; id?: string; saveUrl?: string; qrFormat?: "url" | "legacy" }
   | { ok: false; status: "not_configured" | "error"; error: string };
 
 export interface WalletProgramInput {
@@ -33,6 +35,7 @@ export interface WalletProvider {
   createProgramClass(input: WalletProgramInput): Promise<WalletResult>;
   issueMemberPass(input: WalletMemberInput): Promise<WalletResult>;
   updateMemberPass(objectId: string, pointsBalance: number): Promise<WalletResult>;
+  ensureMemberPassBarcodeUrl(objectId: string): Promise<WalletResult>;
   getPassStatus(objectId: string): Promise<WalletResult>;
   buildSaveUrl(objectId: string): Promise<WalletResult>;
 }
@@ -90,6 +93,19 @@ async function googleAccessToken(account: ServiceAccount): Promise<string | null
 }
 
 const WALLET_API = "https://walletobjects.googleapis.com/walletobjects/v1";
+
+function appBaseUrl(): string {
+  return (process.env.APP_BASE_URL?.trim()
+    || process.env.NEXT_PUBLIC_APP_URL?.trim() || "").replace(/\/$/, "");
+}
+
+/** Conteúdo do QR do cartão: URL do sistema (legado só sem URL base). */
+function barcodeValue(qrToken: string): { value: string; qrFormat: "url" | "legacy" } {
+  const baseUrl = appBaseUrl();
+  return baseUrl
+    ? { value: memberCardUrl(baseUrl, qrToken), qrFormat: "url" }
+    : { value: `FIDELIZA:${qrToken}`, qrFormat: "legacy" };
+}
 
 export class GoogleWalletProvider implements WalletProvider {
   validateConfiguration() {
@@ -160,6 +176,7 @@ export class GoogleWalletProvider implements WalletProvider {
     const ready = this.ready();
     if (!ready) return NOT_CONFIGURED;
     const objectId = `${ready.issuerId}.${input.objectSuffix}`;
+    const barcode = barcodeValue(input.qrToken);
     const existing = await this.call("GET", `/loyaltyObject/${encodeURIComponent(objectId)}`);
     if (!existing.ok) {
       const created = await this.call("POST", "/loyaltyObject", {
@@ -168,12 +185,53 @@ export class GoogleWalletProvider implements WalletProvider {
         state: "ACTIVE",
         accountName: input.customerName,
         loyaltyPoints: { balance: { int: input.pointsBalance }, label: "Pontos" },
-        barcode: { type: "QR_CODE", value: `FIDELIZA:${input.qrToken}` },
+        barcode: { type: "QR_CODE", value: barcode.value },
       });
       if (!created.ok) return created;
+    } else {
+      // Objeto já existe: garante o QR no formato URL com o mesmo token.
+      const patched = await this.call("PATCH", `/loyaltyObject/${encodeURIComponent(objectId)}`, {
+        barcode: { type: "QR_CODE", value: barcode.value },
+      });
+      if (!patched.ok) return patched;
     }
     const save = await this.buildSaveUrl(objectId);
-    return save.ok ? { ok: true, id: objectId, saveUrl: save.saveUrl } : save;
+    return save.ok
+      ? { ok: true, id: objectId, saveUrl: save.saveUrl, qrFormat: barcode.qrFormat }
+      : save;
+  }
+
+  /**
+   * Migra o QR de um cartão já salvo do formato legado "FIDELIZA:<token>"
+   * para a URL do cartão, com o mesmo token (cadastro e saldo intactos).
+   * O token puro só existe no objeto do Google — o banco guarda o hash.
+   */
+  async ensureMemberPassBarcodeUrl(objectId: string): Promise<WalletResult> {
+    if (!this.ready()) return NOT_CONFIGURED;
+    const baseUrl = appBaseUrl();
+    if (!baseUrl) return { ok: true, id: objectId, qrFormat: "legacy" };
+    const current = await this.call("GET", `/loyaltyObject/${encodeURIComponent(objectId)}`);
+    if (!current.ok) return current;
+    const value = (current.data as { barcode?: { value?: string } } | undefined)
+      ?.barcode?.value ?? "";
+    if (value.includes("/fideliza/cartao/")) {
+      return { ok: true, id: objectId, qrFormat: "url" };
+    }
+    const token = extractMemberToken(value);
+    if (token.length < 20) {
+      return { ok: false, status: "error", error: "QR atual do cartão não reconhecido." };
+    }
+    const expected = memberCardUrl(baseUrl, token);
+    const patched = await this.call("PATCH", `/loyaltyObject/${encodeURIComponent(objectId)}`, {
+      barcode: { type: "QR_CODE", value: expected },
+    });
+    if (!patched.ok) return patched;
+    const confirmed = (patched.data as { barcode?: { value?: string } } | undefined)
+      ?.barcode?.value;
+    if (confirmed !== expected) {
+      return { ok: false, status: "error", error: "Google não confirmou o novo QR do cartão." };
+    }
+    return { ok: true, id: objectId, qrFormat: "url" };
   }
 
   async updateMemberPass(objectId: string, pointsBalance: number): Promise<WalletResult> {
@@ -219,6 +277,7 @@ export class AppleWalletProvider implements WalletProvider {
   async createProgramClass(): Promise<WalletResult> { return this.blocked(); }
   async issueMemberPass(): Promise<WalletResult> { return this.blocked(); }
   async updateMemberPass(): Promise<WalletResult> { return this.blocked(); }
+  async ensureMemberPassBarcodeUrl(): Promise<WalletResult> { return this.blocked(); }
   async getPassStatus(): Promise<WalletResult> { return this.blocked(); }
   async buildSaveUrl(): Promise<WalletResult> { return this.blocked(); }
 }
