@@ -1,0 +1,87 @@
+# Comércio Fideliza (teste interno)
+
+V1 interna de fidelidade digital multiempresa dentro do InVertex Solutions.
+Sem conta Google Wallet, o módulo funciona inteiro em modo de preparação:
+cadastro, programa, inscrição pública, QR individual e ledger — sem emitir
+nem fingir cartão. Apple Wallet é estrutura futura ("Em breve").
+
+## Rotas
+
+- `/comercio-fideliza` — painel (menu Gestão, badge **Teste**), abas internas:
+  Visão geral, Programa, Clientes, Operações, Equipe, Página pública,
+  Carteiras e Auditoria.
+- `/fideliza/{slug}` — inscrição pública do cliente. A mesma URL serve para
+  o **QR Code impresso da loja** e para **gravar na placa NFC** (NDEF URL).
+  A placa só abre a inscrição; pontos/resgate usam o QR individual no caixa.
+- APIs: `GET/POST /api/fideliza/{slug}` (pública, com rate limit),
+  `POST /api/comercio-fideliza/operations` (caixa, sessão),
+  `POST /api/comercio-fideliza/members/{id}/regenerate-qr`,
+  `GET/POST /api/comercio-fideliza/wallet`.
+
+## Papéis e isolamento
+
+- `super_admin` = ADM Master InVertex: todos os comércios e carteiras.
+- `merchant_owner`: só o próprio comércio (configura programa/equipe).
+- `merchant_staff`: só caixa (identificar cliente, pontos, resgate).
+- Isolamento por RLS (`loyalty_can_access`/`loyalty_can_configure`) e
+  validação de papel no servidor nas APIs. Atendente não vê outro tenant.
+
+## Ledger
+
+`loyalty_transactions` é imutável (trigger + sem UPDATE/DELETE). Saldo só
+muda pela RPC atômica `loyalty_apply_transaction` (lock do membro, sem
+saldo negativo, idempotência por `external_reference`). Correção é
+`adjustment`/`reversal`, nunca edição. Tokens de QR/público ficam só como
+hash SHA-256; o texto puro aparece uma vez na emissão/regeneração.
+
+## Variáveis de ambiente (sem valores)
+
+```
+GOOGLE_WALLET_ISSUER_ID=
+GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64=
+GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL=
+GOOGLE_WALLET_PROJECT_ID=
+GOOGLE_WALLET_ENABLED=false
+APP_BASE_URL=
+```
+
+## Ativar Google Wallet em modo de teste
+
+1. Criar conta de emissor no Google Pay & Wallet Console.
+2. Criar projeto no Google Cloud e ativar a Google Wallet API.
+3. Criar conta de serviço e chave JSON.
+4. Adicionar o e-mail da conta de serviço como Developer no console.
+5. Configurar os segredos acima no ambiente (produção), com
+   `GOOGLE_WALLET_ENABLED=true`. Nunca commitar a chave.
+6. Contas novas começam em Demo Mode: só testadores autorizados adicionam.
+7. No painel, aba Carteiras, o super admin clica em
+   "Ativar Google Wallet (criar classe)" por programa.
+8. Para emissão pública, solicitar Publishing Access após preencher o
+   perfil do negócio e criar uma classe.
+
+Falha de sincronização não perde ponto: a transação fica no ledger e o
+log em `wallet_sync_logs` como pendente, com retry manual do super admin
+na aba Carteiras. (Retry automático agendado é ponto de extensão futuro.)
+
+## Testar o fluxo completo
+
+1. ADM Master abre **Comércio Fideliza → Novo comércio** (fictício rotulado),
+   cria unidade e programa ativo com recompensa.
+2. Aba **Equipe**: adicionar um usuário ativo como atendente.
+3. Aba **Página pública**: imprimir o QR ou copiar a URL para a placa NFC;
+   abrir a URL, inscrever 1 cliente (nome + telefone ou e-mail + aceite) e
+   guardar o QR individual exibido.
+4. Entrar como atendente, aba **Operações**: colar o código do cliente,
+   adicionar pontos, confirmar; repetir até o limite e resgatar.
+5. Conferir saldo, histórico na ficha do cliente e Auditoria.
+6. Sem credenciais Google, a inscrição mostra
+   "Integração Google ainda não configurada" e nenhum cartão é emitido.
+
+## Apple Wallet (pendente intencional)
+
+Falta Apple Developer Program, Pass Type ID, certificado e chave de
+atualização. O código tem `AppleWalletProvider` retornando
+`not_configured`, campos `apple_pass_type_identifier` /
+`apple_pass_serial_number` e o card "Em breve" — sem emissão `.pkpass`.
+
+Nenhuma credencial foi escrita no repositório.
