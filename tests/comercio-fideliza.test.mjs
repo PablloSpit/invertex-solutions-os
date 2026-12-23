@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan,
+  canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan, memberNameMatches,
   memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
   validateEnrollment, validateProgram, validateSlug, walletEnvStatus,
 } from "../src/lib/domain/comercio-fideliza.ts";
@@ -27,6 +27,15 @@ test("fideliza: slug, inscrição e programa validados", () => {
     name: "Clube", rewardTitle: "1 café", pointsPerTransaction: 1,
     rewardThreshold: 10, status: "active", earningMode: "visit",
   }), null);
+});
+
+test("fideliza: recuperação confere nome do cadastro sem expor outro cliente", () => {
+  assert.equal(memberNameMatches("PABLO VICTOR DA SILVA COSTA", "Pablo Victor da Silva Costa"), true);
+  assert.equal(memberNameMatches("Pablo Victor da Silva Costa", "Pablo Costa"), true);
+  assert.equal(memberNameMatches("Maria José Souza", "maria jose souza"), true);
+  assert.equal(memberNameMatches("Pablo Victor da Silva Costa", "Pablo Silva"), false);
+  assert.equal(memberNameMatches("Pablo Costa", "Matheus Costa"), false);
+  assert.equal(memberNameMatches("", "Pablo"), false);
 });
 
 test("fideliza: ledger nunca deixa saldo negativo", () => {

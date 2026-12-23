@@ -15,6 +15,48 @@ interface PublicProgram {
   googleWalletConfigured: boolean;
 }
 
+interface DoneState {
+  recovered: boolean;
+  customerName: string;
+  pointsBalance: number;
+  qrToken: string | null;
+  walletStatus: string;
+  saveUrl: string | null;
+}
+
+/** Página pública compacta no celular, sem texto transbordando. */
+const PUBLIC_CSS = `
+.fideliza-public{max-width:560px;margin:0 auto;padding:20px 16px 36px}
+.fideliza-public .page-head{margin-bottom:14px;padding-bottom:0}
+.fideliza-public .logo-mark{width:34px;height:34px}
+.fideliza-public .logo-wordmark{width:118px}
+.fideliza-public h1{font-size:clamp(24px,6vw,30px);line-height:1.15;margin:8px 0 6px;overflow-wrap:anywhere}
+.fideliza-public .lead{font-size:15px;line-height:1.5;margin:0}
+.fideliza-public .card{padding:18px;margin:12px 0}
+.fideliza-public .card h2{font-size:17px;margin:0 0 10px}
+.fideliza-public .card p{font-size:14.5px;line-height:1.55}
+.fideliza-public .fid-steps{margin:0;padding-left:20px;color:var(--ink-2);font-size:14.5px;line-height:1.55}
+.fideliza-public .fid-steps li{margin:0 0 7px}
+.fideliza-public .fid-steps li:last-child{margin-bottom:0}
+.fideliza-public .fid-balance{font-size:15px;color:var(--navy)}
+.fideliza-public .fid-qr{width:220px;max-width:70vw;margin:10px auto}
+.fideliza-public .fid-save{width:100%;min-height:54px;font-size:16px;margin:6px 0 10px}
+.fideliza-public .fid-submit{width:100%;min-height:52px;font-size:15.5px}
+.fideliza-public .alert{padding:12px 14px;font-size:14px;margin:0 0 14px}
+.fideliza-public .field{margin:0 0 12px}
+.fideliza-public .note{font-size:12.5px;line-height:1.5}
+@media (max-width:640px){
+  .fideliza-public{padding:14px 12px 28px}
+  .fideliza-public h1{font-size:23px}
+  .fideliza-public .lead{font-size:14.5px}
+  .fideliza-public .card{padding:14px;margin:10px 0;border-radius:14px}
+  .fideliza-public .card h2{font-size:16px}
+  .fideliza-public .card p,.fideliza-public .fid-steps{font-size:14px}
+  .fideliza-public .field input{padding:11px 12px;min-height:46px}
+  .fideliza-public .btn{white-space:normal}
+}
+`;
+
 export function FidelizaPublicPage({ slug }: { slug: string }) {
   const [data, setData] = useState<PublicProgram | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -24,9 +66,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{
-    qrToken: string; walletStatus: string; saveUrl: string | null;
-  } | null>(null);
+  const [done, setDone] = useState<DoneState | null>(null);
 
   useEffect(() => {
     fetch(`/api/fideliza/${encodeURIComponent(slug)}`)
@@ -47,16 +87,20 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
       body: JSON.stringify({ name, phone, email, consent }),
     }).catch(() => null);
     const payload = await response?.json().catch(() => null) as {
-      ok?: boolean; error?: string; qrToken?: string;
-      walletStatus?: string; saveUrl?: string | null;
+      ok?: boolean; error?: string; recovered?: boolean;
+      customerName?: string; pointsBalance?: number;
+      qrToken?: string | null; walletStatus?: string; saveUrl?: string | null;
     } | null;
     setBusy(false);
-    if (!payload?.ok || !payload.qrToken) {
-      setError(payload?.error ?? "Não foi possível concluir a inscrição.");
+    if (!payload?.ok) {
+      setError(payload?.error ?? "Não foi possível concluir. Tente de novo.");
       return;
     }
     setDone({
-      qrToken: payload.qrToken,
+      recovered: payload.recovered === true,
+      customerName: payload.customerName ?? name,
+      pointsBalance: payload.pointsBalance ?? 0,
+      qrToken: payload.qrToken ?? null,
       walletStatus: payload.walletStatus ?? "nao_configurado",
       saveUrl: payload.saveUrl ?? null,
     });
@@ -64,7 +108,8 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
 
   if (loadError) {
     return (
-      <main className="page">
+      <main className="page fideliza-public">
+        <style>{PUBLIC_CSS}</style>
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h1>Comércio Fideliza</h1>
@@ -73,11 +118,20 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
       </main>
     );
   }
-  if (!data) return <main className="page"><p className="loading-note">Carregando…</p></main>;
+  if (!data) {
+    return (
+      <main className="page fideliza-public">
+        <style>{PUBLIC_CSS}</style>
+        <p className="loading-note">Carregando…</p>
+      </main>
+    );
+  }
 
   const { merchant, program } = data;
+  const reward = program.rewardTitle ?? "uma recompensa";
   return (
-    <main className="page">
+    <main className="page fideliza-public">
+      <style>{PUBLIC_CSS}</style>
       <header className="page-head">
         <Logo />
         <p className="eyebrow">Programa de fidelidade</p>
@@ -86,48 +140,83 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
         </h1>
         <p className="lead">
           {program.description
-            ?? `Junte ${program.rewardThreshold} ponto(s) e ganhe ${program.rewardTitle ?? "uma recompensa"}.`}
+            ?? `Junte ${program.rewardThreshold} ponto(s) e ganhe ${reward}.`}
         </p>
       </header>
 
       <section className="card">
         <h2>Como funciona</h2>
-        <p>
-          {program.earningMode === "visit"
-            ? "A cada visita, você ganha 1 ponto."
-            : `A cada compra, você ganha ${program.pointsPerTransaction} ponto(s).`}
-          {" "}Com {program.rewardThreshold} ponto(s), você resgata{" "}
-          {program.rewardTitle ?? "a recompensa"} no caixa mostrando seu QR individual.
-        </p>
+        <ol className="fid-steps">
+          <li>
+            {program.earningMode === "visit"
+              ? "A cada visita, você ganha 1 ponto."
+              : `A cada compra, você ganha ${program.pointsPerTransaction} ponto(s).`}
+            {" "}Com {program.rewardThreshold} ponto(s), você resgata {reward}.
+          </li>
+          <li>Preencha nome e telefone ou e-mail aqui embaixo.</li>
+          <li>Toque em <strong>Adicionar à Carteira do Google</strong> e confirme.
+            Seu cartão fica guardado na Carteira do celular.</li>
+          <li>No caixa, abra o cartão na Carteira e mostre o QR para
+            juntar pontos ou resgatar.</li>
+        </ol>
         {program.rewardDescription && <p>{program.rewardDescription}</p>}
         {program.termsText && <p className="note">{program.termsText}</p>}
       </section>
 
       {done ? (
         <section className="card">
-          <h2>Inscrição concluída</h2>
-          <p>Mostre este QR no caixa para juntar pontos e resgatar.</p>
-          <div style={{ width: 240, maxWidth: "100%" }}
-            dangerouslySetInnerHTML={{
-              __html: qrSvg(memberQrPayload(done.qrToken), "Seu QR de fidelidade"),
-            }} />
+          <h2>{done.recovered ? "Seu cartão foi recuperado" : "Inscrição concluída"}</h2>
+          <p className="fid-balance">
+            {done.customerName.split(" ")[0]}, seu saldo é{" "}
+            <strong>{done.pointsBalance} ponto(s)</strong>.
+            {done.recovered && " Nada foi duplicado e seus pontos continuam os mesmos."}
+          </p>
           {done.saveUrl ? (
-            <a className="btn btn-primary" href={done.saveUrl}>
-              Adicionar ao Google Wallet
-            </a>
+            <>
+              <a className="btn btn-primary fid-save" href={done.saveUrl}>
+                Adicionar à Carteira do Google
+              </a>
+              <p>
+                Toque no botão e confirme em <strong>Adicionar</strong>. Confira
+                se a Carteira do celular está na sua conta Google — o cartão
+                entra nessa conta. Depois é só abrir a Carteira e mostrar o
+                QR do cartão no caixa.
+              </p>
+            </>
           ) : (
             <p className="alert alert-warn" role="status">
-              Integração Google ainda não configurada. Guarde este QR — ele já
-              vale no caixa; o cartão na carteira entra quando a integração ativar.
+              O botão da Carteira não está disponível agora. Guarde o QR
+              abaixo — ele já vale no caixa — e tente de novo mais tarde
+              nesta mesma página para adicionar o cartão.
             </p>
           )}
+          {done.qrToken ? (
+            <>
+              <p>Seu QR individual (mostre no caixa):</p>
+              <div className="fid-qr"
+                dangerouslySetInnerHTML={{
+                  __html: qrSvg(memberQrPayload(done.qrToken), "Seu QR de fidelidade"),
+                }} />
+            </>
+          ) : done.saveUrl ? (
+            <p className="note">
+              Seu QR já está dentro do cartão: abra a Carteira do Google,
+              toque no cartão e mostre o QR no caixa.
+            </p>
+          ) : null}
         </section>
       ) : (
         <section className="card">
-          <h2>Participar</h2>
+          <h2>Participar ou recuperar meu cartão</h2>
+          <p>
+            Primeira vez? Preencha e participe. <strong>Já participa?</strong>{" "}
+            Preencha com o <strong>mesmo nome e telefone/e-mail do cadastro</strong>{" "}
+            e toque no botão: recuperamos seu cartão para você adicionar na
+            Carteira de novo, sem duplicar e sem perder os pontos.
+          </p>
           {error && <p className="alert alert-error" role="alert">{error}</p>}
           <div className="form-grid">
-            <label className="field">Seu nome
+            <label className="field">Seu nome completo
               <input value={name} autoComplete="name"
                 onChange={(e) => setName(e.target.value)} /></label>
             <label className="field">Telefone (WhatsApp)
@@ -145,21 +234,16 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
               para o programa de fidelidade deste comércio.
             </span>
           </label>
-          <p className="note">
-            Privacidade (teste interno, pendente de revisão antes do lançamento
-            público): guardamos nome, telefone ou e-mail e seus pontos somente
-            para operar a fidelidade. Você pode pedir a exclusão no caixa.
-          </p>
-          <button type="button" className="btn btn-primary" disabled={busy}
+          <button type="button" className="btn btn-primary fid-submit" disabled={busy}
             onClick={() => void enroll()}>
-            {busy ? "Inscrevendo…" : "Quero participar"}
+            {busy ? "Aguarde…" : "Participar ou recuperar meu cartão"}
           </button>
-          {!data.googleWalletConfigured && (
-            <p className="note">
-              Integração Google ainda não configurada: você recebe seu QR agora
-              e o cartão Google Wallet quando a integração ativar.
-            </p>
-          )}
+          <p className="note">
+            Guardamos nome, telefone ou e-mail e seus pontos somente para
+            operar o programa. Você pode pedir a exclusão no caixa.
+            {!data.googleWalletConfigured
+              && " No momento você recebe seu QR aqui na tela; o cartão na Carteira entra quando a integração ativar."}
+          </p>
         </section>
       )}
     </main>
