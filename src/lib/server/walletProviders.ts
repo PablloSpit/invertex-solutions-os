@@ -127,8 +127,9 @@ export class GoogleWalletProvider implements WalletProvider {
     if (!response) return { ok: false, status: "error", error: "Google Wallet não respondeu." };
     const data = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok) {
-      // Erro sanitizado: nunca devolve corpo bruto/credencial ao cliente.
-      return { ok: false, status: "error", error: `Google Wallet recusou (${response.status}).` };
+      // Erro sanitizado: só a mensagem do Google, nunca corpo bruto/credencial.
+      const detail = (data as { error?: { message?: string } }).error?.message;
+      return { ok: false, status: "error", error: `Google Wallet recusou (${response.status})${detail ? `: ${detail.slice(0, 200)}` : "."}` };
     }
     return { ok: true, id: typeof data.id === "string" ? data.id : undefined, data };
   }
@@ -139,11 +140,15 @@ export class GoogleWalletProvider implements WalletProvider {
     const classId = `${ready.issuerId}.${input.classSuffix}`;
     const existing = await this.call("GET", `/loyaltyClass/${encodeURIComponent(classId)}`);
     if (existing.ok) return { ok: true, id: classId };
+    const baseUrl = process.env.APP_BASE_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
     const created = await this.call("POST", "/loyaltyClass", {
       id: classId,
       issuerName: input.merchantName,
       programName: input.programName,
       reviewStatus: "UNDER_REVIEW",
+      countryCode: "BR",
+      hexBackgroundColor: "#0A1628",
+      ...(baseUrl ? { programLogo: { sourceUri: { uri: `${baseUrl.replace(/\/$/, "")}/brand/icon.png` } } } : {}),
       ...(input.locations.length
         ? { merchantLocations: input.locations.map((l) => ({ latitude: l.latitude, longitude: l.longitude })) }
         : {}),
