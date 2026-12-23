@@ -1,0 +1,122 @@
+"use client";
+import { useMemo } from "react";
+import { buildLeadProfile, type PresenceState } from "@/lib/domain/lead-profile";
+import type { Lead } from "@/lib/domain/types";
+import { LeadMessagePreview, SOURCE_LABELS } from "./shared";
+
+const PRESENCE_LABEL: Record<PresenceState, string> = {
+  encontrado: "Encontrado",
+  nao_encontrado: "Não encontrado",
+  sem_registro: "Sem registro",
+};
+
+/**
+ * Ficha completa do lead (estilo Atlas): nota 0–100 com a conta aberta,
+ * por que prospectar, presença online, perguntas, objeções, melhor
+ * momento e mensagem pronta. Só dado real registrado; o que não foi
+ * registrado aparece como "sem registro", nunca como fato inventado.
+ */
+export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: string }) {
+  const profile = useMemo(() => buildLeadProfile(lead), [lead]);
+  const subtitle = [
+    lead.niche?.trim() || null,
+    lead.city?.trim() ? `${lead.city.trim()}${lead.state ? `/${lead.state}` : ""}` : null,
+    SOURCE_LABELS[lead.source] ?? lead.source,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <section className="lead-profile" aria-label={`Ficha de ${lead.companyName}`}>
+      <div className="lead-profile-head">
+        <div className="lead-profile-title">
+          <p className="lead-profile-eyebrow">Ficha do lead</p>
+          <h3>{lead.companyName}</h3>
+          {subtitle && <p className="lead-profile-subtitle">{subtitle}</p>}
+          <p className="lead-profile-product">
+            Produto ideal: <strong>{profile.productHint}</strong>
+          </p>
+        </div>
+        <div className={`lead-score${profile.blocked ? " is-blocked" : ""}`}
+          aria-label={`Nota ${profile.score} de 100: ${profile.scoreLabel}`}>
+          <span className="lead-score-value">{profile.score}</span>
+          <span className="lead-score-max">/100</span>
+          <span className="lead-score-label">{profile.scoreLabel}</span>
+        </div>
+      </div>
+
+      <div className="lead-score-bar" aria-hidden="true">
+        <span style={{ width: `${profile.score}%` }} />
+      </div>
+      <ul className="lead-score-components">
+        {profile.components.map((component) => (
+          <li key={component.key}>
+            <span className="lead-score-component-label">{component.label}</span>
+            <span className="lead-score-component-detail">{component.detail}</span>
+            <span className="lead-score-component-points">
+              {component.points}/{component.max}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="lead-profile-grid">
+        <div className="lead-profile-block">
+          <h4>Por que prospectar</h4>
+          <ul className="lead-profile-list">
+            {profile.whyProspect.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+          <h4>Melhor momento</h4>
+          <p className="lead-profile-best">
+            <strong>{profile.bestMoment.label}</strong>
+            <span>{profile.bestMoment.detail}</span>
+          </p>
+        </div>
+
+        <div className="lead-profile-block">
+          <h4>Presença online</h4>
+          <ul className="lead-presence">
+            {profile.presence.map((item) => (
+              <li key={item.key}>
+                <span className="lead-presence-main">
+                  <span className="lead-presence-label">{item.label}</span>
+                  <span className="lead-presence-detail">{item.detail}</span>
+                </span>
+                <span className={`badge ${
+                  item.state === "encontrado" ? "badge-ok"
+                    : item.state === "nao_encontrado" ? "badge-warn" : "badge-neutral"
+                }`}>{PRESENCE_LABEL[item.state]}</span>
+                {item.url && (
+                  <a className="btn btn-ghost btn-sm" href={item.url}
+                    target="_blank" rel="noreferrer">Abrir</a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="lead-profile-block">
+          <h4>Perguntas para a conversa</h4>
+          <ol className="lead-profile-list lead-profile-questions">
+            {profile.questions.map((question) => <li key={question}>{question}</li>)}
+          </ol>
+        </div>
+
+        <div className="lead-profile-block">
+          <h4>Objeções prováveis</h4>
+          <ul className="lead-profile-objections">
+            {profile.objections.map((item) => (
+              <li key={item.objection}>
+                <strong>{item.objection}</strong>
+                <span>{item.answer}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div className="lead-profile-message">
+        <h4>Mensagem pronta (envio manual)</h4>
+        <LeadMessagePreview lead={lead} senderName={senderName} />
+      </div>
+    </section>
+  );
+}
