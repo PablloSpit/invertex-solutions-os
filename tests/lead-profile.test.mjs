@@ -102,3 +102,20 @@ test("ficha: nota nunca passa de 100 e componentes têm teto", () => {
     assert.ok(component.points <= component.max, component.key);
   }
 });
+
+test("ficha: decisor só com nome real registrado, sem inventar", () => {
+  const withDecisor = buildLeadProfile({
+    ...base, website: null,
+    otherLinks: { decisor_nome: "Carlos Silva", decisor_cargo: "dono",
+      decisor_fonte: "bio do Instagram" },
+  }, NOW);
+  assert.equal(withDecisor.decisionMaker.name, "Carlos Silva");
+  assert.equal(withDecisor.decisionMaker.role, "dono");
+  assert.match(withDecisor.whyProspect[0], /Decisor identificado: Carlos Silva/);
+  const without = buildLeadProfile({ ...base, website: null }, NOW);
+  assert.equal(without.decisionMaker, null);
+  const sameAsCompany = buildLeadProfile({
+    ...base, website: null, otherLinks: { decisor_nome: base.companyName },
+  }, NOW);
+  assert.equal(sameAsCompany.decisionMaker, null);
+});
