@@ -1,0 +1,547 @@
+INVERTEX SOLUTIONS ESPECIFICAÇÃO MESTRA PARA MUSE MÓDULO: INVERTEX
+INTELLIGENCE — DIAGNÓSTICO DIGITAL Versão 1.0 | Português do Brasil |
+Uso interno e privado
+
+OBJETIVO Criar no InVertex OS um módulo privado chamado InVertex
+Intelligence, com uma área “Diagnóstico Digital”. Os sócios devem poder
+cadastrar/selecionar um prospect, informar links, enviar prints,
+imagens, PDFs e observações, solicitar análise de Google, site,
+Instagram ou análise integrada, revisar os achados e gerar um PDF
+executivo, profissional, personalizado e pronto para apresentar ao
+prospect.
+
+O relatório deve mostrar pontos fortes, pontos de atenção, oportunidades
+e serviços recomendados da InVertex. Deve explicar o que foi observado,
+por que importa e o que merece ser melhorado, mas NÃO deve ensinar o
+prospect a executar o serviço passo a passo. O objetivo é demonstrar
+valor técnico e abrir uma oportunidade comercial legítima.
+
+REGRA INEGOCIÁVEL: não inventar dados, métricas, avaliações, tráfego,
+posicionamento, falhas ou resultados. Cada afirmação deve ter evidência
+ou ser explicitamente identificada como hipótese/observação a validar.
+Se não houver dados suficientes, mostrar “Não foi possível avaliar com
+os materiais fornecidos”. Nunca apresentar uma análise parcial como
+auditoria completa.
+
+1.  AUDITORIA ANTES DA IMPLEMENTAÇÃO
+
+-   Inspecionar a arquitetura atual, framework, rotas, banco,
+    autenticação, CRM, cadastro de clientes/leads, storage, geração de
+    PDF, IA, catálogo de serviços e Design System.
+-   Reutilizar componentes e entidades existentes.
+-   Não duplicar cadastro de clientes ou leads.
+-   Não remover nem quebrar funcionalidades existentes.
+-   Fazer backup antes de migrations ou alterações estruturais.
+-   Criar plano incremental, com migrations reversíveis e testes por
+    fase.
+-   Não presumir APIs, credenciais ou integrações já configuradas.
+
+2.  LOCALIZAÇÃO E IDENTIDADE Adicionar ao menu INTELIGÊNCIA:
+
+-   InVertex Intelligence
+    -   Novo diagnóstico
+    -   Diagnósticos salvos
+    -   Modelos de análise
+    -   Biblioteca de relatórios
+    -   Configurações
+
+Seguir integralmente o InVertex Design System vigente: azul InVertex,
+azul-marinho, branco e cinzas claros; tipografia global (preferência
+Inter, se já adotada); componentes globais; ícones Lucide; botões,
+cards, campos, tabelas, modais e estados padronizados. Não criar
+identidade visual paralela. Interface responsiva e em português do
+Brasil.
+
+3.  FLUXO PRINCIPAL
+
+1)  Usuário interno clica Novo diagnóstico.
+2)  Seleciona prospect/cliente existente no CRM ou cadastra empresa nova
+    mediante confirmação.
+3)  Preenche dados e contexto.
+4)  Escolhe Google, Site, Instagram ou Completo.
+5)  Insere URLs e anexa prints/documentos.
+6)  Insere observações internas.
+7)  Sistema verifica acessibilidade das fontes e executa verificações
+    permitidas.
+8)  IA analisa evidências e cria achados.
+9)  Usuário revisa, edita, remove ou valida achados.
+10) Sistema monta prévia do PDF.
+11) Usuário aprova e gera PDF.
+12) Diagnóstico e PDF ficam vinculados ao prospect no CRM.
+13) Sistema sugere serviços da InVertex.
+14) Usuário pode criar follow-up ou proposta em rascunho. Não enviar
+    PDF, mensagem ou proposta automaticamente. Exigir ação humana
+    explícita.
+
+4.  FORMULÁRIO — DADOS DA EMPRESA Campos:
+
+-   Nome da empresa (obrigatório).
+-   Nome fantasia (opcional).
+-   Segmento.
+-   Cidade/UF e região de atendimento.
+-   Site.
+-   Link do Perfil da Empresa no Google/Maps.
+-   Instagram.
+-   Outras URLs relevantes.
+-   Contato principal, telefone e e-mail (opcionais).
+-   Responsável interno.
+-   Origem do lead.
+-   Produtos/serviços conhecidos.
+-   Público-alvo, se conhecido.
+-   Objetivo comercial da análise.
+-   Observações gerais. Permitir salvar como rascunho. Não exigir dados
+    pessoais desnecessários.
+
+5.  ANEXOS E EVIDÊNCIAS Permitir múltiplos PNG, JPG, WebP, PDF e
+    formatos seguros aprovados. Cada anexo deve ter:
+
+-   Pré-visualização.
+-   Nome do arquivo.
+-   Canal relacionado (Google, site, Instagram ou geral).
+-   Descrição/observação.
+-   Data e usuário que enviou.
+-   Opção de remover antes da análise. Validar MIME, extensão, tamanho e
+    conteúdo. Bloquear executáveis e arquivos perigosos. Armazenar em
+    storage privado, com permissões e URLs temporárias/assinadas. Não
+    tornar anexos públicos. Não armazenar arquivos grandes como base64
+    no banco quando houver storage adequado.
+
+6.  ANÁLISE GOOGLE / PERFIL DA EMPRESA Avaliar somente itens visíveis ou
+    obtidos por fonte autorizada:
+
+-   Nome, categoria, descrição e informações comerciais.
+-   Endereço/área de atendimento, telefone, site e horários.
+-   Fotos, qualidade e atualidade aparente.
+-   Produtos/serviços apresentados.
+-   Publicações, quando visíveis.
+-   Avaliações, nota e respostas, quando visíveis.
+-   Consistência de dados com site e outros canais.
+-   Clareza para o consumidor.
+-   Oportunidades de melhorar apresentação, confiança e presença local.
+    Regras:
+-   Não afirmar posição em buscas locais sem medição real e metodologia.
+-   Não inventar volume de buscas, tráfego, chamadas ou leads.
+-   Não concluir que a empresa não aparece no Google com base em uma
+    busca isolada.
+-   Não alterar perfil, responder avaliações ou publicar conteúdo.
+-   Métricas privadas exigem acesso autorizado às ferramentas oficiais.
+-   Registrar fonte, método e data.
+-   Distinguir dado de API, observação visual e informação fornecida.
+
+7.  ANÁLISE DE SITE Avaliar:
+
+-   Primeira impressão e clareza da proposta de valor.
+-   Organização do menu e navegação.
+-   Hierarquia visual, legibilidade e contraste.
+-   Responsividade, quando efetivamente testada.
+-   Qualidade de imagens e apresentação dos serviços.
+-   Chamadas para ação e facilidade de contato.
+-   Formulários, WhatsApp, telefone e e-mail.
+-   Provas de confiança e informações institucionais.
+-   Coerência com Google e Instagram.
+-   Links quebrados, HTTPS/SSL e disponibilidade, quando testados.
+-   Títulos, descrições e metadados quando acessíveis.
+-   SEO técnico, performance e acessibilidade somente com
+    ferramentas/métodos reais. Não enviar formulários, concluir compras
+    ou fazer testes intrusivos. Não afirmar que site é lento sem
+    medição, nem que está otimizado para SEO sem análise suficiente.
+    Questões de segurança sensíveis não devem aparecer em relatório
+    comercial aberto; tratar em canal reservado.
+
+8.  ANÁLISE DE INSTAGRAM Avaliar:
+
+-   Nome, identificador e foto do perfil.
+-   Clareza da bio e proposta de valor.
+-   Link da bio.
+-   Destaques.
+-   Identidade visual e consistência.
+-   Apresentação de produtos/serviços.
+-   Conteúdo institucional e provas sociais.
+-   Legendas e chamadas para ação.
+-   Frequência aparente dentro do período observado.
+-   Reels e formatos visíveis.
+-   Comentários/interações públicas, quando observáveis.
+-   Coerência com site e Google. Não inventar alcance, impressões,
+    salvamentos, visitas, engajamento real ou crescimento. Não presumir
+    desempenho pelo número de seguidores. Insights exigem prints
+    fornecidos ou acesso autorizado. Não acessar perfis privados,
+    contornar login, publicar, comentar ou enviar mensagens.
+
+9.  DIAGNÓSTICO COMPLETO INTEGRADO Analisar coerência entre Google, site
+    e Instagram:
+
+-   Consistência de nome, identidade, telefone, endereço e serviços.
+-   Clareza do posicionamento.
+-   Caminho do consumidor: descoberta, consideração, contato, conversão,
+    relacionamento e fidelização.
+-   Facilidade de solicitar orçamento, comprar ou agendar.
+-   Chamadas para ação e provas de confiança.
+-   Oportunidades de captação, relacionamento e recorrência.
+-   Necessidade de mensuração. Identificar gargalos observados em cada
+    etapa. Não afirmar perda financeira específica sem dados. Considerar
+    segmento e modelo de negócio; não penalizar ausência de canal que
+    não seja essencial ao negócio.
+
+10. MOTOR DE IA — REGRAS Entradas: dados do negócio, URLs acessíveis,
+    prints, arquivos, observações, segmento, contexto e catálogo de
+    serviços da InVertex. Processo:
+
+-   Organizar evidências por canal.
+-   Extrair texto de imagens/documentos quando suportado.
+-   Identificar origem e data.
+-   Separar fatos observados, dados medidos, informações fornecidas e
+    hipóteses.
+-   Identificar pontos fortes, pontos de atenção e oportunidades.
+-   Relacionar achados a serviços relevantes.
+-   Priorizar com critérios transparentes.
+-   Verificar contradições e lacunas.
+-   Preparar texto claro e específico para revisão humana.
+
+Regras anti-genericidade: - Não usar “melhorar o marketing”, “postar
+mais” ou “ter um site melhor” sem apontar o que foi observado. - Não
+repetir o mesmo texto em todos os relatórios. - Não inventar defeitos
+para justificar venda. - Não exagerar riscos nem usar alarmismo. - Não
+prometer aumento de vendas, tráfego, seguidores ou faturamento. - Não
+preencher lacunas com suposições. - Referenciar evidências concretas:
+seção do site, campo do perfil, captura ou URL. - Contextualizar
+recomendações ao segmento. - Se não houver evidência, marcar como não
+avaliado. - O PDF deve ser acessível ao empresário, sem perder rigor
+técnico.
+
+Cada achado deve conter: - Título. - Canal. - Tipo: ponto forte, ponto
+de atenção, oportunidade ou não avaliado. - Descrição específica. -
+Evidência e referência. - Fonte e data. - Impacto potencial. -
+Prioridade alta/média/baixa. - Confiança alta/média/baixa. - Serviço
+InVertex relacionado. - Nota interna opcional.
+
+11. REVISÃO HUMANA Antes do PDF final, permitir:
+
+-   Editar título e descrição.
+-   Remover achado incorreto.
+-   Adicionar achado manual.
+-   Alterar prioridade com justificativa.
+-   Marcar “precisa validar”.
+-   Escolher quais itens aparecem no PDF.
+-   Aprovar o relatório. A IA não pode enviar relatório, proposta ou
+    mensagem sem confirmação explícita do usuário.
+
+12. SCORE OPCIONAL Pode existir indicador de maturidade digital 0–100,
+    apenas se houver metodologia documentada:
+
+-   Dimensões, pesos e versão da metodologia visíveis internamente.
+-   Identificar como avaliação própria da InVertex, não como nota
+    oficial do Google ou Meta.
+-   Não atribuir zero a canal não avaliado.
+-   Mostrar cobertura e indicar “avaliação parcial” quando necessário.
+-   Não associar score a faturamento ou probabilidade garantida de
+    sucesso.
+-   Permitir ocultar score do PDF.
+-   Só comparar períodos com metodologia e cobertura comparáveis.
+
+13. INTELIGÊNCIA COMERCIAL — CATÁLOGO Cruzar achados com o catálogo real
+    da InVertex:
+
+-   Criação/reformulação de sites.
+-   Landing pages.
+-   Otimização Google/Perfil da Empresa.
+-   SEO local.
+-   Gestão de anúncios.
+-   Pixel Meta, GA4, Tag Manager e rastreamento de conversões.
+-   Otimização/gestão de Instagram.
+-   Produção de criativos e conteúdo.
+-   CRM.
+-   Automação de atendimento e follow-up.
+-   Integração WhatsApp.
+-   Placas NFC.
+-   QR Codes.
+-   Gestão de avaliações/reputação.
+-   Comércio Fideliza/Wallet.
+-   Monitoramento/manutenção de sites.
+-   Domínio, hospedagem e e-mail profissional. Recomendar somente
+    serviços que tenham relação com necessidades identificadas. Não
+    sugerir todo o catálogo para todos os prospects.
+
+Para cada serviço recomendado, mostrar: - Serviço. - Achado que
+justifica a recomendação. - Benefício esperado, sem garantia. -
+Prioridade. - Evidências relacionadas. - Dependências e perguntas a
+validar. - Tipo: avulso, recorrente ou complementar, conforme cadastro
+real.
+
+Separar: A) Prioridade imediata. B) Próximas melhorias. C) Expansão
+futura.
+
+VISÃO INTERNA (não aparece automaticamente no PDF): - Serviços
+recomendados e já contratados. - Oportunidades de venda cruzada. -
+Pacote sugerido. - Perguntas para reunião. - Próxima ação comercial. -
+Notas privadas. - Status no CRM.
+
+14. PDF PROFISSIONAL — ESTRUTURA Criar PDF executivo com identidade
+    InVertex, visual de consultoria profissional, não template genérico.
+
+Design: - Logo oficial. - Azul-marinho, azul InVertex, branco e
+cinzas. - Tipografia consistente. - Margens equilibradas. - Hierarquia
+clara. - Elementos gráficos minimalistas. - Capturas legíveis e bem
+enquadradas. - Gráficos somente com dados reais. - Paginação e rodapé. -
+Espaço em branco adequado. - Sem excesso de caixas, sombras, brilhos ou
+gradientes. - Não cortar imagens, títulos, tabelas ou parágrafos. -
+Evitar páginas vazias e quebras ruins. - Prévia antes de gerar. - PDF de
+alta qualidade. - Links clicáveis quando suportados. - Data, versão e
+escopo da análise. - Permitir salvar versões e regenerar sem perder
+edições manuais.
+
+Estrutura sugerida: PÁGINA 1 — CAPA Logo, “Diagnóstico de Presença
+Digital”, nome da empresa, segmento/cidade se disponíveis, data e
+“Preparado pela InVertex Solutions”.
+
+PÁGINA 2 — RESUMO EXECUTIVO Contexto, canais analisados,
+escopo/limitações, principais pontos fortes e oportunidades.
+
+PÁGINA 3 — VISÃO GERAL Canais avaliados, relação entre canais e jornada
+descoberta → contato → conversão → relacionamento.
+
+SEÇÕES DE CANAL Google: evidências, pontos fortes, atenção e
+oportunidades. Site: capturas, experiência, conteúdo, contato, conversão
+e verificações técnicas. Instagram: perfil, posicionamento, bio,
+destaques, conteúdo e oportunidades.
+
+SEÇÃO DE OPORTUNIDADES Prioridade, justificativa, impacto potencial e
+evidência.
+
+SEÇÃO DE SOLUÇÕES RECOMENDADAS Serviços InVertex relacionados, motivo da
+recomendação e próximos passos.
+
+PÁGINA FINAL Conclusão, convite para conversar sobre implementação e
+contatos oficiais configurados no sistema.
+
+Não incluir no PDF externo: - Notas internas. - Custos, margens ou
+preços internos. - Estratégia de negociação. - Objeções hipotéticas. -
+Credenciais. - Dados de outros clientes. - Tutorial passo a passo. -
+Achados não revisados.
+
+15. DUAS SAÍDAS DISTINTAS
+
+A)  RELATÓRIO PARA O CLIENTE: Pontos fortes, pontos de atenção,
+    oportunidades, impacto potencial, soluções recomendadas e próximos
+    passos. Linguagem profissional e acessível, sem tutorial.
+
+B)  INTELIGÊNCIA COMERCIAL INTERNA: Evidências, confiança, lacunas,
+    notas, serviços contratados, cross-sell/upsell, perguntas para
+    reunião, próxima ação e status CRM. Garantir separação de permissões
+    e impedir vazamento de notas internas no PDF.
+
+16. CRM, FOLLOW-UP E PROPOSTA Ao salvar:
+
+-   Vincular a lead/cliente existente ou criar mediante confirmação.
+-   Registrar data, responsável, canais e fontes.
+-   Associar anexos, achados, recomendações e PDF.
+-   Atualizar linha do tempo.
+-   Permitir criar tarefa de follow-up.
+-   Registrar se relatório foi apresentado e resultado.
+
+Botão “Criar proposta”: - Abrir proposta em rascunho. - Preencher
+cliente e serviços selecionados. - Trazer descrição do catálogo. -
+Permitir editar valores, quantidades, condições e validade. - Nunca
+inventar preço. - Não enviar automaticamente. - Vincular proposta ao
+diagnóstico.
+
+17. HISTÓRICO E COMPARAÇÃO Permitir vários diagnósticos por empresa.
+    Guardar data, responsável, metodologia, canais, fontes, evidências,
+    achados, recomendações, PDF, aprovação e resultado comercial.
+    Comparar diagnóstico inicial e posterior:
+
+-   Itens resolvidos.
+-   Itens ainda existentes.
+-   Novas oportunidades.
+-   Mudanças observadas.
+-   Métricas comparáveis somente quando medidas da mesma forma. Não
+    afirmar causalidade sem evidência. Usar “mudança observada após a
+    implementação”, quando apropriado.
+
+18. STATUS
+
+-   Rascunho.
+-   Aguardando materiais.
+-   Pronto para análise.
+-   Em análise.
+-   Revisão interna.
+-   Aprovado.
+-   PDF gerado.
+-   Apresentado ao prospect.
+-   Convertido em proposta.
+-   Convertido em cliente.
+-   Arquivado.
+-   Com erro. Exibir responsável e data de atualização. Não marcar
+    concluído se houver falha.
+
+19. DADOS E ENTIDADES Inspecionar o banco e reutilizar tabelas
+    existentes. Entidades sugeridas, caso necessárias:
+
+-   digital_diagnostics
+-   diagnostic_channels
+-   diagnostic_assets
+-   diagnostic_sources
+-   diagnostic_findings
+-   diagnostic_recommendations
+-   diagnostic_scores
+-   diagnostic_methodology_versions
+-   diagnostic_reports
+-   diagnostic_report_versions
+-   diagnostic_reviews
+-   diagnostic_service_matches
+-   diagnostic_activity_logs
+
+Relacionamentos: - Diagnóstico pertence a lead/cliente e usuário
+responsável. - Possui canais, anexos, fontes, achados, recomendações e
+PDFs. - Pode originar proposta e tarefas.
+
+Campos essenciais: id, lead_id/client_id, created_by, assigned_to,
+status, scope, methodology_version, created_at, updated_at, analyzed_at,
+approved_at. Achados: channel, finding_type, title, description,
+evidence_reference, source_type, source_url, observed_at, priority,
+confidence, service_id, internal_notes, client_visible. Anexos:
+storage_key privado, filename, mime_type, size, channel, description,
+uploaded_by, created_at. Usar chaves estrangeiras, índices, validações,
+políticas de acesso e migrations reversíveis. Não guardar arquivos
+grandes como base64 no banco se houver storage privado.
+
+20. FONTES E INTEGRAÇÕES Fontes possíveis:
+
+-   Prints e documentos enviados.
+-   URLs públicas.
+-   APIs oficiais autorizadas.
+-   Dados de contas conectadas por OAuth.
+-   Observações inseridas pelo analista.
+
+Para cada fonte, registrar URL/arquivo, data/hora, método, tipo de dado
+e limitação. Não contornar login, CAPTCHA, paywall, limites de API ou
+termos de uso. Não acessar contas privadas sem autorização. Se uma
+página falhar, registrar falha e permitir análise por prints.
+
+Integrações possíveis, apenas após configuração: - Google Business
+Profile APIs, quando elegível. - Google Analytics 4. - Google Search
+Console. - Meta/Instagram APIs conforme permissões. - Ferramentas
+autorizadas de performance/SEO. - Serviço de IA no backend. - Storage
+privado. Não marcar como conectado antes de autenticação, consulta real
+e teste ponta a ponta. Segredos sempre no backend/secret manager, nunca
+no navegador.
+
+21. SEGURANÇA E LGPD
+
+-   Módulo somente para usuários internos autorizados.
+-   Validar permissões no servidor.
+-   Anexos e PDFs privados.
+-   Links compartilháveis, se existirem, com token seguro, escopo
+    limitado, expiração e revogação.
+-   Não expor relatórios entre prospects.
+-   Não incluir notas internas no PDF.
+-   Não registrar tokens ou senhas em logs.
+-   Coletar apenas dados necessários.
+-   Definir retenção e exclusão.
+-   Não enviar dados de clientes a serviços de IA sem
+    avaliação/autorização adequada.
+-   Registrar downloads e compartilhamentos quando possível.
+
+22. TELAS Tela inicial:
+
+-   Título e descrição.
+-   Botão Novo diagnóstico.
+-   Contadores por status.
+-   Últimos diagnósticos.
+-   Busca por empresa.
+-   Filtros por canal, responsável, período e status.
+
+Novo diagnóstico em etapas: 1 Empresa. 2 Canais. 3 Links e materiais. 4
+Observações. 5 Revisão e análise.
+
+Resultados em abas: - Resumo. - Google. - Site. - Instagram. -
+Oportunidades. - Serviços recomendados. - Evidências. - Inteligência
+interna.
+
+Tela PDF: - Prévia. - Seleção de seções. - Edição de texto. - Gerar
+PDF. - Baixar. - Salvar versão. - Criar proposta. - Registrar
+apresentação.
+
+Estados obrigatórios: carregando, vazio, aguardando anexos, análise em
+andamento, análise parcial, revisão necessária, PDF pronto, erro de
+fonte, erro de geração e sem permissão.
+
+23. TESTES DE ACEITAÇÃO
+
+-   Criar diagnóstico e confirmar persistência após reabrir.
+-   Enviar prints de cada canal e confirmar prévia/associação.
+-   Rejeitar arquivos inválidos.
+-   Validar URLs válidas e inválidas.
+-   Tratar páginas inacessíveis.
+-   Confirmar que achados possuem fonte/evidência ou são marcados como
+    hipótese.
+-   Confirmar ausência de métricas inventadas.
+-   Confirmar dados não avaliados identificados corretamente.
+-   Editar/remover achados e aprovar relatório.
+-   Gerar PDF e conferir capa, paginação, fontes, imagens, links, rodapé
+    e ausência de cortes/páginas vazias.
+-   Confirmar que notas internas não aparecem.
+-   Baixar e abrir PDF.
+-   Vincular ao CRM, criar follow-up e proposta em rascunho.
+-   Testar acesso não autorizado a diagnósticos e anexos.
+-   Testar URL previsível, sessão expirada e exportação sem permissão.
+-   Testar desktop, tablet e celular.
+
+24. CRITÉRIOS DE CONCLUSÃO Só marcar ATIVO quando:
+
+-   Criar/salvar diagnóstico.
+-   Vincular ao prospect/cliente.
+-   Receber anexos com segurança.
+-   Validar links.
+-   Executar análises reais disponíveis.
+-   Distinguir fatos, dados medidos, observações, hipóteses e itens não
+    avaliados.
+-   Gerar achados específicos.
+-   Recomendar serviços coerentes.
+-   Permitir revisão humana.
+-   Gerar PDF profissional.
+-   Manter histórico e versões.
+-   Criar follow-up e proposta em rascunho.
+-   Respeitar permissões.
+-   Passar nos testes.
+
+Se depender de credenciais ou aprovação externa, marcar a integração
+como “Aguardando configuração”, sem simular funcionamento.
+
+25. ORDEM DE IMPLEMENTAÇÃO FASE 1: auditoria do projeto e mapeamento de
+    CRM, clientes, storage, PDF, IA, catálogo e Design System. FASE 2:
+    telas, formulário, persistência, anexos privados e histórico. FASE
+    3: análise por canal, fontes, achados, classificação e revisão
+    humana. FASE 4: template PDF, prévia, geração, versionamento e
+    validação visual. FASE 5: catálogo de serviços, recomendações, CRM,
+    follow-up e proposta. FASE 6: integrações autorizadas, testes,
+    segurança e documentação. Executar por fases, validar cada entrega e
+    não fazer uma alteração gigante sem checkpoints.
+
+26. INSTRUÇÕES FINAIS AO MUSE
+
+-   Auditar antes de programar.
+-   Reutilizar o InVertex OS atual.
+-   Não duplicar CRM, clientes ou catálogo.
+-   Não apagar dados nem quebrar funcionalidades.
+-   Não criar integrações ou métricas fictícias.
+-   Não gerar texto genérico.
+-   Não inventar falhas para vender.
+-   Não ensinar o prospect a executar os serviços da InVertex.
+-   Explicar problema, oportunidade e valor da solução profissional.
+-   Não prometer resultados garantidos.
+-   Não enviar PDFs ou mensagens automaticamente.
+-   Separar relatório externo e inteligência comercial interna.
+-   Aplicar o InVertex Design System.
+-   Registrar evidências, fontes e limitações.
+-   Integrar diagnóstico, CRM, tarefas, catálogo e propostas.
+-   Entregar relatório final com telas, tabelas, integrações, testes,
+    pendências e instruções de uso.
+
+RESULTADO ESPERADO Uma ferramenta privada em que os sócios informam
+dados de um prospect, enviam links e prints, recebem uma análise
+fundamentada de Google, site e Instagram, revisam os achados, geram um
+PDF executivo de alto padrão e identificam serviços adequados para
+oferecer. O documento deve demonstrar profissionalismo, conhecimento e
+oportunidades reais, sem entregar um tutorial gratuito. A análise deve
+transformar evidência em diagnóstico, diagnóstico em oportunidade e
+oportunidade em proposta comercial.

@@ -1,11 +1,23 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import type { ActivityItem } from "@/lib/domain/activities";
+import {
+  activityActionLabel, activityEntityLabel, type ActivityItem,
+} from "@/lib/domain/activities";
 import { MODULE_LABELS, type PermissionModule } from "@/lib/domain/permissions";
 import {
-  Button, EmptyState, ErrorState, FilterBar, LoadingState, PageHeader,
-  SearchInput, StatusBadge,
+  Button, DateInputBR, EmptyState, ErrorState, FilterBar, LoadingState,
+  PageHeader, SearchInput, StatusBadge,
 } from "@/components/ui";
+
+/** Módulos derivados dos logs que não são módulos de permissão. */
+const EXTRA_MODULE_LABELS: Record<string, string> = {
+  sistema: "Sistema",
+};
+
+function moduleLabel(module: string): string {
+  return MODULE_LABELS[module as PermissionModule]
+    ?? EXTRA_MODULE_LABELS[module] ?? module;
+}
 
 const SOURCE_LABELS: Record<string, string> = {
   audit_log: "Sistema",
@@ -68,17 +80,17 @@ export function ActivitiesModule() {
           <option value="">Todos os módulos</option>
           {modules.map((module) => (
             <option key={module} value={module}>
-              {MODULE_LABELS[module as PermissionModule] ?? module}
+              {moduleLabel(module)}
             </option>
           ))}
         </select>
         <SearchInput label="Filtrar por ação" placeholder="Ação (ex.: excluir, aprovar)"
           value={actionFilter}
           onChange={(event) => setActionFilter(event.target.value)} />
-        <input type="date" aria-label="De" value={from}
-          onChange={(event) => setFrom(event.target.value)} />
-        <input type="date" aria-label="Até" value={to}
-          onChange={(event) => setTo(event.target.value)} />
+        <DateInputBR aria-label="De (dd/mm/aaaa)" value={from}
+          onValueChange={setFrom} />
+        <DateInputBR aria-label="Até (dd/mm/aaaa)" value={to}
+          onValueChange={setTo} />
         {(moduleFilter || actionFilter || from || to) && (
           <Button variant="ghost" size="sm" onClick={() => {
             setModuleFilter(""); setActionFilter(""); setFrom(""); setTo("");
@@ -100,11 +112,11 @@ export function ActivitiesModule() {
             {items.map((item) => (
               <li key={item.id} className="notif-row">
                 <div className="notif-main">
-                  <strong>{item.action}</strong>
+                  <strong>{activityActionLabel(item.action)}</strong>
                   <small>
-                    {MODULE_LABELS[item.module as PermissionModule] ?? item.module}
+                    {moduleLabel(item.module)}
                     {" · "}{SOURCE_LABELS[item.source] ?? item.source}
-                    {item.entity ? ` · ${item.entity}` : ""}
+                    {item.entity ? ` · ${activityEntityLabel(item.entity)}` : ""}
                     {item.actorLabel ? ` · ${item.actorLabel}` : ""}
                   </small>
                   {Object.keys(item.detail).length > 0 && (

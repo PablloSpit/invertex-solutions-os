@@ -1,12 +1,18 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, canRedeem, enrollmentUrl, loyaltyCan,
-  memberQrPayload, normalizeBrandColor, normalizeSlug, parseCoordinate,
+  BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, LOYALTY_MEMBER_STATUS_LABELS,
+  LOYALTY_PROGRAM_STATUS_LABELS, WALLET_OPERATION_LABELS,
+  WALLET_PROVIDER_LABELS, WALLET_SYNC_STATUS_LABELS, canRedeem, enrollmentUrl,
+  loyaltyCan, loyaltyLabel, loyaltyRoleLabel, memberQrPayload,
+  normalizeBrandColor, normalizeSlug, parseCoordinate,
   relevantLocations, validateBranding, validateProgram, validateSlug,
   type BrandImageKind, type LoyaltyRole,
 } from "@/lib/domain/comercio-fideliza";
 import { qrSvg } from "@/lib/domain/qr-code";
+import {
+  activityActionLabel, activityEntityLabel,
+} from "@/lib/domain/activities";
 import {
   createFidelizaData, type FidelizaData, type MemberRow,
 } from "@/lib/data/comercioFideliza";
@@ -535,7 +541,7 @@ export function ComercioFidelizaModule() {
                   {merchant.display_name}
                   {merchant.is_test && <> <span className="badge badge-warn">Teste fictício</span></>}
                   {" · "}/{merchant.slug}
-                  {myMerchantRole && <> · seu papel: {myMerchantRole}</>}
+                  {myMerchantRole && <> · seu papel: {loyaltyRoleLabel(myMerchantRole)}</>}
                 </p>
                 {isSuper && !confirmDeleteMerchant && (
                   <button type="button" className="btn btn-danger" disabled={busy}
@@ -577,7 +583,7 @@ export function ComercioFidelizaModule() {
                   <h2>{merchant.display_name}</h2>
                   <p>
                     {program
-                      ? `Programa ${program.name} (${program.status}) — ` +
+                      ? `Programa ${program.name} (${loyaltyLabel(LOYALTY_PROGRAM_STATUS_LABELS, program.status)}) — ` +
                         `${program.reward_threshold} ponto(s) por ${program.reward_title ?? "recompensa"}.`
                       : "Nenhum programa criado ainda. Crie na aba Programa."}
                   </p>
@@ -911,7 +917,7 @@ export function ComercioFidelizaModule() {
                           <li key={m.id}>
                             <button type="button" className="btn btn-ghost btn-sm"
                               onClick={() => { setSelectedMember(m); setRegeneratedToken(null); }}>
-                              {m.customer_name} · {m.points_balance} ponto(s) · {m.status}
+                              {m.customer_name} · {m.points_balance} ponto(s) · {loyaltyLabel(LOYALTY_MEMBER_STATUS_LABELS, m.status)}
                             </button>
                           </li>
                         ))}
@@ -1091,7 +1097,7 @@ export function ComercioFidelizaModule() {
                       return (
                         <li key={u.id}>
                           {person?.full_name ?? person?.email ?? u.profile_id} —{" "}
-                          {u.role === "merchant_owner" ? "dono" : "atendente"}
+                          {loyaltyRoleLabel(u.role as LoyaltyRole)}
                           {canConfigure && (
                             <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
                               onClick={() => void run(
@@ -1194,8 +1200,10 @@ export function ComercioFidelizaModule() {
                       {data.walletLogs.filter((l) => l.merchant_id === merchant.id)
                         .slice(0, 10).map((l) => (
                           <li key={l.id}>
-                            {new Date(l.created_at).toLocaleString("pt-BR")} — {l.provider}{" "}
-                            {l.operation}: {l.status}
+                            {new Date(l.created_at).toLocaleString("pt-BR")} —{" "}
+                            {loyaltyLabel(WALLET_PROVIDER_LABELS, l.provider)},{" "}
+                            {loyaltyLabel(WALLET_OPERATION_LABELS, l.operation)}:{" "}
+                            {loyaltyLabel(WALLET_SYNC_STATUS_LABELS, l.status)}
                             {l.error_message ? ` (${l.error_message})` : ""}
                             {isSuper && l.member_id && l.status === "pending" && (
                               <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
@@ -1233,7 +1241,7 @@ export function ComercioFidelizaModule() {
                     {data.auditLogs.filter((l) => l.merchant_id === merchant.id)
                       .map((l) => (
                         <li key={l.id}>
-                          {new Date(l.created_at).toLocaleString("pt-BR")} — {l.action} ({l.entity})
+                          {new Date(l.created_at).toLocaleString("pt-BR")} — {activityActionLabel(l.action)} ({activityEntityLabel(l.entity)})
                         </li>
                       ))}
                     {transactions.map((t) => (

@@ -523,3 +523,68 @@ Editor → merge do PR → deploy Vercel → conferência ao vivo.
 Especificação Mestra, cada uma em PR próprio com migration aditiva,
 testes e conferência ao vivo após publicação. O que resta não é
 código: decisões e credenciais dos sócios listadas no item 5.
+
+## Diagnóstico Digital — InVertex Intelligence (24/12/2026)
+
+**Backup antes da migration (obrigatório):** exportação manual do
+banco conforme `docs/BACKUP-RESTAURACAO.md` (plano Free sem backup
+automático restaurável), guardada fora do GitHub, antes de aplicar a
+migration 038. Ordem de publicação: exportação → migration 038 no SQL
+Editor → merge do PR → deploy Vercel → conferência ao vivo.
+
+1. **Implementado:** módulo Diagnóstico Digital no menu Inteligência
+   (Novo diagnóstico, Diagnósticos salvos, Modelos de análise,
+   Biblioteca de relatórios, Configurações), conforme
+   `docs/ESPECIFICACAO-DIAGNOSTICO-DIGITAL.txt`: diagnóstico de
+   Google, site, Instagram ou integrado sobre lead/cliente existente,
+   com anexos/evidências (prints, imagens, PDFs, observações),
+   achados por canal com evidência/confiança/fonte, revisão humana
+   antes da saída, score de maturidade opcional, recomendações
+   cruzadas com o catálogo real de serviços da InVertex, PDF
+   executivo profissional, histórico/comparação por empresa e
+   ligação com CRM, follow-up e proposta. Regra da especificação
+   preservada: nada inventado — item sem evidência é "Não foi
+   possível avaliar com os materiais fornecidos".
+2. **Reutilizado:** Check-up/Business Score (análise real de site),
+   padrão de evidência/confiança do Radar, Intelligence, Documentos
+   e storage privado (anexos e biblioteca de relatórios), propostas
+   e tarefas existentes, permissões granulares e auditoria das
+   Fases 1/5, Design System v1.0. Lead/cliente **não duplicados**:
+   o diagnóstico referencia `leads`/`clients` existentes.
+   Auditoria prévia registrada em
+   `docs/AUDITORIA-INVERTEX-OS-2026-12-24.md` §15 e na matriz §6.
+3. **Alterados:** migration
+   `202612240038_diagnostico_digital.sql` (aditiva: diagnóstico,
+   anexos, achados, recomendações, relatórios, modelos e
+   configurações do módulo, com RLS/permissões); domínio e telas do
+   módulo (`/diagnosticos` e subrotas), navegação e matriz de
+   permissões (`diagnostico`), docs da especificação, auditoria e
+   este changelog.
+4. **Integrações/testes:** testes novos do módulo (diagnostico) +
+   suíte completa, typecheck e lint. IA generativa e APIs Google
+   Business/Instagram **pendentes de configuração** (sem provedor/
+   credencial dos sócios): análise de Google e Instagram pelos
+   materiais enviados, site pelo Check-up real; nenhuma integração
+   simulada.
+5. **Pendências dos sócios:** exportação manual + aplicar migration
+   038, merge/deploy e conferência ao vivo; decidir provedor de IA
+   generativa e credenciais/OAuth de Google Business e Instagram
+   quando quiserem análise automática desses canais; demais
+   pendências das fases seguem no item 5 da Fase 5.
+6. **Riscos:** diagnóstico é material comercial — PDF só sai após
+   revisão humana dos achados; anexo de prospect é dado privado
+   (storage privado, permissão do módulo, trilha de auditoria);
+   sem IA/API, a qualidade de Google/Instagram depende dos
+   materiais enviados, dito na tela e no relatório.
+7. **Testar manualmente:** Inteligência → Novo diagnóstico escolhendo
+   um lead/cliente existente; anexar um print e uma observação;
+   gerar os achados e conferir evidência/confiança de cada um;
+   revisar, gerar o PDF e abrir na Biblioteca de relatórios; criar
+   follow-up/proposta a partir do diagnóstico e conferir que lead/
+   cliente não duplicou; repetir com empresa sem materiais e ver
+   "Não foi possível avaliar com os materiais fornecidos".
+8. **Reverter:** fechar o PR sem merge (nada muda). Após merge,
+   revert do commit volta código/telas; a migration 038 é aditiva
+   (tabelas novas do módulo) e não altera dado existente — remover
+   as tabelas só com decisão dos sócios, pois apaga diagnósticos e
+   relatórios já gerados.

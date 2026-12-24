@@ -26,6 +26,7 @@ interface Offer {
   collectedAt: string;
   criterion: string;
   confidence: string;
+  confidenceLabel: string;
 }
 
 async function fetchRadar(params: URLSearchParams) {
@@ -284,7 +285,7 @@ export function RadarModule() {
                       : " · preço não conferido"}
                     <br /><small>
                       Fonte: {offer.source} · coleta {formatDate(offer.collectedAt)}
-                      {" "}· confiança {offer.confidence}
+                      {" "}· confiança {offer.confidenceLabel}
                     </small>
                     <br /><small>Critério: {offer.criterion}</small>
                   </li>

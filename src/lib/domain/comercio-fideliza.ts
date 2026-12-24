@@ -200,12 +200,41 @@ export function walletEnvStatus(env: Record<string, string | undefined>): Wallet
   };
 }
 
-export function loyaltyRoleLabel(role: LoyaltyRole): string {
-  return {
-    super_admin: "InVertex (super admin)",
+export function loyaltyRoleLabel(role: LoyaltyRole | string): string {
+  const labels: Record<string, string> = {
+    super_admin: "Administrador geral",
     merchant_owner: "Dono do comércio",
     merchant_staff: "Atendente",
-  }[role];
+  };
+  return labels[role] ?? role;
+}
+
+/** Rótulos pt-BR de exibição; os valores internos não mudam. */
+export const LOYALTY_PROGRAM_STATUS_LABELS: Record<string, string> = {
+  draft: "Rascunho", active: "Ativo", paused: "Pausado", archived: "Arquivado",
+};
+
+export const LOYALTY_MEMBER_STATUS_LABELS: Record<string, string> = {
+  active: "Ativo", blocked: "Bloqueado", archived: "Arquivado",
+};
+
+export const WALLET_PROVIDER_LABELS: Record<string, string> = {
+  google: "Google Wallet", apple: "Apple Wallet",
+};
+
+export const WALLET_OPERATION_LABELS: Record<string, string> = {
+  issue: "emissão do cartão", update: "atualização do cartão",
+  create: "criação da classe", sync: "sincronização",
+};
+
+export const WALLET_SYNC_STATUS_LABELS: Record<string, string> = {
+  success: "concluída", pending: "pendente", failed: "falhou",
+};
+
+export function loyaltyLabel(
+  labels: Record<string, string>, value: string | null | undefined,
+): string {
+  return value ? labels[value] ?? value : "";
 }
 
 /** Atendente opera caixa; dono configura; super admin vê tudo. */

@@ -233,8 +233,13 @@ export function DocumentsModule() {
                       onValueChange={setRetentionUntil} />
                   </Field>
                   <Field label="Arquivo" hint="PDF, imagem, Office, texto ou ZIP">
-                    <TextInput type="file" onChange={(e) =>
-                      setFile(e.target.files?.[0] ?? null)} />
+                    <span className="btn btn-ghost fid-upload">
+                      {file ? file.name : "Selecionar arquivo"}
+                      <input type="file" className="fid-file-input"
+                        aria-label="Selecionar arquivo"
+                        onChange={(e) =>
+                          setFile(e.target.files?.[0] ?? null)} />
+                    </span>
                   </Field>
                 </div>
                 <label className="check-inline">
