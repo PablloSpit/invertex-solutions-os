@@ -118,6 +118,26 @@ export function canRedeem(balance: number, rewardThreshold: number): boolean {
   return rewardThreshold > 0 && balance >= rewardThreshold;
 }
 
+/**
+ * Regra do programa no caixa: ganhar vale exatamente os pontos por
+ * compra/visita configurados; resgatar custa exatamente a meta.
+ * Quantidade vinda da tela nunca manda na regra.
+ */
+export function programOperationPoints(
+  program: { earningMode: EarningMode; pointsPerTransaction: number; rewardThreshold: number },
+  type: TransactionType,
+): number | null {
+  if (type === "earn") {
+    return program.earningMode === "visit"
+      ? 1
+      : Math.max(1, Math.trunc(program.pointsPerTransaction) || 1);
+  }
+  if (type === "redeem") {
+    return Math.max(1, Math.trunc(program.rewardThreshold) || 1);
+  }
+  return null;
+}
+
 /** URL pública única: serve para QR impresso e para gravar na placa NFC. */
 export function enrollmentUrl(origin: string, slug: string): string {
   return `${origin.replace(/\/$/, "")}/fideliza/${normalizeSlug(slug)}`;
