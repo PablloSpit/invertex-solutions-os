@@ -210,7 +210,118 @@ Editor → merge do PR da Fase 2 → deploy Vercel → conferência ao vivo.
    novas em Contratos, que some com o revert); dado só pela exportação
    manual prévia.
 
-## Fases 3–5
+## Fase 3 — Inteligência e produtividade (24/12/2026)
+
+**Backup antes da migration (obrigatório):** exportação manual do banco
+(Supabase Dashboard → Database → Backups/Export, ou `pg_dump` com a
+connection string do projeto), guardada fora do GitHub, antes de aplicar
+a migration 035. Plano Free segue sem backup automático restaurável
+verificável; decisão dos sócios (exportação manual × plano pago) continua
+pendente. Ordem de publicação: exportação → aplicar migration 035 no SQL
+Editor → merge do PR da Fase 3 → deploy Vercel → conferência ao vivo →
+simular cada automação antes de ligar (nascem desligadas).
+
+1. **Implementado:** Check-up + Business Score (`/checkup`): verificações
+   reais no servidor (disponibilidade, HTTPS/SSL com validade, redirects,
+   tempo de resposta, title/description/OG, viewport, acessibilidade
+   básica, estrutura, robots/sitemap, presença declarada no HTML com peso
+   zero), guarda anti-SSRF (só http/https, IP privado/reservado/metadata
+   bloqueado, DNS revalidado a cada redirect), método v1 com pesos
+   transparentes somando 100, "não avaliado" fora do denominador, score
+   nulo com dados insuficientes, snapshots históricos com comparação,
+   exportação CSV/PDF por permissão e aviso de diagnóstico interno sem
+   garantia; Radar (`/radar`): classificação de lead explicável e
+   configurável (`radar_score_rules`) sobre dados observáveis, com fonte,
+   data, critério e confiança, resumo por fonte e ofertas reais do Espião
+   Ticket, sem afirmar ausência de site/perfil; Relatórios
+   (`/relatorios`): vendas, funil, propostas, contratos, projetos,
+   tarefas, atendimento, marketing manual, financeiro e produtos/estoque
+   só com dados reais, filtros período/cliente/responsável/status, seção
+   só com permissão de ver a fonte, gráfico com tabela equivalente,
+   origem/horário e exportação CSV/PDF por permissão; Automações A–I
+   (`/automacoes`): liga/desliga (nascem desligadas), condições
+   configuráveis, simulação antes de ativar, histórico com
+   erros/tentativas, idempotência por `dedupe_key` única + `source_key`/
+   `event_key` nas ações, reprocessamento seguro e nenhuma ação externa
+   automática; monitoramento de sites cadastrados (disponibilidade,
+   HTTP, SSL, histórico em `site_checks`, incidente após falhas
+   repetidas) com cron diário `/api/cron/automations` (08h SP);
+   Intelligence (`/intelligence`): consulta estruturada fechada sobre
+   dados autorizados (leads sem contato, propostas pendentes, contratos a
+   vencer, atrasos, chamados críticos, receita, despesas, rentabilidade
+   disponível, oportunidades), cálculo no backend, período/filtros/
+   fonte/limitações na resposta, "dados insuficientes" sem inventar,
+   permissão da fonte exigida, ação externa nunca executada sem
+   confirmação e registro da consulta sem dado sensível; Marketing
+   (`/marketing`): campanhas e criativos com dados manuais identificados
+   como manuais, tags/cliente/campanha/versão/direitos, exclusão lógica;
+   Base de conhecimento (`/conhecimento`): busca, categoria, versão e
+   responsável, também na busca global; permissões granulares novas
+   (checkup, radar, relatorios, automacoes, intelligence, marketing,
+   conhecimento) no servidor/RLS e menu completo com grupo Inteligência;
+   correções visuais da Fase 1: linha azul decorativa fora dos cards
+   vazios, item Comércio Fideliza sem truncar no menu e busca global
+   otimizada (cache por termo, cancelamento de digitação, debounce menor,
+   índices trigram nas colunas pesquisadas).
+2. **Reutilizado:** Buscar/Espião Ticket/Leads (Radar organiza, não coleta
+   de novo nem envia mensagem), Dashboard financeiro/vendas (mesma
+   definição de venda nos relatórios), tarefas/oportunidades/notificações
+   da Fase 2 como destino das automações, matriz de permissões e
+   componentes da Fase 1, Fideliza/Wallet em produção intactos (Padaria
+   Teste não excluída, nenhuma chave Codex/Claude gerada). Prospecção
+   manual intacta; planilha CRM divergente aguardando decisão do Pabllo;
+   percentuais/reserva/metas [DEFINIR] intactos.
+3. **Alterados:** migration
+   `202612240035_inteligencia_produtividade.sql` (aditiva, transacional,
+   idempotente, sem apagar dados: checkup_runs, radar_score_rules,
+   automation_rules/runs, monitored_sites/site_checks,
+   intelligence_queries, marketing_campaigns, creative_assets,
+   knowledge_articles; seed das permissões novas e das regras A–I
+   desligadas; RLS por permissão; auditoria; índices trigram da busca);
+   domínio/servidor/APIs/telas de checkup, radar, relatórios,
+   intelligence, automações, marketing e conhecimento; navegação,
+   permissões, busca global, cron no `vercel.json`, docs.
+4. **Integrações/testes:** 318/318 testes (35 novos: score com método e
+   não avaliado fora do denominador, SSRF bloqueado, classificação
+   explicável, relatório bate com a origem em centavos, permissão negada
+   por fonte, intelligence sem inventar, automação idempotente e
+   simulação sem bloquear o real), typecheck, lint, build e
+   check-secrets limpos. Check-up exercitado contra site público real
+   fora do Next (pipeline, CSV e PDF válidos). **Pendente de
+   configuração:** SEO/performance externos (sem credencial), Google/
+   Meta Ads (OAuth), Creative AI e parte generativa do Intelligence
+   (provedor/chave dos sócios) — nada disso simulado.
+5. **Pendências dos sócios:** exportação manual + aplicar migration 035
+   e conferir ao vivo; simular e só então ligar as automações desejadas;
+   cadastrar sites no monitoramento; decisão de backup; planilha CRM
+   divergente; percentuais/reserva/metas [DEFINIR]; chave do Matheus;
+   provedor de IA/Ads quando forem contratar.
+6. **Riscos:** telas novas dependem da migration 035 — antes dela,
+   mostram o erro real do banco (nada simulado), por isso a ordem acima
+   é obrigatória. Check-up/monitoramento têm guarda anti-SSRF com risco
+   residual de DNS rebinding (TOCTOU) documentado no código. Automação
+   ligada cria tarefa/notificação/oportunidade interna de verdade —
+   simular antes. Auditoria de exportação depende de service role no
+   servidor para gravar em `audit_log`; sem ela, a exportação funciona e
+   o registro pode não gravar. Conferência visual logada no aparelho
+   continua sendo do Pabllo.
+7. **Testar manualmente:** Check-up de um site real (score, método,
+   histórico, CSV/PDF) e de domínio inválido; Radar (motivos, mudar
+   pontos de uma regra e recalcular); Relatórios 30 dias (conferir um
+   número contra a tela de origem, exportar); Automações (simular A–I,
+   ligar uma, executar duas vezes e confirmar que não duplica);
+   Monitoramento (cadastrar site, verificar agora, histórico);
+   Intelligence (cada pergunta, inclusive com papel sem financeiro);
+   Marketing (campanha manual + criativo); Conhecimento (criar, buscar
+   no topo); menu sem truncar Fideliza, notificações vazias sem linha
+   azul, busca global rápida.
+8. **Reverter:** fechar o PR sem merge (nada muda). Após merge, revert
+   do commit volta o código; a migration 035 é aditiva (tabelas/índices
+   novos não quebram o código anterior; regras de automação semeadas
+   desligadas não executam nada sozinhas); dado só pela exportação
+   manual prévia.
+
+## Fases 4–5
 
 Plano, escopo, migrations previstas e critérios de aceite na seção 9 da
 auditoria. Cada fase entra aqui ao ser entregue, uma por vez.

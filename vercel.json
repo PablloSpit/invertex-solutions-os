@@ -1,1 +1,17 @@
-{"$schema": "https://openapi.vercel.sh/vercel.json", "crons": [{"path": "/api/sync/process", "schedule": "0 6 * * *"}, {"path": "/api/cron/scheduled-searches", "schedule": "0 10 * * *"}]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/sync/process",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/scheduled-searches",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/automations",
+      "schedule": "0 11 * * *"
+    }
+  ]
+}

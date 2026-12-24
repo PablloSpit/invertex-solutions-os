@@ -16,6 +16,8 @@ export function GlobalSearch() {
   const [searched, setSearched] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Cache curto por termo: repetir a busca não volta ao servidor.
+  const cacheRef = useRef(new Map<string, SearchGroup[]>());
 
   const term = query.trim();
   const moduleMatches = term
@@ -26,21 +28,39 @@ export function GlobalSearch() {
 
   useEffect(() => {
     if (term.length < 2) return;
-    const loadingTimer = setTimeout(() => setLoading(true), 0);
+    const cached = cacheRef.current.get(term.toLowerCase());
+    if (cached) {
+      const timer = setTimeout(() => {
+        setGroups(cached); setSearched(true); setLoading(false);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    const controller = new AbortController();
+    const loadingTimer = setTimeout(() => setLoading(true), 120);
     const timer = setTimeout(() => {
-      fetch(`/api/search/global?q=${encodeURIComponent(term)}`)
+      fetch(`/api/search/global?q=${encodeURIComponent(term)}`,
+        { signal: controller.signal })
         .then((response) => response.json())
         .then((payload: { ok?: boolean; groups?: SearchGroup[] }) => {
-          setGroups(payload.ok ? payload.groups ?? [] : []);
+          const next = payload.ok ? payload.groups ?? [] : [];
+          cacheRef.current.set(term.toLowerCase(), next);
+          setGroups(next);
           setSearched(true);
         })
-        .catch(() => {
-          setGroups([]);
-          setSearched(true);
+        .catch((error: unknown) => {
+          // Busca cancelada por digitação nova não apaga o resultado atual.
+          if ((error as { name?: string })?.name !== "AbortError") {
+            setGroups([]);
+            setSearched(true);
+          }
         })
-        .finally(() => setLoading(false));
-    }, 280);
-    return () => { clearTimeout(timer); clearTimeout(loadingTimer); };
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 160);
+    return () => {
+      clearTimeout(timer); clearTimeout(loadingTimer); controller.abort();
+    };
   }, [term]);
 
   useEffect(() => {
@@ -75,7 +95,7 @@ export function GlobalSearch() {
         aria-label="Busca global por empresa, cliente, contrato, projeto ou módulo" />
       {showPanel && (
         <div className="topbar-search-results" role="listbox" aria-label="Resultados da busca">
-          {loading && <p className="search-empty" role="status">Buscando…</p>}
+          {loading && !hasResults && <p className="search-loading" role="status">Buscando…</p>}
           {!loading && searched && !hasResults && (
             <p className="search-empty">Nada encontrado para “{term}”.</p>
           )}

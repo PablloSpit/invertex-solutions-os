@@ -11,7 +11,8 @@ import type { AppRole } from "./types.ts";
  */
 
 export type SearchEntity =
-  | "lead" | "cliente" | "contrato" | "projeto" | "comercio" | "otimizacao";
+  | "lead" | "cliente" | "contrato" | "projeto" | "comercio" | "otimizacao"
+  | "conhecimento";
 
 export const SEARCH_ENTITY_LABELS: Record<SearchEntity, string> = {
   lead: "Leads",
@@ -20,6 +21,7 @@ export const SEARCH_ENTITY_LABELS: Record<SearchEntity, string> = {
   projeto: "Projetos",
   comercio: "Comércios Fideliza",
   otimizacao: "Otimização Google",
+  conhecimento: "Base de conhecimento",
 };
 
 /** Módulo de permissão que libera cada entidade na busca. */
@@ -30,6 +32,7 @@ export const SEARCH_ENTITY_MODULE: Record<SearchEntity, PermissionModule> = {
   projeto: "projetos",
   comercio: "fideliza",
   otimizacao: "otimizacao_google",
+  conhecimento: "conhecimento",
 };
 
 export interface SearchResultItem {
