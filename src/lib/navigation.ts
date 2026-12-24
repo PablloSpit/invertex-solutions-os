@@ -24,7 +24,14 @@ export type NavIcon =
   | "usuarios"
   | "configuracoes"
   | "notificacoes"
-  | "auditoria";
+  | "auditoria"
+  | "radar"
+  | "checkup"
+  | "relatorios"
+  | "automacoes"
+  | "intelligence"
+  | "marketing"
+  | "conhecimento";
 
 export type NavItem = {
   href: string; label: string; icon: NavIcon; hint: string; group: string;
@@ -61,6 +68,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/comercio-fideliza", label: "Comércio Fideliza", icon: "comercio-fideliza", hint: "Fidelidade digital", group: "Produtos", module: "fideliza", badge: "Teste" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão", module: "financeiro" },
   { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão", module: "estoque" },
+  { href: "/radar", label: "Radar", icon: "radar", hint: "Oportunidades explicáveis", group: "Inteligência", module: "radar" },
+  { href: "/checkup", label: "Check-up", icon: "checkup", hint: "Diagnóstico e score", group: "Inteligência", module: "checkup" },
+  { href: "/relatorios", label: "Relatórios", icon: "relatorios", hint: "Dados e exportação", group: "Inteligência", module: "relatorios" },
+  { href: "/automacoes", label: "Automações", icon: "automacoes", hint: "Regras e histórico", group: "Inteligência", module: "automacoes" },
+  { href: "/intelligence", label: "Intelligence", icon: "intelligence", hint: "Consulta aos dados", group: "Inteligência", module: "intelligence" },
+  { href: "/marketing", label: "Marketing", icon: "marketing", hint: "Campanhas e criativos", group: "Inteligência", module: "marketing" },
+  { href: "/conhecimento", label: "Conhecimento", icon: "conhecimento", hint: "Procedimentos internos", group: "Inteligência", module: "conhecimento" },
   { href: "/usuarios", label: "Usuários", icon: "usuarios", hint: "Convites e papéis", group: "Administração", module: "usuarios" },
   { href: "/auditoria", label: "Auditoria", icon: "auditoria", hint: "Atividades do sistema", group: "Administração", module: "auditoria" },
   { href: "/configuracoes", label: "Configurações", icon: "configuracoes", hint: "Integrações", group: "Administração", module: "configuracoes" },
@@ -69,7 +83,7 @@ export const NAV_ITEMS: NavItem[] = [
 /** Grupos da sidebar, na ordem de exibição. */
 export const NAV_GROUP_ORDER = [
   "Visão geral", "Prospecção", "Comercial", "Operação", "Produtos",
-  "Gestão", "Administração",
+  "Gestão", "Inteligência", "Administração",
 ] as const;
 
 export const NAV_GROUPS: { label: string; items: NavItem[] }[] =

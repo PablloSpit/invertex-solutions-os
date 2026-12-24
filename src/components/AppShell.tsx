@@ -178,6 +178,52 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="m9.5 15 2 2 3.5-4" />
     </>
   ),
+  radar: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 12 18 6" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
+  checkup: (
+    <>
+      <path d="M4 12h4l2.5-6 4 12L17 12h3" />
+      <path d="M4 20h16" />
+    </>
+  ),
+  relatorios: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19M9.5 17v-3M12.5 17V11M15.5 17v-5" />
+    </>
+  ),
+  automacoes: (
+    <>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="18" cy="12" r="2.5" />
+      <circle cx="6" cy="18" r="2.5" />
+      <path d="M8.2 7.2 15.8 11M8.2 16.8 15.8 13" />
+    </>
+  ),
+  intelligence: (
+    <>
+      <path d="M12 3.5 14 8l4.5 2-4.5 2-2 4.5L10 12 5.5 10 10 8z" />
+      <path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
+    </>
+  ),
+  marketing: (
+    <>
+      <path d="M4 11v3l11 5V5L4 10z" />
+      <path d="M15 8.5a4.5 4.5 0 0 1 0 7M7 14.5V19a1.8 1.8 0 0 0 3.6 0v-3" />
+    </>
+  ),
+  conhecimento: (
+    <>
+      <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v17.5H7.5A2.5 2.5 0 0 0 5 22z" />
+      <path d="M5 19.5V4.5M9 7h7M9 10.5h5" />
+    </>
+  ),
 };
 
 function NavIconSvg({ icon }: { icon: NavIcon }) {
@@ -313,7 +359,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         aria-current={isActive(item.href) ? "page" : undefined}>
                         <span className="nav-icon"><NavIconSvg icon={item.icon} /></span>
                         <span className="nav-text">
-                          <span className="nav-label">{item.label}
+                          <span className="nav-label"><span className="nav-label-text">{item.label}</span>
                             {item.badge && (
                               <span className="badge badge-warn nav-badge">{item.badge}</span>
                             )}

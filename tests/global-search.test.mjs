@@ -25,7 +25,7 @@ test("busca respeita permissão: comercial não busca financeiro nem auditoria",
   assert.ok(!estoque.includes("projeto"));
   const financeiro = allowedSearchEntities("financeiro");
   assert.ok(financeiro.includes("contrato"));
-  assert.equal(allowedSearchEntities("admin_master").length, 6);
+  assert.equal(allowedSearchEntities("admin_master").length, 7);
 });
 
 test("override libera entidade na busca", () => {

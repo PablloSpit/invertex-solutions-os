@@ -1,0 +1,289 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import {
+  CHECKUP_METHOD_VERSION, CHECKUP_WEIGHTS, type CheckupCheck,
+} from "@/lib/domain/checkup";
+import { createClient } from "@/lib/supabase/client";
+import {
+  Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
+  PageHeader, Select, StatCard, StatusBadge, TextInput,
+} from "@/components/ui";
+
+interface CheckupRun {
+  id: string;
+  url: string;
+  final_url: string | null;
+  domain: string;
+  company_name: string | null;
+  status: string;
+  score: number | string | null;
+  score_method_version: string;
+  evaluated_weight: number;
+  total_weight: number;
+  checks: CheckupCheck[];
+  strengths: string[];
+  problems: string[];
+  recommendations: string[];
+  error_message: string | null;
+  created_at: string;
+}
+
+interface Option { id: string; company_name: string }
+
+const STATUS_TONE = {
+  ok: "ok", atencao: "warn", problema: "danger", nao_avaliado: "neutral",
+} as const;
+const STATUS_LABEL = {
+  ok: "OK", atencao: "Atenção", problema: "Problema", nao_avaliado: "Não avaliado",
+} as const;
+
+const formatDate = (value: string) =>
+  new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+/**
+ * Check-up: diagnóstico real do site (servidor), score com método
+ * transparente, histórico comparável e exportação. Diagnóstico interno,
+ * não garantia. SEO/performance externos: pendente de configuração.
+ */
+export function CheckupModule() {
+  const [url, setUrl] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [leadId, setLeadId] = useState("");
+  const [clients, setClients] = useState<Option[]>([]);
+  const [leads, setLeads] = useState<Option[]>([]);
+  const [run, setRun] = useState<CheckupRun | null>(null);
+  const [history, setHistory] = useState<CheckupRun[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadHistory = useCallback(async (domain?: string) => {
+    const query = domain ? `?domain=${encodeURIComponent(domain)}&limit=20` : "?limit=20";
+    const response = await fetch(`/api/checkup${query}`);
+    const payload = await response.json().catch(() => null);
+    if (response.ok && payload?.ok) setHistory(payload.runs as CheckupRun[]);
+    return payload;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const payload = await loadHistory().catch(() => null);
+      if (!cancelled) {
+        if (!payload?.ok) {
+          setError(payload?.error ?? "Não foi possível carregar o Check-up.");
+        }
+        setLoading(false);
+      }
+      const supabase = createClient();
+      if (!supabase) return;
+      const [clientsResult, leadsResult] = await Promise.all([
+        supabase.from("clients").select("id,company_name")
+          .order("company_name").limit(200),
+        supabase.from("leads").select("id,company_name")
+          .order("created_at", { ascending: false }).limit(200),
+      ]);
+      if (cancelled) return;
+      setClients((clientsResult.data ?? []) as Option[]);
+      setLeads((leadsResult.data ?? []) as Option[]);
+    })();
+    return () => { cancelled = true; };
+  }, [loadHistory]);
+
+  async function submit() {
+    setRunning(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/checkup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url, companyName: companyName || undefined,
+          clientId: clientId || undefined, leadId: leadId || undefined,
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error ?? "Não foi possível executar o check-up.");
+        return;
+      }
+      setRun(payload.run as CheckupRun);
+      await loadHistory((payload.run as CheckupRun).domain);
+    } catch {
+      setError("Falha de conexão ao executar o check-up.");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const previous = run
+    ? history.find((item) => item.id !== run.id && item.domain === run.domain
+      && item.score !== null)
+    : undefined;
+  const delta = run?.score != null && previous?.score != null
+    ? Math.round((Number(run.score) - Number(previous.score)) * 100) / 100
+    : null;
+
+  return (
+    <div className="page">
+      <PageHeader
+        eyebrow="Inteligência"
+        title="Check-up"
+        help="Diagnóstico real do site com score transparente. Interno, não é garantia."
+      />
+
+      <section className="card">
+        <div className="form-grid">
+          <Field label="Site ou domínio" hint="Ex.: empresa.com.br (sem https também funciona)">
+            <TextInput value={url} onChange={(e) => setUrl(e.target.value)}
+              placeholder="empresa.com.br" inputMode="url" />
+          </Field>
+          <Field label="Empresa (opcional)">
+            <TextInput value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)} />
+          </Field>
+          <Field label="Cliente (opcional)">
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+              <option value="">Sem vínculo</option>
+              {clients.map((client) => (
+                <option key={client.id} value={client.id}>{client.company_name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Lead (opcional)">
+            <Select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
+              <option value="">Sem vínculo</option>
+              {leads.map((lead) => (
+                <option key={lead.id} value={lead.id}>{lead.company_name}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <div className="actions">
+          <Button onClick={submit} loading={running} disabled={!url.trim()}>
+            Executar check-up
+          </Button>
+        </div>
+        <p className="note">
+          Integrações externas de SEO e performance (PageSpeed/Search Console):
+          pendente de configuração — sem credencial, nada é simulado.
+        </p>
+      </section>
+
+      {error && <ErrorState text={error} />}
+      {loading && <LoadingState text="Carregando histórico do Check-up…" />}
+
+      {run && (
+        <>
+          <div className="stats-grid">
+            <StatCard label="Score"
+              value={run.score === null ? "Dados insuficientes" : Number(run.score).toFixed(2)}
+              hint={`Método ${run.score_method_version} · peso avaliado ${run.evaluated_weight}/${run.total_weight}`} />
+            <StatCard label="Domínio" value={run.domain}
+              hint={run.final_url ?? run.error_message ?? ""} />
+            <StatCard label="Comparação"
+              value={delta === null ? "Sem anterior"
+                : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`}
+              hint={previous
+                ? `Anterior: ${Number(previous.score).toFixed(2)} em ${formatDate(previous.created_at)}`
+                : "Primeiro snapshot deste domínio"} />
+          </div>
+          <div className="actions">
+            <a className="btn btn-secondary"
+              href={`/api/checkup/export?id=${run.id}&format=csv`}>
+              Exportar CSV
+            </a>
+            <a className="btn btn-secondary"
+              href={`/api/checkup/export?id=${run.id}&format=pdf`}>
+              Exportar PDF
+            </a>
+          </div>
+
+          <section className="card">
+            <h2 className="section-title">Verificações</h2>
+            <DataTable caption="Verificações do check-up"
+              columns={["Verificação", "Status", "Pontos", "Detalhe, método e limites"]}>
+              {run.checks.map((item) => (
+                <tr key={item.key}>
+                  <td>{item.label}</td>
+                  <td>
+                    <StatusBadge tone={STATUS_TONE[item.status]}>
+                      {STATUS_LABEL[item.status]}
+                    </StatusBadge>
+                  </td>
+                  <td>{item.earned}/{item.weight}</td>
+                  <td>
+                    {item.detail}
+                    <br /><small>Método: {item.method}</small>
+                    <br /><small>Fonte: {item.source} · {formatDate(item.checkedAt)}</small>
+                    <br /><small>Limitação: {item.limitation}</small>
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          </section>
+
+          <div className="grid">
+            {([
+              ["Pontos fortes", run.strengths],
+              ["Problemas", run.problems],
+              ["Recomendações", run.recommendations],
+            ] as const).map(([title, items]) => (
+              <section className="card" key={title}>
+                <h2 className="section-title">{title}</h2>
+                {items.length
+                  ? <ul className="rows">{items.map((item) => (
+                    <li className="row" key={item}>{item}</li>))}</ul>
+                  : <p className="note">Nenhum item nesta seção.</p>}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+
+      <section className="card">
+        <h2 className="section-title">Metodologia e pesos (método {CHECKUP_METHOD_VERSION})</h2>
+        <p className="note">
+          Score = pontos obtidos ÷ peso avaliado × 100. Item não avaliado sai do
+          denominador; peso avaliado abaixo de 50 gera &quot;dados insuficientes&quot;,
+          sem nota inventada.
+        </p>
+        <DataTable caption="Pesos do score" columns={["Verificação", "Peso", "Método"]}>
+          {CHECKUP_WEIGHTS.map((item) => (
+            <tr key={item.key}>
+              <td>{item.label}</td><td>{item.weight}</td><td>{item.method}</td>
+            </tr>
+          ))}
+        </DataTable>
+      </section>
+
+      <section className="card">
+        <h2 className="section-title">Histórico de snapshots</h2>
+        {!loading && history.length === 0 && (
+          <EmptyState title="Nenhum check-up ainda"
+            text="Execute o primeiro diagnóstico acima; cada execução vira um snapshot comparável." />
+        )}
+        {history.length > 0 && (
+          <DataTable caption="Histórico de check-ups"
+            columns={["Data", "Domínio", "Empresa", "Score", "Status", "Exportar"]}>
+            {history.map((item) => (
+              <tr key={item.id}>
+                <td>{formatDate(item.created_at)}</td>
+                <td>{item.domain}</td>
+                <td>{item.company_name ?? "—"}</td>
+                <td>{item.score === null ? "insuficiente" : Number(item.score).toFixed(2)}</td>
+                <td>{item.status}</td>
+                <td>
+                  <a href={`/api/checkup/export?id=${item.id}&format=csv`}>CSV</a>
+                  {" · "}
+                  <a href={`/api/checkup/export?id=${item.id}&format=pdf`}>PDF</a>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </section>
+    </div>
+  );
+}

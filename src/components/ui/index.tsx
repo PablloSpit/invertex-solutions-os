@@ -134,7 +134,6 @@ export function EmptyState({
 }: { title: string; text?: string; action?: ReactNode }) {
   return (
     <section className="empty-state">
-      <div className="empty-line" aria-hidden="true" />
       <h2>{title}</h2>
       {text && <p>{text}</p>}
       {action}
@@ -151,7 +150,6 @@ export function ErrorState({
 }: { title?: string; text?: string; onRetry?: () => void }) {
   return (
     <section className="empty-state" role="alert">
-      <div className="empty-line" aria-hidden="true" />
       <h2>{title}</h2>
       {text && <p>{text}</p>}
       {onRetry && (

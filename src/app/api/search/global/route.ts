@@ -163,6 +163,23 @@ export async function GET(request: Request) {
     })());
   }
 
+  if (allowed.has("conhecimento")) {
+    jobs.push((async () => {
+      const { data } = await supabase.from("knowledge_articles")
+        .select("id,title,category,status")
+        .is("deleted_at", null)
+        .or(`title.ilike.${like},category.ilike.${like}`)
+        .order("title").limit(limit);
+      for (const row of data ?? []) {
+        items.push({
+          entity: "conhecimento", id: row.id, title: row.title,
+          detail: [row.category, row.status].filter(Boolean).join(" · "),
+          href: "/conhecimento",
+        });
+      }
+    })());
+  }
+
   await Promise.all(jobs);
   return NextResponse.json({ ok: true, term, groups: groupSearchResults(items) });
 }

@@ -71,7 +71,7 @@ test("menu por áreas: Dashboard 1º, Buscar 2º, sem item para página vazia", 
   }
   assert.deepEqual(NAV_GROUPS.map((g) => g.label), [
     "Visão geral", "Prospecção", "Comercial", "Operação", "Produtos",
-    "Gestão", "Administração",
+    "Gestão", "Inteligência", "Administração",
   ]);
   // Nome exibido sem "OS" e Fideliza com selo de teste do comércio fictício.
   assert.ok(!NAV_ITEMS.some((item) => /\bOS\b/.test(item.label)));
@@ -79,12 +79,15 @@ test("menu por áreas: Dashboard 1º, Buscar 2º, sem item para página vazia", 
     NAV_ITEMS.find((item) => item.href === "/comercio-fideliza")?.badge, "Teste");
 });
 
-test("migrations 033+034 semeiam a mesma matriz do domínio e protegem os logs", () => {
+test("migrations 033+034+035 semeiam a mesma matriz do domínio e protegem os logs", () => {
   const sql = readFileSync(
     new URL("../supabase/migrations/202612240033_fundacao_permissoes_notificacoes.sql",
       import.meta.url), "utf8")
     + readFileSync(
       new URL("../supabase/migrations/202612240034_fluxo_operacional.sql",
+        import.meta.url), "utf8")
+    + readFileSync(
+      new URL("../supabase/migrations/202612240035_inteligencia_produtividade.sql",
         import.meta.url), "utf8");
   const allowed = defaultPermissionRows()
     .filter((row) => row.role !== "admin_master" && row.allowed);
@@ -99,7 +102,7 @@ test("migrations 033+034 semeiam a mesma matriz do domínio e protegem os logs",
   // alvo, com allowed=true explícito (default false negaria tudo).
   const inserts = [...sql.matchAll(
     /insert into public\.role_permissions \(([^)]+)\) values([\s\S]*?)on conflict/g)];
-  assert.ok(inserts.length >= 2, "seeds de role_permissions não encontrados");
+  assert.ok(inserts.length >= 3, "seeds de role_permissions não encontrados");
   const targetColumns = inserts[0][1].split(",").map((c) => c.trim());
   assert.deepEqual(targetColumns, ["role", "module", "action", "allowed"]);
   const tuples = inserts.flatMap((insert) =>

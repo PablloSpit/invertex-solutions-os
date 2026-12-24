@@ -1440,3 +1440,12 @@ html[data-theme="dark"] .notif-row.unread{background:#16283f}
 .bell-dot-venda{background:#067647}
 .bell-dot-busca_pronta{background:var(--blue)}
 .bell-dot-lead_interessado{background:#12b76a}
+
+/* Fase 3 — correções visuais da conferência da Fase 1 (24/12):
+   linha azul decorativa fora dos cards vazios; item do menu sem truncar
+   (rótulo quebra/encolhe, selo Teste nunca corta o nome). */
+.empty-line{display:none}
+.nav-label{display:flex;align-items:center;gap:7px;white-space:normal;overflow:visible;text-overflow:clip}
+.nav-label-text{min-width:0;overflow-wrap:anywhere}
+.nav-badge{margin-left:0;flex:none}
+.topbar-search-results .search-loading{padding:8px 12px;color:var(--muted);font-size:var(--text-sm)}

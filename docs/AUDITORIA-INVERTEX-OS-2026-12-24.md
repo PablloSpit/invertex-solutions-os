@@ -115,27 +115,27 @@ depende de credencial/decisão.
 | --- | --- | --- | --- |
 | 6.1 Dashboard e Hoje | Parcial | Dashboard é financeiro/vendas (decisão do Pabllo); Hoje é aba do Leads; faltam tarefas/chamados/compromissos | dashboard, sales-dashboard |
 | 6.2 Agenda e Tarefas | Ativo (Fase 2) | Tarefas/subtarefas/comentários/anexos, lista/dia/semana/mês; Google Calendar pendente de configuração (OAuth) | operations |
-| 6.3 Prospecção/CRM/Radar | Ativo (parcial no Radar) | Busca 5 fontes + ponte de agentes + aprovação manual; Radar = buscas programadas/vigia, sem score explicável formal | agent-bridge, leads, search, anti-repetição |
-| 6.4 Espião Ticket | Ativo | Ofertas validadas 15+ dias, preço conferido; sem histórico de preço automático | low-ticket |
-| 6.5 Check-up/Business Score | Planejado | Sem verificações reais nem método de score | — |
+| 6.3 Prospecção/CRM/Radar | Ativo (Fase 3) | Busca 5 fontes + ponte de agentes + aprovação manual; Radar com classificação explicável/configurável, fonte/data/critério/confiança | agent-bridge, leads, search, checkup-radar |
+| 6.4 Espião Ticket | Ativo (Fase 3) | Ofertas validadas 15+ dias, preço conferido, também no Radar com fonte/data/confiança; sem histórico de preço automático | low-ticket, checkup-radar |
+| 6.5 Check-up/Business Score | Ativo (Fase 3) | Verificações reais no servidor, método/pesos transparentes, snapshots, CSV/PDF; SEO/performance externos pendentes de configuração | checkup-radar |
 | 6.6 Propostas/Orçamentos | Ativo (Fase 2) | Entidade com itens/status/validade/numeração, prévia/PDF, duplicar, converter em contrato; envio e link público pendentes de configuração | operations |
 | 6.7 Contratos/Assinatura | Parcial (Fase 2) | Ligado a proposta/cliente, modelo versionado v1, vigência/renovação, faturamento sem duplicar; provedor de assinatura pendente de configuração (aceite interno ≠ assinatura validada) | operations, contrato-financeiro |
 | 6.8 Onboarding | Ativo (Fase 2) | Templates por serviço, checklist com responsável/prazo, concluir cria projeto/tarefas; portal do cliente é Fase 4 | operations |
 | 6.9 Projetos/Studio/Entregas | Parcial (Fase 2) | Projetos vinculados a cliente/contrato, tarefas e entregáveis versionados com aprovação interna; aprovação do cliente externo é Fase 4 | operations, studio |
 | 6.10 Atendimento | Ativo (Fase 2) | Chamados com SLA configurável, mensagens/anexos, pós-venda ao encerrar projeto; WhatsApp API pendente de configuração | operations |
 | 6.11 Aprovações | Ativo interno (Fase 2) | Central interna com versão/decisão comentada; cliente externo só no portal da Fase 4 | operations |
-| 6.12 Marketing/Creative AI | Planejado | Sem campanhas; Meta/Google Ads pendentes de OAuth | — |
-| 6.13 Website Builder/Domínios | Parcial | `domains` no banco e regra de domínio no contrato; sem builder/monitoramento | — |
+| 6.12 Marketing/Creative AI | Parcial (Fase 3) | Campanhas/criativos manuais identificados; Meta/Google Ads e Creative AI pendentes de OAuth/provedor | automations |
+| 6.13 Website Builder/Domínios | Parcial (Fase 3) | Monitoramento de sites cadastrados com histórico/SSL/incidente; sem builder | automations |
 | 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo | Fideliza + Google Wallet **em produção** (23/12); NFC Buscar ativo; cadastro de placas/QR dinâmico e Reviews: planejado; Apple Wallet inativo | comercio-fideliza |
 | 6.15 Clientes/Saúde/Growth | Ativo (Fase 2) | Carteira única com ficha/timeline, saúde com motivo, renovações/oportunidades para revisão humana | operations |
 | 6.16 Portal do Cliente | Planejado | Só páginas públicas do Fideliza e link de assinatura; sem login de cliente | — |
 | 6.17 Financeiro/Rentabilidade | Parcial (Fase 2) | Faturamento do contrato sem duplicar, faturado/recebido/previsto/vencido; percentuais/reserva/metas [DEFINIR]; rentabilidade por projeto completa segue parcial | operations, finance |
 | 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
 | 6.19 Documentos/Cofre | Planejado | Arquivos em pastas Drive manuais; cofre só com desenho seguro (pendente) | — |
-| 6.20 Automações/Integrações | Parcial | Busca 07h, vigias, sync planilha, push; sem construtor liga/desliga/histórico unificado | sync, scheduled-rotation |
-| 6.21 Intelligence (IA) | Parcial | Ponte de agentes (Muse ativa; Codex/Claude preparados no PR #52, não conectados); busca global e central de notificações na Fase 1; sem assistente de consultas | agent-bridge, conexoes-ia, global-search, activities-notifications |
-| 6.22 Relatórios | Parcial | Dashboard/Financeiro e exportações pontuais; sem central de relatórios | sales-dashboard |
-| 6.23 Base de Conhecimento | Parcial | Docs no repo; sem tela/busca interna | — |
+| 6.20 Automações/Integrações | Ativo (Fase 3) | A–I com liga/desliga, condições, simulação, histórico e idempotência; integrações externas seguem pendentes de credencial | automations, sync |
+| 6.21 Intelligence (IA) | Parcial (Fase 3) | Consulta estruturada sobre dados autorizados com fonte/limitações; parte generativa pendente de provedor dos sócios; Codex/Claude seguem não conectados | reports-intelligence, agent-bridge, conexoes-ia |
+| 6.22 Relatórios | Ativo (Fase 3) | Central com filtros, seções por permissão da fonte, gráfico+tabela, CSV/PDF | reports-intelligence, sales-dashboard |
+| 6.23 Base de Conhecimento | Ativo (Fase 3) | Tela com busca/categoria/versão/responsável e busca global | automations, global-search |
 | 6.24 Auditoria | Parcial | Fase 1: tela única `/auditoria` sobre os logs existentes, filtros por módulo/ação/autor/período, metadado sensível removido, logs sem update/delete para usuário comum; logout/exportação sem log próprio em todo fluxo | access-guard, activities-notifications, permissions |
 
 Integrações reais hoje: Supabase, Vercel, GitHub, Google Sheets (Apps
@@ -209,12 +209,14 @@ contrato sem duplicar; renovações/oportunidades com alerta.
 Migrations previstas: proposals/proposal_items, onboarding_*, tasks,
 support_tickets, approvals (todas aditivas).
 
-**Fase 3 — Inteligência.** Check-up com verificações reais
-(disponibilidade/HTTPS/metadados) e Business Score com método/pesos/
-fonte/data; relatórios centrais com exportação por permissão;
-automações A–I com liga/desliga, histórico, idempotência e teste;
-assistente de consultas só sobre dados estruturados e permissão do
-usuário. IA externa: pendente de configuração (provedor/chave dos sócios).
+**Fase 3 — Inteligência. Entregue em PR próprio (24/12), aguardando
+aplicação da migration 035 e conferência ao vivo.** Check-up com
+verificações reais e Business Score com método/pesos/fonte/data; Radar
+explicável; relatórios centrais com exportação por permissão; automações
+A–I com liga/desliga, simulação, histórico e idempotência; monitoramento
+de sites; assistente de consultas só sobre dados estruturados e
+permissão do usuário; marketing manual e base de conhecimento. IA
+externa/Ads: pendente de configuração (provedor/chave dos sócios).
 
 **Fase 4 — Portal e produtos.** Portal do cliente isolado por
 `client_id` (login próprio, nunca admin); cadastro de placas NFC e QR
@@ -269,3 +271,15 @@ SLA e renovações/oportunidades (migration 034 aditiva). Testes
 exportação manual do banco, aplicar migration 034, merge/deploy e
 conferência visual logada. Registro completo no formato do TXT §12 em
 `docs/CHANGELOG-FASES.md` (Fase 2).
+
+## 13. Rodada Fase 3 registrada (24/12)
+
+Inteligência e produtividade entregue em PR próprio, sem merge nem
+migration aplicada pelo agente: Check-up/Business Score, Radar,
+relatórios, automações A–I + monitoramento, Intelligence estruturado,
+marketing manual, base de conhecimento e correções visuais da Fase 1
+(migration 035 aditiva). Testes 318/318, typecheck/lint/build/
+check-secrets limpos. Pendente: exportação manual do banco, aplicar
+migration 035, merge/deploy, simular automações antes de ligar e
+conferência visual logada. Registro completo no formato do TXT §12 em
+`docs/CHANGELOG-FASES.md` (Fase 3).
