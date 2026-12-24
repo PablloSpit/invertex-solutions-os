@@ -1249,3 +1249,53 @@ html[data-theme="dark"] .fid-brand-label{color:#fff}
 .heat-map li .badge{align-self:flex-start}
 .tabs{mask-image:linear-gradient(90deg,#000 92%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
 .user-row-name strong,.user-row-name small{min-width:0;overflow-wrap:anywhere}
+
+/* ===== Reforma premium 24/12 — Atlas limpo, padrão empresa real ===== */
+:root{--bg:#f4f6fa;--border:#e6ebf2;--border-strong:#d3dcea;--radius:20px;--radius-sm:14px;
+--shadow-sm:0 1px 2px rgba(10,22,40,.04),0 8px 24px rgba(10,22,40,.05);
+--shadow:0 2px 4px rgba(10,22,40,.04),0 16px 40px rgba(10,22,40,.08)}
+body{font-size:15px;letter-spacing:-.005em}
+h1{font-size:clamp(24px,3vw,32px);font-weight:800}
+h2{font-size:17.5px;font-weight:750}
+.page-head{border-bottom:0;padding-bottom:0;margin-bottom:22px}
+.eyebrow{font-size:11px;letter-spacing:.14em}
+.lead{font-size:14.5px;margin:0;max-width:560px}
+.note{font-size:13px;line-height:1.5}
+.card{border-radius:20px;padding:22px;box-shadow:var(--shadow-sm)}
+.metric-card::before{display:none}
+.metric-card{padding:20px}
+.metric-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.metric-value{font-size:30px}
+.btn{border-radius:999px;padding:11px 20px;font-size:14.5px;min-height:46px;box-shadow:none}
+.btn-primary{background:var(--blue)}
+.btn-primary:hover{background:var(--blue-dark)}
+.btn-ghost{border-radius:999px}
+.tabs{background:#eef2f8;border:0;border-radius:999px;padding:4px;gap:2px}
+.tab{border-radius:999px;min-height:40px;font-size:14px}
+.tab[aria-selected="true"],.tab.active{background:#fff;color:var(--navy);box-shadow:0 1px 4px rgba(10,22,40,.12)}
+.field input,.field select,.field textarea{border-radius:14px;padding:12px 14px;background:#fbfcfe}
+.field input:focus,.field select:focus,.field textarea:focus{background:#fff;border-color:var(--blue);box-shadow:var(--ring);outline:0}
+.badge{font-size:11.5px;padding:2px 9px}
+.alert{border-radius:16px;font-size:13.5px;padding:12px 16px}
+.empty-state{padding:36px 20px;text-align:center;color:var(--muted)}
+/* Menu lateral limpo */
+.sidebar{background:#fbfcfe;border-right:1px solid var(--border)}
+.nav-group-label{font-size:10.5px;letter-spacing:.16em;color:#8fa1ba;margin-top:18px}
+.nav-item{border-radius:12px;padding:9px 12px}
+.nav-item.active,.nav-item[aria-current="page"]{background:var(--blue-soft);color:var(--blue-dark)}
+.nav-hint{display:none}
+.nav-label{font-size:14.5px}
+/* Mapas estilo Atlas: limpos, sem foto */
+.dash-map-svg,.heat-map,.route-map{background:linear-gradient(180deg,#f7faff,#eef4ff);border:1px solid var(--border);border-radius:18px}
+.dash-map-svg path{fill:#dbe7fa;stroke:#b9cff5}
+/* Listas e linhas */
+.lead-row,.row{border-radius:16px}
+@media (max-width:640px){
+  .card{padding:16px;border-radius:18px}
+  .tabs{border-radius:16px}
+  .tab{min-height:38px}
+}
+html[data-theme="dark"] .tabs{background:#13233d}
+html[data-theme="dark"] .tab[aria-selected="true"],html[data-theme="dark"] .tab.active{background:#1d3357;color:#fff}
+html[data-theme="dark"] .sidebar{background:#0c1a30}
+html[data-theme="dark"] .dash-map-svg,html[data-theme="dark"] .heat-map,html[data-theme="dark"] .route-map{background:#0f2038}
