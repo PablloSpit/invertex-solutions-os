@@ -524,6 +524,30 @@ export function LeadsModule() {
         <p className="lead">Pipeline de prospecção e follow-ups.</p>
       </header>
 
+      {!loading && configured && (
+          <div className="tabs" role="tablist" aria-label="Leads">
+            {([
+              ["agenda", "Hoje", agenda.overdue.length + agenda.dueToday.length],
+              ["fila", "Minha fila", myQueue.length],
+              ["foco", "Modo foco", myQueue.length],
+              ["quadro", "Quadro", leads.length],
+              ["frios", "Frios", stageLeads.frios.length],
+              ["aguardando_resposta", "Aguardando resposta", stageLeads.aguardando_resposta.length],
+              ["respondido", "Respondido", stageLeads.respondido.length],
+              ["interessado", "Interessado", stageLeads.interessado.length],
+              ["fechou_contrato", "Fechou contrato", stageLeads.fechou_contrato.length],
+              ["followups", "Follow-ups", stageLeads.followups.length],
+              ["mensagens", "Mensagens", 0],
+              ["puxar", "Puxar leads", pullAvailable],
+              ["todos", "Todos", leads.length],
+            ] as [LeadsTab, string, number][]).map(([id, label, count]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id}
+                className={`tab${tab === id ? " active" : ""}`} onClick={() => setTab(id)}>
+                {label} <span className="tab-count">{count}</span></button>
+            ))}
+          </div>
+      )}
+
       {deepLeadId && (() => {
         const deepLead = leads.find((lead) => lead.id === deepLeadId);
         if (!deepLead || deepLead.status !== "enviado") return null;
@@ -707,27 +731,6 @@ export function LeadsModule() {
             </section>
           )}
 
-          <div className="tabs" role="tablist" aria-label="Leads">
-            {([
-              ["agenda", "Hoje", agenda.overdue.length + agenda.dueToday.length],
-              ["fila", "Minha fila", myQueue.length],
-              ["foco", "Modo foco", myQueue.length],
-              ["quadro", "Quadro", leads.length],
-              ["frios", "Frios", stageLeads.frios.length],
-              ["aguardando_resposta", "Aguardando resposta", stageLeads.aguardando_resposta.length],
-              ["respondido", "Respondido", stageLeads.respondido.length],
-              ["interessado", "Interessado", stageLeads.interessado.length],
-              ["fechou_contrato", "Fechou contrato", stageLeads.fechou_contrato.length],
-              ["followups", "Follow-ups", stageLeads.followups.length],
-              ["mensagens", "Mensagens", 0],
-              ["puxar", "Puxar leads", pullAvailable],
-              ["todos", "Todos", leads.length],
-            ] as [LeadsTab, string, number][]).map(([id, label, count]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id}
-                className={`tab${tab === id ? " active" : ""}`} onClick={() => setTab(id)}>
-                {label} <span className="tab-count">{count}</span></button>
-            ))}
-          </div>
 
           {tab === "agenda" && (
             <section className="card" aria-label="Hoje">
