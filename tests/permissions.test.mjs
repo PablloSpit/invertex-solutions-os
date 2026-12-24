@@ -87,8 +87,31 @@ test("migration 033 semeia a mesma matriz do domínio e protege os logs", () => 
     .filter((row) => row.role !== "admin_master" && row.allowed);
   for (const row of allowed) {
     assert.ok(
-      sql.includes(`('${row.role}','${row.module}','${row.action}')`),
+      sql.includes(`('${row.role}','${row.module}','${row.action}',true)`),
       `${row.role}.${row.module}.${row.action} fora do seed`);
+  }
+  // Regressão 24/12: insert declarava 4 colunas (role, module, action,
+  // allowed) com tuplas de 3 valores e o Postgres recusou a migration
+  // inteira. Cada tupla do seed tem exatamente um valor por coluna
+  // alvo, com allowed=true explícito (default false negaria tudo).
+  const insert = sql.match(
+    /insert into public\.role_permissions \(([^)]+)\) values([\s\S]*?)on conflict/);
+  assert.ok(insert, "seed de role_permissions não encontrado");
+  const targetColumns = insert[1].split(",").map((c) => c.trim());
+  assert.deepEqual(targetColumns, ["role", "module", "action", "allowed"]);
+  const tuples = [...insert[2].matchAll(/\(([^()]*)\)/g)]
+    .map((match) => match[1].split(",").map((v) => v.trim()));
+  assert.equal(tuples.length, allowed.length,
+    "seed e matriz do domínio divergem em quantidade");
+  const seen = new Set();
+  for (const tuple of tuples) {
+    assert.equal(tuple.length, targetColumns.length,
+      `tupla (${tuple.join(",")}) sem valor para cada coluna alvo`);
+    assert.equal(tuple[3], "true",
+      `tupla (${tuple.join(",")}) sem allowed=true explícito`);
+    const key = tuple.slice(0, 3).join(".");
+    assert.ok(!seen.has(key), `tupla duplicada no seed: ${key}`);
+    seen.add(key);
   }
   assert.match(sql, /create or replace function public\.has_permission/);
   assert.match(sql, /current_role\(\) = 'admin_master' then true/);
