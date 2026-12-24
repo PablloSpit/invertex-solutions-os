@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import {
-  BRAZIL_MAP_VIEWBOX, BRAZIL_OUTLINE_PATH, BRAZIL_PLACES, projectBrazil,
+  BRAZIL_MAP_VIEWBOX, BRAZIL_STATE_SHAPES, projectBrazil,
 } from "@/lib/domain/brazil-map";
 import {
   LEAD_LIST_MIN_SCORE, LEAD_LIST_QUALITY_FILTERS, filterRankedByMinScore,
@@ -195,17 +195,33 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
             </div>
           </div>
 
-          <figure className="lead-list-map" aria-label="Mapa do Brasil">
-            <svg viewBox={BRAZIL_MAP_VIEWBOX} role="img"
-              aria-label={place ? `Mapa do Brasil com ${place.city}/${place.uf} marcado` : "Mapa do Brasil"}>
-              <path d={BRAZIL_OUTLINE_PATH} className="lead-list-map-shape" />
-              {BRAZIL_PLACES.slice(0, 27).map((capital) => {
-                const point = projectBrazil(capital.lat, capital.lng);
-                return (
-                  <circle key={capital.uf} cx={point.x} cy={point.y} r="2.4"
-                    className="lead-list-map-capital" />
-                );
-              })}
+          <figure className="lead-list-map" aria-label="Mapa do Brasil por estados">
+            <svg viewBox={BRAZIL_MAP_VIEWBOX} role="group"
+              aria-label={`Mapa do Brasil por estados. ${state} selecionado.`}>
+              {BRAZIL_STATE_SHAPES.map((shape) => (
+                <g key={shape.uf}>
+                  <path
+                    d={shape.path}
+                    className={`lead-list-state${state === shape.uf ? " is-selected" : ""}`}
+                    role="button" tabIndex={0}
+                    aria-label={`Selecionar ${shape.name} (${shape.uf})`}
+                    aria-pressed={state === shape.uf}
+                    onClick={() => setState(shape.uf)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault(); setState(shape.uf);
+                      }
+                    }}
+                  >
+                    <title>{shape.name} ({shape.uf})</title>
+                  </path>
+                  <text x={shape.labelX} y={shape.labelY} textAnchor="middle"
+                    className={`lead-list-state-label${state === shape.uf ? " is-selected" : ""}`}
+                    aria-hidden="true">
+                    {shape.uf}
+                  </text>
+                </g>
+              ))}
               {pin && place && (
                 <g className="lead-list-map-pin">
                   <circle cx={pin.x} cy={pin.y} r="13" />
@@ -217,11 +233,8 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
               )}
             </svg>
             <figcaption>
-              {place
-                ? `${place.city}/${place.uf} marcado no mapa.`
-                : city.trim()
-                  ? "Cidade aceita; o ponto entra quando ela estiver na tabela do mapa."
-                  : "Digite a cidade para ver o ponto no mapa."}
+              Toque num estado para selecionar. Agora: <strong>{state}</strong>
+              {place ? ` · ${place.city}/${place.uf} marcado.` : "."}
             </figcaption>
           </figure>
         </div>
