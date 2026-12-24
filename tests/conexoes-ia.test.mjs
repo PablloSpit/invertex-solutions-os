@@ -51,6 +51,8 @@ test("MCP: ferramentas equivalentes à ponte, com escopo por ferramenta", () => 
   assert.match(route, /tools\/list/);
   // Sem chave válida o MCP responde o status da autenticação (401).
   assert.match(route, /status: auth\.status/);
+  // O proxy de sessão não pode barrar o MCP (auth é a chave Bearer).
+  assert.match(read("src/proxy.ts"), /"\/api\/mcp"/);
 });
 
 test("manifesto e OpenAPI públicos, sem segredo", () => {
