@@ -1,0 +1,445 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  GENERATION_MODE_LABELS, GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH,
+  type GenerationMode, type GenerationStatus,
+} from "@/lib/domain/studio-generation";
+import { whatsappMessageLink } from "@/lib/domain/messages";
+import { Accordion, StatusBadge } from "./shared";
+
+interface Generation {
+  id: string; lead_id: string | null; client_id: string | null;
+  mode: GenerationMode; origin: string; status: GenerationStatus;
+  business_name: string; niche: string | null; city: string | null;
+  slug: string; current_version: number; feedback: string | null;
+  error_message: string | null; created_at: string;
+}
+interface Candidate {
+  id: string; company_name: string; niche?: string | null;
+  city?: string | null; state?: string | null; status?: string;
+  phone?: string | null; source?: string | null;
+}
+interface Detail {
+  generation: Generation; html: string | null;
+  previewUrl: string; message: string | null;
+  versions: { version: number; status: string; provider: string | null }[];
+}
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+  });
+  const data = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok && !(data as { created?: unknown[] }).created) {
+    throw new Error(data.error ?? "Falha na operação.");
+  }
+  return data;
+}
+
+/**
+ * Geração de sites em massa dentro do Studio: selecionar até 10 comércios
+ * (lote aprovado/Frios ou busca nova nicho+cidade), a IA conectada gera
+ * pela ponte, Pabllo aprova o preview e só então a mensagem sai pronta
+ * com o link — envio manual pelo canal de origem.
+ */
+export function StudioGeneration() {
+  const [generations, setGenerations] = useState<Generation[]>([]);
+  const [demoCandidates, setDemoCandidates] = useState<Candidate[]>([]);
+  const [finalClients, setFinalClients] = useState<Candidate[]>([]);
+  const [closedLeads, setClosedLeads] = useState<Candidate[]>([]);
+  const [mode, setMode] = useState<GenerationMode>("demonstrativo");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [niche, setNiche] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [showMessage, setShowMessage] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api<{
+        generations: Generation[];
+        candidates: {
+          demonstrativo: Candidate[];
+          final: { clients: Candidate[]; closedLeads: Candidate[] };
+        };
+      }>("/api/studio/generations");
+      setGenerations(data.generations);
+      setDemoCandidates(data.candidates.demonstrativo);
+      setFinalClients(data.candidates.final.clients);
+      setClosedLeads(data.candidates.final.closedLeads);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao carregar gerações.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const candidates = useMemo(
+    () => mode === "demonstrativo"
+      ? demoCandidates.map((c) => ({ ...c, kind: "lead" as const }))
+      : [
+          ...finalClients.map((c) => ({ ...c, kind: "client" as const })),
+          ...closedLeads.map((c) => ({ ...c, kind: "lead" as const })),
+        ],
+    [mode, demoCandidates, finalClients, closedLeads]);
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < MAX_GENERATION_BATCH) next.add(id);
+      else setError(`Máximo de ${MAX_GENERATION_BATCH} comércios por vez.`);
+      return next;
+    });
+  }
+
+  async function generate() {
+    const chosen = candidates.filter((c) => selected.has(c.id));
+    if (!chosen.length) { setError("Selecione ao menos um comércio."); return; }
+    setBusy("generate"); setError(null); setNotice(null);
+    try {
+      const data = await api<{
+        created: Generation[];
+        failures: { companyName: string; error: string }[];
+      }>("/api/studio/generations", {
+        method: "POST",
+        body: JSON.stringify({
+          mode,
+          leadIds: chosen.filter((c) => c.kind === "lead").map((c) => c.id),
+          clientIds: chosen.filter((c) => c.kind === "client").map((c) => c.id),
+        }),
+      });
+      setSelected(new Set());
+      setNotice(`${data.created.length} site(s) na fila da sua IA. `
+        + "Quando ficarem prontos, aprove o preview aqui antes de qualquer mensagem.");
+      if (data.failures.length) {
+        setError(data.failures.map((f) => `${f.companyName}: ${f.error}`).join(" · "));
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao enfileirar.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function search() {
+    if (!niche.trim() || !city.trim()) {
+      setError("Informe nicho e cidade para buscar comércios sem site.");
+      return;
+    }
+    setBusy("search"); setError(null); setNotice(null);
+    try {
+      const data = await api<{ note: string }>("/api/studio/search", {
+        method: "POST",
+        body: JSON.stringify({
+          niche: niche.trim(), city: city.trim(),
+          state: state.trim() || undefined, quantity: MAX_GENERATION_BATCH,
+        }),
+      });
+      setNotice(data.note);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na busca.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function openDetail(generation: Generation) {
+    setBusy(generation.id); setError(null); setShowMessage(false);
+    try {
+      const data = await api<Detail>(`/api/studio/generations/${generation.id}`);
+      setDetail(data);
+      setFeedback(data.generation.feedback ?? "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao abrir o preview.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function act(action: "aprovar" | "rejeitar" | "regenerar" | "cancelar") {
+    if (!detail) return;
+    setBusy(action); setError(null); setNotice(null);
+    try {
+      await api(`/api/studio/generations/${detail.generation.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action, feedback: feedback.trim() || undefined }),
+      });
+      setNotice(action === "aprovar"
+        ? "Preview aprovado e publicado no endereço único. Use \"Ver mensagem\" para copiar a mensagem com o link."
+        : action === "rejeitar"
+          ? "Rejeitado. Ajuste o feedback e clique em regenerar quando quiser."
+          : action === "regenerar"
+            ? "Regeneração na fila da sua IA."
+            : "Geração cancelada.");
+      await load();
+      await openDetail(detail.generation);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na ação.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const detailPhone = useMemo(() => {
+    if (!detail) return null;
+    const lead = [...demoCandidates, ...closedLeads]
+      .find((c) => c.id === detail.generation.lead_id);
+    const client = finalClients.find((c) => c.id === detail.generation.client_id);
+    return lead?.phone ?? client?.phone ?? null;
+  }, [detail, demoCandidates, closedLeads, finalClients]);
+
+  return (
+    <section aria-labelledby="studio-geracao">
+      <div className="list-toolbar">
+        <h2 id="studio-geracao">Gerar sites em massa</h2>
+        <span className="list-count">{generations.length} geração(ões)</span>
+      </div>
+      <p className="note">
+        Selecione até {MAX_GENERATION_BATCH} comércios, a IA conectada cria cada
+        site e você aprova o preview antes de qualquer mensagem. Preview
+        aprovado fica em um endereço só, com o nome do comércio no link.
+      </p>
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
+
+      <div className="tabs" role="tablist" aria-label="Modo de geração">
+        {(Object.keys(GENERATION_MODE_LABELS) as GenerationMode[]).map((item) => (
+          <button key={item} type="button" role="tab"
+            aria-selected={mode === item}
+            className={`tab${mode === item ? " active" : ""}`}
+            onClick={() => { setMode(item); setSelected(new Set()); }}>
+            {GENERATION_MODE_LABELS[item]}
+          </button>
+        ))}
+      </div>
+
+      {mode === "demonstrativo" && (
+        <Accordion title="Buscar comércios sem site (nicho + cidade)"
+          hint="Até 10 por busca; voltam aguardando aprovação manual.">
+          <div className="form-grid">
+            <label className="field">Nicho
+              <input value={niche} onChange={(e) => setNiche(e.target.value)}
+                placeholder="Ex.: assistência técnica" /></label>
+            <label className="field">Cidade
+              <input value={city} onChange={(e) => setCity(e.target.value)}
+                placeholder="Ex.: São José dos Campos" /></label>
+            <label className="field">Estado (opcional)
+              <input value={state} onChange={(e) => setState(e.target.value)}
+                placeholder="SP" maxLength={2} /></label>
+          </div>
+          <button type="button" className="btn btn-secondary"
+            disabled={busy === "search"} onClick={() => void search()}>
+            {busy === "search" ? "Enfileirando…" : "Buscar até 10 sem site"}
+          </button>
+        </Accordion>
+      )}
+
+      <h3>
+        {mode === "demonstrativo"
+          ? "Lote aprovado / Frios sem site"
+          : "Clientes fechados"}
+        {` (${candidates.length})`}
+      </h3>
+      {loading ? (
+        <p className="loading-note" role="status">Carregando comércios reais…</p>
+      ) : candidates.length === 0 ? (
+        <p className="note">
+          {mode === "demonstrativo"
+            ? "Nenhum comércio elegível agora. Aprove um lote no Buscar ou busque nicho + cidade acima."
+            : "Nenhum cliente fechado ainda. O modo final libera com contrato/cliente cadastrado."}
+        </p>
+      ) : (
+        <>
+          <ul className="rows">
+            {candidates.slice(0, 100).map((candidate) => (
+              <li key={`${candidate.kind}-${candidate.id}`} className="row">
+                <label>
+                  <input type="checkbox"
+                    checked={selected.has(candidate.id)}
+                    onChange={() => toggle(candidate.id)} />{" "}
+                  <strong>{candidate.company_name}</strong>
+                  <small>
+                    {candidate.niche ? ` · ${candidate.niche}` : ""}
+                    {candidate.city ? ` · ${candidate.city}` : ""}
+                    {candidate.state ? `/${candidate.state}` : ""}
+                    {candidate.status ? ` · ${candidate.status}` : ""}
+                  </small>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="actions">
+            <button type="button" className="btn btn-primary"
+              disabled={busy === "generate" || selected.size === 0}
+              onClick={() => void generate()}>
+              {busy === "generate"
+                ? "Enfileirando…"
+                : `Gerar ${selected.size || ""} site(s) com a IA`.trim()}
+            </button>
+            <span className="note">{selected.size}/{MAX_GENERATION_BATCH} selecionado(s)</span>
+          </div>
+        </>
+      )}
+
+      <h3>Fila e previews</h3>
+      {generations.length === 0 ? (
+        <p className="note">Nenhuma geração ainda.</p>
+      ) : (
+        <ul className="rows">
+          {generations.map((generation) => (
+            <li key={generation.id} className="row">
+              <span>
+                <strong>{generation.business_name}</strong>
+                <small>
+                  {` · ${GENERATION_MODE_LABELS[generation.mode]}`}
+                  {generation.city ? ` · ${generation.city}` : ""}
+                  {generation.current_version > 0
+                    ? ` · versão ${generation.current_version}` : ""}
+                  {generation.error_message ? ` · ${generation.error_message}` : ""}
+                </small>
+              </span>
+              <StatusBadge status={generation.status} />
+              <span className="note">{GENERATION_STATUS_LABELS[generation.status]}</span>
+              <button type="button" className="btn btn-ghost btn-sm"
+                disabled={busy === generation.id}
+                onClick={() => void openDetail(generation)}>
+                {generation.status === "aprovado_publicado"
+                  ? "Ver mensagem / preview" : "Abrir preview"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="actions">
+        <button type="button" className="btn btn-ghost btn-sm"
+          onClick={() => void load()}>Atualizar fila</button>
+      </div>
+
+      {detail && (
+        <section className="card" aria-label="Preview do site gerado">
+          <div className="card-head">
+            <h3>{detail.generation.business_name}</h3>
+            <StatusBadge status={detail.generation.status} />
+          </div>
+          <p className="note">
+            {GENERATION_STATUS_LABELS[detail.generation.status]}
+            {detail.generation.current_version > 0
+              ? ` · versão ${detail.generation.current_version}` : ""}
+            {detail.generation.status === "aprovado_publicado"
+              ? ` · ${detail.previewUrl}` : " · ainda não publicado"}
+          </p>
+          {detail.html ? (
+            <iframe title={`Preview de ${detail.generation.business_name}`}
+              srcDoc={detail.html} sandbox="allow-scripts"
+              style={{
+                width: "100%", height: 560, border: "1px solid var(--border)",
+                borderRadius: 16, background: "#fff",
+              }} />
+          ) : (
+            <p className="note">
+              {detail.generation.status === "bloqueado_apagado"
+                ? "Preview apagado automaticamente: o comércio bloqueou na 3ª recusa."
+                : "A IA ainda não devolveu este site. Ele aparece aqui para aprovação."}
+            </p>
+          )}
+          {detail.generation.status === "aguardando_aprovacao" && (
+            <>
+              <label className="field">Feedback se rejeitar (opcional)
+                <textarea value={feedback}
+                  onChange={(e) => setFeedback(e.target.value)} rows={3}
+                  placeholder="Ex.: hero mais limpo, menos texto, cor mais escura…" />
+              </label>
+              <div className="actions">
+                <button type="button" className="btn btn-primary"
+                  disabled={busy !== null} onClick={() => void act("aprovar")}>
+                  Aprovar e publicar preview
+                </button>
+                <button type="button" className="btn btn-secondary"
+                  disabled={busy !== null} onClick={() => void act("rejeitar")}>
+                  Rejeitar
+                </button>
+              </div>
+            </>
+          )}
+          {["rejeitado", "falhou", "aprovado_publicado"].includes(detail.generation.status) && (
+            <>
+              <label className="field">Ajuste para regenerar (opcional)
+                <textarea value={feedback}
+                  onChange={(e) => setFeedback(e.target.value)} rows={3} />
+              </label>
+              <div className="actions">
+                <button type="button" className="btn btn-secondary"
+                  disabled={busy !== null} onClick={() => void act("regenerar")}>
+                  Regenerar com a IA
+                </button>
+              </div>
+            </>
+          )}
+          {["na_fila", "gerando"].includes(detail.generation.status) && (
+            <div className="actions">
+              <button type="button" className="btn btn-ghost"
+                disabled={busy !== null} onClick={() => void act("cancelar")}>
+                Cancelar geração
+              </button>
+            </div>
+          )}
+          {detail.generation.status === "aprovado_publicado" && detail.message && (
+            <>
+              <div className="actions">
+                <button type="button" className="btn btn-primary"
+                  onClick={() => setShowMessage((v) => !v)}>
+                  Ver mensagem
+                </button>
+                <a className="btn btn-ghost" href={detail.previewUrl}
+                  target="_blank" rel="noreferrer">Abrir preview publicado</a>
+              </div>
+              {showMessage && (
+                <>
+                  <label className="field">Mensagem personalizada (envio manual)
+                    <textarea readOnly rows={7} value={detail.message} />
+                  </label>
+                  <div className="actions">
+                    <button type="button" className="btn btn-secondary"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(detail.message ?? "");
+                        setNotice("Mensagem copiada. Envie manualmente pelo canal de origem.");
+                      }}>
+                      Copiar mensagem
+                    </button>
+                    {whatsappMessageLink(detailPhone, detail.message) && (
+                      <a className="btn btn-ghost"
+                        href={whatsappMessageLink(detailPhone, detail.message) ?? "#"}
+                        target="_blank" rel="noreferrer">
+                        Abrir WhatsApp com a mensagem
+                      </a>
+                    )}
+                  </div>
+                  <p className="note">
+                    Nada é enviado automaticamente. Confira e envie você,
+                    pelo canal de origem, em horário comercial.
+                  </p>
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+    </section>
+  );
+}

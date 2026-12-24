@@ -62,5 +62,14 @@ export async function POST(
       { ok: false, error: "Tarefa já foi assumida." }, { status: 409 },
     );
   }
-  return NextResponse.json({ ok: true, task: publicTask(data as unknown as AgentTaskRow) });
+  // Geração de site assumida: Studio mostra "Gerando" na hora.
+  const claimed = data as unknown as AgentTaskRow;
+  if (claimed.task_type === "site_generation"
+    && typeof claimed.filters?.generation_id === "string") {
+    await auth.client.from("studio_site_generations")
+      .update({ status: "gerando" })
+      .eq("id", claimed.filters.generation_id)
+      .eq("status", "na_fila");
+  }
+  return NextResponse.json({ ok: true, task: publicTask(claimed) });
 }

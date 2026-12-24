@@ -7,6 +7,7 @@ import { PROJECT_STATUS_LABELS, CONTRACT_STATUS_LABELS } from "@/lib/domain/modu
 import { createStudioData, type StudioHomeData } from "@/lib/data/studio";
 import { Accordion, brl, StatusBadge, useModuleLoad } from "./shared";
 import { StudioReferences } from "./StudioReferences";
+import { StudioGeneration } from "./StudioGeneration";
 
 const EMPTY: StudioHomeData = {
   leads: [], clients: [], contracts: [], payments: [], projects: [], references: [],
@@ -87,8 +88,8 @@ export function StudioModule() {
       <header className="page-head">
         <p className="eyebrow">Clientes, projetos, referências e domínios</p>
         <h1>Studio</h1>
-        <p className="lead">Clientes e projetos. Geração: Gerar texto Markdown.</p>
-        <span className="phase-badge">Não existe botão de gerar projeto/site automaticamente</span>
+        <p className="lead">Clientes, projetos e geração de sites em massa com a IA conectada.</p>
+        <span className="phase-badge">Preview só publica depois da sua aprovação</span>
       </header>
 
       <StudioState {...state} />
@@ -96,6 +97,8 @@ export function StudioModule() {
 
       {!state.loading && state.configured && !state.error && (
         <>
+          <StudioGeneration />
+
           <section aria-labelledby="studio-clientes">
             <div className="list-toolbar">
               <h2 id="studio-clientes">Clientes interligados</h2>

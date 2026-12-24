@@ -6,7 +6,7 @@ export function agentManifest(origin: string) {
   return {
     name: "InVertex Solutions — Ponte de Agentes",
     description:
-      "Fila de buscas por pessoa para Muse, Codex, Claude Code e outras IAs. Leads devolvidos aguardam aprovação manual do dono.",
+      "Fila por pessoa para Muse, Codex, Claude Code e outras IAs: buscas (leads aguardam aprovação manual) e geração de sites do Studio (preview aguardando aprovação do dono).",
     auth: {
       type: "bearer",
       header: "Authorization: Bearer <chave de agente>",
@@ -90,6 +90,27 @@ export function agentOpenApi(origin: string) {
             },
           },
           responses: { "200": json("Inseridos/descartados") },
+        },
+      },
+      "/api/agent/tasks/{id}/site": {
+        post: {
+          summary: "Devolver site gerado (HTML autocontido) da tarefa site_generation assumida",
+          security: bearer, parameters: [taskId],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object", required: ["html"],
+                  properties: {
+                    html: { type: "string" },
+                    summary: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "200": json("Geração aguardando aprovação") },
         },
       },
       "/api/agent/tasks/{id}/complete": {

@@ -88,6 +88,7 @@ const ENTITY_MODULE: Record<string, string> = {
   automation_engine_rules: "automacoes", job_queue: "automacoes",
   diagnostic_settings: "diagnostico", digital_diagnostics: "diagnostico",
   settings: "configuracoes", notifications: "notificacoes",
+  studio_site_generations: "studio", studio_site_versions: "studio",
 };
 
 export function moduleForEntity(entity: string | null | undefined): string {
@@ -134,6 +135,8 @@ export const ACTIVITY_ENTITY_LABELS: Record<string, string> = {
   feature_flags: "Chave de funcionalidade",
   diagnostic_settings: "Configurações do diagnóstico",
   digital_diagnostics: "Diagnóstico Digital",
+  studio_site_generations: "Geração de site do Studio",
+  studio_site_versions: "Versão de site do Studio",
 };
 
 export function activityEntityLabel(entity: string | null | undefined): string {
@@ -320,6 +323,49 @@ export const ACTIVITY_DETAIL_LABELS: Record<string, string> = {
   nome: "Nome", usado: "Usado", contratado: "Contratado",
   entity: "Registro", table: "Registro", entity_type: "Registro",
   entity_id: "Identificador", id: "Identificador",
+  // Chaves gravadas em inglês por integrações/logs antigos.
+  transactions: "Transações", transaction: "Transação",
+  customer_name: "Nome do cliente", customer: "Cliente",
+  source: "Origem", search_task_id: "Identificador da tarefa de busca",
+  batch_id: "Identificador do lote", lead_id: "Identificador do lead",
+  client_id: "Identificador do cliente", contract_id: "Identificador do contrato",
+  project_id: "Identificador do projeto", status: "Estado",
+  from_status: "Estado anterior", to_status: "Novo estado",
+  attempts: "Tentativas", refusal_count: "Recusas",
+  amount: "Valor", total: "Total", price: "Preço", quantity: "Quantidade",
+  name: "Nome", email: "E-mail", phone: "Telefone", city: "Cidade",
+  state: "Estado", country: "País", niche: "Nicho", channel: "Canal",
+  reason: "Motivo", method: "Método", title: "Título", result: "Resultado",
+  count: "Quantidade", created_at: "Criado em", updated_at: "Atualizado em",
+  approved_by: "Aprovado por", requested_by: "Pedido por",
+  claimed_by: "Assumido por", provider: "Provedor", mode: "Modo",
+  slug: "Endereço do preview", version: "Versão",
+  generation_id: "Identificador da geração",
+  studio_site_generations: "Geração de site do Studio",
+  studio_site_versions: "Versão de site do Studio",
+};
+
+/** Valores internos conhecidos exibidos em português. */
+export const ACTIVITY_VALUE_LABELS: Record<string, string> = {
+  threads: "Threads", instagram: "Instagram", facebook: "Facebook",
+  google_maps: "Google Maps", google: "Google", manual: "Manual",
+  planilha: "Planilha", queued: "Na fila", claimed: "Assumida",
+  running: "Executando", done: "Concluída", partial: "Parcial",
+  error: "Erro", cancelled: "Cancelada", pending: "Pendente",
+  approved: "Aprovado", rejected: "Rejeitado", active: "Ativo",
+  inactive: "Inativo", archived: "Arquivado", demonstrativo: "Demonstrativo",
+  final: "Final", na_fila: "Na fila", gerando: "Gerando",
+  aguardando_aprovacao: "Aguardando aprovação",
+  aprovado_publicado: "Aprovado e publicado", rejeitado: "Rejeitado",
+  bloqueado_apagado: "Bloqueado — preview apagado", falhou: "Falhou",
+  cancelado: "Cancelado", frio: "Frio", morno: "Morno", quente: "Quente",
+  enviado: "Mensagem enviada", respondeu: "Respondeu",
+  interessado: "Interessado", em_negociacao: "Em negociação",
+  fechado: "Fechado", sem_interesse: "Sem interesse",
+  bloqueado: "Bloqueado", nunca_abordar: "Nunca abordar",
+  arquivado: "Arquivado", nao_conectado: "Não conectado",
+  conectado: "Conectado", sincronizando: "Sincronizando",
+  reconexao_necessaria: "Precisa reconectar",
 };
 
 function friendlyDetailValue(value: unknown): string {
@@ -332,8 +378,9 @@ function friendlyDetailValue(value: unknown): string {
       .join("; ");
   }
   const text = String(value);
-  // Nome cru de tabela vira rótulo amigável quando conhecido.
-  return ACTIVITY_ENTITY_LABELS[text] ?? text.replace(/_/g, " ");
+  // Nome cru de tabela/valor interno vira rótulo amigável quando conhecido.
+  return ACTIVITY_ENTITY_LABELS[text] ?? ACTIVITY_VALUE_LABELS[text]
+    ?? text.replace(/_/g, " ");
 }
 
 /** Detalhe da auditoria legível: "Motivo: x · Estado: y", sem JSON cru. */
