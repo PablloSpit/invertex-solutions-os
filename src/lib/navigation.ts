@@ -31,7 +31,12 @@ export type NavIcon =
   | "automacoes"
   | "intelligence"
   | "marketing"
-  | "conhecimento";
+  | "conhecimento"
+  | "portal-clientes"
+  | "documentos"
+  | "nfc-qr"
+  | "reviews"
+  | "sites-dominios";
 
 export type NavItem = {
   href: string; label: string; icon: NavIcon; hint: string; group: string;
@@ -66,6 +71,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação", module: "studio" },
   { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação", module: "projetos" },
   { href: "/comercio-fideliza", label: "Comércio Fideliza", icon: "comercio-fideliza", hint: "Fidelidade digital", group: "Produtos", module: "fideliza", badge: "Teste" },
+  { href: "/portal-clientes", label: "Portal do Cliente", icon: "portal-clientes", hint: "Acessos e liberações", group: "Produtos", module: "portal" },
+  { href: "/documentos", label: "Documentos e Cofre", icon: "documentos", hint: "Arquivos e acessos", group: "Produtos", module: "documentos" },
+  { href: "/nfc-qr", label: "NFC e QR Dinâmico", icon: "nfc-qr", hint: "Placas e destinos", group: "Produtos", module: "produtos" },
+  { href: "/reviews", label: "Reviews Google", icon: "reviews", hint: "Avaliações autorizadas", group: "Produtos", module: "produtos" },
+  { href: "/sites-dominios", label: "Sites e Domínios", icon: "sites-dominios", hint: "Monitoramento e vencimento", group: "Produtos", module: "produtos" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão", module: "financeiro" },
   { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão", module: "estoque" },
   { href: "/radar", label: "Radar", icon: "radar", hint: "Oportunidades explicáveis", group: "Inteligência", module: "radar" },

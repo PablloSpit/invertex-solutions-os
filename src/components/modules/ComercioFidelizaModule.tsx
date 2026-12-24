@@ -1211,7 +1211,7 @@ export function ComercioFidelizaModule() {
                   <article className="card">
                     <h2>Apple Wallet</h2>
                     <p>
-                      <span className="badge badge-neutral">Em breve / Não configurado</span>
+                      <span className="badge badge-warn">Pendente de configuração</span>
                     </p>
                     <ul>
                       <li>Apple Developer Program</li>
@@ -1220,7 +1220,7 @@ export function ComercioFidelizaModule() {
                       <li>Chave de atualização</li>
                     </ul>
                     <p className="note">
-                      Estrutura pronta no código; nenhum cartão Apple é emitido nesta fase.
+                      Inativo: exige conta Apple Developer dos sócios, Pass Type ID, certificado de assinatura e teste ponta a ponta. Nenhum cartão Apple é emitido.
                     </p>
                   </article>
                 </section>

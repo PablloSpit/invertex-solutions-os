@@ -15,7 +15,10 @@ function GoogleG() {
   );
 }
 
-export function LoginForm({ next, hasError }: { next: string; hasError: boolean }) {
+export function LoginForm({ next, hasError, variant = "interno" }: {
+  next: string; hasError: boolean; variant?: "interno" | "portal";
+}) {
+  const portal = variant === "portal";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const [message, setMessage] = useState<string | null>(
@@ -79,13 +82,13 @@ export function LoginForm({ next, hasError }: { next: string; hasError: boolean 
       <section className="login-brand" aria-hidden="true">
         <Logo />
         <div className="brand-line" />
-        <p className="brand-title">Prospecção, Studio, financeiro e estoque em um só sistema.</p>
-        <p className="brand-sub">Dashboard primeiro. Buscar em segundo. Aprovação sempre manual.</p>
+        <p className="brand-title">{portal ? "Seus projetos, entregas, documentos e chamados em um só lugar." : "Prospecção, Studio, financeiro e estoque em um só sistema."}</p>
+        <p className="brand-sub">{portal ? "Acesso somente por convite da InVertex Solutions." : "Dashboard primeiro. Buscar em segundo. Aprovação sempre manual."}</p>
       </section>
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-logo-mobile"><Logo /></div>
-        <h1 id="login-title">Entrar</h1>
-        <p className="login-sub">Acesso restrito a usuários convidados.</p>
+        <h1 id="login-title">{portal ? "Portal do Cliente" : "Entrar"}</h1>
+        <p className="login-sub">{portal ? "Entre com o e-mail que recebeu o convite." : "Acesso restrito a usuários convidados."}</p>
 
         {!isSupabaseConfigured && (
           <div className="alert alert-warn" role="status">
@@ -125,8 +128,9 @@ export function LoginForm({ next, hasError }: { next: string; hasError: boolean 
         )}
 
         <p className="login-note">
-          Não há cadastro público. Uma conta Google ou e-mail desconhecido não ganha
-          acesso automaticamente: é preciso convite de um ADM Master.
+          {portal
+            ? "Não há cadastro público. O portal mostra somente os dados da sua empresa liberados pela InVertex Solutions."
+            : "Não há cadastro público. Uma conta Google ou e-mail desconhecido não ganha acesso automaticamente: é preciso convite de um ADM Master."}
         </p>
       </section>
     </main>

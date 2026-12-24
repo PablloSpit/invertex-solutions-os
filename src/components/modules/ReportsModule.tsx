@@ -5,8 +5,8 @@ import {
   type ReportPayload, type ReportSection,
 } from "@/lib/domain/reports";
 import {
-  Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
-  LoadingState, PageHeader, Select, StatCard, TextInput,
+  Button, DataTable, DateInputBR, EmptyState, ErrorState, Field, FilterBar,
+  LoadingState, PageHeader, Select, StatCard,
 } from "@/components/ui";
 
 /**
@@ -182,7 +182,7 @@ export function ReportsModule() {
           </>
         )} />
 
-      <FilterBar>
+      <div className="reports-filters"><FilterBar>
         <Field label="Período">
           <Select value={preset} aria-label="Período"
             onChange={(event) => applyPreset(event.target.value as Preset)}>
@@ -192,13 +192,13 @@ export function ReportsModule() {
             <option value="custom">Personalizado</option>
           </Select>
         </Field>
-        <Field label="De">
-          <TextInput type="date" value={from} max={to}
-            onChange={(event) => { setPreset("custom"); setFrom(event.target.value); }} />
+        <Field label="De (dd/mm/aaaa)">
+          <DateInputBR value={from} aria-label="Data inicial em dia, mês e ano"
+            onValueChange={(iso) => { if (iso) { setPreset("custom"); setFrom(iso); } }} />
         </Field>
-        <Field label="Até">
-          <TextInput type="date" value={to} min={from}
-            onChange={(event) => { setPreset("custom"); setTo(event.target.value); }} />
+        <Field label="Até (dd/mm/aaaa)">
+          <DateInputBR value={to} aria-label="Data final em dia, mês e ano"
+            onValueChange={(iso) => { if (iso) { setPreset("custom"); setTo(iso); } }} />
         </Field>
         <Field label="Cliente">
           <Select value={clientId} aria-label="Cliente"
@@ -229,7 +229,7 @@ export function ReportsModule() {
             ))}
           </Select>
         </Field>
-      </FilterBar>
+      </FilterBar></div>
 
       <p className="note">
         Período de {formatDateBR(from)} a {formatDateBR(to)} (America/Sao_Paulo).

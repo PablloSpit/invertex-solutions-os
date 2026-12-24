@@ -24,6 +24,7 @@ export const PERMISSION_MODULES = [
   "otimizacao_google",
   "espiao_ticket", "checkup", "radar", "relatorios", "automacoes",
   "intelligence", "marketing", "conhecimento",
+  "portal", "documentos", "produtos",
   "usuarios", "configuracoes", "auditoria", "notificacoes",
 ] as const;
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
@@ -51,6 +52,9 @@ export const MODULE_LABELS: Record<PermissionModule, string> = {
   intelligence: "InVertex Intelligence",
   marketing: "Marketing e criativos",
   conhecimento: "Base de conhecimento",
+  portal: "Portal do Cliente",
+  documentos: "Documentos e cofre",
+  produtos: "NFC, QR, Reviews, sites e domínios",
   usuarios: "Usuários e convites",
   configuracoes: "Configurações",
   auditoria: "Auditoria / atividades",
@@ -94,7 +98,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: VCE, tarefas: VCE, atendimento: VCE, studio: VCE, financeiro: V, fideliza: VE, estoque: VCE,
     otimizacao_google: VCE, espiao_ticket: VE, checkup: VCEX, radar: VCEX,
     relatorios: VCEX, automacoes: VCE, intelligence: V, marketing: VCE,
-    conhecimento: VCE, usuarios: V,
+    conhecimento: VCE, portal: VCE, documentos: VCE, produtos: VCE, usuarios: V,
     configuracoes: V, auditoria: V, notificacoes: VE,
   },
   comercial: {
@@ -102,7 +106,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: VCE, tarefas: VCE, atendimento: VE, studio: V, financeiro: NONE, fideliza: V, estoque: V,
     otimizacao_google: VE, espiao_ticket: VE, checkup: VCEX, radar: VCE,
     relatorios: ["view", "export"], automacoes: V, intelligence: V,
-    marketing: VCE, conhecimento: V, usuarios: NONE,
+    marketing: VCE, conhecimento: V, portal: V, documentos: VCE, produtos: VCE, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
   criador_sites: {
@@ -110,7 +114,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: VE, tarefas: VE, atendimento: V, studio: VCE, financeiro: NONE, fideliza: V, estoque: V,
     otimizacao_google: V, espiao_ticket: V, checkup: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: VE,
-    conhecimento: VE, usuarios: NONE,
+    conhecimento: VE, portal: NONE, documentos: VE, produtos: VE, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
   financeiro: {
@@ -118,7 +122,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: V, tarefas: V, atendimento: NONE, studio: NONE, financeiro: VCEX, fideliza: V, estoque: V,
     otimizacao_google: V, espiao_ticket: V, checkup: V, radar: NONE,
     relatorios: VCEX, automacoes: V, intelligence: V, marketing: NONE,
-    conhecimento: V, usuarios: NONE,
+    conhecimento: V, portal: NONE, documentos: V, produtos: V, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
   estoque: {
@@ -127,7 +131,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     estoque: VCEX, propostas: NONE, tarefas: V, atendimento: NONE,
     otimizacao_google: NONE, espiao_ticket: V, checkup: NONE, radar: NONE,
     relatorios: V, automacoes: V, intelligence: NONE, marketing: NONE,
-    conhecimento: V,
+    conhecimento: V, portal: NONE, documentos: NONE, produtos: VCE,
     usuarios: NONE, configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
   atendimento: {
@@ -135,7 +139,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: V, tarefas: VCE, atendimento: VCEX, studio: NONE, financeiro: NONE, fideliza: VE, estoque: V,
     otimizacao_google: V, espiao_ticket: V, checkup: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: V,
-    conhecimento: VE, usuarios: NONE,
+    conhecimento: VE, portal: VE, documentos: VE, produtos: V, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
   somente_leitura: {
@@ -143,7 +147,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     projetos: V, tarefas: V, atendimento: V, studio: V, financeiro: NONE, fideliza: V, estoque: V,
     otimizacao_google: V, espiao_ticket: V, checkup: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: V,
-    conhecimento: V, usuarios: NONE,
+    conhecimento: V, portal: NONE, documentos: V, produtos: V, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
   },
 };

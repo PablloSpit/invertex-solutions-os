@@ -321,7 +321,131 @@ simular cada automação antes de ligar (nascem desligadas).
    desligadas não executam nada sozinhas); dado só pela exportação
    manual prévia.
 
-## Fases 4–5
+## Fase 4 — Portal e Produtos (24/12/2026)
 
-Plano, escopo, migrations previstas e critérios de aceite na seção 9 da
-auditoria. Cada fase entra aqui ao ser entregue, uma por vez.
+**Backup antes da migration (obrigatório):** exportação manual do banco
+(Supabase Dashboard → Database → Backups/Export, ou `pg_dump` com a
+connection string do projeto), guardada fora do GitHub, antes de aplicar
+a migration 036. Plano Free segue sem backup automático restaurável
+verificável; decisão dos sócios continua pendente. Ordem de publicação:
+exportação → aplicar migration 036 no SQL Editor em blocos pequenos
+conferidos literalmente → merge do PR da Fase 4 → deploy Vercel Ready →
+conferência ao vivo → configurar cofre/Reviews somente quando os sócios
+decidirem as credenciais.
+
+1. **Implementado:** Portal do Cliente isolado (`/portal`, login próprio
+   em `/portal/login`, administração em `/portal-clientes`): convite por
+   e-mail com token de uso único e expiração de 7 dias (hash SHA-256 em
+   tabela sem policy para o cliente), revogar/suspender/reativar, usuário
+   externo vinculado a um único `client_id`, liberação item a item
+   (`portal_visible` nasce fechado) de projetos, entregas, contratos,
+   pagamentos, documentos, domínios e sites; decisão comentada de entrega
+   ligada à Central de Aprovações, chamados com mensagens, dados de
+   contato editáveis nos limites definidos e auditoria de ações; proxy,
+   servidor e RPCs negam área interna e dado de outro cliente mesmo com
+   URL/ID manipulado; Documentos e Cofre (`/documentos`): biblioteca por
+   cliente/projeto/contrato com pastas, categorias, busca, versões
+   imutáveis com SHA-256, permissão específica por documento/pasta,
+   bucket privado `client-documents` (25 MB, tipo/extensão/assinatura
+   conferidos no servidor), download por URL assinada curta com log,
+   compartilhamento temporário com expiração/teto/revogação e registro,
+   retenção/legal hold e exclusão lógica com confirmação reforçada;
+   cofre com metadado separado do segredo cifrado AES-256-GCM no servidor,
+   revelação só para sócio ADM Master com auditoria; NFC/QR dinâmico
+   (`/nfc-qr`, pública `/r/<code>`): placa/cartão/QR por cliente/comércio,
+   destino https editável sem trocar o código físico, ativo/pausado/
+   arquivado, histórico de destino/status, acesso agregado por dia sem
+   IP/identidade e baixa de unidade do Estoque uma única vez ao vincular;
+   Reviews Google (`/reviews`): conexão por OAuth oficial
+   (`business.manage`), sincronização e resposta pela Business Profile
+   Reviews API somente com autorização, `location_id` verificado,
+   rascunho e aprovação humana; Fideliza organizado em Produtos sem
+   quebrar o Google Wallet em produção, fictício rotulado teste e
+   Excluir comércio preservados, Apple Wallet pendente de configuração;
+   Sites e Domínios (`/sites-dominios`): cadastro por
+   cliente/projeto/contrato ligado ao monitoramento da Fase 3
+   (disponibilidade/HTTP/SSL/histórico/verificar agora), vencimento de
+   domínio com alerta configurável e DNS apenas como registro manual
+   identificado; correções visuais da Fase 3: filtros de Relatórios com
+   respiro em grade responsiva, datas dd/mm/aaaa com máscara em
+   Relatórios/documentos/domínios e campos do Check-up alinhados com
+   ajuda consistente.
+2. **Reutilizado:** permissões/componentes/tokens da Fase 1, clientes/
+   propostas/contratos/entregas/aprovações/atendimento da Fase 2,
+   monitoramento de sites da Fase 3, Estoque e baixa existente,
+   Fideliza/Google Wallet em produção intactos (Padaria Teste não
+   excluída, nenhum cartão real emitido em teste, nenhuma chave
+   Codex/Claude gerada). Prospecção manual intacta; planilha CRM
+   divergente aguardando decisão do Pabllo; [DEFINIR] intactos; nome sem
+   "OS", paleta vigente e Atlas limpo preservados.
+3. **Alterados:** migration
+   `202612240036_portal_produtos.sql` (aditiva, transacional, idempotente,
+   sem apagar dados: permissões portal/documentos/produtos, liberação
+   `portal_visible`, usuários/convites/logs do portal, documentos/
+   pastas/versões/permissões/share/logs, cofre, bucket privado e policies
+   de storage, links dinâmicos/histórico/acesso diário, conexões/reviews
+   Google com tokens cifrados fora de policy, colunas de
+   domínios/sites monitorados, RLS/RPCs/auditoria e índices em tabelas
+   preexistentes só com guarda de existência de coluna); proxy/callback
+   de autenticação separados por área; APIs e telas de portal,
+   documentos, NFC/QR, Reviews e sites/domínios; navegação de Produtos;
+   `.env.example` só com nomes de variáveis; docs.
+4. **Integrações/testes:** 332/332 testes (11 novos: isolamento entre
+   dois clientes, área interna negada ao portal, convite
+   expira/revoga/uso único/e-mail, QR troca destino sem trocar código,
+   documento tipo/tamanho/assinatura/share, permissão negada e cofre só
+   sócio, hashes/segredos sem policy, Reviews/domínio/data pt-BR,
+   migration aditiva e cifra do cofre), typecheck, lint, build e
+   check-secrets limpos. Prova em Postgres descartável (PGlite com stubs
+   mínimos de Auth/Storage e extensões pgcrypto/pg_trgm): migrations
+   001–036 executadas em sequência, 036 reaplicada idempotente, convite
+   aceito uma vez e expirado recusado, dashboard de A sem projeto de B
+   nem item oculto, QR resolveu destino novo com mesmo código e 2 acessos
+   agregados, permissão negada recusou criação e bucket nasceu privado.
+   **Pendente de configuração:** cofre sem `VAULT_ENCRYPTION_KEY`;
+   Reviews sem `GOOGLE_BUSINESS_CLIENT_ID`/
+   `GOOGLE_BUSINESS_CLIENT_SECRET`, autorização do dono/gerente e
+   `location_id` verificado; Apple Wallet sem conta Apple Developer,
+   Pass Type ID e certificado; antivírus de upload não configurado
+   (validação real é tipo/tamanho/assinatura, sem varredura simulada);
+   Website Builder visual não simulado.
+5. **Pendências dos sócios:** exportação manual + aplicar migration 036,
+   merge/deploy e conferência ao vivo; decidir/gerar
+   `VAULT_ENCRYPTION_KEY` e guardá-la fora do GitHub; criar credencial
+   OAuth Google e autorizar o primeiro perfil verificado; decidir Apple
+   Developer se quiserem Apple Wallet; decisão de backup; planilha CRM
+   divergente; percentuais/reserva/metas [DEFINIR]; chave do Matheus.
+6. **Riscos:** telas/APIs novas dependem da migration 036 — publicar
+   código antes dela quebra as rotas novas e o proxy consulta o vínculo
+   do portal, por isso a ordem acima é obrigatória. Convite/link de
+   documento é credencial temporária: quem recebe o link dentro do prazo
+   pode usar; revogar em caso de envio errado. NFC passivo já gravado com
+   URL final antiga não muda daqui; precisa estar gravado com `/r/<code>`.
+   Perder `VAULT_ENCRYPTION_KEY` torna segredos do cofre e tokens Google
+   ilegíveis; trocar a chave exige recifrar. Reviews depende de perfil
+   verificado e aprovação/API do Google. Conferência visual logada e
+   teste com cliente real continuam sendo do Pabllo/Matheus.
+7. **Testar manualmente:** convidar cliente de teste, aceitar com mesmo
+   e-mail, tentar reusar/expirar/revogar convite, suspender acesso,
+   liberar/ocultar projeto/entrega/documento/pagamento, tentar abrir
+   `/dashboard` logado no portal, decidir entrega com comentário, abrir
+   chamado e responder; enviar documento válido e inválido, nova versão,
+   baixar, compartilhar com teto/expiração e revogar, permissão
+   específica, retenção/legal hold; cofre sem chave (pendente) e, depois
+   de configurar, guardar/revelar/excluir; criar placa/QR com unidade do
+   estoque, testar `/r/<code>`, trocar destino, pausar/reativar e conferir
+   histórico/acessos; Reviews sem credencial (pendente) e depois OAuth/
+   sync/rascunho/aprovação; cadastrar domínio vencendo e site, verificar
+   agora e histórico; Fideliza abas/Excluir comércio sem excluir a
+   Padaria Teste; Relatórios/Check-up nos tamanhos de celular e desktop.
+8. **Reverter:** fechar o PR sem merge (nada muda). Após merge, revert do
+   commit volta o código e fecha o portal; a migration 036 é aditiva
+   (tabelas/colunas/bucket novos não quebram o código anterior, mas
+   convites/documentos/links criados deixam de ser acessíveis pela tela);
+   dado e arquivos só pela exportação manual prévia. Nunca apagar o
+   bucket com documento real sem exportar os arquivos antes.
+
+## Fase 5
+
+Plano, escopo e critérios de aceite na seção 9 da auditoria. Entra aqui
+ao ser entregue.

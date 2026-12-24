@@ -134,16 +134,16 @@ export function CheckupModule() {
       />
 
       <section className="card">
-        <div className="form-grid">
+        <div className="form-grid checkup-form">
           <Field label="Site ou domínio" hint="Ex.: empresa.com.br (sem https também funciona)">
             <TextInput value={url} onChange={(e) => setUrl(e.target.value)}
               placeholder="empresa.com.br" inputMode="url" />
           </Field>
-          <Field label="Empresa (opcional)">
+          <Field label="Empresa (opcional)" hint="Nome para identificar o diagnóstico">
             <TextInput value={companyName}
               onChange={(e) => setCompanyName(e.target.value)} />
           </Field>
-          <Field label="Cliente (opcional)">
+          <Field label="Cliente (opcional)" hint="Vincula o check-up à carteira">
             <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
               <option value="">Sem vínculo</option>
               {clients.map((client) => (
@@ -151,7 +151,7 @@ export function CheckupModule() {
               ))}
             </Select>
           </Field>
-          <Field label="Lead (opcional)">
+          <Field label="Lead (opcional)" hint="Vincula o check-up à prospecção">
             <Select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
               <option value="">Sem vínculo</option>
               {leads.map((lead) => (

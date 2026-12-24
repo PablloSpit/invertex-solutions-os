@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/server/accessGuard";
+import { DOCUMENT_BUCKET } from "@/lib/domain/products";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Ações do cliente no portal. Toda escrita passa por RPC que deriva o
+ * cliente da sessão; ID manipulado de outro cliente não encontra registro.
+ */
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  if (!supabase) {
+    return NextResponse.json(
+      { ok: false, error: "Supabase não conectado neste ambiente." },
+      { status: 503 });
+  }
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) {
+    return NextResponse.json(
+      { ok: false, error: "Sessão expirada." }, { status: 401 });
+  }
+  const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+  const action = String(body.action ?? "");
+
+  if (action === "decide_deliverable") {
+    const { data, error } = await supabase.rpc("portal_decide_deliverable", {
+      p_deliverable_id: String(body.id ?? ""),
+      p_decision: String(body.decision ?? ""),
+      p_comment: String(body.comment ?? "") || null,
+    });
+    if (error) return NextResponse.json(
+      { ok: false, error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true, deliverable: data });
+  }
+
+  if (action === "create_ticket") {
+    const { data, error } = await supabase.rpc("portal_create_ticket", {
+      p_subject: String(body.subject ?? ""),
+      p_description: String(body.description ?? ""),
+      p_category: String(body.category ?? "suporte"),
+      p_priority: String(body.priority ?? "normal"),
+      p_project_id: body.projectId ? String(body.projectId) : null,
+    });
+    if (error) return NextResponse.json(
+      { ok: false, error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true, ticket: data });
+  }
+
+  if (action === "ticket_message") {
+    const { data, error } = await supabase.rpc("portal_add_ticket_message", {
+      p_ticket_id: String(body.ticketId ?? ""),
+      p_body: String(body.body ?? ""),
+    });
+    if (error) return NextResponse.json(
+      { ok: false, error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true, message: data });
+  }
+
+  if (action === "update_profile") {
+    const { error } = await supabase.rpc("portal_update_client_profile", {
+      p_contact_name: String(body.contactName ?? ""),
+      p_phone: String(body.phone ?? ""),
+      p_address: String(body.address ?? ""),
+      p_city: String(body.city ?? ""),
+      p_state: String(body.state ?? ""),
+    });
+    if (error) return NextResponse.json(
+      { ok: false, error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "download_document") {
+    const documentId = String(body.id ?? "");
+    const { data: allowed, error: accessError } = await supabase.rpc(
+      "document_can_access", { p_document_id: documentId, p_action: "view" });
+    if (accessError || allowed !== true) {
+      return NextResponse.json(
+        { ok: false, error: "Documento não encontrado." }, { status: 404 });
+    }
+    const admin = adminClient();
+    if (!admin) {
+      return NextResponse.json({
+        ok: false,
+        error: "Pendente de configuração: download seguro exige SUPABASE_SERVICE_ROLE_KEY no servidor.",
+      }, { status: 503 });
+    }
+    const { data: doc } = await admin.from("documents")
+      .select("id,title,current_version").eq("id", documentId).maybeSingle();
+    const { data: version } = doc
+      ? await admin.from("document_versions")
+        .select("id,storage_path,original_name")
+        .eq("document_id", documentId).eq("version", doc.current_version)
+        .eq("status", "pronto").maybeSingle()
+      : { data: null };
+    if (!doc || !version) {
+      return NextResponse.json(
+        { ok: false, error: "Documento indisponível." }, { status: 404 });
+    }
+    const { data: signed, error: signError } = await admin.storage
+      .from(DOCUMENT_BUCKET)
+      .createSignedUrl(version.storage_path, 300, {
+        download: version.original_name,
+      });
+    if (signError || !signed?.signedUrl) {
+      return NextResponse.json(
+        { ok: false, error: "Não foi possível gerar o download seguro." },
+        { status: 500 });
+    }
+    await supabase.rpc("portal_audit", {
+      p_action: "document_download", p_entity: "documents",
+      p_entity_id: documentId, p_detail: {},
+    });
+    return NextResponse.json({ ok: true, url: signed.signedUrl });
+  }
+
+  return NextResponse.json(
+    { ok: false, error: "Ação desconhecida." }, { status: 400 });
+}

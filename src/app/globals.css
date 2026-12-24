@@ -1449,3 +1449,19 @@ html[data-theme="dark"] .notif-row.unread{background:#16283f}
 .nav-label-text{min-width:0;overflow-wrap:anywhere}
 .nav-badge{margin-left:0;flex:none}
 .topbar-search-results .search-loading{padding:8px 12px;color:var(--muted);font-size:var(--text-sm)}
+
+/* Fase 4 — correções visuais da conferência da Fase 3 */
+.reports-filters .filter-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px 16px;align-items:end}
+.reports-filters .field{margin:0;min-width:0}
+.reports-filters .field select,.reports-filters .field input{width:100%}
+.checkup-form{align-items:start}
+.checkup-form .field{display:flex;flex-direction:column}
+.checkup-form .field-hint{min-height:1.45em}
+.portal-shell{max-width:1180px;margin:0 auto;padding:24px 18px 48px}
+.portal-top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.public-center{max-width:640px;margin:0 auto;padding:40px 18px 56px}
+.qr-preview{width:220px;height:220px;max-width:100%;background:#fff;border:1px solid var(--border);border-radius:16px;padding:12px}
+.qr-preview svg{width:100%;height:100%;display:block}
+.copy-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.copy-row code{flex:1 1 260px;min-width:0;overflow-wrap:anywhere;background:var(--surface-muted,#f4f7fb);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+@media (max-width:640px){.portal-shell{padding:18px 12px 40px}.reports-filters .filter-bar{grid-template-columns:1fr}}
