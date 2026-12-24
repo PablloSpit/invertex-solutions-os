@@ -28,6 +28,56 @@ export function parseBearerKey(authorization: string | null | undefined): string
   return match[1];
 }
 
+/** Provedores de IA que podem receber uma chave (preparado p/ Codex/Claude). */
+export const AGENT_PROVIDERS = [
+  { id: "muse", label: "Muse" },
+  { id: "codex", label: "Codex (ChatGPT)" },
+  { id: "claude_code", label: "Claude Code" },
+  { id: "outra", label: "Outra IA" },
+] as const;
+export type AgentProvider = (typeof AGENT_PROVIDERS)[number]["id"];
+
+export function normalizeAgentProvider(value: unknown): AgentProvider {
+  return AGENT_PROVIDERS.some((p) => p.id === value)
+    ? (value as AgentProvider) : "muse";
+}
+export function agentProviderLabel(value: unknown): string {
+  return AGENT_PROVIDERS.find((p) => p.id === value)?.label ?? "Muse";
+}
+
+/** Escopos mínimos da chave. Padrão seguro: ler + trabalhar na própria fila. */
+export const AGENT_SCOPES = [
+  { id: "tasks:read", label: "Ler tarefas da fila" },
+  { id: "tasks:work", label: "Assumir e devolver resultados" },
+] as const;
+export type AgentScope = (typeof AGENT_SCOPES)[number]["id"];
+export const DEFAULT_AGENT_SCOPES: AgentScope[] = ["tasks:read", "tasks:work"];
+
+export function normalizeAgentScopes(value: unknown): AgentScope[] {
+  if (!Array.isArray(value)) return [...DEFAULT_AGENT_SCOPES];
+  const scopes = AGENT_SCOPES.map((s) => s.id)
+    .filter((id) => value.includes(id));
+  // Trabalhar sem ler não faz sentido; ler é o mínimo.
+  if (scopes.includes("tasks:work") && !scopes.includes("tasks:read")) {
+    scopes.unshift("tasks:read");
+  }
+  return scopes.length > 0 ? scopes : ["tasks:read"];
+}
+export function hasAgentScope(
+  scopes: readonly string[] | null | undefined, scope: AgentScope,
+): boolean {
+  // Chave antiga (sem escopos gravados) mantém o comportamento atual.
+  if (!scopes || scopes.length === 0) return true;
+  return scopes.includes(scope);
+}
+export function agentKeyExpired(
+  expiresAt: string | null | undefined, nowIso: string,
+): boolean {
+  if (!expiresAt) return false;
+  const expiry = Date.parse(expiresAt);
+  return !Number.isNaN(expiry) && expiry <= Date.parse(nowIso);
+}
+
 export interface AgentTaskScope {
   requestedBy: string | null;
   status: string;

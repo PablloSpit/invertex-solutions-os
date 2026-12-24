@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { canClaimTask } from "@/lib/domain/agentBridge";
 import {
-  AGENT_TASK_COLUMNS, authenticateAgent, fetchOwnedTask, publicTask,
+  AGENT_TASK_COLUMNS, authenticateAgent, requireAgentScope, fetchOwnedTask, publicTask,
   type AgentTaskRow,
 } from "@/lib/server/agentAuth";
 
@@ -18,6 +18,11 @@ export async function POST(
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const scopeError = requireAgentScope(auth.agent, "tasks:work");
+  if (scopeError) {
+    return NextResponse.json(
+      { ok: false, error: scopeError.error }, { status: scopeError.status });
   }
   const { id } = await params;
   const found = await fetchOwnedTask(auth.client, auth.agent, id);

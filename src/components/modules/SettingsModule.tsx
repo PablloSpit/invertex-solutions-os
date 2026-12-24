@@ -140,7 +140,7 @@ export function SettingsModule() {
       {!state.loading && state.configured && !state.error && (
         <div className="grid">
           {account && (
-            <section className="card">
+            <section className="card compact-card">
               <h2>Minha conta</h2>
               <div className="account-profile">
                 <UserAvatar className="account-avatar" name={account.name}
@@ -157,7 +157,7 @@ export function SettingsModule() {
               <p className="note">Foto puxada da sua conta Google.</p>
             </section>
           )}
-          <section className="card">
+          <section className="card compact-card">
             <h2>Financeiro</h2>
             {legacyReservePercent != null && (
               <p className="alert alert-warn" role="status">
@@ -202,14 +202,16 @@ export function SettingsModule() {
 
           <NotificationsCard />
 
-          <section className="card">
+          <section className="card compact-card">
             <h2>Integrações</h2>
-            <ul className="rows">
+            <ul className="rows compact-rows">
               <li className="row"><span>Banco de dados e login</span>
                 <span className="badge">{isSupabaseConfigured ? "Conectado" : "Não conectado"}</span></li>
               <li className="row"><span>Planilhas Google<small> · fila imediata por evento; credencial só no servidor</small></span>
                 <span className="badge">Fila ativa</span></li>
-              <li className="row"><span>Ponte das Muses<small> · chave de agente por pessoa em Usuários</small></span>
+              <li className="row"><span>Conexões IA<small> · Muse ativo; Codex e Claude Code preparados, sem conexão</small></span>
+                <a className="btn btn-ghost btn-sm" href="/usuarios">Abrir</a></li>
+              <li className="row"><span>Ponte de agentes<small> · chave por pessoa e provedor em Usuários</small></span>
                 <span className="badge">Fila ativa</span></li>
               <li className="row"><span>Busca automática<small> · 07h, lote sempre aguardando aprovação manual</small></span>
                 <span className="badge">Regra ativa</span></li>

@@ -251,6 +251,7 @@ export function ComercioFidelizaModule() {
     state.reload();
   }
   const [confirmDeleteMerchant, setConfirmDeleteMerchant] = useState(false);
+  const [confirmDeleteText, setConfirmDeleteText] = useState("");
   const [confirmDeleteProgram, setConfirmDeleteProgram] = useState(false);
   async function deleteMerchant() {
     if (!merchant) return;
@@ -265,6 +266,7 @@ export function ComercioFidelizaModule() {
     setBusy(false);
     if (!payload?.ok) { setError(payload?.error ?? "Não foi possível excluir o comércio."); return; }
     setConfirmDeleteMerchant(false);
+    setConfirmDeleteText("");
     setMerchantId("");
     setMessage(`Comércio ${merchant.display_name} excluído.`);
     state.reload();
@@ -440,6 +442,20 @@ export function ComercioFidelizaModule() {
 
       {!state.loading && state.configured && !state.error && (
         <>
+
+          <div className="fid-tabs-top">
+            <div className="tabs" role="tablist" aria-label="Área do comércio">
+              {TABS.filter((t) => t !== "Auditoria" || canConfigure).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t}
+                  className={tab === t ? "tab active" : "tab"}
+                  onClick={() => setTab(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <p className="fid-tabs-help">Escolha a área do comércio selecionado abaixo.</p>
+          </div>
+
           <section className="grid" aria-label="Indicadores">
             <article className="card">
               <p className="metric-label">Comércios ativos</p>
@@ -503,7 +519,7 @@ export function ComercioFidelizaModule() {
             </section>
           ) : merchant && (
             <>
-              <section className="card">
+              <section className="card" id="fideliza-comercio-selecionado">
                 <div className="form-grid">
                   <label className="field">Comércio
                     <select value={merchant.id}
@@ -531,16 +547,23 @@ export function ComercioFidelizaModule() {
                   <div className="alert alert-warn" role="alertdialog"
                     aria-label={`Excluir ${merchant.display_name}`}>
                     <p>
-                      Excluir <strong>{merchant.display_name}</strong> inteiro?
-                      Programa, clientes, pontos e equipe somem. Não tem volta.
+                      Excluir <strong>{merchant.display_name}</strong>? Ele some da
+                      lista, a página pública para e os cartões deixam de valer.
+                      O histórico de pontos fica guardado na auditoria.
                     </p>
+                    <label className="field">Digite o nome do comércio para confirmar
+                      <input value={confirmDeleteText} autoComplete="off"
+                        placeholder={merchant.display_name}
+                        onChange={(e) => setConfirmDeleteText(e.target.value)} /></label>
                     <span className="actions">
-                      <button type="button" className="btn btn-danger" disabled={busy}
+                      <button type="button" className="btn btn-danger"
+                        disabled={busy || confirmDeleteText.trim().toLowerCase()
+                          !== merchant.display_name.trim().toLowerCase()}
                         onClick={() => void deleteMerchant()}>
                         Sim, excluir comércio
                       </button>
                       <button type="button" className="btn btn-ghost" disabled={busy}
-                        onClick={() => setConfirmDeleteMerchant(false)}>
+                        onClick={() => { setConfirmDeleteMerchant(false); setConfirmDeleteText(""); }}>
                         Cancelar
                       </button>
                     </span>
@@ -548,15 +571,6 @@ export function ComercioFidelizaModule() {
                 )}
               </section>
 
-              <div className="tabs" role="tablist" aria-label="Área do comércio">
-                {TABS.filter((t) => t !== "Auditoria" || canConfigure).map((t) => (
-                  <button key={t} type="button" role="tab" aria-selected={tab === t}
-                    className={tab === t ? "tab active" : "tab"}
-                    onClick={() => setTab(t)}>
-                    {t}
-                  </button>
-                ))}
-              </div>
 
               {tab === "Visão geral" && (
                 <section className="card">
@@ -610,6 +624,23 @@ export function ComercioFidelizaModule() {
                       ))}
                     </ul>
                   )}
+                </section>
+              )}
+
+              {tab === "Visão geral" && isSuper && (
+                <section className="card danger-zone">
+                  <h2>Excluir comércio</h2>
+                  <p className="note">
+                    Remove {merchant.display_name} da lista e para a página
+                    pública e os cartões. Histórico preservado na auditoria.
+                  </p>
+                  <button type="button" className="btn btn-danger" disabled={busy}
+                    onClick={() => {
+                      setConfirmDeleteMerchant(true);
+                      document.getElementById("fideliza-comercio-selecionado")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}>
+                    Excluir comércio
+                  </button>
                 </section>
               )}
 
@@ -680,7 +711,7 @@ export function ComercioFidelizaModule() {
                       aria-label={`Excluir ${program.name}`}>
                       <p>
                         Excluir o programa <strong>{program.name}</strong>?
-                        Clientes e pontos dele somem. Não tem volta.
+                        Clientes dele param de pontuar; o histórico fica guardado.
                       </p>
                       <span className="actions">
                         <button type="button" className="btn btn-danger" disabled={busy}

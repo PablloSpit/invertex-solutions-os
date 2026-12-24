@@ -1312,3 +1312,34 @@ html[data-theme="dark"] .lead-list-state:hover,html[data-theme="dark"] .lead-lis
 html[data-theme="dark"] .lead-list-state.is-selected{fill:var(--blue)}
 html[data-theme="dark"] .lead-list-state-label{fill:#cfe0ff}
 .check-row input[type="radio"]{width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--blue);cursor:pointer}
+
+/* 24/12 — Fideliza abas no topo, Usuários/Configurações compactos, Conexões IA */
+.fid-tabs-top{margin:0 0 14px}
+.fid-tabs-top .tabs{margin:0;scroll-padding:8px}
+.fid-tabs-top .tab{flex:0 0 auto}
+.fid-tabs-help{margin:6px 2px 0;font-size:12.5px;color:var(--muted)}
+.danger-zone{border-color:var(--danger-border)}
+.compact-card{padding:16px 18px;margin:12px 0}
+.compact-card h2{margin:0 0 8px;font-size:17px}
+.compact-rows{margin:6px 0 0}
+.compact-rows .row{flex-direction:row;flex-wrap:nowrap;align-items:center;
+  padding:8px 2px;gap:8px 12px;min-height:0}
+.compact-rows .row>span:first-child{flex:1 1 auto;min-width:0;line-height:1.35}
+.compact-rows .row small{display:block;margin-top:1px;font-size:12.5px;line-height:1.4}
+.compact-rows .row .btn{flex:none;min-height:38px;padding:7px 14px}
+.compact-rows .row .actions{flex:none;flex-wrap:nowrap}
+.compact-rows .row select{min-height:38px;padding-top:6px;padding-bottom:6px}
+.ai-connections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin:10px 0}
+.ai-connection{display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+  border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:#fbfcfe}
+.ai-instructions{margin-top:8px}
+.ai-instructions summary{cursor:pointer;font-weight:700;color:var(--navy);padding:6px 0}
+.code-block{background:#0A1628;color:#eaf1ff;border-radius:12px;padding:11px 13px;
+  font-size:12.5px;line-height:1.5;overflow-x:auto;white-space:pre-wrap;word-break:break-all;margin:6px 0}
+@media (max-width:640px){
+  .compact-card{padding:14px}
+  .compact-rows .row{padding:8px 0}
+  .compact-rows .row .actions{flex-wrap:wrap;justify-content:flex-end}
+  .fid-tabs-top .tab{min-height:40px;padding:8px 14px}
+}
+html[data-theme="dark"] .ai-connection{background:#10203a}

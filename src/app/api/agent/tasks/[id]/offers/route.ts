@@ -7,7 +7,7 @@ import {
 import {
   notifyFavoriteEscalando, notifyFavoritePriceChanged, notifyFavoriteStopped,
 } from "@/lib/server/pushNotifications";
-import { authenticateAgent, fetchOwnedTask } from "@/lib/server/agentAuth";
+import { authenticateAgent, requireAgentScope, fetchOwnedTask } from "@/lib/server/agentAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -109,6 +109,11 @@ export async function POST(
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const scopeError = requireAgentScope(auth.agent, "tasks:work");
+  if (scopeError) {
+    return NextResponse.json(
+      { ok: false, error: scopeError.error }, { status: scopeError.status });
   }
   const { id } = await params;
   const found = await fetchOwnedTask(auth.client, auth.agent, id);

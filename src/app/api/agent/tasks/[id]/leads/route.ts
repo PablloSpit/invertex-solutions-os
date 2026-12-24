@@ -4,7 +4,7 @@ import {
   canWorkTask, partitionAgentLeads, type AgentLeadInput,
 } from "@/lib/domain/agentBridge";
 import {
-  authenticateAgent, fetchOwnedTask, resolveOwnerPerson,
+  authenticateAgent, requireAgentScope, fetchOwnedTask, resolveOwnerPerson,
 } from "@/lib/server/agentAuth";
 import { distanceKm, leadCoords } from "@/lib/domain/proximo-lead";
 
@@ -60,6 +60,11 @@ export async function POST(
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const scopeError = requireAgentScope(auth.agent, "tasks:work");
+  if (scopeError) {
+    return NextResponse.json(
+      { ok: false, error: scopeError.error }, { status: scopeError.status });
   }
   const { id } = await params;
   const found = await fetchOwnedTask(auth.client, auth.agent, id);

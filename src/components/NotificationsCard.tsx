@@ -72,7 +72,7 @@ export function NotificationsCard() {
 
   const active = Boolean(status?.deviceRegistered);
   return (
-    <section className="card">
+    <section className="card compact-card">
       <h2>Notificações</h2>
       <p className="note">
         Avisos no celular e no computador: busca pronta para aprovação,

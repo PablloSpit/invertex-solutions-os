@@ -177,3 +177,19 @@ cliente pode se inscrever de novo. Ledger imutável e auditoria
 
 Auditoria de layout página por página de 23/12/2026 registrada em
 `docs/AUDITORIA-LAYOUT-2026-12-23.md`.
+
+## Abas no topo e excluir comércio (24/12/2026)
+
+As abas do Fideliza (Visão geral, Programa, Cartão, Clientes, Operações,
+Equipe, Página pública, Carteiras, Auditoria) ficam no **topo da página**,
+logo abaixo do cabeçalho, antes dos indicadores, do "Novo comércio" e do
+seletor de comércio, com rolagem horizontal no celular.
+
+**Excluir comércio** (só ADM Master): botão junto ao comércio selecionado
+e área própria na Visão geral. A confirmação exige **digitar o nome do
+comércio**. A exclusão é **lógica** (migration
+`202612240032_conexoes_ia_exclusao_logica.sql`): o comércio some da lista,
+a página pública para de funcionar, programa/clientes/equipe são
+arquivados e os cartões deixam de operar; o **ledger de pontos e a
+auditoria (`merchant.deleted`) são preservados**. Excluir programa segue
+a mesma regra lógica.

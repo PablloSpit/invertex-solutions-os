@@ -5,8 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Exclui o comércio inteiro (programa, clientes, pontos, equipe) em
- * cascata via RPC. Só ADM Master, com confirmação do nome na tela.
+ * Exclui o comércio inteiro (programa, clientes, pontos, equipe) de forma lógica via RPC (ledger preservado). Só ADM Master, com confirmação do nome na tela.
  */
 export async function POST(
   request: Request, { params }: { params: Promise<{ id: string }> },
@@ -36,7 +35,7 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: "Confirme o nome do comércio para excluir." }, { status: 400 });
   }
-  const { error } = await db.rpc("loyalty_delete_merchant", { p_merchant_id: id });
+  const { error } = await db.rpc("loyalty_delete_merchant", { p_merchant_id: id, p_actor: profile.id });
   if (error) {
     return NextResponse.json(
       { ok: false, error: "Não foi possível excluir o comércio." }, { status: 500 });
