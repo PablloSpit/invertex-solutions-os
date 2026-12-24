@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { canWorkTask } from "@/lib/domain/agentBridge";
 import {
-  authenticateAgent, fetchOwnedTask, settleBatch,
+  authenticateAgent, requireAgentScope, fetchOwnedTask, settleBatch,
 } from "@/lib/server/agentAuth";
 import { notifySearchReady } from "@/lib/server/pushNotifications";
 
@@ -21,6 +21,11 @@ export async function POST(
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const scopeError = requireAgentScope(auth.agent, "tasks:work");
+  if (scopeError) {
+    return NextResponse.json(
+      { ok: false, error: scopeError.error }, { status: scopeError.status });
   }
   const { id } = await params;
   const found = await fetchOwnedTask(auth.client, auth.agent, id);

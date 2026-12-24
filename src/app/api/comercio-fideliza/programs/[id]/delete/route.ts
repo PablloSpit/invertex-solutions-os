@@ -36,7 +36,7 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: "Confirme o nome do programa para excluir." }, { status: 400 });
   }
-  const { error } = await db.rpc("loyalty_delete_program", { p_program_id: id });
+  const { error } = await db.rpc("loyalty_delete_program", { p_program_id: id, p_actor: profile.id });
   if (error) {
     return NextResponse.json(
       { ok: false, error: "Não foi possível excluir o programa." }, { status: 500 });

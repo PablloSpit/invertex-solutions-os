@@ -16,7 +16,7 @@ const PUBLIC_PATHS = [
  * para a tela de login (HTML) e a chave nunca era validada.
  */
 const TOKEN_API_PREFIXES = ["/api/agent/", "/api/cron/"];
-const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt"];
+const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt", "/api/mcp"];
 
 /**
  * Com Supabase configurado: renova a sessão e protege as telas internas.

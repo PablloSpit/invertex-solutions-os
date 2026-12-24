@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { parseBearerKey } from "@/lib/domain/agentBridge";
+import {
+  agentKeyExpired, hasAgentScope, normalizeAgentProvider,
+  normalizeAgentScopes, parseBearerKey,
+  type AgentProvider, type AgentScope,
+} from "@/lib/domain/agentBridge";
 
 /**
  * Autenticação da ponte das Muses (somente servidor).
@@ -14,6 +18,8 @@ export interface AgentIdentity {
   profileId: string;
   profileName: string | null;
   role: string;
+  provider: AgentProvider;
+  scopes: AgentScope[];
 }
 
 export type AgentAuthResult =
@@ -45,14 +51,35 @@ export async function authenticateAgent(request: Request): Promise<AgentAuthResu
       error: "Ponte não configurada no servidor (SUPABASE_SERVICE_ROLE_KEY).",
     };
   }
-  const { data: row, error } = await client
+  // Provedor/escopos/validade: migration 032. Sem ela, chave antiga
+  // continua valendo com o padrão (Muse, ler + trabalhar).
+  interface KeyRow {
+    id: string; profile_id: string; revoked_at: string | null;
+    provider?: string | null; scopes?: string[] | null;
+    expires_at?: string | null;
+  }
+  let row: KeyRow | null = null;
+  const extended = await client
     .from("agent_keys")
-    .select("id,profile_id,revoked_at")
+    .select("id,profile_id,revoked_at,provider,scopes,expires_at")
     .eq("key_hash", hashAgentKey(key))
     .maybeSingle();
-  if (error) return { ok: false, status: 500, error: error.message };
+  if (!extended.error) {
+    row = extended.data as KeyRow | null;
+  } else {
+    const basic = await client
+      .from("agent_keys")
+      .select("id,profile_id,revoked_at")
+      .eq("key_hash", hashAgentKey(key))
+      .maybeSingle();
+    if (basic.error) return { ok: false, status: 500, error: basic.error.message };
+    row = basic.data as KeyRow | null;
+  }
   if (!row || row.revoked_at) {
     return { ok: false, status: 401, error: "Chave de agente inválida ou revogada." };
+  }
+  if (agentKeyExpired(row.expires_at, new Date().toISOString())) {
+    return { ok: false, status: 401, error: "Chave de agente vencida. Gere uma nova em Usuários." };
   }
   const { data: profile, error: profileError } = await client
     .from("profiles")
@@ -75,6 +102,8 @@ export async function authenticateAgent(request: Request): Promise<AgentAuthResu
       profileId: profile.id,
       profileName: profile.full_name,
       role: profile.role,
+      provider: normalizeAgentProvider(row.provider),
+      scopes: normalizeAgentScopes(row.scopes),
     },
   };
 }
@@ -169,4 +198,12 @@ export async function settleBatch(client: SupabaseClient, batchId: string | null
     .update({ status: (count ?? 0) > 0 ? "aguardando_aprovacao" : "erro" })
     .eq("id", batchId)
     .eq("status", "em_execucao");
+}
+
+/** Escopo da chave: sem ele, 403 — a chave não ganha acesso maior que o gerado. */
+export function requireAgentScope(
+  agent: AgentIdentity, scope: AgentScope,
+): { status: number; error: string } | null {
+  if (hasAgentScope(agent.scopes, scope)) return null;
+  return { status: 403, error: "Esta chave não tem permissão para esta ação." };
 }

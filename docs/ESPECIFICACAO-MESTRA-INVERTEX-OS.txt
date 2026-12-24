@@ -1,0 +1,842 @@
+INVERTEX SOLUTIONS — ESPECIFICAÇÃO MESTRA DE IMPLEMENTAÇÃO INVERTEX OS +
+INVERTEX DESIGN SYSTEM v1.0 Documento de execução para Muse
+
+OBJETIVO GERAL Transformar o sistema atual da InVertex Solutions em uma
+central privada, integrada e responsiva para administrar a operação dos
+dois sócios: prospecção, vendas, clientes, projetos, marketing, produtos
+digitais, financeiro, automações, inteligência e administração.
+
+Este documento é a especificação funcional e técnica de referência.
+Execute com base no sistema, código, banco de dados, integrações e
+identidade visual que já existem. Não trate este documento como
+autorização para substituir a arquitetura atual sem análise.
+
+REGRA FUNDAMENTAL O sistema é privado. O acesso é permitido somente aos
+dois sócios e a pessoas individualmente convidadas e autorizadas. NÃO
+criar cadastro público, marketplace público de usuários, planos de
+assinatura para acesso ao InVertex OS ou onboarding aberto. O Portal do
+Cliente, caso implementado, é uma área externa separada, com acesso
+individual, limitado e isolado por cliente. Não confundir acesso
+administrativo interno com acesso de cliente.
+
+IMPORTANTE SOBRE “100% FUNCIONAL” Não simular integrações, dados,
+resultados, automações, pagamentos, assinaturas, IA ou métricas. Uma
+função só pode ser marcada como ativa quando estiver realmente
+conectada, persistir dados, validar permissões, tratar erros e passar
+nos testes. Se depender de credenciais, aprovação, API externa, plano
+pago ou configuração dos sócios, criar a estrutura, documentar
+exatamente o que falta e marcar como “Pendente de configuração”, nunca
+como funcional. Não inventar chaves, endpoints, contas ou credenciais.
+
+============================================================ 0. ORDEM
+OBRIGATÓRIA DE EXECUÇÃO
+============================================================
+
+FASE 0 — AUDITORIA E PROTEÇÃO 1. Inspecionar integralmente o projeto
+atual: framework, rotas, componentes, estilos, autenticação, banco,
+tabelas, funções server-side, APIs, variáveis de ambiente, hospedagem,
+integrações e permissões. 2. Mapear todas as telas e funcionalidades
+existentes, incluindo as que não aparecem no menu. 3. Identificar quais
+módulos estão funcionais, parcialmente funcionais, apenas visuais ou
+quebrados. 4. Mapear entidades e relacionamentos atuais antes de criar
+novas tabelas. 5. Identificar duplicidades entre módulos existentes e os
+módulos deste documento. 6. Fazer backup verificável do banco e dos
+arquivos antes de alterações estruturais. 7. Criar plano de migração
+reversível. Não apagar dados, tabelas, rotas ou funcionalidades
+existentes. 8. Preservar autenticação, URLs, dados, integrações e regras
+de negócio atuais, salvo quando houver motivo técnico documentado e
+aprovação. 9. Apresentar um relatório curto de auditoria e plano de
+execução antes de mudanças destrutivas ou migrações irreversíveis. 10.
+Trabalhar em etapas pequenas, testáveis e com commits/versionamento
+quando disponível.
+
+FASE 1 — FUNDAÇÃO GLOBAL 1. Implementar o InVertex Design System v1.0.
+2. Implementar estrutura global de navegação, layout responsivo e
+componentes reutilizáveis. 3. Implementar busca global, notificações,
+registro de atividades e permissões. 4. Consolidar autenticação privada,
+convites e controle de acesso. 5. Criar modelo de dados central e
+relacionamentos compartilhados entre módulos.
+
+FASE 2 — FLUXO OPERACIONAL Implementar e conectar: CRM/prospecção →
+proposta → contrato → onboarding → projeto/tarefas → entrega/aprovação →
+faturamento → atendimento/pós-venda → renovação e novas oportunidades.
+
+FASE 3 — INTELIGÊNCIA E PRODUTIVIDADE Implementar diagnósticos,
+relatórios, automações, ferramentas de IA e inteligência comercial,
+somente com fontes de dados reais.
+
+FASE 4 — PORTAL E PRODUTOS Implementar portal de cliente isolado e
+ferramentas próprias (NFC, Wallet, QR, Reviews etc.) de acordo com APIs
+e requisitos técnicos efetivamente disponíveis.
+
+FASE 5 — HOMOLOGAÇÃO Executar testes funcionais, de segurança,
+responsividade, integração, migração, permissões e recuperação. Corrigir
+falhas antes de declarar concluído.
+
+Não tentar construir tudo em uma única alteração gigante. Priorizar
+fundação, integridade e fluxo completo antes de módulos avançados.
+
+============================================================ 1.
+PRINCÍPIOS DE PRODUTO E EXPERIÊNCIA
+============================================================
+
+1.  O sistema deve reduzir trabalho manual dos dois sócios, centralizar
+    informações e facilitar vender e entregar serviços digitais.
+2.  Cada informação deve ser cadastrada uma única vez e reutilizada por
+    todos os módulos autorizados.
+3.  Um cliente deve possuir um registro central único, com histórico
+    consolidado.
+4.  Evitar módulos duplicados. Antes de criar algo, verificar se a
+    função já existe.
+5.  Não criar botões decorativos. Todo botão deve executar ação real,
+    com feedback de sucesso/erro.
+6.  Não mostrar dados fictícios em produção. Dados de demonstração devem
+    ser claramente identificados e removíveis.
+7.  Toda listagem deve oferecer estados de carregamento, vazio, erro e
+    sucesso.
+8.  Toda operação crítica deve ter confirmação e validação.
+9.  Usar paginação, filtros e busca no servidor quando houver volume
+    significativo.
+10. Respeitar fusos horários, moeda BRL, formato brasileiro de datas e
+    números, sem armazenar valores monetários como texto.
+11. Interface em português do Brasil.
+12. Acessibilidade: contraste adequado, foco visível, navegação por
+    teclado, labels e mensagens claras.
+13. Não adicionar complexidade sem benefício operacional claro.
+14. Priorizar simplicidade de uso, consistência e velocidade.
+
+============================================================ 2. INVERTEX
+DESIGN SYSTEM v1.0
+============================================================
+
+IDENTIDADE VISUAL Manter a identidade visual da marca enviada: - Azul
+elétrico: #0B5EF1 (cor de ação e destaque; validar visualmente com o
+arquivo oficial da logo). - Azul-marinho: #0B141F (navegação, títulos
+fortes e elementos de identidade). - Branco: #FFFFFF. - Fundo cinza
+muito claro: #F4F6F9. - Cinza azulado: #64748B. - Verde de sucesso:
+#16A36A. - Amarelo de atenção: #E5A126. - Vermelho de erro: #DC4545. As
+cores complementares são semânticas. Não usar verde, amarelo ou vermelho
+como decoração.
+
+DIRETRIZES VISUAIS - Aparência moderna, profissional, limpa, minimalista
+e comercial. - Preferência por interface clara, com fundos brancos e
+cinza muito claro. - Azul-marinho para navegação e hierarquia. - Azul
+elétrico para ações primárias, links ativos, seleção e elementos
+importantes. - Não transformar toda a interface em tema escuro. - Evitar
+gradientes excessivos, brilhos, glassmorphism exagerado, sombras
+pesadas, bordas grossas e excesso de cores. - Não usar estilos
+diferentes em cada módulo. - Usar a logo oficial sem distorcer,
+recolorir ou redesenhar. - Não inventar uma segunda identidade visual.
+
+TIPOGRAFIA E ESCALA - Fonte preferencial: Inter; se não estiver
+disponível, usar fonte sans-serif equivalente e consistente. - Títulos
+de página: 20–26 px, peso 600. - Títulos de seção: 16–18 px, peso 600. -
+Subtítulos: 14–16 px. - Texto padrão: 13–14 px. - Texto auxiliar: 12–13
+px. - Números e indicadores: usar alinhamento tabular quando possível. -
+Manter hierarquia clara e evitar texto excessivamente pequeno.
+
+ESPAÇAMENTO E FORMAS - Adotar escala consistente baseada em múltiplos de
+4 px. - Espaçamentos recorrentes: 4, 8, 12, 16, 20, 24, 32 px. - Botões:
+altura padrão aproximada de 40–44 px; raio de 8–10 px. - Inputs: altura
+padrão aproximada de 42–44 px; raio de 8 px. - Cards: raio consistente
+de 10–14 px, borda discreta e sombra mínima. - Modais: largura
+responsiva, hierarquia clara e ações no rodapé. - Tabelas: cabeçalhos
+legíveis, linhas organizadas, ações consistentes e responsividade. - Não
+usar arredondamentos diferentes sem motivo.
+
+COMPONENTES GLOBAIS OBRIGATÓRIOS Criar biblioteca reutilizável,
+respeitando a arquitetura do projeto: - AppShell / Layout principal. -
+Sidebar / navegação lateral. - Header / barra superior. - PageHeader
+(título, descrição, breadcrumbs e ações). - PrimaryButton. -
+SecondaryButton. - IconButton. - DangerButton. - FormField. - TextInput,
+Select, Textarea, DatePicker e CurrencyInput. - SearchInput. -
+FilterBar. - DataTable com paginação, ordenação e seleção quando
+aplicável. - StatCard / indicador. - ChartCard. - StatusBadge. -
+Modal. - ConfirmDialog. - Drawer. - Toast / feedback. - Tooltip. -
+Tabs. - EmptyState. - LoadingState / skeleton. - ErrorState. -
+FileUploader. - ActivityTimeline. - NotificationCenter. - UserAvatar. -
+PermissionGate. - ClientSelector. - GlobalSearch. - RichTextEditor, se
+necessário. - ExportMenu, se necessário.
+
+PADRÃO DE INTERAÇÃO - Botão primário: azul InVertex, texto branco. -
+Botão secundário: branco, borda cinza discreta, texto escuro. - Ação
+destrutiva: vermelho e confirmação explícita. - Estado ativo: azul
+InVertex, sem exagero de brilho. - Hover e foco: sutis, mas
+perceptíveis. - Loading: indicar processamento e impedir envio
+duplicado. - Sucesso: mensagem objetiva e atualização da interface. -
+Erro: explicar o problema e como corrigir, sem expor dados sensíveis. -
+Ações longas: mostrar progresso quando tecnicamente possível. - Não
+deixar botões sem ação ou links quebrados.
+
+ÍCONES - Usar uma única biblioteca/estilo (preferência Lucide). -
+Padronizar tamanho e espessura. - Não misturar emojis com ícones de
+interface. - Cada ícone deve representar claramente sua função. - Não
+trocar ícones aleatoriamente entre páginas.
+
+RESPONSIVIDADE - Desktop: sidebar fixa ou recolhível e área de conteúdo
+ampla. - Tablet: navegação adaptada. - Celular: menu lateral em drawer,
+tabelas com adaptação (cards ou rolagem controlada), formulários em
+coluna única e botões acessíveis. - Não esconder funções essenciais no
+celular. - Testar larguras pequenas, médias e grandes. - Evitar rolagem
+horizontal global; permitir apenas em componentes que realmente
+precisem.
+
+TEMAS - Manter tema claro como padrão. - Só implementar tema escuro se
+for solicitado e se todos os componentes puderem suportá-lo
+consistentemente. - Não criar alternância de tema incompleta.
+
+TOKENS Centralizar cores, tipografia, espaçamentos, raios, sombras,
+tamanhos e camadas em tokens/variáveis globais. Não repetir valores
+soltos em cada página. Alterar um token deve refletir em todos os
+componentes correspondentes.
+
+DOCUMENTAÇÃO Criar documentação interna do Design System com exemplos de
+uso, variantes, estados, regras de responsividade e tokens. Novas telas
+devem obrigatoriamente utilizar os componentes existentes.
+
+============================================================ 3.
+NAVEGAÇÃO LATERAL PROPOSTA
+============================================================
+
+Organizar o menu por áreas. Preservar nomes atuais quando fizer sentido
+e não remover itens existentes sem aprovação.
+
+VISÃO GERAL - Dashboard - Hoje - Agenda e Tarefas - Notificações - Busca
+Global
+
+PROSPECÇÃO - Buscar - NFC Buscar - Otimização Buscar - Próximo Lead -
+Espião Ticket - InVertex Radar - Market Intelligence - Leads e CRM
+
+COMERCIAL - Propostas e Orçamentos - Contratos - Assinaturas Digitais
+(se houver provedor real) - Metas e Comissões
+
+OPERAÇÃO - Projetos - Studio - Onboarding - Central de Atendimento -
+Central de Aprovações - Relatórios e Resultados - Banco de Criativos -
+Base de Conhecimento
+
+MARKETING E DIGITAL - Otimização Google - Gerenciador de Anúncios -
+InVertex Check-up - Creative AI - Website Builder - Monitoramento de
+Sites - Gestão de Domínios
+
+PRODUTOS - Comércio Fideliza (Teste) - NFC - Wallet - QR Codes -
+Reviews - Formulários
+
+CLIENTES - Carteira de Clientes - Saúde dos Clientes - Renovações -
+Assinaturas e Recorrência - Oportunidades de Venda - Histórico de
+Atividades - Portal do Cliente (área externa separada)
+
+GESTÃO - Financeiro - Rentabilidade - Estoque - Fornecedores -
+Documentos e Acessos
+
+INTELIGÊNCIA - InVertex Intelligence - Business Score - Growth Engine -
+Automações - Integrações
+
+ADMINISTRAÇÃO - Usuários e Convites - Permissões - Auditoria -
+Configurações
+
+REGRAS DO MENU - Agrupar áreas com rótulos discretos. - Destacar
+claramente a página atual. - Permitir recolher grupos e sidebar. -
+Manter ícone e texto alinhados. - Mostrar badges apenas para alertas ou
+estados realmente importantes. - Não exibir módulos ainda não
+implementados como se estivessem funcionais. Podem ficar ocultos ou
+marcados “Em planejamento”. - Não duplicar links para a mesma função sem
+necessidade. - Em celular, fechar o menu após navegação.
+
+============================================================ 4. ACESSO
+PRIVADO, USUÁRIOS E SEGURANÇA
+============================================================
+
+OBJETIVO Acesso somente aos dois sócios e pessoas convidadas
+individualmente. Sem cadastro público.
+
+REQUISITOS 1. Desabilitar signup/cadastro público. 2. Manter login
+seguro. 3. Permitir convite por e-mail com token seguro, prazo de
+validade e uso único. 4. Permitir revogar convite. 5. Permitir
+suspender, reativar e remover acesso de usuários. 6. Criar papéis
+configuráveis, por exemplo: - Sócio/Administrador: acesso total. -
+Operação: módulos e ações autorizados. - Comercial: prospecção, CRM,
+propostas e clientes autorizados. - Financeiro: financeiro e relatórios
+autorizados. - Leitura: apenas consulta. 7. Permitir permissões
+granulares por módulo e ação: visualizar, criar, editar, excluir,
+exportar, administrar. 8. Garantir que as permissões sejam validadas no
+servidor/API/banco, não apenas escondendo botões na interface. 9.
+Aplicar isolamento e políticas de acesso em todas as consultas e
+mutações. 10. Registrar login, logout, falhas relevantes, convites,
+mudanças de permissão, exportações e ações críticas. 11. Implementar
+proteção contra força bruta, sessões inválidas e tokens expirados,
+conforme recursos da stack atual. 12. Usar cookies/sessões seguras
+conforme a arquitetura; proteger contra CSRF quando aplicável. 13. Nunca
+armazenar senhas em texto aberto. 14. Nunca expor segredos no frontend,
+logs ou repositório. 15. Criar processo seguro de recuperação de conta.
+16. Implementar backup e procedimento testado de restauração. 17. Exigir
+confirmação reforçada para ações destrutivas ou exportações sensíveis,
+quando aplicável.
+
+PORTAL DO CLIENTE - Não abrir o sistema administrativo para clientes. -
+Se criado, deve ser uma aplicação/área separada, com identidade do
+cliente autenticado. - Um cliente só pode ver seus próprios contratos,
+projetos, documentos, chamados, aprovações e relatórios. - Isolamento
+obrigatório por client_id no servidor e banco. - Não confiar em IDs
+enviados pelo navegador sem autorização no servidor. - Clientes não
+podem visualizar outros clientes, usuários internos, custos internos,
+margens ou dados administrativos. - Acesso externo somente por
+convite/credencial individual e revogável.
+
+============================================================ 5. MODELO
+CENTRAL DE DADOS E CONEXÃO ENTRE MÓDULOS
+============================================================
+
+PRINCÍPIO Criar uma fonte única da verdade. Não duplicar cadastros de
+cliente, serviço, contrato ou projeto.
+
+ENTIDADES CENTRAIS SUGERIDAS Ajustar aos nomes e estruturas existentes
+antes de criar tabelas: - users - roles - permissions - user_roles -
+invitations - clients - client_contacts - leads - lead_sources -
+interactions - services - products - proposals - proposal_items -
+contracts - projects - project_tasks - task_comments - deliverables -
+approvals - support_tickets - ticket_messages - activities -
+notifications - files/documents - invoices/receivables/payables
+(conforme módulo financeiro existente) - payments -
+subscriptions/recurrences - expenses - suppliers - inventory_items -
+inventory_movements - campaigns - marketing_assets - reports -
+automations - automation_runs - integrations - integration_events -
+audit_logs - domains - websites/monitored_sites - qr_codes -
+nfc_assets - loyalty_programs - wallet_passes (somente se integração
+real suportada) - reviews/reputation_snapshots - ai_runs/ai_usage (sem
+guardar segredos ou dados desnecessários)
+
+REGRAS DE MODELAGEM 1. Usar IDs únicos e relações com chaves
+estrangeiras. 2. Criar índices para campos de busca, relacionamentos,
+status e datas relevantes. 3. Usar created_at, updated_at e created_by
+quando fizer sentido. 4. Usar soft delete para registros de negócio
+quando necessário; exclusão permanente restrita. 5. Armazenar valores
+monetários em decimal/inteiro de centavos, nunca float impreciso. 6.
+Datas em formato consistente no banco; exibir no fuso configurado. 7.
+Padronizar status por enum ou tabela controlada. 8. Validar campos no
+cliente e no servidor. 9. Prevenir duplicidade de cliente por critérios
+apropriados, sem mesclar automaticamente registros ambíguos. 10. Guardar
+origem do lead e trilha de alterações. 11. Anexos com controle de acesso
+e validação de tipo/tamanho. 12. Não guardar dados pessoais
+desnecessários. 13. Definir política de retenção e exclusão compatível
+com LGPD.
+
+FLUXO INTEGRADO OBRIGATÓRIO 1. Lead é encontrado/cadastrado em Buscar,
+Radar ou manualmente. 2. Lead é associado à origem, responsável, estágio
+e histórico de contato. 3. Ao qualificar, pode ser convertido em
+cliente, sem duplicar dados. 4. Criar proposta vinculada ao
+lead/cliente. 5. Proposta aprovada pode gerar contrato a partir dos
+mesmos itens e valores. 6. Contrato assinado/aprovado pode iniciar
+onboarding. 7. Onboarding cria checklist, tarefas e coleta de materiais.
+8. Projeto é criado vinculado ao cliente, contrato e serviço. 9.
+Tarefas, arquivos, prazos, entregas e aprovações pertencem ao projeto.
+10. Financeiro recebe lançamentos a partir do contrato/faturamento, sem
+duplicação manual desnecessária. 11. Atendimento e interações ficam no
+histórico do cliente. 12. Encerramento do projeto atualiza status e
+inicia pós-venda. 13. Alertas identificam renovação, vencimento,
+inadimplência e oportunidades de novos serviços. 14. Todas as etapas
+registram eventos na linha do tempo.
+
+Não executar transações financeiras, enviar mensagens externas ou
+assinar documentos automaticamente sem configuração e autorização
+explícitas.
+
+============================================================ 6. MÓDULOS
+— ESPECIFICAÇÃO FUNCIONAL
+============================================================
+
+6.1 DASHBOARD E HOJE - Indicadores de leads novos, propostas abertas,
+contratos ativos, projetos em andamento, tarefas atrasadas, chamados
+abertos e situação financeira. - Período selecionável: hoje, 7 dias,
+mês, intervalo personalizado. - Comparação com período anterior somente
+quando houver dados suficientes. - Atividades recentes e próximos
+compromissos. - Tarefas prioritárias. - Alertas de contratos e domínios
+próximos do vencimento. - Atalhos para ações frequentes. - Filtros por
+responsável e área. - Indicadores calculados a partir dos registros
+reais. - Não criar números fictícios. - Permitir personalização moderada
+dos cards, sem comprometer consistência.
+
+6.2 AGENDA E TAREFAS - Visualização diária, semanal e mensal. - Criar
+tarefa com título, descrição, responsável, prioridade, prazo, status,
+cliente, projeto e anexos. - Subtarefas e comentários. - Repetição
+somente se implementada corretamente. - Lembretes e notificações
+internas. - Filtros por responsável, cliente, projeto, prioridade e
+status. - Atrasos identificados automaticamente. - Conclusão registrada
+no histórico. - Integração com Google Calendar apenas após conexão OAuth
+e autorização. Não afirmar sincronização antes de testar. - Evitar
+duplicação entre tarefa, evento e compromisso; definir claramente cada
+tipo.
+
+6.3 PROSPECÇÃO, CRM E INVERTEX RADAR - Cadastro e pesquisa de leads. -
+Campos: empresa, nome, telefone, e-mail, site, segmento, localização,
+origem, responsável, status, prioridade, observações e
+consentimentos/base legal quando aplicável. - Pipeline configurável:
+novo, pesquisado, qualificado, contato iniciado, aguardando resposta,
+reunião, proposta, ganho, perdido. - Registrar interações e
+follow-ups. - Detectar possíveis duplicados. - Filtros, tags, importação
+e exportação autorizada. - Radar: coletar oportunidades a partir de
+fontes permitidas e APIs/serviços autorizados. - Diagnósticos do Radar
+precisam apresentar fonte, data da coleta, critério e grau de
+confiança. - Não contornar CAPTCHA, login, paywall, limites de API ou
+termos de uso. - Não coletar dados pessoais em massa sem base legal. -
+Não enviar mensagens em massa sem consentimento e controles anti-spam. -
+Classificação de lead deve ser explicável, configurável e baseada em
+dados observáveis. - O Radar não deve afirmar que uma empresa não tem
+site ou perfil sem verificar fontes suficientes.
+
+6.4 ESPIÃO TICKET / MARKET INTELLIGENCE - Organizar ofertas, preços e
+informações públicas de mercado. - Registrar URL de origem, data/hora de
+coleta e observações. - Histórico de alterações de preço quando a fonte
+permitir. - Comparação por produto/serviço/concorrente. - Filtros e
+alertas. - Não contornar barreiras técnicas nem acessar contas
+privadas. - Distinguir preço observado, estimado e não disponível. -
+Respeitar termos das fontes e limites de coleta.
+
+6.5 INVERTEX CHECK-UP E BUSINESS SCORE - Receber domínio/site e dados da
+empresa. - Executar verificações reais de disponibilidade, HTTPS/SSL,
+responsividade por ferramentas disponíveis, metadados, acessibilidade
+básica, performance e presença pública. - Integrar ferramentas de
+SEO/performance por API quando configuradas. - Cada indicador deve
+informar método, fonte, data e limitações. - Score de 0 a 100 somente
+com metodologia documentada e pesos transparentes. - Não inventar dados
+de tráfego, faturamento, ranking ou campanhas. - Separar “não avaliado”
+de nota zero. - Gerar relatório exportável com pontos fortes, problemas
+identificados e recomendações. - Permitir comparação histórica usando
+snapshots. - Deixar claro que score é diagnóstico interno, não garantia
+de resultado.
+
+6.6 PROPOSTAS E ORÇAMENTOS - Criar proposta com cliente, validade,
+serviços, itens, quantidade, preço, desconto autorizado, impostos se
+aplicáveis, condições e observações. - Templates padronizados com
+identidade InVertex. - Visualização prévia antes de gerar PDF. -
+Numeração única e controlada. - Status: rascunho, enviada, visualizada
+(somente se houver rastreamento real), aprovada, recusada, expirada,
+cancelada. - Link público seguro e temporário, se habilitado, sem expor
+dados internos. - Registrar data e usuário de cada mudança. - Converter
+proposta aprovada em contrato preservando itens e valores. - Não marcar
+como visualizada sem evento real. - Não enviar e-mail/WhatsApp sem
+integração autorizada. - Permitir duplicar proposta como base, sem
+duplicar o cliente.
+
+6.7 CONTRATOS E ASSINATURA - Modelos de contrato versionados. - Dados
+puxados do cadastro do cliente e proposta. - Campos variáveis e
+anexos. - Status e datas importantes. - Assinatura eletrônica somente
+via provedor real integrado, com evidências e trilha de auditoria. - Não
+chamar um aceite por botão interno de assinatura digital juridicamente
+validada sem provedor e validação apropriados. - Alertas de vencimento e
+renovação. - Controle de acesso aos documentos.
+
+6.8 ONBOARDING - Templates por tipo de serviço. - Checklist de
+informações, arquivos, acessos e aprovações necessários. - Responsável e
+prazo por etapa. - Pendências visíveis. - Link/portal seguro para o
+cliente enviar materiais, se implementado. - Concluir onboarding pode
+criar projeto e tarefas. - Não solicitar senhas em texto aberto por
+formulário.
+
+6.9 PROJETOS, STUDIO E ENTREGAS - Projetos vinculados a cliente,
+contrato e serviços. - Responsável, participantes, status, prioridade,
+início, prazo e orçamento. - Kanban e lista. - Tarefas, subtarefas,
+comentários, anexos e histórico. - Entregáveis e versões. -
+Aprovação/reprovação com comentário e data. - Registrar alterações. -
+Alertar sobre atrasos e dependências. - Permitir modelos de projeto por
+serviço. - Não misturar custos internos com visão do cliente.
+
+6.10 CENTRAL DE ATENDIMENTO - Chamados vinculados a cliente e, quando
+aplicável, projeto/serviço. - Categoria, prioridade, responsável,
+status, SLA configurável e prazo. - Mensagens e anexos. - Histórico e
+resolução. - Relatórios de volume e tempo de atendimento. - Portal do
+cliente pode abrir chamados, se habilitado. - Não prometer integração
+com WhatsApp sem API configurada.
+
+6.11 CENTRAL DE APROVAÇÕES - Enviar entregáveis para revisão. - Aprovar,
+solicitar alteração ou rejeitar. - Comentários vinculados à versão. -
+Histórico de versões e decisões. - Prazo e responsável. - Cliente só
+visualiza seus próprios itens. - Notificar responsáveis quando houver
+decisão.
+
+6.12 MARKETING, ANÚNCIOS E CREATIVE AI - Organizar campanhas, canais,
+objetivos, orçamento, datas, status, criativos e resultados. - Integrar
+Google Ads/Meta Ads apenas por APIs oficiais, OAuth, permissões e contas
+configuradas. - Separar dados importados, dados manuais e estimativas. -
+Não simular métricas. - Creative AI: gerar copies, ideias, roteiros,
+descrições e calendários a partir de briefing e contexto autorizado. -
+Exibir opção de revisar antes de publicar. - Publicação automática só
+com integração real, permissões e confirmação. - Registrar provedor,
+modelo, data e consumo de IA quando possível. - Não enviar dados de
+clientes a provedores de IA sem autorização e política adequada. -
+Permitir biblioteca de criativos com tags, cliente, campanha, versão e
+direitos de uso.
+
+6.13 WEBSITE BUILDER, DOMÍNIOS E MONITORAMENTO - Website Builder pode
+gerar landing pages a partir de templates e conteúdo aprovado. - Não
+substituir o fluxo de desenvolvimento atual sem compatibilidade. -
+Preview, responsividade, SEO básico e publicação controlada. -
+Publicação em domínio exige configuração DNS/hosting real. - Gestão de
+domínios: registrar provedor, domínio, titular, renovação e responsável;
+não afirmar propriedade sem comprovação. - Monitoramento: verificações
+periódicas de disponibilidade, SSL e resposta HTTP, com histórico. -
+Alertas quando houver falha confirmada. - Não fazer testes intrusivos ou
+varreduras de segurança sem autorização.
+
+6.14 PRODUTOS NFC, QR, REVIEWS E WALLET NFC - Cadastro de cada
+placa/dispositivo, cliente, identificador, URL de destino, status, data
+de entrega e observações. - Permitir alterar destino apenas se a solução
+técnica for dinâmica. - Distinguir NFC passivo gravado de
+redirecionamento gerenciado por servidor. - Histórico de alterações e
+testes.
+
+QR - Criar QR Codes estáticos ou dinâmicos, deixando clara a
+diferença. - Para QR dinâmico, usar URL de redirecionamento sob domínio
+controlado. - Permitir editar destino, desativar, testar e visualizar
+métricas reais. - Não afirmar que QR estático pode mudar de destino após
+impressão.
+
+REVIEWS - Exibir avaliações e métricas somente por API/fonte
+autorizada. - Link para avaliação do cliente. - Gestão de respostas e
+modelos. - Não criar avaliações falsas, não comprar avaliações e não
+oferecer recompensa condicionada a avaliação positiva. - Não publicar
+respostas sem revisão/autorização quando necessário.
+
+WALLET / COMÉRCIO FIDELIZA - Manter “Comércio Fideliza (Teste)”
+claramente identificado como experimental. - Google Wallet é a única
+integração a ativar inicialmente, conforme intenção já definida. - Apple
+Wallet deve permanecer “Incompleto / Não ativo” até implementação e
+configuração próprias. - Verificar requisitos atuais do Google Wallet,
+emissor, conta, credenciais, classes/objetos, assinatura e publicação. -
+Nunca expor service account keys ou credenciais no navegador. -
+Implementar backend seguro para criação/atualização de passes, se a API
+e credenciais estiverem disponíveis. - Testar emissão, atualização, link
+de adição, expiração e revogação. - Não exibir “Ativo” até o fluxo real
+funcionar de ponta a ponta. - Registrar consentimento e dados mínimos do
+titular. - Não prometer compatibilidade com todo dispositivo sem testes.
+
+6.15 CLIENTES, SAÚDE E GROWTH ENGINE - Carteira única de clientes com
+dados, serviços, contratos, projetos, chamados, documentos, pagamentos e
+atividades. - Saúde do cliente baseada em critérios objetivos: atraso,
+chamados críticos, falta de contato, vencimento, pendências e satisfação
+coletada. - Exibir motivo do alerta; não produzir classificação
+inexplicável. - Renovações e recorrências com alertas. - Growth Engine
+identifica serviços que o cliente ainda não contratou e oportunidades
+coerentes com seu perfil. - Recomendações são sugestões, não vendas
+automáticas. - Registrar oportunidade, justificativa, responsável e
+resultado. - Indique e Ganhe: regras, indicação, origem e recompensa;
+implementar pagamentos/recompensas somente com política definida.
+
+6.16 PORTAL DO CLIENTE - Área separada, login próprio e permissões
+limitadas. - Mostrar apenas contratos, projetos, tarefas compartilhadas,
+entregas, aprovações, chamados, documentos e relatórios autorizados. -
+Permitir upload seguro de arquivos e abertura de chamados. - Permitir
+aprovar/reprovar entregas. - Não mostrar notas internas, custos, margem,
+outros clientes, dados privados ou ferramentas internas. - Acesso
+revogável e registro de atividades. - Não criar acesso automático a
+todos os clientes.
+
+6.17 FINANCEIRO E RENTABILIDADE - Integrar ao módulo financeiro atual em
+vez de criar outro paralelo. - Receitas, despesas, contas a
+pagar/receber, pagamentos, vencimentos, categorias e centros de custo. -
+Valores armazenados em precisão monetária. - Fluxo de caixa por
+período. - Conciliação/importação somente com integração bancária real e
+autorizada. - Rentabilidade por projeto: valor vendido, custos diretos,
+terceiros, horas (se registradas), despesas alocadas e margem. -
+Diferenciar receita faturada, recebida e prevista. - Não inferir lucro
+sem todos os custos necessários. - Exportações protegidas por
+permissão. - Não processar cartão ou armazenar dados de cartão sem
+provedor PCI apropriado.
+
+6.18 ESTOQUE E FORNECEDORES - Cadastro de itens, SKU, unidade, custo,
+quantidade, estoque mínimo e fornecedor. - Entradas, saídas, ajustes e
+histórico. - Alertas de estoque mínimo. - Vincular consumo de material a
+projeto/cliente quando aplicável. - Fornecedores, contatos, produtos,
+custos, pedidos e documentos. - Evitar movimentação sem registro de
+usuário e motivo.
+
+6.19 DOCUMENTOS E COFRE DE ACESSOS - Repositório de documentos com
+categorias, cliente/projeto, versões e permissões. - Armazenamento
+privado; links temporários e assinados quando suportados. - Validar
+tipo, tamanho e conteúdo de uploads. - Cofre de credenciais separado de
+documentos comuns. - Segredos criptografados em repouso, controle de
+acesso restrito, mascaramento na interface e logs sem valores
+secretos. - Nunca mostrar senhas em listas, notificações, logs ou
+exports comuns. - Preferir gerenciador de segredos/provedor dedicado
+quando disponível. - Não implementar cofre de senhas improvisado sem
+revisão de segurança.
+
+6.20 AUTOMAÇÕES E INTEGRAÇÕES - Criar construtor de automações com
+gatilho, condições, ações, ativação/desativação e histórico. - Exemplos:
+proposta aprovada → criar onboarding; contrato próximo do vencimento →
+notificar; tarefa atrasada → alertar responsável; chamado crítico →
+notificar sócios. - Cada automação deve ter proteção contra loops,
+duplicidade e execução repetida. - Usar idempotência e fila/retry quando
+necessário. - Exibir logs de execução, erros e tentativas. - Permitir
+execução de teste/simulação antes de ativar. - Integrações com WhatsApp,
+e-mail, Google Calendar, Google Ads, Meta Ads, Google Wallet e outros
+serviços só podem ser ativadas após credenciais, OAuth, webhooks e
+testes reais. - Guardar tokens no backend/secret manager. - Não expor
+chaves no frontend. - Implementar renovação/revogação de tokens quando
+aplicável. - Documentar escopos e dados acessados por cada integração. -
+Não afirmar integração concluída com base apenas em botão ou tela de
+configuração.
+
+6.21 INVERTEX INTELLIGENCE - Assistente interno para consultar dados
+autorizados dos módulos. - Perguntas: leads sem contato, propostas
+pendentes, contratos a vencer, projetos atrasados, receita recebida,
+despesas, rentabilidade disponível e clientes com oportunidade. -
+Respostas devem mostrar período, filtros, fonte dos dados e
+limitações. - IA não deve inventar números nem completar lacunas com
+suposições. - Para cálculos, consultar dados estruturados e executar
+cálculos no backend. - Respeitar permissões do usuário que faz a
+pergunta. - Não permitir que IA contorne autorização. - Antes de
+executar ação externa (enviar mensagem, alterar registro, publicar
+campanha, cancelar, excluir), pedir confirmação explícita. - Registrar
+consulta/ação sem armazenar dados sensíveis desnecessários. - Permitir
+correção e feedback. - Indicar “dados insuficientes” quando necessário.
+
+6.22 RELATÓRIOS - Relatórios de vendas, funil, propostas, contratos,
+projetos, tarefas, atendimento, marketing, clientes, financeiro e
+produtos. - Filtros por período, cliente, responsável e status. -
+Exportação PDF/CSV/XLSX conforme necessidade e permissão. - Indicar
+origem e horário de atualização dos dados. - Não apresentar estimativas
+como dados reais. - Gráficos acessíveis, com tabela/resumo alternativo.
+
+6.23 BASE DE CONHECIMENTO - Procedimentos internos, checklists,
+tutoriais, templates, políticas e documentação de integrações. - Busca
+global. - Controle de versão e responsável. - Acesso conforme
+permissões. - Não usar a base como substituto de logs ou dados
+transacionais.
+
+6.24 AUDITORIA - Registrar autor, ação, entidade, data/hora, resultado e
+metadados não sensíveis. - Ações: criação, edição, exclusão, exportação,
+login, convite, mudança de permissão, alteração financeira e ações de
+integração. - Não registrar senhas, tokens ou conteúdo secreto. - Logs
+protegidos contra alteração por usuários comuns. - Filtros por usuário,
+módulo, ação e período.
+
+============================================================ 7.
+INTEGRAÇÕES — POLÍTICA TÉCNICA
+============================================================
+
+Para cada integração, criar uma ficha com: - Nome do provedor. -
+Objetivo. - Dados acessados. - Escopos/permissões. - Responsável pela
+conta. - Status: não configurada, aguardando autorização, conectada,
+erro, expirada, desativada. - Data da última sincronização. - Último
+erro. - Procedimento de reconexão. - Link para documentação oficial.
+
+REGRAS 1. Preferir APIs oficiais e OAuth quando disponíveis. 2. Usar
+backend para chamadas com segredo. 3. Guardar credenciais em variáveis
+de ambiente ou secret manager. 4. Nunca enviar segredo ao navegador. 5.
+Implementar timeout, retry com backoff, rate limit e idempotência. 6.
+Tratar paginação e limites das APIs. 7. Validar assinatura/autenticidade
+de webhooks quando o provedor suportar. 8. Registrar eventos sem guardar
+tokens. 9. Exibir status verdadeiro da conexão. 10. Permitir desconectar
+e revogar acesso. 11. Não sincronizar dados sem autorização. 12.
+Documentar quais dados são importados, atualizados ou enviados. 13.
+Criar ambiente de teste/sandbox quando o provedor oferecer. 14. Testar
+expiração e renovação de token. 15. Respeitar LGPD e política de
+retenção.
+
+INTEGRAÇÕES POSSÍVEIS, NÃO PRESUMIR ATIVAS - Google Calendar. - Google
+Business Profile/Google Business Profile APIs, conforme elegibilidade. -
+Google Ads API. - Google Wallet API. - Gmail/serviço de e-mail. - Meta
+Marketing API. - WhatsApp Business Platform. - Provedor de assinatura
+eletrônica. - Provedor de pagamentos. - Serviço de IA. - Monitoramento
+de sites/domínios. - Hospedagem e DNS. Cada uma depende de conta,
+aprovação, credenciais, escopos e disponibilidade. Não criar integração
+fictícia.
+
+============================================================ 8.
+AUTOMAÇÕES PRIORITÁRIAS
+============================================================
+
+Implementar primeiro as seguintes automações, se os eventos necessários
+já existirem:
+
+A. Lead sem contato: - Gatilho: lead permanece sem interação pelo
+período configurado. - Ação: criar lembrete para responsável. - Não
+enviar mensagem automaticamente sem aprovação.
+
+B. Proposta pendente: - Gatilho: proposta enviada e sem atualização após
+prazo configurado. - Ação: criar tarefa de follow-up. - Não marcar como
+visualizada sem evidência.
+
+C. Proposta aprovada: - Gatilho: aprovação registrada. - Ação: oferecer
+criação de contrato e onboarding. - Não criar documentos sem revisão
+quando houver campos pendentes.
+
+D. Contrato próximo do vencimento: - Gatilho: data de vencimento dentro
+da janela configurada. - Ação: notificar responsável e criar tarefa de
+renovação.
+
+E. Projeto atrasado: - Gatilho: tarefa ou marco ultrapassa prazo sem
+conclusão. - Ação: notificar responsável e destacar no Dashboard.
+
+F. Chamado crítico: - Gatilho: chamado classificado como crítico. -
+Ação: notificar responsável e sócios.
+
+G. Cliente com oportunidade: - Gatilho: regras de Growth Engine
+identificam serviço complementar relevante. - Ação: criar oportunidade
+comercial para revisão humana.
+
+H. Estoque baixo: - Gatilho: quantidade abaixo do mínimo. - Ação: alerta
+e sugestão de reposição.
+
+I. Site indisponível: - Gatilho: falha confirmada por verificações
+repetidas. - Ação: criar incidente e notificar responsável.
+
+Toda automação precisa de liga/desliga, condições, histórico, prevenção
+de duplicidade, botão de teste e opção de reprocessamento seguro.
+
+============================================================ 9. LGPD,
+PRIVACIDADE E GOVERNANÇA
+============================================================
+
+-   Coletar somente dados necessários.
+-   Definir finalidade e base legal para dados pessoais.
+-   Controlar acesso por necessidade.
+-   Oferecer correção e exclusão quando aplicável.
+-   Definir retenção e descarte.
+-   Proteger arquivos e backups.
+-   Não coletar dados sensíveis sem necessidade e fundamento adequado.
+-   Não importar listas pessoais indiscriminadamente.
+-   Não usar dados de clientes para treinamento de IA sem autorização e
+    base adequada.
+-   Registrar consentimentos quando essa for a base aplicável.
+-   Ter processo para incidente de segurança.
+-   Avaliar contratos e termos de fornecedores que processem dados.
+-   Não prometer conformidade legal automática; documentar controles e
+    pendências.
+
+============================================================ 10.
+REQUISITOS TÉCNICOS E QUALIDADE
+============================================================
+
+1.  Respeitar stack e arquitetura existentes; não migrar framework ou
+    banco sem justificativa e aprovação.
+2.  Separar frontend, lógica de negócio e acesso a dados conforme
+    padrões do projeto.
+3.  Validar toda entrada no servidor.
+4.  Tratar erros de forma consistente.
+5.  Não expor stack traces, tokens ou dados privados.
+6.  Criar índices e otimizar consultas.
+7.  Paginar listagens grandes.
+8.  Usar transações para operações que alterem múltiplas entidades
+    relacionadas.
+9.  Prevenir registros duplicados em eventos e webhooks.
+10. Implementar idempotência em operações críticas.
+11. Criar migrations versionadas e reversíveis sempre que possível.
+12. Usar variáveis de ambiente documentadas.
+13. Criar logs estruturados e monitoramento de erros.
+14. Não colocar segredos no repositório.
+15. Não remover testes existentes.
+16. Criar testes unitários, integração e ponta a ponta para fluxos
+    críticos.
+17. Garantir acessibilidade e responsividade.
+18. Não ignorar erros de build, lint, typecheck ou console.
+19. Não deixar TODOs críticos sem registrar como pendência.
+20. Não declarar conclusão enquanto houver falha crítica.
+
+============================================================ 11. TESTES
+DE ACEITAÇÃO OBRIGATÓRIOS
+============================================================
+
+ACESSO - Cadastro público não é possível. - Usuário convidado consegue
+entrar após convite válido. - Convite expirado ou reutilizado é
+recusado. - Usuário sem permissão não acessa rota nem API protegida. -
+Sócios conseguem administrar convites e permissões. - Cliente externo
+não consegue consultar dados de outro cliente.
+
+DESIGN SYSTEM - Componentes seguem cores, fontes, espaçamentos e estados
+padronizados. - Todas as páginas usam os componentes compartilhados. -
+Layout funciona em celular, tablet e desktop. - Foco, contraste e
+navegação por teclado são utilizáveis. - Não há botões sem ação.
+
+FLUXO COMERCIAL - Criar lead. - Registrar interação. - Converter lead em
+cliente sem duplicidade. - Criar proposta. - Aprovar proposta. - Gerar
+contrato preservando itens e valores. - Iniciar onboarding. - Criar
+projeto e tarefas vinculados. - Registrar entrega e aprovação. - Criar
+lançamento financeiro conforme regra definida. - Consultar histórico
+completo do cliente.
+
+DADOS - Alteração em um cadastro aparece nos módulos relacionados. - Não
+há duplicação involuntária. - Exclusões respeitam dependências e
+permissões. - Valores monetários e datas são consistentes. - Relatórios
+batem com registros de origem.
+
+INTEGRAÇÕES - Estado conectado só aparece após autenticação e teste
+real. - Token expirado gera estado de erro e instrução de reconexão. -
+Falha de API não perde dados nem duplica registros. - Webhook inválido é
+recusado. - Segredos não aparecem no frontend nem nos logs.
+
+AUTOMAÇÕES - Gatilho correto dispara ação uma única vez. - Erro fica
+registrado. - Retry não duplica ação. - Desativar automação impede novas
+execuções. - Ação externa exige confirmação conforme política.
+
+SEGURANÇA - Testar acesso direto a IDs de outros clientes. - Testar
+escalonamento de privilégios. - Testar upload de arquivo inválido. -
+Testar sessão expirada. - Testar acesso por usuário suspenso. - Testar
+exportação sem permissão. - Validar backup e restauração.
+
+============================================================ 12.
+CRITÉRIOS DE CONCLUSÃO E ENTREGA
+============================================================
+
+Um módulo só pode ser considerado CONCLUÍDO quando: - Interface
+implementada e padronizada. - Dados persistidos corretamente. -
+Validação no servidor. - Permissões verificadas. - Integrações reais
+testadas, se aplicáveis. - Estados de loading, vazio, sucesso e erro
+implementados. - Responsividade testada. - Testes de aceitação
+aprovados. - Documentação atualizada. - Sem erros críticos de build,
+console ou execução. - Sem dados demonstrativos apresentados como reais.
+
+STATUS PADRÃO - Planejado: ainda não iniciado. - Em desenvolvimento:
+implementação em andamento. - Aguardando configuração: depende de
+credencial, aprovação ou decisão. - Em testes: implementado, ainda não
+homologado. - Ativo: testado de ponta a ponta. - Com erro: existe falha
+conhecida. - Desativado: módulo deliberadamente desligado.
+
+Ao final de cada fase, entregar: 1. O que foi implementado. 2. O que foi
+reutilizado do sistema atual. 3. Tabelas/rotas/componentes alterados. 4.
+Integrações configuradas e resultado dos testes. 5. Testes executados e
+resultados. 6. Pendências que dependem dos sócios. 7. Riscos conhecidos.
+8. Como testar manualmente. 9. Como reverter a alteração, se necessário.
+
+============================================================ 13. REGRAS
+FINAIS PARA O MUSE
+============================================================
+
+1.  Primeiro audite; depois implemente.
+2.  Não redesenhe somente o Dashboard. Aplicar Design System em todo o
+    sistema.
+3.  Não substituir funcionalidades atuais por telas novas sem
+    equivalência comprovada.
+4.  Não apagar nem migrar dados sem backup, plano e validação.
+5.  Não criar menus que apontem para páginas vazias.
+6.  Não apresentar protótipos como funções concluídas.
+7.  Não inventar APIs, métricas, integrações ou resultados.
+8.  Não expor credenciais.
+9.  Não abrir cadastro público.
+10. Não permitir que clientes acessem o ambiente administrativo.
+11. Manter o módulo “Comércio Fideliza (Teste)” identificado como
+    experimental e somente Google Wallet ativo quando a integração
+    estiver efetivamente configurada e homologada; Apple permanece
+    incompleto/inativo.
+12. Usar a logo e a identidade oficial da InVertex.
+13. Toda nova tela deve usar o InVertex Design System.
+14. Toda nova entidade deve se conectar ao cadastro central de clientes
+    quando aplicável.
+15. Toda ação importante deve gerar histórico e respeitar permissões.
+16. Priorizar fluxo operacional integrado e redução de trabalho manual.
+17. Não tentar implementar todos os módulos em uma única entrega.
+18. Se houver conflito entre este documento e a arquitetura real,
+    explicar o conflito e propor solução sem destruir o que já funciona.
+19. Perguntar aos sócios somente quando uma decisão de negócio,
+    credencial, política ou integração for indispensável.
+20. Ao concluir, apresentar uma matriz módulo × status × dependências ×
+    testes.
+
+RESULTADO ESPERADO Uma plataforma privada da InVertex Solutions, usada
+pelos dois sócios e por convidados autorizados, com identidade visual
+consistente, dados centralizados, módulos conectados, segurança real,
+integrações verificáveis, automações controladas e uma operação completa
+desde a prospecção até o pós-venda.
+
+A prioridade não é quantidade de telas. É consistência, integração,
+confiabilidade, segurança e ganho operacional mensurável.

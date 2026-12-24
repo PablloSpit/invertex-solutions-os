@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 export interface MerchantRow {
   id: string; owner_user_id: string | null; legal_name: string | null;
   display_name: string; slug: string; active: boolean; is_test: boolean;
-  logo_url: string | null; brand_color?: string | null;
+  logo_url: string | null; brand_color?: string | null; deleted_at?: string | null;
   hero_image_url?: string | null; proximity_enabled?: boolean;
   created_at: string;
 }
@@ -102,7 +102,7 @@ export function createFidelizaData(client: SupabaseClient | null = createClient(
     return {
       configured: true,
       data: {
-        merchants: (tables[0].data ?? []) as MerchantRow[],
+        merchants: ((tables[0].data ?? []) as MerchantRow[]).filter((m) => !m.deleted_at),
         locations: (tables[1].data ?? []) as LocationRow[],
         programs: (tables[2].data ?? []) as ProgramRow[],
         members: ((tables[3].data ?? []) as MemberRow[]).filter((m) => !m.deleted_at),

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { authenticateAgent } from "@/lib/server/agentAuth";
+import { authenticateAgent, requireAgentScope } from "@/lib/server/agentAuth";
 import { fetchExistingLeadIdentities } from "@/lib/data/search";
 import {
   buildLeadKeyIndex, duplicateKeyTypes, leadIdentityKeys, type LeadIdentity,
@@ -51,6 +51,11 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: agentAuth.error }, { status: agentAuth.status },
       );
+    }
+    const scopeError = requireAgentScope(agentAuth.agent, "tasks:read");
+    if (scopeError) {
+      return NextResponse.json(
+        { ok: false, error: scopeError.error }, { status: scopeError.status });
     }
     supabase = agentAuth.client;
   } else {

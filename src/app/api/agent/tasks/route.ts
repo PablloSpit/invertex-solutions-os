@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  AGENT_TASK_COLUMNS, authenticateAgent, publicTask, type AgentTaskRow,
+  AGENT_TASK_COLUMNS, authenticateAgent, requireAgentScope, publicTask, type AgentTaskRow,
 } from "@/lib/server/agentAuth";
 
 export const runtime = "nodejs";
@@ -15,6 +15,11 @@ export async function GET(request: Request) {
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+  const scopeError = requireAgentScope(auth.agent, "tasks:read");
+  if (scopeError) {
+    return NextResponse.json(
+      { ok: false, error: scopeError.error }, { status: scopeError.status });
   }
   const { data, error } = await auth.client
     .from("search_tasks")

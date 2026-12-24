@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { agentKeyPrefix } from "@/lib/domain/agentBridge";
+import {
+  AGENT_PROVIDERS, AGENT_SCOPES, DEFAULT_AGENT_SCOPES, agentKeyPrefix,
+  agentProviderLabel, type AgentProvider, type AgentScope,
+} from "@/lib/domain/agentBridge";
 import { can, guardLastAdminMaster, ROLE_LABELS, validateInvite } from "@/lib/domain/roles";
 import {
   createModulesData, type InviteRow, type ProfileRow,
@@ -38,6 +41,9 @@ interface AgentKeyRow {
   created_at: string;
   revoked_at: string | null;
   last_used_at: string | null;
+  provider?: string | null;
+  scopes?: string[] | null;
+  expires_at?: string | null;
 }
 
 /** Chave nova: invx_ + 32 bytes aleatórios em base64url. Só o hash vai ao banco. */
@@ -72,6 +78,9 @@ export function UsersModule() {
   const [keys, setKeys] = useState<AgentKeyRow[]>([]);
   const [keyOwner, setKeyOwner] = useState("");
   const [keyName, setKeyName] = useState("Muse");
+  const [keyProvider, setKeyProvider] = useState<AgentProvider>("muse");
+  const [keyScopes, setKeyScopes] = useState<AgentScope[]>([...DEFAULT_AGENT_SCOPES]);
+  const [keyExpiryDays, setKeyExpiryDays] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [keysError, setKeysError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<AuthAttemptRow[]>([]);
@@ -133,12 +142,27 @@ export function UsersModule() {
     setGeneratedKey(null);
     try {
       const { key, hash } = await generateAgentKey();
-      const { error: rpcError } = await client.rpc("create_agent_key", {
+      const expiresAt = keyExpiryDays
+        ? new Date(Date.now() + Number(keyExpiryDays) * 86400000).toISOString()
+        : null;
+      let { error: rpcError } = await client.rpc("create_agent_key", {
         p_profile_id: keyOwner,
-        p_name: keyName.trim() || "Muse",
+        p_name: keyName.trim() || agentProviderLabel(keyProvider),
         p_key_hash: hash,
         p_key_prefix: agentKeyPrefix(key),
+        p_provider: keyProvider,
+        p_scopes: keyScopes,
+        p_expires_at: expiresAt,
       });
+      if (rpcError && keyProvider === "muse" && !expiresAt) {
+        // Banco ainda sem a migration 032: chave Muse no formato antigo.
+        ({ error: rpcError } = await client.rpc("create_agent_key", {
+          p_profile_id: keyOwner,
+          p_name: keyName.trim() || "Muse",
+          p_key_hash: hash,
+          p_key_prefix: agentKeyPrefix(key),
+        }));
+      }
       if (rpcError) throw new Error(rpcError.message);
       setGeneratedKey(key);
       await loadKeys();
@@ -152,7 +176,7 @@ export function UsersModule() {
   async function revokeKey(keyId: string) {
     const client = clientRef.current;
     if (!client) return;
-    if (!window.confirm("Revogar esta chave? A Muse dela para de acessar na hora.")) return;
+    if (!window.confirm("Revogar esta chave? A IA dela para de acessar na hora.")) return;
     setKeysBusy(true);
     const { error: rpcError } = await client.rpc("revoke_agent_key", { p_key_id: keyId });
     if (rpcError) setKeysError(rpcError.message);
@@ -255,13 +279,70 @@ export function UsersModule() {
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {myRole === "admin_master" && (
-        <Accordion title="Chaves de agente das Muses"
+        <section className="card compact-card" aria-label="Conexões IA">
+          <h2>Conexões IA</h2>
+          <p className="note">Cada IA usa a chave do dono e só pega a fila dele.</p>
+          <div className="ai-connections">
+            {AGENT_PROVIDERS.filter((p) => p.id !== "outra").map((provider) => {
+              const providerKeys = keys.filter(
+                (k) => (k.provider ?? "muse") === provider.id && !k.revoked_at);
+              const used = providerKeys.some((k) => k.last_used_at);
+              const status = used
+                ? "Chave já usada"
+                : providerKeys.length > 0
+                  ? "Chave gerada — aguardando conexão"
+                  : provider.id === "muse"
+                    ? "Sem chave ativa"
+                    : "Preparado — não conectado";
+              return (
+                <article key={provider.id} className="ai-connection">
+                  <strong>{provider.label}</strong>
+                  <span className="badge badge-neutral">{status}</span>
+                  <button type="button" className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setKeyProvider(provider.id);
+                      setKeyName(provider.label);
+                      document.getElementById("gerar-chave-ia")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}>
+                    Gerar chave {provider.label}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+          <details className="ai-instructions">
+            <summary>Como conectar Codex e Claude Code (quando quiser)</summary>
+            <p className="note">
+              Gere a chave do provedor abaixo, guarde na variável
+              INVERTEX_AGENT_KEY do seu computador (nunca no chat nem no
+              repositório) e rode um dos comandos. Endereço MCP:
+              https://invertex-solutions-os.vercel.app/api/mcp
+            </p>
+            <p className="note"><strong>Codex</strong></p>
+            <pre className="code-block">codex mcp add invertex --url https://invertex-solutions-os.vercel.app/api/mcp --bearer-token-env-var INVERTEX_AGENT_KEY</pre>
+            <button type="button" className="btn btn-ghost btn-sm"
+              onClick={() => void navigator.clipboard?.writeText(
+                "codex mcp add invertex --url https://invertex-solutions-os.vercel.app/api/mcp --bearer-token-env-var INVERTEX_AGENT_KEY")}>
+              Copiar comando do Codex
+            </button>
+            <p className="note"><strong>Claude Code</strong></p>
+            <pre className="code-block">{'claude mcp add --transport http invertex https://invertex-solutions-os.vercel.app/api/mcp --header "Authorization: Bearer $INVERTEX_AGENT_KEY"'}</pre>
+            <button type="button" className="btn btn-ghost btn-sm"
+              onClick={() => void navigator.clipboard?.writeText(
+                'claude mcp add --transport http invertex https://invertex-solutions-os.vercel.app/api/mcp --header "Authorization: Bearer $INVERTEX_AGENT_KEY"')}>
+              Copiar comando do Claude Code
+            </button>
+          </details>
+        </section>
+      )}
+
+      {myRole === "admin_master" && (
+        <Accordion title="Chaves de agente (Muse, Codex, Claude Code)"
           hint="Cada pessoa tem a própria chave; ela aparece uma única vez.">
           <p>
-            Cada pessoa tem a própria chave: a Muse dela só pega as buscas da
-            fila dela e devolve os leads dela. A chave aparece uma única vez —
-            copie e entregue para a pessoa colar no Muse dela. No banco fica
-            só o hash.
+            A chave só pega as buscas da fila do dono e devolve os leads
+            dele. Ela aparece uma única vez; no banco fica só o hash.
           </p>
           {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
           {generatedKey && (
@@ -283,22 +364,58 @@ export function UsersModule() {
                   </option>
                 ))}
               </select></label>
+            <label className="field">IA (provedor)
+              <select value={keyProvider}
+                onChange={(e) => {
+                  const provider = e.target.value as AgentProvider;
+                  setKeyProvider(provider);
+                  setKeyName(agentProviderLabel(provider));
+                }}>
+                {AGENT_PROVIDERS.map((provider) => (
+                  <option key={provider.id} value={provider.id}>{provider.label}</option>
+                ))}
+              </select></label>
             <label className="field">Nome da chave
               <input value={keyName} onChange={(e) => setKeyName(e.target.value)}
                 placeholder="Muse" /></label>
+            <label className="field">Validade
+              <select value={keyExpiryDays}
+                onChange={(e) => setKeyExpiryDays(e.target.value)}>
+                <option value="">Sem validade</option>
+                <option value="30">30 dias</option>
+                <option value="90">90 dias</option>
+                <option value="180">180 dias</option>
+              </select></label>
+            <fieldset className="field">
+              <legend>Permissões</legend>
+              {AGENT_SCOPES.map((scope) => (
+                <label key={scope.id} className="check-row">
+                  <input type="checkbox" checked={keyScopes.includes(scope.id)}
+                    disabled={scope.id === "tasks:read" && keyScopes.includes("tasks:work")}
+                    onChange={(e) => setKeyScopes(e.target.checked
+                      ? [...keyScopes, scope.id]
+                      : keyScopes.filter((id) => id !== scope.id))} />
+                  <span>{scope.label}</span>
+                </label>
+              ))}
+            </fieldset>
           </div>
-          <button type="button" className="btn btn-secondary"
-            disabled={keysBusy || !keyOwner} onClick={() => void createKey()}>
+          <button type="button" id="gerar-chave-ia" className="btn btn-secondary"
+            disabled={keysBusy || !keyOwner || keyScopes.length === 0}
+            onClick={() => void createKey()}>
             {keysBusy ? "Gerando…" : "Gerar chave de agente"}
           </button>
           {keys.length > 0 && (
-            <ul className="rows">{keys.map((key) => (
+            <ul className="rows compact-rows">{keys.map((key) => (
               <li key={key.id} className="row">
                 <span>
                   <strong>{key.owner_name ?? key.owner_email}</strong> · {key.name}
                   <small>
-                    {" · "}{key.key_prefix}… · criada em {formatDate(key.created_at)}
+                    {" · "}{agentProviderLabel(key.provider)} · {key.key_prefix}…
+                    {" · criada em "}{formatDate(key.created_at)}
                     {" · último uso: "}{formatDate(key.last_used_at)}
+                    {key.expires_at ? ` · validade ${formatDate(key.expires_at)}` : ""}
+                    {key.scopes?.length ? ` · ${key.scopes.join(", ")}` : ""}
                     {key.revoked_at ? ` · revogada em ${formatDate(key.revoked_at)}` : " · ativa"}
                   </small>
                 </span>
@@ -328,7 +445,7 @@ export function UsersModule() {
           {usersBusy ? "Registrando…" : "Convidar"}
         </button>
         {invites.length > 0 && (
-          <ul className="rows">{invites.map((inviteItem) => (
+          <ul className="rows compact-rows">{invites.map((inviteItem) => (
             <li key={inviteItem.id} className="row">
               <span>{inviteItem.email}
                 <small> · {ROLE_LABELS[inviteItem.role]} · {inviteItem.status}
@@ -346,12 +463,12 @@ export function UsersModule() {
       </Accordion>
 
       {myRole === "admin_master" && (
-        <section className="card">
+        <section className="card compact-card">
           <h2>Usuários do sistema ({allProfiles.length})</h2>
           {allProfiles.length === 0
             ? <p className="note">Nenhum perfil carregado.</p>
             : (
-              <ul className="rows">
+              <ul className="rows compact-rows">
                 {allProfiles.map((profile) => (
                   <li key={profile.id} className="row">
                     <span className="user-row-name">
@@ -398,7 +515,7 @@ export function UsersModule() {
           {blockedIps.length === 0
             ? <p className="note">Nenhum IP bloqueado agora.</p>
             : (
-              <ul className="rows">
+              <ul className="rows compact-rows">
                 {blockedIps.map((row) => (
                     <li key={row.ip} className="row">
                       <span>
@@ -417,7 +534,7 @@ export function UsersModule() {
           {attempts.length === 0
             ? <p className="note">Nenhuma tentativa não autorizada registrada.</p>
             : (
-              <ul className="rows">
+              <ul className="rows compact-rows">
                 {attempts.map((attempt) => (
                   <li key={attempt.id} className="row">
                     <span>
@@ -435,7 +552,7 @@ export function UsersModule() {
       )}
 
       <Accordion title="Papéis e permissões" hint="O que cada papel pode fazer no sistema.">
-        <ul className="rows">
+        <ul className="rows compact-rows">
           {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
             <li key={r} className="row"><span><strong>{ROLE_LABELS[r]}</strong>
               <small> · financeiro {can(r, "finance.view") ? "sim" : "não"}
