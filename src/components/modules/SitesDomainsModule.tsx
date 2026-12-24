@@ -142,7 +142,7 @@ export function SitesDomainsModule() {
                           || String(c.client_id ?? "") === domainClient)
                         .map((c) => (
                           <option key={String(c.id)} value={String(c.id)}>
-                            {String(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
+                            {{ rascunho: "Rascunho", ativo: "Ativo", assinado: "Assinado", encerrado: "Encerrado", cancelado: "Cancelado" }[String(c.status)] ?? String(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
                           </option>
                         ))}
                     </Select>
@@ -371,7 +371,7 @@ export function SitesDomainsModule() {
                     {data.sites.map((site) => (
                       <tr key={String(site.id)}>
                         <td><strong>{String(site.name)}</strong>
-                          <br /><small>{String(site.url)} · {String(site.publication_status)}</small></td>
+                          <br /><small>{String(site.url)} · {{ rascunho: "Rascunho", preview: "Prévia", publicado: "Publicado", pausado: "Pausado" }[String(site.publication_status)] ?? String(site.publication_status)}</small></td>
                         <td>{clientName(site.client_id)}</td>
                         <td><StatusBadge tone={site.last_status === "ok" ? "ok"
                           : site.last_status === "falha" ? "danger" : "neutral"}>

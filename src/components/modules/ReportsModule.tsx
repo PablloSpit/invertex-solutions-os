@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   STATUS_LABELS, addDays, formatDateBR, formatDateTimeBR, saoPauloDay,
@@ -168,7 +169,7 @@ export function ReportsModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Inteligência" title="Relatórios"
-        help="Números reais por área, com fonte e período — nada estimado sem rótulo."
+        help="Números reais por área, com fonte e período."
         actions={(
           <>
             <Button variant="secondary" loading={exporting === "csv"}
@@ -253,7 +254,7 @@ export function ReportsModule() {
         <>
           <p className="note">
             Gerado em {formatDateTimeBR(report.generatedAt)} ·{" "}
-            {report.sections.length} seção(ões) permitida(s) para o seu papel.
+            {plural(report.sections.length, "seção permitida", "seções permitidas")} para o seu papel.
           </p>
           {report.sections.map((section) => (
             <SectionCard key={section.key} section={section} />

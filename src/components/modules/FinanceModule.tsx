@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
   deriveFinance, paymentMethodLabel, profitSplit, profitSplitDefined,
@@ -196,7 +197,7 @@ export function FinanceModule() {
           {totals.pendingFromContractsWithoutPayments > 0 && (
             <p className="dash-note">
               Além das parcelas, há {brl(totals.pendingFromContractsWithoutPayments)} de{" "}
-              {totals.contractsWithoutPayments} contrato(s) antigo(s) sem cobrança
+              {plural(totals.contractsWithoutPayments, "contrato antigo", "contratos antigos")} sem cobrança
               gerada, contados uma única vez no a receber geral (
               {brl(totals.receivable)}).
             </p>
@@ -275,7 +276,7 @@ export function FinanceModule() {
                               ? ` · ${contract.services.map((s) => s.name).join(", ")}`
                               : ""}
                             {contract.domain_years
-                              ? ` · domínio ${contract.domain_years} ano(s)` : ""}
+                              ? ` · domínio de ${plural(contract.domain_years, "ano", "anos")}` : ""}
                             {contract.items && contract.items.length > 0
                               ? ` · ${contract.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}`
                               : ""}
@@ -286,7 +287,7 @@ export function FinanceModule() {
                           <small>
                             {payments.length === 0
                               ? "Sem cobrança gerada (contrato anterior à integração)."
-                              : `${paid.length}/${payments.length} parcela(s) paga(s) · ` +
+                              : `${paid.length}/${plural(payments.length, "parcela paga", "parcelas pagas")} · ` +
                                 `recebido ${brl(received)} · a receber ${brl(receivable)}`}
                           </small>
                         </span>

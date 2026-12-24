@@ -1,4 +1,5 @@
 "use client";
+import { plural, pluralWord } from "@/lib/domain/plural";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   contractBreakdown, DOMAIN_OPTIONS, domainPricing,
@@ -205,7 +206,7 @@ export function ContractsModule() {
       : "";
     setMessage(
       `Contrato de ${lead.companyName} fechado: cliente e projeto criados, ` +
-      `${plan.value.payments.length} pagamento(s) lançado(s) no Financeiro` +
+      `${plural(plan.value.payments.length, "pagamento lançado", "pagamentos lançados")} no Financeiro` +
       (items.length > 0 ? ", estoque baixado" : "") +
       ` e job na fila da planilha.${shortfallText}` +
       (result.warning
@@ -334,7 +335,7 @@ export function ContractsModule() {
                         const pricing = domainPricing(option.years);
                         return (
                           <option key={option.years} value={option.years}>
-                            {option.years} ano(s) — Registro.br {brl(option.totalAmount)}
+                            {plural(option.years, "ano", "anos")} — Registro.br {brl(option.totalAmount)}
                             {pricing && pricing.clientAdditionalAmount > 0
                               ? ` · cliente paga +${brl(pricing.clientAdditionalAmount)}`
                               : " · incluso"}
@@ -384,7 +385,7 @@ export function ContractsModule() {
                             <> · após a venda: saldo {sale.balanceAfter}
                               {sale.shortfall > 0 && (
                                 <strong>
-                                  {" "}— faltam {sale.shortfall} unidade(s): o estoque
+                                  {" "}— {pluralWord(sale.shortfall, "falta", "faltam")} {plural(sale.shortfall, "unidade", "unidades")}: o estoque
                                   ficará negativo até repor, sem travar o fechamento.
                                 </strong>
                               )}
@@ -495,7 +496,7 @@ export function ContractsModule() {
                         {contract.installments && contract.installments > 1
                           ? ` em ${contract.installments}x` : ""}
                         {contract.domain_years
-                          ? ` · domínio ${contract.domain_years} ano(s)` +
+                          ? ` · domínio de ${plural(contract.domain_years, "ano", "anos")}` +
                             (Number(contract.domain_additional_amount ?? 0) > 0
                               ? ` (+${brl(Number(contract.domain_additional_amount))})` : " incluso")
                           : ""}
@@ -578,7 +579,7 @@ export function ContractsModule() {
                 <p key={contract.id} className="alert alert-warn" role="status">
                   Renovação de {clientName(contract)}:{" "}
                   {alert!.level === "vencido"
-                    ? `vencida há ${Math.abs(alert!.daysLeft)} dia(s)`
+                    ? `vencida há ${plural(Math.abs(alert!.daysLeft), "dia", "dias")}`
                     : `vence em ${alert!.daysLeft} dia(s)`}.
                 </p>
               ))}
@@ -639,7 +640,7 @@ export function ContractsModule() {
                 if (result.error) setError(result.error);
                 else {
                   setMessage(result.data && result.data > 0
-                    ? `${result.data} lançamento(s) gerado(s) no Financeiro.`
+                    ? `${plural(result.data, "lançamento gerado", "lançamentos gerados")} no Financeiro.`
                     : "Faturamento já existia: nada duplicado.");
                   state.reload();
                 }

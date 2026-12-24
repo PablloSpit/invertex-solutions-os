@@ -108,7 +108,7 @@ export function IntelligenceModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Inteligência" title="InVertex Intelligence"
-        help="Perguntas fechadas sobre os dados reais do sistema, com fonte e limitações." />
+        help="Perguntas sobre dados reais, com fonte e limitações." />
 
       <p className="alert alert-warn" role="status">
         <strong>IA generativa: {AI_PROVIDER_STATUS}.</strong>

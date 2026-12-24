@@ -445,7 +445,81 @@ decidirem as credenciais.
    dado e arquivos só pela exportação manual prévia. Nunca apagar o
    bucket com documento real sem exportar os arquivos antes.
 
-## Fase 5
+## Fase 5 — Homologação final (24/12/2026)
 
-Plano, escopo e critérios de aceite na seção 9 da auditoria. Entra aqui
-ao ser entregue.
+**Backup antes da migration (obrigatório):** exportação manual do
+banco conforme `docs/BACKUP-RESTAURACAO.md` (plano Free sem backup
+automático restaurável), guardada fora do GitHub, antes de aplicar a
+migration 037. Ordem de publicação: exportação → migration 037 no SQL
+Editor → merge do PR → deploy Vercel → conferência ao vivo.
+
+1. **Implementado:** homologação completa das Fases 0–4 com correções:
+   migration 037 unificando na matriz granular as policies de
+   financeiro, estoque, Espião Ticket, Otimização Google, pós-venda,
+   auditoria, convites, tentativas de acesso/IP, fila da planilha e
+   assinaturas; Fideliza com tenant preservado E permissão do módulo
+   para acesso interno (equipe do comércio e página pública intactos,
+   ADM Master total); seeds alinhando matriz às permissões que já
+   existiam (comercial/criador/atendimento em Otimização e Espião,
+   papel estoque excluindo); login/logout interno e do portal gerando
+   auditoria própria; recuperação de conta documentada na tela de
+   login (sem senha: Google ou link no e-mail convidado); ficha de
+   integrações em Configurações com status verdadeiro (ativo,
+   divergência conhecida, preparado, manual, pendente de
+   configuração); correções visuais da conferência da Fase 4 (filtros
+   de Relatórios em grade 3+3, plural pt-BR sem "(s)", ajuda do
+   Check-up em uma linha, selos em português); procedimento de
+   backup/restauração testável documentado; matriz final atualizada
+   na auditoria (§6 e §14).
+2. **Reutilizado:** matriz/permissões da Fase 1, fluxo da Fase 2,
+   inteligência da Fase 3, portal/produtos da Fase 4, logs e RPCs
+   existentes; nenhuma tabela nova, nenhum dado apagado.
+3. **Alterados:** migration
+   `202612240037_homologacao_permissoes.sql`; `permissions.ts`,
+   novo `integrations.ts` e `plural.ts`, `authAudit.ts`, rota
+   `/api/auth/logout-audit`, callback de login, AppShell, portal,
+   LoginForm, Configurações, Relatórios, Dashboard, Contratos,
+   Financeiro, Documentos, Sites/Domínios, Check-up, `globals.css`,
+   docs de auditoria/backup/changelog.
+4. **Integrações/testes:** 339/339 testes, typecheck,
+   lint sem erro, build e check-secrets limpos. Prova em Postgres
+   descartável (PGlite com stubs de Auth/Storage): migrations
+   001–037 em sequência, 037 reaplicada 2x; 113 tabelas com RLS,
+   337 policies, tabelas de segredo/token sem policy; fluxo
+   lead→cliente→proposta→contrato→faturamento idempotente sem
+   duplicar; RLS negando financeiro para somente_leitura e escrita
+   de estoque sem permissão; automações A–I desligadas. Migrations
+   017–019/023 conferidas contra o schema acumulado (aplicação em
+   produção não provada pelo código, registrado na auditoria §14).
+5. **Pendências dos sócios:** exportação manual + aplicar migration
+   037, merge/deploy e conferência ao vivo; backup pago × exportação
+   manual e primeiro teste de restauração real; planilha CRM
+   divergente; percentuais/reserva/metas [DEFINIR]; credenciais das
+   integrações pendentes (assinatura, envio de proposta, Calendar,
+   WhatsApp Business, Ads, IA, cofre, Reviews, Apple Wallet,
+   antivírus); chave/instalação do Matheus; push no aparelho; nicho
+   da busca de 28/12.
+6. **Riscos:** apertar policy muda quem escreve direto no banco:
+   papel admin perde escrita financeira direta (fica leitura, como a
+   matriz já dizia; sócio e papel financeiro escrevem); exclusão em
+   módulos operacionais só com permissão delete na matriz. Quem a
+   tela já bloqueava continua bloqueado; conferir no aparelho com os
+   dois sócios (admin_master não muda). Sem exportação prévia, não
+   aplicar a 037.
+7. **Testar manualmente:** entrar e sair (interno e portal) e ver
+   auth.login/auth.logout em Auditoria; Configurações → Integrações
+   abrindo cada ficha; Relatórios com filtros equilibrados no
+   celular e no desktop; Documentos sem "(s)"; Sites/Domínios com
+   selos em português; Fideliza abas/Excluir comércio sem excluir a
+   Padaria Teste e página pública abrindo; Usuários matriz e
+   Conexões IA sem gerar chave.
+8. **Reverter:** fechar o PR sem merge (nada muda). Após merge,
+   revert do commit volta código/telas; policies da 037 só voltam
+   reaplicando as policies antigas das migrations anteriores
+   (financeiro/estoque/Espião/Otimização por papel) — dado não é
+   apagado pela 037, então não há perda de registro na reversão.
+
+**Encerramento das fases:** Fases 0–5 entregues na ordem da
+Especificação Mestra, cada uma em PR próprio com migration aditiva,
+testes e conferência ao vivo após publicação. O que resta não é
+código: decisões e credenciais dos sócios listadas no item 5.

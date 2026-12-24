@@ -43,10 +43,6 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: "Versão não encontrada." }, { status: 404 });
   }
-  if (version.status === "pronto") {
-    return NextResponse.json({ ok: true, version, alreadyReady: true });
-  }
-
   const profile = await loadSessionProfile(supabase);
   const internalAllowed = profile
     ? await hasModulePermission(supabase, profile, "documentos", "create")
@@ -59,6 +55,9 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: "Sem permissão para fechar este upload." },
       { status: 403 });
+  }
+  if (version.status === "pronto") {
+    return NextResponse.json({ ok: true, version, alreadyReady: true });
   }
 
   const { data: blob, error: downloadError } = await admin.storage

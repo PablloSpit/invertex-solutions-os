@@ -40,7 +40,7 @@ const RELEASE_SECTIONS: {
   { key: "domains", entity: "domain", title: "Domínios",
     label: (r) => `${r.domain} · ${r.status}` },
   { key: "sites", entity: "site", title: "Sites",
-    label: (r) => `${r.name} · ${r.publication_status}` },
+    label: (r) => `${r.name} · ${{ rascunho: "Rascunho", preview: "Prévia", publicado: "Publicado", pausado: "Pausado" }[String(r.publication_status)] ?? r.publication_status}` },
 ];
 
 export function PortalAdminModule() {
@@ -84,7 +84,7 @@ export function PortalAdminModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Produtos" title="Portal do Cliente"
-        help="Convite por e-mail, acesso isolado por cliente e liberação item a item." />
+        help="Convite por e-mail e acesso isolado por cliente." />
       <LoadState {...state} text="Carregando acessos do portal…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (

@@ -278,7 +278,7 @@ export function AutomationsModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Automações"
-        help="Regras internas A–I e monitoramento de sites. Nenhuma ação externa automática."
+        help="Regras A–I e monitoramento, sem ação externa automática."
         actions={(
           <>
             <Button variant="secondary" loading={busy === "sim:todas"}

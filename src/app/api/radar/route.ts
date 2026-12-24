@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { auditEvent } from "@/lib/server/authAudit";
 import {
   DEFAULT_RADAR_RULES, RADAR_CRITERION, classifyLead, summarizeRadarSources,
   validateRadarRuleUpdates, type RadarLeadInput, type RadarRule,
@@ -131,12 +132,7 @@ async function saveRules(request: Request) {
         { status: 500 });
     }
   }
-  await supabase.from("audit_log").insert({
-    actor_profile: profile.id,
-    action: "radar.rules_update",
-    entity: "radar_score_rules",
-    detail: { rules: validated.updates },
-  });
+  await auditEvent(supabase, profile.id, "radar.rules_update", "radar_score_rules", null, { rules: validated.updates });
   return NextResponse.json({ ok: true, rules: await loadRules(supabase) });
 }
 

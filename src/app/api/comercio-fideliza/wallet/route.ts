@@ -4,6 +4,8 @@ import {
   adminDb, audit, merchantRole, sessionProfile, syncMemberWallet,
 } from "@/lib/server/comercioFideliza";
 import { AppleWalletProvider, GoogleWalletProvider } from "@/lib/server/walletProviders";
+import { createClient } from "@/lib/supabase/server";
+import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +15,11 @@ export async function GET() {
   const profile = await sessionProfile();
   if (!profile) {
     return NextResponse.json({ ok: false, error: "Sessão expirada." }, { status: 401 });
+  }
+  const supabase = await createClient();
+  const session = supabase ? await loadSessionProfile(supabase) : null;
+  if (!supabase || !session || !await hasModulePermission(supabase, session, "fideliza", "view")) {
+    return NextResponse.json({ ok: false, error: "Sem permissão para ver as carteiras." }, { status: 403 });
   }
   const status = walletEnvStatus(process.env);
   const google = new GoogleWalletProvider().validateConfiguration();

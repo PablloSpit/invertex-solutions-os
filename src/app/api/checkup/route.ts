@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { auditEvent } from "@/lib/server/authAudit";
 import { normalizeCheckupUrl } from "@/lib/domain/checkup";
 import { runCheckup } from "@/lib/server/checkup";
 import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
@@ -96,12 +97,6 @@ export async function POST(request: Request) {
       { ok: false, error: "Diagnóstico feito, mas não foi possível salvar o snapshot." },
       { status: 500 });
   }
-  await supabase.from("audit_log").insert({
-    actor_profile: profile.id,
-    action: "checkup.run",
-    entity: "checkup_runs",
-    entity_id: data.id,
-    detail: { domain: result.domain, status: result.status, score: result.score },
-  });
+  await auditEvent(supabase, profile.id, "checkup.run", "checkup_runs", data.id, { domain: result.domain, status: result.status, score: result.score });
   return NextResponse.json({ ok: true, run: data });
 }

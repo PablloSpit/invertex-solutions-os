@@ -131,6 +131,9 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
           {portal
             ? "Não há cadastro público. O portal mostra somente os dados da sua empresa liberados pela InVertex Solutions."
             : "Não há cadastro público. Uma conta Google ou e-mail desconhecido não ganha acesso automaticamente: é preciso convite de um ADM Master."}
+          {" "}Perdeu o acesso? Não há senha para recuperar: entre com o Google
+          ou peça o link de acesso no e-mail convidado. Se trocou de e-mail,
+          um ADM Master precisa convidar o novo endereço.
         </p>
       </section>
     </main>

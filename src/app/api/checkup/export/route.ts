@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { auditEvent } from "@/lib/server/authAudit";
 import {
   checkupCsv, checkupPdf, type CheckupSnapshotRow,
 } from "@/lib/server/checkup";
@@ -43,13 +44,7 @@ export async function GET(request: Request) {
       { ok: false, error: "Snapshot não encontrado." }, { status: 404 });
   }
   const row = data as unknown as CheckupSnapshotRow;
-  await supabase.from("audit_log").insert({
-    actor_profile: profile.id,
-    action: "checkup.export",
-    entity: "checkup_runs",
-    entity_id: row.id,
-    detail: { domain: row.domain, format },
-  });
+  await auditEvent(supabase, profile.id, "checkup.export", "checkup_runs", row.id, { domain: row.domain, format });
   const filename = `checkup-${row.domain}.${format}`;
   if (format === "pdf") {
     return new NextResponse(new Uint8Array(checkupPdf(row)), {

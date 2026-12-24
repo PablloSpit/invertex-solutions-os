@@ -13,6 +13,7 @@ import { googleAvatarUrl } from "@/lib/domain/avatar";
 import { ROLE_LABELS } from "@/lib/domain/roles";
 import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
+import { INTEGRATIONS } from "@/lib/domain/integrations";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
@@ -204,17 +205,39 @@ export function SettingsModule() {
 
           <section className="card compact-card">
             <h2>Integrações</h2>
+            <p className="note">
+              Status verdadeiro de cada conexão. Pendente de configuração
+              não funciona até os sócios conectarem a credencial.
+            </p>
             <ul className="rows compact-rows">
-              <li className="row"><span>Banco de dados e login</span>
-                <span className="badge">{isSupabaseConfigured ? "Conectado" : "Não conectado"}</span></li>
-              <li className="row"><span>Planilhas Google<small> · fila imediata por evento; credencial só no servidor</small></span>
-                <span className="badge">Fila ativa</span></li>
-              <li className="row"><span>Conexões IA<small> · Muse ativo; Codex e Claude Code preparados, sem conexão</small></span>
-                <a className="btn btn-ghost btn-sm" href="/usuarios">Abrir</a></li>
-              <li className="row"><span>Ponte de agentes<small> · chave por pessoa e provedor em Usuários</small></span>
-                <span className="badge">Fila ativa</span></li>
-              <li className="row"><span>Busca automática<small> · 07h, lote sempre aguardando aprovação manual</small></span>
-                <span className="badge">Regra ativa</span></li>
+              {INTEGRATIONS.map((item) => (
+                <li className="row" key={item.id}>
+                  <span>{item.name}
+                    <small> · {item.provider}</small>
+                    <details>
+                      <summary>Ficha da integração</summary>
+                      <small>
+                        Finalidade: {item.purpose}<br />
+                        Dados: {item.data}<br />
+                        Acesso: {item.scopes}<br />
+                        Responsável: {item.owner}<br />
+                        Última sincronização/erro: {item.lastSync}<br />
+                        Reconectar: {item.reconnect}
+                        {item.id === "agentes" && (
+                          <> <a href="/usuarios">Abrir Conexões IA</a></>
+                        )}
+                        {item.docsUrl && (
+                          <> <a href={item.docsUrl} target="_blank" rel="noreferrer">Documentação oficial</a></>
+                        )}
+                      </small>
+                    </details>
+                  </span>
+                  <span className="badge">
+                    {item.id === "supabase" && !isSupabaseConfigured
+                      ? "Não conectado" : item.status}
+                  </span>
+                </li>
+              ))}
             </ul>
             <p className="note">
               Envio somente em horário comercial, individual, pelo canal de origem.

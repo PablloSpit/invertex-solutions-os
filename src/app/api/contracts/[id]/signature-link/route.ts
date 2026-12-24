@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireModule } from "@/lib/server/routeGuard";
 import { createSignatureLink } from "@/lib/server/contractSignature";
 
 export const runtime = "nodejs";
@@ -10,12 +10,10 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const supabase = await createClient();
-  if (!supabase) return NextResponse.json({ ok: false, error: "Supabase não conectado." }, { status: 503 });
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return NextResponse.json({ ok: false, error: "Sessão expirada." }, { status: 401 });
+  const guard = await requireModule("contratos", "edit", "gerar link de assinatura");
+  if (!guard.ok) return guard.response;
   const { id } = await params;
-  const result = await createSignatureLink(id, auth.user.id);
+  const result = await createSignatureLink(id, guard.profile.id);
   if (result.error || !result.token) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 500 });
   }

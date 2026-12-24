@@ -130,7 +130,7 @@ export function CheckupModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Check-up"
-        help="Diagnóstico real do site com score transparente. Interno, não é garantia."
+        help="Diagnóstico real do site, com score transparente."
       />
 
       <section className="card">
