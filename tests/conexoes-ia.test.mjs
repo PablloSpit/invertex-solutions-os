@@ -79,6 +79,18 @@ test("migration 032: provedor/escopos e exclusão lógica com ledger preservado"
   assert.doesNotMatch(sql, /delete from public\.loyalty_transactions/);
   assert.doesNotMatch(sql, /delete from public\.merchants/);
   assert.doesNotMatch(sql, /loyalty_purge/);
+  // Tabela real das chaves é agent_keys (migration 202612160006, ponte
+  // /api/agent). Nome traduzido não existe no banco e derruba a migration.
+  assert.match(sql, /alter table public\.agent_keys/);
+  assert.doesNotMatch(sql, /agente_chaves_acesso/);
+  // Execução integral no SQL Editor: transação tudo-ou-nada e
+  // reexecução segura (drops das assinaturas antiga e nova).
+  assert.match(sql, /^begin;$/m);
+  assert.match(sql, /^commit;$/m);
+  assert.match(sql, /drop function if exists public\.create_agent_key\(uuid, text, text, text\);/);
+  assert.match(sql, /public\.create_agent_key\(uuid, text, text, text, text, text\[\], timestamptz\);/);
+  assert.match(sql, /drop function if exists public\.loyalty_delete_merchant\(uuid, uuid\);/);
+  assert.match(sql, /drop function if exists public\.loyalty_delete_program\(uuid, uuid\);/);
 });
 
 test("Fideliza: abas no topo e excluir comércio com digitar o nome", () => {

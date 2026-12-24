@@ -7,6 +7,15 @@
 -- 2) loyalty_delete_merchant/program deixam de apagar em cascata:
 --    marcam deleted_at/active=false (comércio), arquivam programa,
 --    clientes e equipe, registram auditoria e PRESERVAM o ledger.
+--
+-- ATENÇÃO ao aplicar no SQL Editor: executar este arquivo INTEGRAL,
+-- sem traduzir identificadores. Os nomes reais das tabelas são os das
+-- migrations anteriores (chaves de agente = public.agent_keys, criada
+-- na 202612160006 e usada pela ponte /api/agent). A transação abaixo
+-- garante tudo-ou-nada e os drops das assinaturas novas tornam a
+-- reexecução segura.
+
+begin;
 
 -- ---------------------------------------------------------- chaves de agente
 alter table public.agent_keys
@@ -43,6 +52,8 @@ begin
 end; $$;
 
 drop function if exists public.create_agent_key(uuid, text, text, text);
+drop function if exists
+  public.create_agent_key(uuid, text, text, text, text, text[], timestamptz);
 create function public.create_agent_key(
   p_profile_id uuid, p_name text, p_key_hash text, p_key_prefix text,
   p_provider text default 'muse',
@@ -122,6 +133,7 @@ end;
 $$;
 
 drop function if exists public.loyalty_delete_merchant(uuid);
+drop function if exists public.loyalty_delete_merchant(uuid, uuid);
 create function public.loyalty_delete_merchant(
   p_merchant_id uuid, p_actor uuid default null)
 returns boolean
@@ -152,6 +164,7 @@ end;
 $$;
 
 drop function if exists public.loyalty_delete_program(uuid);
+drop function if exists public.loyalty_delete_program(uuid, uuid);
 create function public.loyalty_delete_program(
   p_program_id uuid, p_actor uuid default null)
 returns boolean
@@ -183,3 +196,5 @@ grant execute on function public.loyalty_delete_merchant(uuid, uuid)
   to service_role;
 grant execute on function public.loyalty_delete_program(uuid, uuid)
   to service_role;
+
+commit;
