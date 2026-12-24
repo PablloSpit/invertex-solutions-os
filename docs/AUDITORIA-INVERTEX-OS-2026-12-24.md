@@ -1,0 +1,245 @@
+# Auditoria Fase 0 — InVertex Solutions (24/12/2026)
+
+Referência: `docs/ESPECIFICACAO-MESTRA-INVERTEX-OS.txt` (842 linhas,
+enviada pelo Pabllo em 24/12/2026). Auditoria feita sobre o código local
+(igual à `main` + PR #52), produção
+https://invertex-solutions-os.vercel.app e histórico registrado.
+Nenhum dado foi apagado ou migrado nesta fase. Segredos: só nomes de
+variáveis, nunca valores. GitHub só com código/documentação (LGPD).
+
+## 1. Stack e hospedagem (real)
+
+- **Framework:** Next.js 16.5 (App Router) + React 19 + TypeScript,
+  PWA (manifest, service worker, push Web). Sem biblioteca de UI externa;
+  CSS próprio em `src/app/globals.css` (~1.345 linhas, com camadas
+  históricas — risco de regra duplicada/conflitante, ver §6).
+- **Banco/Auth:** Supabase (PostgreSQL + Auth + Storage), região
+  sa-east-1, projeto `invertex-solutions-os`, plano Free da organização.
+  Login Google (principal) e e-mail; cadastro só por convite; sessão sem
+  perfil ativo é recusada no proxy (`src/proxy.ts`) e registrada.
+- **Hospedagem:** Vercel (Hobby), deploy a partir do GitHub
+  `PablloSpit/invertex-solutions-os` (público, sem licença). Crons Vercel:
+  `/api/sync/process` e `/api/cron/scheduled-searches` (diários, UTC).
+- **Código:** 23 rotas de página, 29 rotas de API, 38 componentes,
+  ~20 mil linhas TS + ~13,6 mil TSX. **Testes:** 37 arquivos,
+  254 testes (`node --test`), typecheck/lint/build limpos em 24/12.
+- **Banco versionado:** 32 migrations, 64 tabelas, 56 policies RLS,
+  32 funções/RPC. Migrations 017–019 e 023: aplicação direta no banco
+  ainda não conferida uma a uma (pendência antiga registrada);
+  027–031 aplicadas nas rodadas de 22–24/12; **032 aguardando aplicação**
+  (ver §7).
+
+## 2. Rotas e telas (incl. fora do menu)
+
+Menu (17 itens, 4 grupos — Dashboard 1º, Buscar 2º): Dashboard, Buscar,
+NFC Buscar, Otimização Buscar, Próximo Lead, Espião Ticket, Hoje
+(`/leads?aba=hoje`), Leads e CRM, Contratos, Otimização Google, Studio,
+Projetos, Financeiro, Comércio Fideliza, Estoque, Usuários, Configurações.
+
+Fora do menu: `/login`, `/acesso-negado`, `/studio/[id]`,
+`/assinar/[token]` (assinatura por link), `/fideliza/[slug]` (inscrição
+pública do comércio), `/fideliza/cartao/[token]` (página do cartão/QR).
+
+APIs: ponte de agentes (`/api/agent/*` + `/api/mcp` no PR #52), Fideliza
+(operações, wallet, excluir cliente/comércio/programa, regenerar QR),
+públicas do Fideliza, assinatura de contrato, notificações push, sync
+com planilha, cron de buscas, convite de usuário, registro de tentativa
+de acesso.
+
+## 3. Autenticação, permissões e segurança (real)
+
+- Papéis: `admin_master` (Pablo e Matheus), comercial e somente leitura
+  (enum em `profiles`), com trava do último ADM Master (tela + banco).
+- RLS ativa nas tabelas de negócio; `agent_keys` sem policy para cliente
+  (só RPC de gestão ADM Master + service role no servidor).
+- Bloqueio de IP: 3 tentativas não autorizadas em 24h → 24h de bloqueio;
+  perfil ativo nunca é barrado. Tentativas e IPs visíveis em Usuários.
+- Chave de agente por pessoa (hash SHA-256, revogação imediata); PR #52
+  adiciona provedor (Muse/Codex/Claude Code/Outra), escopos
+  `tasks:read`/`tasks:work` e validade — **nenhuma chave Codex/Claude
+  gerada, nenhuma conexão feita**.
+- Lacunas vs. TXT §4: permissões ainda são por papel, não granulares por
+  módulo/ação configuráveis; sem registro unificado de login/logout/
+  exportações (há `audit_log`, `auth_attempts` e auditorias por módulo);
+  recuperação de conta é a do Supabase/Google, sem processo próprio
+  documentado na tela.
+
+## 4. Variáveis de ambiente (só nomes)
+
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` (legado), `NEXT_PUBLIC_APP_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `AGENT_BRIDGE_SECRET`,
+`APP_BASE_URL`, `GOOGLE_WALLET_ISSUER_ID`,
+`GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_BASE64`. Valores vivem só na Vercel;
+`.env.example` documenta apenas parte — completar na Fase 1.
+
+## 5. Entidades e duplicidades
+
+Núcleo já existe e é reaproveitável: `profiles`, `user_invites`,
+`people`, `leads` + `lead_events`, `search_batches/tasks`,
+`scheduled_searches`, `clients` (com `lead_id` único — conversão sem
+duplicar), `contracts` + `contract_signatures`, `projects` +
+`project_checklist_items` + `project_markdowns`, `payments`, `costs`,
+`recurring_costs`, `commissions`, `subscriptions`, `domains`,
+`inventory_*`, `notifications` + push, `audit_log`, `settings`,
+`sheet_sync_queue/mappings`, `agent_keys`, módulo Otimização Google
+(10 tabelas próprias), Fideliza (`merchants`, `merchant_users`,
+`merchant_locations`, `loyalty_programs/members/transactions`,
+`wallet_sync_logs`, `loyalty_audit_logs`), Espião/Low Ticket
+(`low_ticket_*`), `github_references`, `saved_destinations`,
+`after_sales`, `goals`.
+
+Duplicidades/riscos de duplicação a tratar nas fases:
+- **Planilha CRM × sistema:** planilha é "cérebro vinculado" via Apps
+  Script; divergência conhecida (176 leads legados na planilha, decisão
+  do Pabllo pendente). Não limpar sem OK dele.
+- **Clientes:** `clients` existe, mas não há tela de carteira única;
+  contratos/projetos/financeiro ligam por `client_id`/`lead_id` sem
+  histórico consolidado visível.
+- **Auditoria fragmentada:** `audit_log` + `loyalty_audit_logs` +
+  `lead_events` + logs de push/sync — sem tela única (TXT 6.24).
+- **Tarefas:** checklist de projeto e "Hoje" (follow-ups) existem;
+  agenda/tarefas gerais (6.2) não têm entidade própria.
+- **Dinheiro:** valores em `numeric(14,2)` nos contratos (correto);
+  conferir demais tabelas financeiras na Fase 2 (nunca float/texto).
+
+## 6. Matriz módulo × status × dependências × testes (TXT §6 e 13.20)
+
+Status: **Ativo** = real, persistente, testado · **Parcial** = funciona
+com lacuna · **Planejado** = não existe · **Pendente de configuração** =
+depende de credencial/decisão.
+
+| Módulo TXT | Status real | Dependências / lacuna principal | Testes |
+| --- | --- | --- | --- |
+| 6.1 Dashboard e Hoje | Parcial | Dashboard é financeiro/vendas (decisão do Pabllo); Hoje é aba do Leads; faltam tarefas/chamados/compromissos | dashboard, sales-dashboard |
+| 6.2 Agenda e Tarefas | Planejado | Sem entidade de tarefa geral; Google Calendar pendente de OAuth | — |
+| 6.3 Prospecção/CRM/Radar | Ativo (parcial no Radar) | Busca 5 fontes + ponte de agentes + aprovação manual; Radar = buscas programadas/vigia, sem score explicável formal | agent-bridge, leads, search, anti-repetição |
+| 6.4 Espião Ticket | Ativo | Ofertas validadas 15+ dias, preço conferido; sem histórico de preço automático | low-ticket |
+| 6.5 Check-up/Business Score | Planejado | Sem verificações reais nem método de score | — |
+| 6.6 Propostas/Orçamentos | Parcial | PDF de proposta existe no fluxo; sem entidade proposta/itens/status | proposal (domínio) |
+| 6.7 Contratos/Assinatura | Parcial | Contrato nasce do lead fechado, assinatura por link próprio; sem provedor jurídico, sem modelos versionados | contrato-financeiro, assinatura |
+| 6.8 Onboarding | Parcial | Dossiê no Studio ao fechar; sem templates/checklist de onboarding | studio-dossie |
+| 6.9 Projetos/Studio/Entregas | Parcial | Projetos + checklist + Studio Markdown; sem kanban de tarefas, versões ou aprovação do cliente | studio, modules |
+| 6.10 Atendimento | Planejado | `after_sales` existe no banco, sem tela de chamados/SLA | — |
+| 6.11 Aprovações | Planejado | Sem central; aprovação de lote de leads é outra coisa (ativa) | aprovar-lote |
+| 6.12 Marketing/Creative AI | Planejado | Sem campanhas; Meta/Google Ads pendentes de OAuth | — |
+| 6.13 Website Builder/Domínios | Parcial | `domains` no banco e regra de domínio no contrato; sem builder/monitoramento | — |
+| 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo | Fideliza + Google Wallet **em produção** (23/12); NFC Buscar ativo; cadastro de placas/QR dinâmico e Reviews: planejado; Apple Wallet inativo | comercio-fideliza |
+| 6.15 Clientes/Saúde/Growth | Parcial | `clients` sem tela; saúde/growth planejados | — |
+| 6.16 Portal do Cliente | Planejado | Só páginas públicas do Fideliza e link de assinatura; sem login de cliente | — |
+| 6.17 Financeiro/Rentabilidade | Parcial | Receitas/pagamentos/custos/comissões; percentuais/reserva/metas [DEFINIR]; sem rentabilidade por projeto completa | finance, dashboard |
+| 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
+| 6.19 Documentos/Cofre | Planejado | Arquivos em pastas Drive manuais; cofre só com desenho seguro (pendente) | — |
+| 6.20 Automações/Integrações | Parcial | Busca 07h, vigias, sync planilha, push; sem construtor liga/desliga/histórico unificado | sync, scheduled-rotation |
+| 6.21 Intelligence (IA) | Parcial | Ponte de agentes (Muse ativa; Codex/Claude preparados no PR #52, não conectados); sem assistente de consultas | agent-bridge, conexoes-ia |
+| 6.22 Relatórios | Parcial | Dashboard/Financeiro e exportações pontuais; sem central de relatórios | sales-dashboard |
+| 6.23 Base de Conhecimento | Parcial | Docs no repo; sem tela/busca interna | — |
+| 6.24 Auditoria | Parcial | Logs existem fragmentados; sem tela única com filtros | access-guard |
+
+Integrações reais hoje: Supabase, Vercel, GitHub, Google Sheets (Apps
+Script), Google Wallet (produção), Web Push, ponte de agentes/Muse.
+Pendentes de configuração (não simular): Google Calendar, Google Ads,
+Meta Ads, WhatsApp Business API, provedor de assinatura, pagamentos
+(Cakto existe fora do sistema), Apple Wallet, monitoramento de sites.
+
+## 7. Riscos e pendências imediatas
+
+1. **PR #52 + migration 032:** código pronto e testado (254/254);
+   merge/deploy só depois de aplicar a migration 032 no Supabase
+   (provedor/escopos/validade das chaves + exclusão lógica do
+   comércio). Sem ela, gerar chave Codex/Claude e excluir comércio
+   respondem erro honesto; o resto continua funcionando (fallback).
+   Aplicação é pelo SQL Editor do Supabase (conta do Pabllo) — caminho
+   usado nas migrations 029–031.
+2. **Backup do banco:** plano Free do Supabase não oferece backup
+   automático restaurável nem PITR verificável por aqui; não foi
+   possível gerar backup verificável do banco nesta auditoria.
+   Alternativa registrada: exportação manual periódica (pg_dump via
+   conexão do projeto, guardada fora do GitHub) antes de cada fase com
+   migration, + migrations versionadas e reversíveis. Arquivos: GitHub
+   (código) e Vercel (deploys anteriores) permitem voltar o código.
+   **Decisão dos sócios:** aceitar exportação manual ou subir de plano.
+3. **Planilha CRM divergente:** decisão do Pabllo pendente desde 22/12.
+4. **CSS em camadas:** `globals.css` acumulou correções; Fase 1 deve
+   consolidar tokens sem quebrar telas (risco visual alto, fazer com
+   conferência tela a tela).
+5. **Push e vigias:** confirmação no aparelho e chave do Matheus ainda
+   pendentes; não declarar "ativo" além do verificado.
+6. **Conferência visual logada:** nesta rodada, sem navegador logado
+   disponível para o subagente; telas alteradas conferidas por código,
+   testes e harness de CSS — falta o olho no aparelho (ele confere).
+
+## 8. Conflitos TXT × decisões do Pabllo (preservar as dele)
+
+- Nome na tela: só **InVertex Solutions**, sem "OS".
+- Paleta vigente **#0A1628 / #0057FF / #5B6B82 / branco** (não migrar
+  para #0B5EF1/#0B141F sem aprovação dele).
+- Visual **Atlas limpo premium**, menu completo reorganizado, mapas
+  estilo Atlas, ajuda de uma linha por tela, modo escuro opcional já
+  publicado (manter consistente).
+- Fideliza: Google Wallet em **produção**; selo "Teste" do menu e
+  rótulo de comércio fictício continuam, comércio real sem rótulo.
+  (TXT pede "Comércio Fideliza (Teste)" experimental — conflito
+  registrado; vale a decisão dele de 23/12.)
+- Prospecção: aprovação manual do lote, nada automático/em massa,
+  anti-repetição, exceção Maps sem data, Facebook 48h.
+- Dashboard = financeiro/vendas. Percentuais/reserva/metas [DEFINIR].
+- Sócios só Pablo e Matheus; convite apenas; cada IA só na fila do dono.
+
+## 9. Plano de fases (ordem do TXT, entregas pequenas)
+
+**Fase 1 — Fundação.** Tokens do Design System com a paleta vigente +
+documentação; consolidar componentes globais existentes (botões, cards,
+tabs, linhas compactas, estados); busca global (já há busca no topo —
+completar entidades); central de notificações sobre o push existente;
+registro de atividades unificado (visão sobre os logs atuais, sem
+apagar nenhum); permissões granulares por módulo/ação validadas no
+servidor (migration nova, reversível); `.env.example` completo.
+Aceite: TXT §11 (acesso + design system) sem regressão visual.
+
+**Fase 2 — Fluxo operacional.** Carteira única de clientes (tela sobre
+`clients` + histórico consolidado); propostas como entidade
+(itens/status/validade → contrato preservando valores); onboarding com
+templates/checklist; tarefas de projeto + entregas/aprovações internas;
+atendimento (chamados) ligado ao cliente; financeiro a partir do
+contrato sem duplicar; renovações/oportunidades com alerta.
+Migrations previstas: proposals/proposal_items, onboarding_*, tasks,
+support_tickets, approvals (todas aditivas).
+
+**Fase 3 — Inteligência.** Check-up com verificações reais
+(disponibilidade/HTTPS/metadados) e Business Score com método/pesos/
+fonte/data; relatórios centrais com exportação por permissão;
+automações A–I com liga/desliga, histórico, idempotência e teste;
+assistente de consultas só sobre dados estruturados e permissão do
+usuário. IA externa: pendente de configuração (provedor/chave dos sócios).
+
+**Fase 4 — Portal e produtos.** Portal do cliente isolado por
+`client_id` (login próprio, nunca admin); cadastro de placas NFC e QR
+dinâmico com redirecionamento próprio; Reviews só por API autorizada;
+Apple Wallet permanece inativo; cofre de acessos só com provedor/
+criptografia adequada — sem isso, estrutura documentada como pendente.
+
+**Fase 5 — Homologação.** Testes de segurança (ID de outro cliente,
+escalonamento, upload inválido, sessão expirada, usuário suspenso,
+exportação sem permissão), responsividade, integração, migração e
+recuperação (restaurar exportação em ambiente separado). Corrigir antes
+de declarar concluído; matriz final módulo × status × dependências ×
+testes atualizada.
+
+Cada fase: PR próprio, migration aditiva/reversível quando houver,
+deploy, conferência ao vivo e registro no formato do TXT §12 em
+`docs/CHANGELOG-FASES.md`.
+
+## 10. Rodada atual registrada (24/12, pedidos das 07:38)
+
+Implementado no PR #52 (`feat/conexoes-ia-fideliza-topo`): abas do
+Fideliza no topo; excluir comércio visível (junto ao selecionado + área
+na Visão geral, digitar o nome, exclusão lógica com auditoria e ledger
+preservado); Usuários/Configurações com linhas compactas; Conexões IA
+preparadas (Muse/Codex/Claude Code, MCP `/api/mcp`, manifesto/OpenAPI,
+docs/CONEXOES-IA.md) sem conectar nem gerar chave para Codex/Claude.
+Testes: 254/254, typecheck, lint, build e check-secrets limpos; MCP sem
+chave = 401 (local). Pendente: aplicar migration 032, merge, deploy e
+conferência visual logada no aparelho. Reverter: fechar o PR sem merge
+(nada muda em produção); após merge, revert do commit + migration 032 é
+aditiva (colunas novas não quebram o código anterior).
