@@ -1,0 +1,853 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import {
+  EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument,
+} from "@/lib/domain/expansion";
+import {
+  Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
+  LoadingState, PageHeader, SearchInput, Select, StatCard, StatusBadge,
+  Tabs, TextInput, Textarea,
+} from "@/components/ui";
+
+type Row = Record<string, unknown>;
+type TabId = "pendencias" | "solicitacoes" | "escopo" | "aprovacoes"
+  | "orcamentos" | "financeiro" | "monitor" | "google" | "regras";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "pendencias", label: "Pendências" },
+  { id: "solicitacoes", label: "Solicitações" },
+  { id: "escopo", label: "Escopo" },
+  { id: "aprovacoes", label: "Aprovações formais" },
+  { id: "orcamentos", label: "Orçamentos" },
+  { id: "financeiro", label: "Cakto e Infinity" },
+  { id: "monitor", label: "Monitor" },
+  { id: "google", label: "Google e Agenda" },
+  { id: "regras", label: "Regras" },
+];
+
+const HELP: Record<TabId, string> = {
+  pendencias: "O que espera decisão, pagamento, conferência ou tratamento.",
+  solicitacoes: "Pedido do cliente com estado, itens, comentários e linha do tempo.",
+  escopo: "O que o contrato cobre, o que foi consumido e o saldo.",
+  aprovacoes: "Aprovação formal por link, com evidência e comprovante.",
+  orcamentos: "Catálogo dos sócios e cálculo padronizado, sem expor margem.",
+  financeiro: "Cakto automática e Infinity Pay manual, com conciliação.",
+  monitor: "Sites monitorados, incidentes e recuperação.",
+  google: "Calendar e Google Connect somente leitura, aguardando credencial.",
+  regras: "Gatilho, condições e ações sobre eventos internos, com simulação.",
+};
+
+async function api(path: string, init?: RequestInit) {
+  const response = await fetch(path, init);
+  const payload = await response.json().catch(() => null) as
+    (Row & { ok?: boolean; error?: string }) | null;
+  if (!response.ok || payload?.ok === false) {
+    throw new Error(payload?.error ?? "Falha na operação.");
+  }
+  return payload as Row;
+}
+
+const list = (resource: string, params = "") =>
+  api(`/api/expansao?recurso=${resource}${params}`);
+const act = (body: Row) => api("/api/expansao", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const text = (row: Row, key: string) => String(row[key] ?? "—");
+const dateBr = (value: unknown) => value
+  ? new Date(String(value)).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+  }) : "—";
+const cents = (value: unknown) => formatCentsBRL(
+  typeof value === "number" ? value : null);
+
+/**
+ * Expansão (Especificação Mestra 24/12/2026): os 11 módulos em abas,
+ * com listas reais (busca/filtro/paginação/exportação por permissão),
+ * formulários validados e estados completos. Módulo dependente de
+ * decisão/credencial mostra "Aguardando configuração".
+ */
+export function ExpansionModule({ initialTab = "pendencias" }: {
+  initialTab?: TabId;
+}) {
+  const [tab, setTab] = useState<TabId>(initialTab);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [clients, setClients] = useState<Row[]>([]);
+  const [contracts, setContracts] = useState<Row[]>([]);
+  const [flags, setFlags] = useState<Row[]>([]);
+  const [panel, setPanel] = useState<Row>({});
+  const [rows, setRows] = useState<Row[]>([]);
+  const [extra, setExtra] = useState<Row[]>([]);
+  const [form, setForm] = useState<Row>({});
+
+  const resourceByTab: Record<TabId, string> = {
+    pendencias: "solicitacoes", solicitacoes: "solicitacoes",
+    escopo: "escopo_versoes", aprovacoes: "aprovacoes",
+    orcamentos: "orcamentos", financeiro: "infinity",
+    monitor: "monitor_incidentes", google: "google_recursos",
+    regras: "regras",
+  };
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [pend, clientList, contractList] = await Promise.all([
+        api("/api/expansao?recurso=pendencias"),
+        list("clientes", "&por_pagina=100"),
+        list("contratos", "&por_pagina=100"),
+      ]);
+      setPanel((pend.pendencias as Row) ?? {});
+      setFlags((pend.flags as Row[]) ?? []);
+      setClients((clientList.items as Row[]) ?? []);
+      setContracts((contractList.items as Row[]) ?? []);
+      const params = `&pagina=${page}&por_pagina=25`
+        + (search ? `&busca=${encodeURIComponent(search)}` : "");
+      const main = await list(resourceByTab[tab], params);
+      setRows((main.items as Row[]) ?? []);
+      const extraResource = tab === "financeiro" ? "cakto_nao_identificados"
+        : tab === "monitor" ? "monitor_ativos"
+          : tab === "orcamentos" ? "servicos"
+            : tab === "google" ? "conexoes"
+              : tab === "regras" ? "regra_execucoes" : null;
+      if (extraResource) {
+        const extraList = await list(extraResource, "&por_pagina=25")
+          .catch(() => ({ items: [] }));
+        setExtra((extraList.items as Row[]) ?? []);
+      } else setExtra([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao carregar.");
+    } finally {
+      setLoading(false);
+    }
+    // resourceByTab é constante por aba
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, page, search]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 200);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const run = async (body: Row, success: string) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await act(body);
+      setNotice(String(result.aviso ?? result.duplicateWarning ?? success));
+      await load();
+      return result;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na operação.");
+      return null;
+    }
+  };
+
+  const set = (key: string) => (
+    event: { target: { value: string } },
+  ) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const clientOptions = (
+    <>
+      <option value="">Selecione o cliente</option>
+      {clients.map((client) => (
+        <option key={String(client.id)} value={String(client.id)}>
+          {text(client, "company_name")}
+          {client.document ? ` · ${maskDocument(String(client.document))}` : ""}
+        </option>
+      ))}
+    </>
+  );
+  const flagFor = (module: string) => flags.find((f) => f.module === module);
+  const pendingBanner = (module: string) => {
+    const flag = flagFor(module);
+    if (!flag || flag.enabled) return null;
+    return (
+      <p className="note" role="status">
+        <strong>Aguardando configuração.</strong>{" "}
+        {String(flag.pending_reason ?? "")}
+      </p>
+    );
+  };
+
+  return (
+    <div className="page">
+      <PageHeader eyebrow="Operação" title="Solicitações e escopo"
+        help={HELP[tab]} />
+      <Tabs tabs={TABS} value={tab} label="Módulos da expansão"
+        onChange={(id) => { setTab(id); setPage(1); setSearch(""); }} />
+      {notice && <p className="note" role="status">{notice}</p>}
+      {error && <ErrorState text={error} onRetry={() => void load()} />}
+      <FilterBar>
+        <SearchInput label="Buscar nesta lista" placeholder="Buscar…"
+          value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        <Button variant="ghost" size="sm"
+          onClick={() => window.open(
+            `/api/expansao?recurso=${resourceByTab[tab]}&formato=csv`, "_blank")}>
+          Exportar CSV
+        </Button>
+        <Button variant="ghost" size="sm" disabled={page <= 1}
+          onClick={() => setPage(page - 1)}>Anterior</Button>
+        <span>Página {page}</span>
+        <Button variant="ghost" size="sm" disabled={rows.length < 25}
+          onClick={() => setPage(page + 1)}>Próxima</Button>
+      </FilterBar>
+      {loading && <LoadingState text="Carregando dados reais…" />}
+
+      {!loading && tab === "pendencias" && (
+        <>
+          <div className="grid">
+            <StatCard label="Solicitações em análise"
+              value={String(panel.solicitacoesEmAnalise ?? 0)} />
+            <StatCard label="Aprovações vencendo"
+              value={String(panel.aprovacoesVencendo ?? 0)} />
+            <StatCard label="Pagamentos não identificados"
+              value={String(panel.pagamentosNaoIdentificados ?? 0)} />
+            <StatCard label="Incidentes abertos"
+              value={String(panel.incidentesAbertos ?? 0)} />
+            <StatCard label="Falhas de integração"
+              value={String(panel.falhasIntegracao ?? 0)} />
+            <StatCard label="Itens excedentes de escopo"
+              value={String(panel.limitesEscopo ?? 0)} />
+          </div>
+          <section className="card">
+            <h2 className="section-title">Módulos e configuração</h2>
+            <ul className="rows">
+              {flags.map((flag) => (
+                <li className="row" key={String(flag.module)}>
+                  <strong>
+                    {EXPANSION_MODULE_LABELS[
+                      String(flag.module) as keyof typeof EXPANSION_MODULE_LABELS]
+                      ?? String(flag.module)}
+                  </strong>{" "}
+                  <StatusBadge tone={flag.enabled ? "ok" : "warn"}>
+                    {flag.enabled ? "Ativo" : "Aguardando configuração"}
+                  </StatusBadge>
+                  {flag.pending_reason
+                    ? <><br /><small>{String(flag.pending_reason)}</small></>
+                    : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "solicitacoes" && (
+        <>
+          <section className="card">
+            <h2 className="section-title">Nova solicitação</h2>
+            <div className="grid">
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+              <Field label="Tipo">
+                <Select value={String(form.type ?? "alteracao")} onChange={set("type")}>
+                  <option value="correcao_entrega">Correção de falha da entrega</option>
+                  <option value="alteracao">Alteração</option>
+                  <option value="novo_servico">Novo serviço</option>
+                  <option value="conteudo">Conteúdo</option>
+                  <option value="suporte">Suporte</option>
+                  <option value="manutencao">Manutenção</option>
+                  <option value="urgencia">Urgência</option>
+                  <option value="duvida">Dúvida</option>
+                </Select>
+              </Field>
+              <Field label="Título">
+                <TextInput value={String(form.title ?? "")} onChange={set("title")} />
+              </Field>
+              <Field label="Prioridade">
+                <Select value={String(form.priority ?? "normal")} onChange={set("priority")}>
+                  <option value="baixa">Baixa</option>
+                  <option value="normal">Normal</option>
+                  <option value="alta">Alta</option>
+                  <option value="critica">Crítica</option>
+                </Select>
+              </Field>
+            </div>
+            <Field label="Descrição">
+              <Textarea value={String(form.description ?? "")}
+                onChange={set("description")} />
+            </Field>
+            <Button onClick={() => void run({
+              action: "criar_solicitacao", ...form,
+            }, "Solicitação criada.")}>Criar solicitação</Button>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Solicitações</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhuma solicitação"
+                  text="Crie a primeira solicitação acima; cliente também pode abrir pelo Portal." />
+              : (
+                <DataTable caption="Solicitações"
+                  columns={["Nº", "Título", "Tipo", "Estado", "Criada", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "number")}</td>
+                      <td>{text(row, "title")}<br />
+                        <small>{text(row, "description")}</small></td>
+                      <td>{text(row, "type")}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
+                      <td>{dateBr(row.created_at)}</td>
+                      <td>
+                        <Select aria-label="Mudar estado" defaultValue=""
+                          onChange={(event) => {
+                            const to = event.target.value;
+                            if (!to) return;
+                            const reason = ["recusada", "cancelada", "liberada"].includes(to)
+                              ? window.prompt("Motivo (obrigatório):") ?? ""
+                              : "";
+                            void run({
+                              action: "transicionar_solicitacao",
+                              request_id: row.id, to_state: to, reason,
+                              manual_release: to === "liberada",
+                            }, "Estado atualizado.");
+                          }}>
+                          <option value="">Mudar estado…</option>
+                          {["em_analise", "aguardando_informacoes", "classificada",
+                            "aguardando_orcamento", "aguardando_aprovacao",
+                            "aguardando_pagamento", "liberada", "em_execucao",
+                            "em_revisao", "concluida", "recusada", "cancelada"]
+                            .map((state) => (
+                              <option key={state} value={state}>{state}</option>
+                            ))}
+                        </Select>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "escopo" && (
+        <>
+          <section className="card">
+            <h2 className="section-title">Nova versão de escopo</h2>
+            <div className="grid">
+              <Field label="Contrato">
+                <Select value={String(form.contract_id ?? "")}
+                  onChange={set("contract_id")}>
+                  <option value="">Selecione o contrato</option>
+                  {contracts.map((contract) => (
+                    <option key={String(contract.id)} value={String(contract.id)}>
+                      {String(contract.id).slice(0, 8)} · {text(contract, "status")}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Item do escopo (descrição)">
+                <TextInput value={String(form.scope_item ?? "")}
+                  onChange={set("scope_item")} />
+              </Field>
+              <Field label="Quantidade/limite">
+                <TextInput inputMode="decimal" value={String(form.scope_qty ?? "1")}
+                  onChange={set("scope_qty")} />
+              </Field>
+              <Field label="Unidade">
+                <TextInput value={String(form.scope_unit ?? "unidade")}
+                  onChange={set("scope_unit")} />
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "criar_escopo", contract_id: form.contract_id,
+              vigente: true,
+              itens: [{
+                description: form.scope_item,
+                quantity: Number(form.scope_qty ?? 1),
+                unit: form.scope_unit ?? "unidade",
+              }],
+            }, "Versão de escopo criada.")}>Criar versão vigente</Button>
+            <p className="note">
+              Aditivo cria nova versão sem apagar a anterior. Classificação
+              é sugerida pelo sistema e confirmada por pessoa autorizada;
+              indefinido bloqueia cobrança e execução.
+            </p>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Versões de escopo</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhum escopo cadastrado"
+                  text="Cadastre o escopo do contrato acima, inclusive de contratos antigos." />
+              : (
+                <DataTable caption="Versões de escopo"
+                  columns={["Versão", "Origem", "Estado", "Vigência", "Criada"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "version")}</td>
+                      <td>{text(row, "origin")}</td>
+                      <td><StatusBadge tone={row.state === "vigente" ? "ok" : "neutral"}>
+                        {text(row, "state")}</StatusBadge></td>
+                      <td>{text(row, "valid_from")} → {text(row, "valid_until")}</td>
+                      <td>{dateBr(row.created_at)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "aprovacoes" && (
+        <>
+          {pendingBanner("client_approval")}
+          <section className="card">
+            <h2 className="section-title">Nova aprovação formal</h2>
+            <div className="grid">
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+              <Field label="Título">
+                <TextInput value={String(form.title ?? "")} onChange={set("title")} />
+              </Field>
+              <Field label="Aprovador (nome)">
+                <TextInput value={String(form.approver_name ?? "")}
+                  onChange={set("approver_name")} />
+              </Field>
+              <Field label="Aprovador (e-mail)">
+                <TextInput inputMode="email" value={String(form.approver_email ?? "")}
+                  onChange={set("approver_email")} />
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "criar_aprovacao", client_id: form.client_id,
+              title: form.title,
+              aprovadores: [{
+                name: form.approver_name, email: form.approver_email,
+              }],
+            }, "Aprovação criada em rascunho.")}>Criar rascunho</Button>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Aprovações</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhuma aprovação"
+                  text="Crie o rascunho acima; o envio aguarda validade e textos (DP-05/DP-06)." />
+              : (
+                <DataTable caption="Aprovações formais"
+                  columns={["Título", "Versão", "Valor", "Estado", "Criada", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "title")}</td>
+                      <td>{text(row, "version")}</td>
+                      <td>{cents(row.value_cents)}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
+                      <td>{dateBr(row.created_at)}</td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          if (window.confirm("Enviar o link de aprovação?")) {
+                            void run({
+                              action: "enviar_aprovacao", approval_id: row.id,
+                              validity_days: 7,
+                            }, "Links gerados.");
+                          }
+                        }}>Enviar link</Button>
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          if (window.confirm("Revogar esta aprovação?")) {
+                            void run({
+                              action: "revogar_aprovacao", approval_id: row.id,
+                            }, "Aprovação revogada.");
+                          }
+                        }}>Revogar</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "orcamentos" && (
+        <>
+          <section className="card">
+            <h2 className="section-title">Catálogo (sócios cadastram preço)</h2>
+            {extra.length === 0
+              ? <EmptyState title="Catálogo vazio"
+                  text="Nenhum serviço/preço inventado: cadastre abaixo. Serviço sem preço mostra Preço não configurado." />
+              : (
+                <DataTable caption="Catálogo de serviços"
+                  columns={["Código", "Serviço", "Categoria", "Modelo", "Ativo"]}>
+                  {extra.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "code")}</td>
+                      <td>{text(row, "name")}</td>
+                      <td>{text(row, "category")}</td>
+                      <td>{text(row, "billing_model")}</td>
+                      <td>{row.active ? "Sim" : "Não"}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+            <div className="grid">
+              <Field label="Código">
+                <TextInput value={String(form.code ?? "")} onChange={set("code")} />
+              </Field>
+              <Field label="Nome do serviço">
+                <TextInput value={String(form.service_name ?? "")}
+                  onChange={set("service_name")} />
+              </Field>
+              <Field label="Categoria">
+                <Select value={String(form.category ?? "servicos_avulsos")}
+                  onChange={set("category")}>
+                  <option value="projetos_completos">Projetos completos</option>
+                  <option value="servicos_avulsos">Serviços avulsos</option>
+                  <option value="adicionais">Adicionais</option>
+                  <option value="pacotes">Pacotes</option>
+                  <option value="mensalidades">Mensalidades</option>
+                  <option value="manutencao">Manutenção</option>
+                  <option value="urgencias">Urgências</option>
+                  <option value="renovacoes">Renovações</option>
+                </Select>
+              </Field>
+              <Field label="Preço em centavos (só sócio)">
+                <TextInput inputMode="numeric" value={String(form.price_cents ?? "")}
+                  onChange={set("price_cents")} />
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "cadastrar_servico", code: form.code,
+              name: form.service_name, category: form.category,
+              ...(form.price_cents
+                ? { price_cents: Number(form.price_cents) } : {}),
+            }, "Serviço cadastrado.")}>Cadastrar serviço</Button>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Orçamentos</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhum orçamento"
+                  text="Monte o orçamento pela API/tela a partir do catálogo; custo e margem nunca aparecem para o cliente." />
+              : (
+                <DataTable caption="Orçamentos"
+                  columns={["Nº", "Estado", "Único", "Recorrente", "Total", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "number")}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
+                      <td>{cents(row.one_time_cents)}</td>
+                      <td>{cents(row.recurring_cents)}</td>
+                      <td>{cents(row.total_cents)}</td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          if (window.confirm("Emitir este orçamento?")) {
+                            void run({
+                              action: "emitir_orcamento", quote_id: row.id,
+                            }, "Orçamento emitido.");
+                          }
+                        }}>Emitir</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "financeiro" && (
+        <>
+          {pendingBanner("cakto")}
+          <section className="card">
+            <h2 className="section-title">Lançamento manual — Infinity Pay</h2>
+            <div className="grid">
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+              <Field label="Serviço">
+                <TextInput value={String(form.service_description ?? "")}
+                  onChange={set("service_description")} />
+              </Field>
+              <Field label="Valor bruto em centavos">
+                <TextInput inputMode="numeric" value={String(form.gross_cents ?? "")}
+                  onChange={set("gross_cents")} />
+              </Field>
+              <Field label="Data do recebimento">
+                <TextInput type="date" value={String(form.received_on ?? "")}
+                  onChange={set("received_on")} />
+              </Field>
+              <Field label="Forma de pagamento">
+                <Select value={String(form.payment_method ?? "cartao")}
+                  onChange={set("payment_method")}>
+                  <option value="cartao">Cartão</option>
+                  <option value="pix">Pix</option>
+                  <option value="boleto">Boleto</option>
+                </Select>
+              </Field>
+              <Field label="ID da transação">
+                <TextInput value={String(form.transaction_id ?? "")}
+                  onChange={set("transaction_id")} />
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "registrar_infinity", client_id: form.client_id,
+              service_description: form.service_description,
+              gross_cents: Number(form.gross_cents ?? 0),
+              received_on: form.received_on,
+              payment_method: form.payment_method ?? "cartao",
+              transaction_id: form.transaction_id || null,
+            }, "Lançamento registrado para conferência.")}>
+              Registrar (origem: Manual — Infinity Pay)
+            </Button>
+            <p className="note">
+              Sem integração automática. Comprovante e conferência por
+              segunda pessoa são obrigatórios para liberar execução.
+            </p>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Lançamentos Infinity</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhum lançamento manual"
+                  text="Registre o recebimento acima." />
+              : (
+                <DataTable caption="Infinity Pay manual"
+                  columns={["Serviço", "Origem", "Valor", "Data", "Estado", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "service_description")}
+                        {row.duplicate_warning
+                          ? <><br /><small>{String(row.duplicate_warning)}</small></>
+                          : null}</td>
+                      <td>{text(row, "origin")}</td>
+                      <td>{cents(row.gross_cents)}</td>
+                      <td>{text(row, "received_on")}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => void run({
+                          action: "conferir_infinity", entry_id: row.id,
+                          approve: true,
+                        }, "Lançamento conferido.")}>Conferir</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+          <section className="card">
+            <h2 className="section-title">Cakto — não identificados</h2>
+            {extra.length === 0
+              ? <EmptyState title="Fila vazia"
+                  text="Pagamento sem CPF/CNPJ exato cai aqui para conciliação manual." />
+              : (
+                <DataTable caption="Não identificados Cakto"
+                  columns={["Cliente informado", "Documento", "Valor", "Estado"]}>
+                  {extra.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "customer_name")}<br />
+                        <small>{text(row, "customer_email")}</small></td>
+                      <td>{maskDocument(String(row.document_normalized ?? ""))}</td>
+                      <td>{cents(row.amount_cents)}</td>
+                      <td>{text(row, "state")}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "monitor" && (
+        <>
+          <section className="card">
+            <h2 className="section-title">Novo ativo monitorado</h2>
+            <div className="grid">
+              <Field label="Nome">
+                <TextInput value={String(form.asset_name ?? "")}
+                  onChange={set("asset_name")} />
+              </Field>
+              <Field label="URL">
+                <TextInput inputMode="url" placeholder="https://empresa.com.br"
+                  value={String(form.asset_url ?? "")} onChange={set("asset_url")} />
+              </Field>
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "criar_ativo_monitor", name: form.asset_name,
+              url: form.asset_url, client_id: form.client_id || null,
+              monitoring_authorized: true,
+            }, "Ativo cadastrado.")}>Cadastrar ativo</Button>
+            <p className="note">
+              Endereço interno/local é bloqueado, inclusive após
+              redirecionamento. Incidente abre após N falhas e recupera
+              após M sucessos. Aviso ao cliente: somente interno.
+            </p>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Incidentes</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhum incidente"
+                  text="Falha isolada não abre incidente." />
+              : (
+                <DataTable caption="Incidentes do monitor"
+                  columns={["Tipo", "Severidade", "Estado", "Início", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "failure_type")}</td>
+                      <td>{text(row, "severity")}</td>
+                      <td><StatusBadge tone={row.state === "aberto" ? "danger" : "neutral"}>
+                        {text(row, "state")}</StatusBadge></td>
+                      <td>{dateBr(row.started_at)}</td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => void run({
+                          action: "transicionar_incidente",
+                          incident_id: row.id, to_state: "reconhecido",
+                        }, "Incidente reconhecido.")}>Reconhecer</Button>
+                        <Button size="sm" variant="ghost" onClick={() => void run({
+                          action: "transicionar_incidente",
+                          incident_id: row.id, to_state: "encerrado",
+                        }, "Incidente encerrado.")}>Encerrar</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+          <section className="card">
+            <h2 className="section-title">Ativos</h2>
+            <ul className="rows">
+              {extra.map((row) => (
+                <li className="row" key={String(row.id)}>
+                  <strong>{text(row, "name")}</strong> · {text(row, "url")}{" "}
+                  <StatusBadge tone="neutral">{text(row, "asset_state")}</StatusBadge>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "google" && (
+        <>
+          {pendingBanner("google_connect")}
+          {pendingBanner("google_calendar")}
+          {pendingBanner("assinatura_eletronica")}
+          <section className="card">
+            <h2 className="section-title">Conexões</h2>
+            <p className="note">
+              GA4, Search Console, Business Profile e Ads somente leitura,
+              com OAuth de escopos mínimos. Sem dado, zero e sem permissão
+              são situações diferentes. Nenhuma escrita externa.
+            </p>
+            <div className="grid">
+              {["google_calendar", "google_ga4", "google_search_console",
+                "google_ads", "assinatura", "cakto"].map((provider) => (
+                <Button key={provider} variant="ghost" onClick={() => void run({
+                  action: "conectar_integracao", provider,
+                }, "Conexão registrada.")}>
+                  Conectar {provider.replace(/_/g, " ")}
+                </Button>
+              ))}
+            </div>
+            <ul className="rows">
+              {extra.map((row) => (
+                <li className="row" key={String(row.id)}>
+                  <strong>{text(row, "provider")}</strong>{" "}
+                  <StatusBadge tone="warn">{text(row, "state")}</StatusBadge>
+                  {row.last_error
+                    ? <><br /><small>{String(row.last_error)}</small></> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Recursos Google vinculados</h2>
+            {rows.length === 0
+              ? <EmptyState title="Nenhum recurso vinculado"
+                  text="Aguardando configuração do Google Cloud e dos acessos (DP-18)." />
+              : (
+                <DataTable caption="Recursos Google"
+                  columns={["Produto", "Recurso", "Estado", "Última coleta"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "product")}</td>
+                      <td>{text(row, "label")}</td>
+                      <td>{text(row, "state")}</td>
+                      <td>{dateBr(row.last_collected_at)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+        </>
+      )}
+
+      {!loading && tab === "regras" && (
+        <>
+          <section className="card">
+            <h2 className="section-title">Regras de automação</h2>
+            <p className="note">
+              Regras iniciais nascem desativadas. Simulação não produz
+              efeito. Ação externa exige autorização de sócio; automação
+              nunca aprova orçamento, confirma pagamento, dá desconto ou assina.
+            </p>
+            <Button variant="ghost" onClick={async () => {
+              const result = await run({
+                action: "simular_regra", trigger_event: "solicitacao.criada",
+                context: { titulo: "Simulação" },
+              }, "Simulação concluída sem efeitos.");
+              if (result) {
+                setNotice(`Simulação: ${JSON.stringify(result.planos ?? [])}`);
+              }
+            }}>Simular nova solicitação</Button>
+            <Button variant="danger" onClick={() => {
+              if (window.confirm("Ativar a parada geral das automações?")) {
+                void run({
+                  action: "parada_geral_automacoes", parada_geral: true,
+                }, "Parada geral ativa.");
+              }
+            }}>Parada geral</Button>
+            {rows.length === 0
+              ? <EmptyState title="Nenhuma regra"
+                  text="As regras sugeridas são criadas pela migration 040, desativadas." />
+              : (
+                <DataTable caption="Regras"
+                  columns={["Regra", "Gatilho", "Estado", "Versão", "Ação"]}>
+                  {rows.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "name")}</td>
+                      <td>{text(row, "trigger_event")}</td>
+                      <td><StatusBadge tone={row.state === "ativa" ? "ok" : "neutral"}>
+                        {text(row, "state")}</StatusBadge></td>
+                      <td>{text(row, "version")}</td>
+                      <td>
+                        <Button size="sm" variant="ghost" onClick={() => void run({
+                          action: "estado_regra", rule_id: row.id,
+                          state: row.state === "ativa" ? "pausada" : "ativa",
+                        }, "Regra atualizada.")}>
+                          {row.state === "ativa" ? "Pausar" : "Ativar"}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+          <section className="card">
+            <h2 className="section-title">Execuções recentes</h2>
+            <ul className="rows">
+              {extra.map((row) => (
+                <li className="row" key={String(row.id)}>
+                  {text(row, "state")} · {text(row, "result")} ·{" "}
+                  {dateBr(row.created_at)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

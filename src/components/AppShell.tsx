@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
-import { NAV_GROUPS, type NavIcon } from "@/lib/navigation";
+import { NAV_GROUPS, activeNavHref, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
@@ -282,6 +282,46 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />
     </>
   ),
+  solicitacoes: (
+    <>
+      <path d="M5 4h14v12H9l-4 4z" />
+      <path d="M8.5 8.5h7M8.5 12h4" />
+    </>
+  ),
+  escopo: (
+    <>
+      <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  "aprovacoes-formais": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    </>
+  ),
+  orcamentos: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01" />
+    </>
+  ),
+  monitor: (
+    <>
+      <path d="M3 12h4l2.5-6 4 12L16 12h5" />
+    </>
+  ),
+  "google-connect": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 12h8.5M12 12a3.5 3.5 0 1 1-3.5-3.5" />
+    </>
+  ),
+  "regras-automacao": (
+    <>
+      <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" />
+    </>
+  ),
   "sites-dominios": (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -335,8 +375,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
     }).catch(() => undefined);
   }, []);
-  const isActive = (href: string) => pathname === href.split("?")[0]
-    || pathname.startsWith(`${href.split("?")[0]}/`);
+  const activeHref = activeNavHref(pathname ?? "");
+  const isActive = (href: string) => href === activeHref;
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) =>

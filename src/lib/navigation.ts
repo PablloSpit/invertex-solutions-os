@@ -41,7 +41,14 @@ export type NavIcon =
   | "documentos"
   | "nfc-qr"
   | "reviews"
-  | "sites-dominios";
+  | "sites-dominios"
+  | "solicitacoes"
+  | "escopo"
+  | "aprovacoes-formais"
+  | "orcamentos"
+  | "monitor"
+  | "google-connect"
+  | "regras-automacao";
 
 export type NavItem = {
   href: string; label: string; icon: NavIcon; hint: string; group: string;
@@ -81,6 +88,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/nfc-qr", label: "NFC e QR Dinâmico", icon: "nfc-qr", hint: "Placas e destinos", group: "Produtos", module: "produtos" },
   { href: "/reviews", label: "Reviews Google", icon: "reviews", hint: "Avaliações autorizadas", group: "Produtos", module: "produtos" },
   { href: "/sites-dominios", label: "Sites e Domínios", icon: "sites-dominios", hint: "Monitoramento e vencimento", group: "Produtos", module: "produtos" },
+  { href: "/solicitacoes", label: "Solicitações", icon: "solicitacoes", hint: "Pedidos e alterações", group: "Operação", module: "solicitacoes" },
+  { href: "/escopo", label: "Escopo contratado", icon: "escopo", hint: "Consumo e saldo", group: "Operação", module: "escopo" },
+  { href: "/aprovacoes-formais", label: "Aprovações formais", icon: "aprovacoes-formais", hint: "Link e evidência", group: "Operação", module: "solicitacoes" },
+  { href: "/orcamentos", label: "Orçamentos", icon: "orcamentos", hint: "Catálogo e cálculo", group: "Comercial", module: "orcamentos" },
+  { href: "/monitor", label: "InVertex Monitor", icon: "monitor", hint: "Incidentes e SSL", group: "Produtos", module: "monitor" },
+  { href: "/google-connect", label: "Google Connect", icon: "google-connect", hint: "Métricas somente leitura", group: "Inteligência", module: "google_connect" },
+  { href: "/regras-automacao", label: "Regras de automação", icon: "regras-automacao", hint: "Gatilho e ações", group: "Inteligência", module: "automacoes" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão", module: "financeiro" },
   { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão", module: "estoque" },
   { href: "/radar", label: "Radar", icon: "radar", hint: "Oportunidades explicáveis", group: "Inteligência", module: "radar" },
@@ -110,3 +124,20 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] =
   NAV_GROUP_ORDER.map((label) => ({
     label, items: NAV_ITEMS.filter((item) => item.group === label),
   })).filter((group) => group.items.length > 0);
+
+/**
+ * Item ativo único: vence o href mais longo que casa com a rota
+ * (ex.: /diagnosticos/novo não ativa também /diagnosticos).
+ */
+export function activeNavHref(
+  pathname: string, items: NavItem[] = NAV_ITEMS,
+): string | null {
+  let best: string | null = null;
+  for (const item of items) {
+    const base = item.href.split("?")[0];
+    if (pathname === base || pathname.startsWith(`${base}/`)) {
+      if (!best || base.length > best.split("?")[0].length) best = item.href;
+    }
+  }
+  return best;
+}

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { agentServiceClient } from "@/lib/server/agentAuth";
 import { runAutomations } from "@/lib/server/automations";
 import { runSiteChecks } from "@/lib/server/siteMonitor";
+import { syncMonitorIncidents } from "@/lib/server/expansion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,11 +44,12 @@ export async function GET(request: Request) {
   }
   try {
     const checks = await runSiteChecks(client);
+    const incidents = await syncMonitorIncidents(client);
     const automations = await runAutomations(client, {
       dryRun: false,
       actorProfileId: null,
     });
-    return NextResponse.json({ ok: true, checks, automations });
+    return NextResponse.json({ ok: true, checks, incidents, automations });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Falha no cron de automações." },

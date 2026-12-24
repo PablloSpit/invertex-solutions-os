@@ -206,7 +206,7 @@ export function RadarModule() {
             )
             : (
               <DataTable caption="Leads classificados pelo Radar"
-                columns={["Empresa", "Score", "Motivos", "Fonte e coleta", "Confiança"]}>
+                columns={["Empresa", "Score e prioridade", "Motivos", "Fonte e coleta", "Confiança dos dados"]}>
                 {leads.map(({ lead, classification }) => (
                   <tr key={lead.id}>
                     <td>
@@ -224,11 +224,14 @@ export function RadarModule() {
                     <td>
                       {classification.reasons.length
                         ? (
-                          <ul className="rows">
+                          <ul className="radar-reasons">
                             {classification.reasons.map((reason) => (
-                              <li className="row" key={reason.key}>
-                                {reason.points > 0 ? "+" : ""}{reason.points}{" "}
-                                {reason.label} — <small>{reason.evidence}</small>
+                              <li key={reason.key}>
+                                <strong>
+                                  {reason.points > 0 ? "+" : ""}{reason.points}
+                                </strong>{" "}
+                                <span>{reason.label}</span>{" — "}
+                                <small>{reason.evidence}</small>
                               </li>
                             ))}
                           </ul>

@@ -78,6 +78,15 @@ const ENTITY_MODULE: Record<string, string> = {
   commission: "financeiro", commissions: "financeiro",
   inventory: "estoque", inventory_movements: "estoque",
   otimizacao: "otimizacao_google", radar_score_rules: "radar",
+  change_requests: "solicitacoes", client_approvals: "solicitacoes",
+  scope_versions: "escopo", scope_decisions: "escopo",
+  quotes: "orcamentos", service_prices: "orcamentos",
+  price_rules: "orcamentos", charges: "financeiro",
+  expansion_payments: "financeiro", infinity_manual_entries: "financeiro",
+  cakto_unidentified: "financeiro", webhook_events: "financeiro",
+  monitored_sites: "monitor", monitor_incidents: "monitor",
+  automation_engine_rules: "automacoes", job_queue: "automacoes",
+  diagnostic_settings: "diagnostico", digital_diagnostics: "diagnostico",
   settings: "configuracoes", notifications: "notificacoes",
 };
 
@@ -112,6 +121,19 @@ export const ACTIVITY_ENTITY_LABELS: Record<string, string> = {
   inventory: "Estoque", inventory_movements: "Movimentação de estoque",
   radar_score_rules: "Regras do Radar",
   settings: "Configurações", notifications: "Notificação",
+  change_requests: "Solicitação", change_request_items: "Item de solicitação",
+  scope_versions: "Versão de escopo", scope_decisions: "Decisão de escopo",
+  service_prices: "Preço de serviço", price_rules: "Regras de preço",
+  quotes: "Orçamento", client_approvals: "Aprovação formal",
+  charges: "Cobrança", expansion_payments: "Pagamento",
+  infinity_manual_entries: "Lançamento Infinity Pay",
+  cakto_unidentified: "Pagamento não identificado",
+  webhook_events: "Evento de webhook", monitored_sites: "Site monitorado",
+  monitor_incidents: "Incidente", external_connections: "Conexão externa",
+  automation_engine_rules: "Regra de automação", job_queue: "Fila",
+  feature_flags: "Chave de funcionalidade",
+  diagnostic_settings: "Configurações do diagnóstico",
+  digital_diagnostics: "Diagnóstico Digital",
 };
 
 export function activityEntityLabel(entity: string | null | undefined): string {
@@ -279,4 +301,52 @@ export function mergeActivities(
     })
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, Math.max(1, Math.min(limit, 200)));
+}
+
+/** Rótulos pt-BR das chaves de detalhe (nunca nome cru de tabela/coluna). */
+export const ACTIVITY_DETAIL_LABELS: Record<string, string> = {
+  keys: "Campos alterados", metodo: "Método", motivo: "Motivo",
+  canal: "Canal", titulo: "Título", enviados: "Enviados",
+  tipo: "Tipo", de: "De", para: "Para", estado: "Estado",
+  valorCentavos: "Valor (centavos)", totalCentavos: "Total (centavos)",
+  descontoPercent: "Desconto (%)", classificacao: "Classificação",
+  sugestao: "Sugestão do sistema", cliente: "Cliente",
+  contrato: "Contrato", versao: "Versão", links: "Links",
+  provedor: "Provedor", faltam: "Faltam configurar",
+  modulo: "Módulo", ligada: "Ligada", parada: "Parada geral",
+  gatilho: "Gatilho", evento: "Evento", aprovado: "Aprovado",
+  duplicidade: "Alerta de duplicidade", origem: "Origem",
+  liberaExecucao: "Libera execução", codigo: "Código",
+  nome: "Nome", usado: "Usado", contratado: "Contratado",
+  entity: "Registro", table: "Registro", entity_type: "Registro",
+  entity_id: "Identificador", id: "Identificador",
+};
+
+function friendlyDetailValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "sim" : "não";
+  if (Array.isArray(value)) return value.map(friendlyDetailValue).join(", ");
+  if (typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([k, v]) => `${ACTIVITY_DETAIL_LABELS[k] ?? k.replace(/_/g, " ")}: ${friendlyDetailValue(v)}`)
+      .join("; ");
+  }
+  const text = String(value);
+  // Nome cru de tabela vira rótulo amigável quando conhecido.
+  return ACTIVITY_ENTITY_LABELS[text] ?? text.replace(/_/g, " ");
+}
+
+/** Detalhe da auditoria legível: "Motivo: x · Estado: y", sem JSON cru. */
+export function formatActivityDetail(
+  detail: Record<string, unknown> | null | undefined,
+): string {
+  const clean = sanitizeActivityDetail(detail);
+  return Object.entries(clean)
+    .filter(([, value]) => value !== null && value !== undefined && value !== "")
+    .map(([key, value]) => {
+      const label = ACTIVITY_DETAIL_LABELS[key]
+        ?? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+      return `${label}: ${friendlyDetailValue(value)}`;
+    })
+    .join(" · ");
 }

@@ -164,6 +164,7 @@ export interface MonitoredSiteRow {
   active: boolean;
   check_interval_minutes: number;
   consecutive_failures: number;
+  consecutive_successes?: number;
   last_status: string | null;
   last_http_status: number | null;
   last_checked_at: string | null;
@@ -171,7 +172,7 @@ export interface MonitoredSiteRow {
 }
 
 export const MONITORED_SITE_COLUMNS =
-  "id,name,url,client_id,project_id,active,check_interval_minutes,consecutive_failures,last_status,last_http_status,last_checked_at,ssl_expires_at";
+  "id,name,url,client_id,project_id,active,check_interval_minutes,consecutive_failures,consecutive_successes,last_status,last_http_status,last_checked_at,ssl_expires_at";
 
 export interface SiteCheckRunSummary {
   checked: number;
@@ -233,6 +234,8 @@ export async function runSiteChecks(
     const { error: updateError } = await client.from("monitored_sites")
       .update({
         consecutive_failures: nextConsecutiveFailures(site.consecutive_failures, result.ok),
+        consecutive_successes: result.ok
+          ? (site.consecutive_successes ?? 0) + 1 : 0,
         last_status: result.ok ? "ok" : "falha",
         last_http_status: result.httpStatus,
         last_checked_at: checkedAt,

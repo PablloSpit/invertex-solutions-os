@@ -588,3 +588,54 @@ Editor → merge do PR → deploy Vercel → conferência ao vivo.
    (tabelas novas do módulo) e não altera dado existente — remover
    as tabelas só com decisão dos sócios, pois apaga diagnósticos e
    relatórios já gerados.
+
+## Expansão — Especificação Mestra 24/12/2026 (módulos 4.1–4.11)
+
+1. **Feito:** relatório de análise do item 1.1
+   (`docs/ANALISE-EXPANSAO-2026-12-24.md`) e especificação copiada
+   (`docs/ESPECIFICACAO-MESTRA-EXPANSAO-2026-12-24.txt`); Change Request
+   com estados/itens/comentários/timeline; Scope Guard com versões,
+   consumo/saldo/excedente e classificação sugerida + confirmação;
+   Client Approval com link por aprovador/versão, token só hash,
+   evidências e PDF (envio bloqueado DP-05/06); Scope Calculator com
+   catálogo vazio dos sócios, ordem calc-v1 versionada, memória interna
+   e sigilo por allowlist; Google Calendar e Google Connect como
+   estrutura OAuth somente leitura aguardando credencial (DP-18);
+   assinatura eletrônica com adaptador/estados/webhook validado e
+   comparação de fornecedores, desativada (DP-11/12); Cakto com webhook
+   HMAC/secret conforme docs oficiais de 24/12/2026, idempotência,
+   anti-regressão, CPF/CNPJ exato, fila não identificado e conciliação,
+   desativada sem secret (DP-14); Infinity Pay manual completo com
+   origem fixa, duplicidade, comprovante e conferência (DP-15); Monitor
+   expandido com N/M, incidentes e SSRF; Automation Engine com
+   gatilho→condições E/OU→ações, simulação sem efeito, versionamento,
+   parada geral e regras sugeridas pausadas; eventos internos, fila com
+   backoff/falhas/reprocessamento, feature flag por módulo, centavos
+   inteiros, CPF/CNPJ normalizado com duplicados para revisão (sem
+   mesclar), menu novo, painel de pendências, ficha do cliente por
+   timeline na API, RLS/permissão no servidor e auditoria. Correções do
+   Diagnóstico: item ativo único no menu, campo Instagram nas
+   Configurações do diagnóstico, Radar com faixa ≠ confiança e Motivos
+   espaçados, rótulo Comércio Fideliza sem quebra, Detalhes da
+   Auditoria em pt-BR amigável.
+2. **Testado:** testes novos da expansão (T04–T33 aplicáveis e
+   correções) + suíte completa, typecheck, lint, build e
+   check-secrets; prova em Postgres descartável das migrations
+   001–040 em sequência com reaplicação idempotente de 039/040
+   (resultado registrado no PR). Dependente de credencial testado na
+   parte independente (webhook inválido, idempotência, token expirado,
+   sigilo de margem, SSRF, simulação sem efeito).
+3. **Não feito e motivo:** envio de aprovação (DP-05/06), emissão de
+   orçamento antes de aprovar ordem (DP-09) e catálogo sem preços
+   (DP-07), Calendar/Google Connect sem OAuth (DP-18), assinatura sem
+   fornecedor (DP-11/12), Cakto sem secret/produtos (DP-14) e escrita
+   na Cakto (DP-14), criação automática de cliente (DP-13), aviso de
+   incidente ao cliente (DP-17), diagnóstico Google por regras
+   (DP-19). Nada disso foi simulado.
+4. **Decisões necessárias:** DP-01 a DP-22, com passo a passo em
+   `docs/EXPANSAO-MATRIZ-E-PENDENCIAS.md`; matriz e manual por perfil
+   nos docs da expansão.
+5. **Riscos:** publicar código antes das migrations 039/040 quebra as
+   rotas novas — ordem obrigatória exportação → 039 → 040 → merge →
+   deploy. Webhook público exige secret forte na Vercel. Unicidade de
+   CPF/CNPJ só após revisar duplicados.
