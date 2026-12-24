@@ -207,6 +207,10 @@ export function PortalClientModule() {
   }
 
   async function logout() {
+    await fetch("/api/auth/logout-audit", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ portal: true }),
+    }).catch(() => undefined);
     const supabase = createClient();
     await supabase?.auth.signOut();
     router.push("/portal/login");

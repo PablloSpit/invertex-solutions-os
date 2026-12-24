@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { goalProgress, saoPauloDay } from "@/lib/domain/dashboard";
@@ -363,7 +364,7 @@ export function DashboardModule() {
               <div>
                 <h2>Mapa-múndi de Vendas</h2>
                 <p className="dash-card-sub">
-                  {salesMap.locatedTotal} venda(s) em {salesMap.points.length} cidade(s)
+                  {plural(salesMap.locatedTotal, "venda", "vendas")} em {plural(salesMap.points.length, "cidade", "cidades")}
                   {salesMap.byCountry.length > 0 && ` de ${salesMap.byCountry.length} país(es)`}
                   {" "}· {salesMap.unlocated.length} sem localização exata
                 </p>
@@ -376,7 +377,7 @@ export function DashboardModule() {
               </p>
             )}
             <svg viewBox={WORLD_MAP_VIEWBOX} role="img" className="dash-map-svg"
-              aria-label={`Mapa-múndi de vendas com ${salesMap.points.length} cidade(s)`}>
+              aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (
                 <path key={index} d={path} fill="rgba(0,87,255,.07)"
                   stroke="rgba(10,22,40,.28)" strokeWidth={0.8} strokeLinejoin="round" />
@@ -387,7 +388,7 @@ export function DashboardModule() {
                   .filter(Boolean).join(" / ");
                 return (
                   <g key={point.key}>
-                    <title>{`${placeLabel}: ${point.total} venda(s)`}</title>
+                    <title>{`${placeLabel}: ${plural(point.total, "venda", "vendas")}`}</title>
                     <circle cx={point.x} cy={point.y} r={radius + 3}
                       fill={POINT_BLUE} fillOpacity={0.22} />
                     <circle cx={point.x} cy={point.y} r={radius} fill={POINT_BLUE}
@@ -450,7 +451,7 @@ export function DashboardModule() {
                       ))}
                     </ul>
                     {salesMap.unlocated.length > 50 && (
-                      <p className="dash-note">+{salesMap.unlocated.length - 50} registro(s) na mesma situação.</p>
+                      <p className="dash-note">+{plural(salesMap.unlocated.length - 50, "registro", "registros")} na mesma situação.</p>
                     )}
                   </Accordion>
                 </div>
@@ -499,7 +500,7 @@ export function DashboardModule() {
                   </li>
                   <li className="dash-row">
                     <span>Plano mensal recorrente</span>
-                    <strong>{op.mensalAtivos} ativo(s) · {brl(op.mensalRecorrente)}/mês</strong>
+                    <strong>{plural(op.mensalAtivos, "ativo", "ativos")} · {brl(op.mensalRecorrente)}/mês</strong>
                   </li>
                   <li className="dash-row">
                     <span>Em execução · concluídos no mês</span>
@@ -508,7 +509,7 @@ export function DashboardModule() {
                   {op.atrasados > 0 && (
                     <li className="dash-row">
                       <span>Entregas com prazo vencido</span>
-                      <span className="dash-badge">{op.atrasados} atrasado(s)</span>
+                      <span className="dash-badge">{plural(op.atrasados, "atrasado", "atrasados")}</span>
                     </li>
                   )}
                 </ul>

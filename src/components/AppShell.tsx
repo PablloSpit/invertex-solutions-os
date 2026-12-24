@@ -331,6 +331,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [menuOpen]);
 
   async function signOut() {
+    // Registra o logout na auditoria antes de encerrar a sessão.
+    await fetch("/api/auth/logout-audit", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }).catch(() => undefined);
     const supabase = createClient();
     if (supabase) await supabase.auth.signOut();
     router.push("/login");
@@ -410,7 +415,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sidebar-foot">
           {profile && (
             <div className="sidebar-profile" role="status"
-              aria-label={isSupabaseConfigured ? "Online" : "Não conectado"}>
+              aria-label={isSupabaseConfigured ? "Conectado" : "Não conectado"}>
               <span className="sidebar-avatar-wrap">
                 <UserAvatar className="sidebar-avatar" name={profile.name}
                   avatarUrl={profile.avatarUrl} />
@@ -419,7 +424,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span className="sidebar-profile-text">
                 <strong>{profile.name}</strong>
-                <small>{isSupabaseConfigured ? "Online" : "Não conectado"}</small>
+                <small>{isSupabaseConfigured ? "Conectado" : "Não conectado"}</small>
               </span>
             </div>
           )}

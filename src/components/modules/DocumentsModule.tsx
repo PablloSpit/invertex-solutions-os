@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader,
@@ -413,7 +414,7 @@ export function DocumentsModule() {
                       {selectedShares.map((share) => (
                         <li className="row" key={String(share.id)}>
                           <span>Expira {formatDateTimeBR(String(share.expires_at ?? ""))}
-                            <br /><small>{String(share.download_count)} download(s)
+                            <br /><small>{plural(Number(share.download_count ?? 0), "download", "downloads")}
                               {share.revoked_at ? " · revogado" : ""}</small></span>
                           {!share.revoked_at && (
                             <Button size="sm" variant="danger" loading={fb.busy}

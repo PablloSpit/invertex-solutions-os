@@ -4,6 +4,7 @@ import { extractClientIp } from "@/lib/domain/access-guard";
 import {
   checkAccess, isIpBlocked, recordUnauthorizedAttempt,
 } from "@/lib/server/accessGuard";
+import { auditAuthEvent } from "@/lib/server/authAudit";
 
 /**
  * Troca o código do OAuth/link mágico por sessão — somente para perfil
@@ -28,10 +29,12 @@ export async function GET(request: NextRequest) {
         // com um único cliente é conferido no proxy/RPC; aqui não encerra
         // a sessão nem ativa perfil interno.
         if (next === "/portal" || next.startsWith("/portal/")) {
+          await auditAuthEvent(supabase, data.user.id, "auth.portal_login", { method: "oauth_ou_link" });
           return NextResponse.redirect(`${origin}${next}`);
         }
         const access = await checkAccess(supabase, data.user);
         if (access.authorized) {
+          await auditAuthEvent(supabase, data.user.id, "auth.login", { method: "oauth_ou_link" });
           return NextResponse.redirect(`${origin}${next}`);
         }
         const blocked = await isIpBlocked(ip);

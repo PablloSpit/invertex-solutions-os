@@ -96,7 +96,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
   admin: {
     dashboard: V, buscar: VCEX, leads: VCEX, clientes: VCE, propostas: VCE, contratos: VCE,
     projetos: VCE, tarefas: VCE, atendimento: VCE, studio: VCE, financeiro: V, fideliza: VE, estoque: VCE,
-    otimizacao_google: VCE, espiao_ticket: VE, checkup: VCEX, radar: VCEX,
+    otimizacao_google: VCE, espiao_ticket: VCE, checkup: VCEX, radar: VCEX,
     relatorios: VCEX, automacoes: VCE, intelligence: V, marketing: VCE,
     conhecimento: VCE, portal: VCE, documentos: VCE, produtos: VCE, usuarios: V,
     configuracoes: V, auditoria: V, notificacoes: VE,
@@ -104,7 +104,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
   comercial: {
     dashboard: V, buscar: VCE, leads: VCEX, clientes: VCE, propostas: VCEX, contratos: VCE,
     projetos: VCE, tarefas: VCE, atendimento: VE, studio: V, financeiro: NONE, fideliza: V, estoque: V,
-    otimizacao_google: VE, espiao_ticket: VE, checkup: VCEX, radar: VCE,
+    otimizacao_google: VCE, espiao_ticket: VCE, checkup: VCEX, radar: VCE,
     relatorios: ["view", "export"], automacoes: V, intelligence: V,
     marketing: VCE, conhecimento: V, portal: V, documentos: VCE, produtos: VCE, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
@@ -112,7 +112,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
   criador_sites: {
     dashboard: V, buscar: V, leads: V, clientes: V, propostas: V, contratos: V,
     projetos: VE, tarefas: VE, atendimento: V, studio: VCE, financeiro: NONE, fideliza: V, estoque: V,
-    otimizacao_google: V, espiao_ticket: V, checkup: V, radar: V,
+    otimizacao_google: VCE, espiao_ticket: VCE, checkup: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: VE,
     conhecimento: VE, portal: NONE, documentos: VE, produtos: VE, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,
@@ -128,7 +128,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
   estoque: {
     dashboard: V, buscar: NONE, leads: V, clientes: NONE, contratos: NONE,
     projetos: NONE, studio: NONE, financeiro: NONE, fideliza: V,
-    estoque: VCEX, propostas: NONE, tarefas: V, atendimento: NONE,
+    estoque: ["view", "create", "edit", "delete", "export"], propostas: NONE, tarefas: V, atendimento: NONE,
     otimizacao_google: NONE, espiao_ticket: V, checkup: NONE, radar: NONE,
     relatorios: V, automacoes: V, intelligence: NONE, marketing: NONE,
     conhecimento: V, portal: NONE, documentos: NONE, produtos: VCE,
@@ -137,7 +137,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
   atendimento: {
     dashboard: V, buscar: V, leads: VCE, clientes: VE, propostas: V, contratos: V,
     projetos: V, tarefas: VCE, atendimento: VCEX, studio: NONE, financeiro: NONE, fideliza: VE, estoque: V,
-    otimizacao_google: V, espiao_ticket: V, checkup: V, radar: V,
+    otimizacao_google: VCE, espiao_ticket: VCE, checkup: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: V,
     conhecimento: VE, portal: VE, documentos: VE, produtos: V, usuarios: NONE,
     configuracoes: NONE, auditoria: NONE, notificacoes: VE,

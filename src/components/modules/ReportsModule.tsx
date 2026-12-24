@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   STATUS_LABELS, addDays, formatDateBR, formatDateTimeBR, saoPauloDay,
@@ -253,7 +254,7 @@ export function ReportsModule() {
         <>
           <p className="note">
             Gerado em {formatDateTimeBR(report.generatedAt)} ·{" "}
-            {report.sections.length} seção(ões) permitida(s) para o seu papel.
+            {plural(report.sections.length, "seção permitida", "seções permitidas")} para o seu papel.
           </p>
           {report.sections.map((section) => (
             <SectionCard key={section.key} section={section} />

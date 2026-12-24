@@ -121,22 +121,22 @@ depende de credencial/decisão.
 | 6.6 Propostas/Orçamentos | Ativo (Fase 2) | Entidade com itens/status/validade/numeração, prévia/PDF, duplicar, converter em contrato; envio e link público pendentes de configuração | operations |
 | 6.7 Contratos/Assinatura | Parcial (Fase 2) | Ligado a proposta/cliente, modelo versionado v1, vigência/renovação, faturamento sem duplicar; provedor de assinatura pendente de configuração (aceite interno ≠ assinatura validada) | operations, contrato-financeiro |
 | 6.8 Onboarding | Ativo (Fase 2) | Templates por serviço, checklist com responsável/prazo, concluir cria projeto/tarefas; cliente acompanha pelo portal da Fase 4 | operations, products-portal |
-| 6.9 Projetos/Studio/Entregas | Ativo (Fase 4, aguardando publicação) | Projetos/entregáveis liberados item a item aparecem no portal; cliente aprova/pede alteração/rejeita com comentário ligado à Central de Aprovações | operations, studio, products-portal |
+| 6.9 Projetos/Studio/Entregas | Ativo (Fase 4) | Projetos/entregáveis liberados item a item aparecem no portal; cliente aprova/pede alteração/rejeita com comentário ligado à Central de Aprovações | operations, studio, products-portal |
 | 6.10 Atendimento | Ativo (Fase 2) | Chamados com SLA configurável, mensagens/anexos, pós-venda ao encerrar projeto; WhatsApp API pendente de configuração | operations |
-| 6.11 Aprovações | Ativo (Fase 4, aguardando publicação) | Central interna + decisão comentada do cliente externo no portal, mesma trilha de decisões | operations, products-portal |
+| 6.11 Aprovações | Ativo (Fase 4) | Central interna + decisão comentada do cliente externo no portal, mesma trilha de decisões | operations, products-portal |
 | 6.12 Marketing/Creative AI | Parcial (Fase 3) | Campanhas/criativos manuais identificados; Meta/Google Ads e Creative AI pendentes de OAuth/provedor | automations |
-| 6.13 Website Builder/Domínios | Parcial (Fase 4, aguardando publicação) | Sites/domínios por cliente/projeto/contrato ligados ao monitoramento (disponibilidade/SSL/histórico), vencimento com alerta, DNS só registro manual identificado; builder visual não simulado | automations, products-portal |
-| 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo (Fase 4, aguardando publicação) | Fideliza + Google Wallet **em produção** (23/12); NFC/QR dinâmico com destino editável, histórico, acesso agregado e baixa de estoque; Reviews por OAuth/API oficial pendente de credencial/autorização; Apple Wallet pendente de conta/certificado | comercio-fideliza, products-portal |
+| 6.13 Website Builder/Domínios | Parcial (Fase 4) | Sites/domínios por cliente/projeto/contrato ligados ao monitoramento (disponibilidade/SSL/histórico), vencimento com alerta, DNS só registro manual identificado; builder visual não simulado | automations, products-portal |
+| 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo (Fase 4) | Fideliza + Google Wallet **em produção** (23/12); NFC/QR dinâmico com destino editável, histórico, acesso agregado e baixa de estoque; Reviews por OAuth/API oficial pendente de credencial/autorização; Apple Wallet pendente de conta/certificado | comercio-fideliza, products-portal |
 | 6.15 Clientes/Saúde/Growth | Ativo (Fase 2) | Carteira única com ficha/timeline, saúde com motivo, renovações/oportunidades para revisão humana | operations |
-| 6.16 Portal do Cliente | Ativo (Fase 4, aguardando publicação) | Login separado por convite de uso único/expiração, um `client_id`, liberação item a item, projetos/entregas/documentos/contratos/pagamentos/chamados/dados de contato, auditoria; área interna negada no proxy/servidor/banco | products-portal |
+| 6.16 Portal do Cliente | Ativo (Fase 4) | Login separado por convite de uso único/expiração, um `client_id`, liberação item a item, projetos/entregas/documentos/contratos/pagamentos/chamados/dados de contato, auditoria; área interna negada no proxy/servidor/banco | products-portal |
 | 6.17 Financeiro/Rentabilidade | Parcial (Fase 2) | Faturamento do contrato sem duplicar, faturado/recebido/previsto/vencido; percentuais/reserva/metas [DEFINIR]; rentabilidade por projeto completa segue parcial | operations, finance |
-| 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
+| 6.18 Estoque/Fornecedores | Parcial (Fase 5) | Estoque NFC com baixa e policies na matriz granular; fornecedores planejado | inventory (domínio), homologacao-fase5 |
 | 6.19 Documentos/Cofre | Ativo/Pendente de configuração (Fase 4) | Biblioteca privada por cliente/projeto/contrato, pastas/categorias/versões/permissão/busca/share temporário com expiração/teto/log, retenção/legal hold; cofre AES-256-GCM só sócios e só com `VAULT_ENCRYPTION_KEY`; antivírus não configurado, sem varredura simulada | products-portal |
 | 6.20 Automações/Integrações | Ativo (Fase 3) | A–I com liga/desliga, condições, simulação, histórico e idempotência; integrações externas seguem pendentes de credencial | automations, sync |
 | 6.21 Intelligence (IA) | Parcial (Fase 3) | Consulta estruturada sobre dados autorizados com fonte/limitações; parte generativa pendente de provedor dos sócios; Codex/Claude seguem não conectados | reports-intelligence, agent-bridge, conexoes-ia |
 | 6.22 Relatórios | Ativo (Fase 3) | Central com filtros, seções por permissão da fonte, gráfico+tabela, CSV/PDF | reports-intelligence, sales-dashboard |
 | 6.23 Base de Conhecimento | Ativo (Fase 3) | Tela com busca/categoria/versão/responsável e busca global | automations, global-search |
-| 6.24 Auditoria | Parcial | Fase 1: tela única `/auditoria` sobre os logs existentes, filtros por módulo/ação/autor/período, metadado sensível removido, logs sem update/delete para usuário comum; logout/exportação sem log próprio em todo fluxo | access-guard, activities-notifications, permissions |
+| 6.24 Auditoria | Ativo (Fase 5) | Tela única `/auditoria` sobre os logs existentes, filtros, metadado sensível removido, logs sem update/delete para usuário comum; login/logout (interno e portal) e exportações geram registro próprio desde a Fase 5 | access-guard, activities-notifications, permissions, homologacao-fase5 |
 
 Integrações reais hoje: Supabase, Vercel, GitHub, Google Sheets (Apps
 Script), Google Wallet (produção), Web Push, ponte de agentes/Muse.
@@ -287,3 +287,55 @@ check-secrets limpos. Pendente: exportação manual do banco, aplicar
 migration 035, merge/deploy, simular automações antes de ligar e
 conferência visual logada. Registro completo no formato do TXT §12 em
 `docs/CHANGELOG-FASES.md` (Fase 3).
+
+## 14. Homologação final registrada (Fase 5, 24/12)
+
+Verificação completa sobre Fases 0–4 publicadas (PR #56, merge
+5ceb801, migration 036 aplicada e conferida ao vivo):
+
+- **Banco descartável (PGlite, stubs de Auth/Storage):** migrations
+  001–037 executadas em sequência; 037 reaplicada 2x idempotente.
+  113 tabelas, todas com RLS; 337 policies. Sem policy (negado para
+  usuário autenticado, só servidor): `agent_keys`,
+  `client_portal_invite_tokens`, `document_share_link_tokens`,
+  `google_business_tokens`, `google_oauth_states`,
+  `push_notification_log`, `vault_secrets` — segredo/token por desenho.
+- **Fluxo ponta a ponta no descartável:** lead → cliente (repetir não
+  duplica), proposta aprovada → contrato (repetir não duplica),
+  faturamento em 2 parcelas (repetir gera 0 novo, total preservado),
+  automações A–I semeadas desligadas, auditoria gravando.
+- **Permissões:** somente_leitura não lê `payments` (RLS), papel
+  financeiro lê, somente_leitura não escreve estoque,
+  `has_permission` total para admin_master e negado sem linha.
+  Migration 037 unifica financeiro, estoque, Espião, Otimização
+  Google, pós-venda, auditoria, convites, tentativas/IP, fila da
+  planilha e assinaturas na matriz; Fideliza mantém tenant E exige
+  permissão do módulo para acesso interno (equipe do comércio e
+  página pública intactos).
+- **Migrations 017–019 e 023:** dependências só em 001/002/005 e
+  objetos pressupostos por 020/021/026/033/035/036 — o schema
+  acumulado só fecha com elas na ordem, e a prova 001–037 confirma.
+  O que NÃO dá para provar pelo código: se foram aplicadas em
+  produção, quando e se inteiras (aplicação manual via SQL Editor);
+  017/018 não são idempotentes, não reaplicar sem conferir objeto.
+- **Integrações:** ficha por integração em Configurações
+  (`src/lib/domain/integrations.ts`): Supabase, Vercel, GitHub,
+  Google Wallet e push ativos; Sheets ativo com divergência
+  conhecida; ponte Muse ativa e Codex/Claude preparados sem conexão;
+  Cakto manual sem API; pendentes de configuração: assinatura com
+  provedor, envio de proposta, Google Calendar, WhatsApp Business,
+  Ads, IA generativa/Creative AI, cofre, Reviews OAuth, Apple Wallet
+  e antivírus de upload.
+- **Backup:** procedimento testável em `docs/BACKUP-RESTAURACAO.md`
+  (dump + buckets + variáveis + chave do cofre separada, restauração
+  em projeto de teste). Limite do plano Free registrado; primeiro
+  teste de restauração com dado real depende dos sócios.
+- **Não homologado sem aparelho/credencial:** push no celular,
+  conferência visual logada final, Wallet com conta Google comum,
+  proximidade em aparelho real, chave do Matheus, integrações
+  pendentes acima e restauração de dump real.
+- **Pendências dos sócios ao encerrar as fases:** backup pago ×
+  exportação manual; planilha CRM divergente (decisão desde 22/12);
+  percentuais/reserva/metas [DEFINIR]; credenciais futuras da ficha
+  de integrações; chave/instalação do Matheus; push no aparelho;
+  nicho da busca de 28/12 ainda não informado.

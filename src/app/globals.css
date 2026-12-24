@@ -1465,3 +1465,10 @@ html[data-theme="dark"] .notif-row.unread{background:#16283f}
 .copy-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .copy-row code{flex:1 1 260px;min-width:0;overflow-wrap:anywhere;background:var(--surface-muted,#f4f7fb);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
 @media (max-width:640px){.portal-shell{padding:18px 12px 40px}.reports-filters .filter-bar{grid-template-columns:1fr}}
+
+/* Fase 5 — homologação visual: filtros equilibrados, sem rolagem horizontal */
+.reports-filters .filter-bar{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.reports-filters .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.reports-filters .filter-bar{grid-template-columns:minmax(0,1fr)}}
+.page,.card,.data-table-wrap{max-width:100%}
+img,svg,video{max-width:100%}
