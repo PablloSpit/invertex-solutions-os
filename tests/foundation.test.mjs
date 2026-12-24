@@ -21,10 +21,13 @@ test("login: Google principal, e-mail alternativo, sem cadastro público", () =>
   assert.match(login, /Não há cadastro público/);
 });
 
-test("Studio: somente Gerar texto Markdown", () => {
+test("Studio: geração de sites em massa dentro da aba, com aprovação", () => {
   const studio = read("src/components/modules/StudioModule.tsx");
-  assert.match(studio, /Gerar texto Markdown/);
-  assert.match(studio, /Não existe botão de gerar projeto\/site automaticamente/);
+  assert.match(studio, /StudioGeneration/);
+  assert.match(studio, /Preview só publica depois da sua aprovação/);
+  const generation = read("src/components/modules/StudioGeneration.tsx");
+  assert.match(generation, /Gerar sites em massa/);
+  assert.match(generation, /Ver mensagem/);
 });
 
 test("PWA: manifest instalável e service worker sem cache de dados", () => {

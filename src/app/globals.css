@@ -1484,3 +1484,13 @@ img,svg,video{max-width:100%}
 
 .radar-reasons{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;line-height:1.45}
 .radar-reasons li{display:block;overflow-wrap:anywhere}
+
+/* Studio geração de sites + correções da conferência de 24/12:
+   rótulos do menu e títulos nunca truncam ("Comércio Fideliza",
+   "Configurações do diagnóstico", "Biblioteca de relatórios"). */
+.sidebar{width:302px}
+.nav-label{white-space:normal;overflow:visible;font-size:14.5px;line-height:1.3}
+.nav-label-text{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
+.nav-hint{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.page-head h1{overflow-wrap:anywhere;max-width:100%}
+@media (max-width:900px){.sidebar{width:min(320px,88vw)}}

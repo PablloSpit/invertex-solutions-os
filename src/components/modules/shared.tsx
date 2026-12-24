@@ -38,6 +38,10 @@ export const STATUS_LABELS: Record<string, string> = {
   done: "Concluída", partial: "Parcial/sem resultado", error: "Erro", cancelled: "Cancelada",
   pending: "Pendente", syncing: "Sincronizando", synced: "Sincronizado", conflict: "Conflito",
   aprovado: "Aprovado", em_execucao: "Em execução", descartado: "Descartado",
+  na_fila: "Na fila", gerando: "Gerando",
+  aprovado_publicado: "Aprovado e publicado", rejeitado: "Rejeitado",
+  bloqueado_apagado: "Bloqueado — preview apagado", falhou: "Falhou",
+  cancelado: "Cancelado",
 };
 
 export const SOURCE_LABELS: Record<string, string> = {
@@ -156,6 +160,9 @@ const STATUS_TONES: Record<string, string> = {
   conflict: "badge-warn", partial: "badge-warn",
   nunca_abordar: "badge-danger", bloqueado: "badge-danger", error: "badge-danger",
   descartado: "badge-danger", cancelled: "badge-neutral", frio: "badge-neutral",
+  aprovado_publicado: "badge-ok", gerando: "badge-warn", na_fila: "badge-neutral",
+  rejeitado: "badge-danger", bloqueado_apagado: "badge-danger",
+  falhou: "badge-danger", cancelado: "badge-neutral",
 };
 
 /** Badge de status com cor por significado (rótulo continua vindo do mapa). */

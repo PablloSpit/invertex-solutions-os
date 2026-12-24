@@ -1,0 +1,198 @@
+import { NextResponse } from "next/server";
+import {
+  validateGenerationSelection,
+  type GenerationCandidate, type GenerationMode, type GenerationOrigin,
+} from "@/lib/domain/studio-generation";
+import { requireModule } from "@/lib/server/routeGuard";
+import {
+  GENERATION_COLUMNS, enqueueGenerationTask, uniquePreviewSlug,
+  type GenerationRow,
+} from "@/lib/server/studioGeneration";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+interface LeadRow {
+  id: string; company_name: string; niche: string | null; city: string | null;
+  state: string | null; status: string; website: string | null;
+  phone: string | null; email: string | null; instagram_url: string | null;
+  source: string | null; address: string | null; pain: string | null;
+  notes: string | null; refusal_count: number | null;
+}
+interface ClientRow {
+  id: string; lead_id: string | null; company_name: string;
+  city: string | null; state: string | null; email: string | null;
+  phone: string | null; status: string; address: string | null;
+}
+
+const LEAD_COLUMNS =
+  "id,company_name,niche,city,state,status,website,phone,email,"
+  + "instagram_url,source,address,pain,notes,refusal_count";
+
+/**
+ * GET /api/studio/generations — gerações + candidatos reais:
+ * demonstrativo = leads de lote aprovado/Frios sem site; final = clientes
+ * cadastrados e leads fechados. Sem dado inventado.
+ */
+export async function GET() {
+  const guard = await requireModule("studio", "view", "ver o Studio");
+  if (!guard.ok) return guard.response;
+  const { supabase } = guard;
+  const [generations, demoLeads, closedLeads, clients] = await Promise.all([
+    supabase.from("studio_site_generations").select(GENERATION_COLUMNS)
+      .order("created_at", { ascending: false }).limit(200),
+    supabase.from("leads").select(LEAD_COLUMNS)
+      .in("status", ["frio", "morno", "quente", "enviado", "respondeu",
+        "interessado", "em_negociacao"])
+      .order("company_name").limit(500),
+    supabase.from("leads").select(LEAD_COLUMNS)
+      .eq("status", "fechado").order("company_name").limit(200),
+    supabase.from("clients")
+      .select("id,lead_id,company_name,city,state,email,phone,status")
+      .eq("status", "active").order("company_name").limit(500),
+  ]);
+  if (generations.error) {
+    return NextResponse.json(
+      { ok: false, error: "Geração de sites ainda não está disponível neste ambiente (migration 041 pendente)." },
+      { status: 503 });
+  }
+  const activeLeadIds = new Set(
+    ((generations.data ?? []) as unknown as GenerationRow[])
+      .filter((g) => g.mode === "demonstrativo"
+        && !["bloqueado_apagado", "cancelado"].includes(g.status))
+      .map((g) => g.lead_id));
+  return NextResponse.json({
+    ok: true,
+    generations: generations.data ?? [],
+    candidates: {
+      demonstrativo: ((demoLeads.data ?? []) as unknown as Record<string, unknown>[])
+        .filter((lead) => !String(lead.website ?? "").trim()
+          && !activeLeadIds.has(lead.id as string)),
+      final: {
+        clients: clients.data ?? [],
+        closedLeads: closedLeads.data ?? [],
+      },
+    },
+  });
+}
+
+/**
+ * POST /api/studio/generations — enfileira até 10 comércios para a IA do
+ * dono gerar. Body: { mode, origin?, leadIds?: string[], clientIds?: string[] }
+ * Nada é enviado a lead; a geração nasce "na fila" na ponte de agentes.
+ */
+export async function POST(request: Request) {
+  const guard = await requireModule("studio", "create", "gerar sites no Studio");
+  if (!guard.ok) return guard.response;
+  const { supabase, profile } = guard;
+  const body = await request.json().catch(() => null) as
+    Record<string, unknown> | null;
+  if (!body) {
+    return NextResponse.json({ ok: false, error: "Dados inválidos." }, { status: 400 });
+  }
+  const mode: GenerationMode = body.mode === "final" ? "final" : "demonstrativo";
+  const origin: GenerationOrigin = mode === "final"
+    ? "cliente_fechado"
+    : body.origin === "busca_studio" ? "busca_studio" : "frios";
+  const leadIds = Array.isArray(body.leadIds)
+    ? body.leadIds.filter((v): v is string => typeof v === "string") : [];
+  const clientIds = Array.isArray(body.clientIds)
+    ? body.clientIds.filter((v): v is string => typeof v === "string") : [];
+  if (leadIds.length + clientIds.length === 0) {
+    return NextResponse.json(
+      { ok: false, error: "Selecione ao menos um comércio." }, { status: 400 });
+  }
+
+  const candidates: (GenerationCandidate & {
+    address?: string | null; pain?: string | null; notes?: string | null;
+  })[] = [];
+  if (leadIds.length) {
+    const { data, error } = await supabase.from("leads")
+      .select(LEAD_COLUMNS).in("id", leadIds);
+    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    if ((data ?? []).length !== leadIds.length) {
+      return NextResponse.json(
+        { ok: false, error: "Algum lead selecionado não foi encontrado." }, { status: 404 });
+    }
+    for (const lead of (data ?? []) as unknown as LeadRow[]) {
+      candidates.push({
+        leadId: lead.id, companyName: lead.company_name, niche: lead.niche,
+        city: lead.city, state: lead.state, status: lead.status,
+        website: lead.website, phone: lead.phone, email: lead.email,
+        instagramUrl: lead.instagram_url, source: lead.source,
+        refusalCount: lead.refusal_count, address: lead.address,
+        pain: lead.pain, notes: lead.notes,
+      });
+    }
+  }
+  if (clientIds.length) {
+    const { data, error } = await supabase.from("clients")
+      .select("id,lead_id,company_name,city,state,email,phone,status,address")
+      .in("id", clientIds);
+    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    if ((data ?? []).length !== clientIds.length) {
+      return NextResponse.json(
+        { ok: false, error: "Algum cliente selecionado não foi encontrado." }, { status: 404 });
+    }
+    for (const client of (data ?? []) as unknown as ClientRow[]) {
+      candidates.push({
+        clientId: client.id, leadId: client.lead_id,
+        companyName: client.company_name, city: client.city,
+        state: client.state, status: "fechado", phone: client.phone,
+        email: client.email, address: client.address,
+      });
+    }
+  }
+
+  const valid = validateGenerationSelection(candidates, mode);
+  if (!valid.ok) {
+    return NextResponse.json({ ok: false, error: valid.error }, { status: 400 });
+  }
+
+  const created: unknown[] = [];
+  const failures: { companyName: string; error: string }[] = [];
+  for (const candidate of candidates) {
+    const slug = await uniquePreviewSlug(supabase, candidate.companyName, candidate.city ?? null);
+    const { data: generation, error } = await supabase
+      .from("studio_site_generations").insert({
+        lead_id: candidate.leadId ?? null,
+        client_id: candidate.clientId ?? null,
+        requested_by: profile.id,
+        mode, origin, status: "na_fila",
+        business_name: candidate.companyName,
+        niche: candidate.niche ?? null,
+        city: candidate.city ?? null,
+        state: candidate.state ?? null,
+        slug,
+      }).select(GENERATION_COLUMNS).single() as unknown as {
+        data: GenerationRow | null;
+        error: { code?: string; message: string } | null;
+      };
+    if (error || !generation) {
+      failures.push({
+        companyName: candidate.companyName,
+        error: error?.code === "23505"
+          ? "Já existe geração ativa para este comércio."
+          : error?.message ?? "Falha ao enfileirar.",
+      });
+      continue;
+    }
+    const task = await enqueueGenerationTask(supabase, {
+      generationId: generation.id, requestedBy: profile.id,
+      mode, origin, candidate,
+    });
+    if (task.error || !task.taskId) {
+      await supabase.from("studio_site_generations")
+        .update({ status: "falhou", error_message: task.error ?? "Falha na fila." })
+        .eq("id", generation.id);
+      failures.push({ companyName: candidate.companyName, error: task.error ?? "Falha na fila." });
+      continue;
+    }
+    await supabase.from("studio_site_generations")
+      .update({ agent_task_id: task.taskId }).eq("id", generation.id);
+    created.push({ ...generation, agent_task_id: task.taskId });
+  }
+  return NextResponse.json({
+    ok: created.length > 0, created, failures,
+  }, { status: created.length > 0 ? 201 : 400 });
+}

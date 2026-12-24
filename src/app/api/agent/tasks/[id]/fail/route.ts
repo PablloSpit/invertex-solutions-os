@@ -66,6 +66,13 @@ export async function POST(
     .in("status", ["claimed", "running"]);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
+  if (task.task_type === "site_generation"
+    && typeof task.filters?.generation_id === "string") {
+    await auth.client.from("studio_site_generations")
+      .update({ status: "falhou", error_message: message })
+      .eq("id", task.filters.generation_id)
+      .in("status", ["na_fila", "gerando"]);
+  }
   await settleBatch(auth.client, task.batch_id);
   // Lote pronto para aprovação avisa o dono no celular/computador.
   if (task.batch_id) await notifySearchReady(task.batch_id);

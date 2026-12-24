@@ -55,6 +55,26 @@ const act = (body: Row) => api("/api/expansao", {
   body: JSON.stringify(body),
 });
 const text = (row: Row, key: string) => String(row[key] ?? "—");
+
+/** Nomes legíveis das conexões (nunca o código técnico na tela). */
+const PROVIDER_LABELS: Record<string, string> = {
+  google_calendar: "Google Agenda",
+  google_ga4: "Google Analytics (GA4)",
+  google_search_console: "Google Search Console",
+  google_business: "Perfil da Empresa no Google",
+  google_ads: "Google Ads",
+  assinatura: "Assinatura eletrônica",
+  cakto: "Cakto",
+};
+const CONNECTION_STATE_LABELS: Record<string, string> = {
+  nao_conectado: "Não conectado", conectado: "Conectado",
+  sincronizando: "Sincronizando", parcial: "Parcial", erro: "Erro",
+  reconexao_necessaria: "Precisa reconectar",
+};
+const providerLabel = (value: unknown) =>
+  PROVIDER_LABELS[String(value)] ?? String(value ?? "—").replace(/_/g, " ");
+const connectionStateLabel = (value: unknown) =>
+  CONNECTION_STATE_LABELS[String(value)] ?? String(value ?? "—").replace(/_/g, " ");
 const dateBr = (value: unknown) => value
   ? new Date(String(value)).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
@@ -747,15 +767,15 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
                 <Button key={provider} variant="ghost" onClick={() => void run({
                   action: "conectar_integracao", provider,
                 }, "Conexão registrada.")}>
-                  Conectar {provider.replace(/_/g, " ")}
+                  Conectar {providerLabel(provider)}
                 </Button>
               ))}
             </div>
             <ul className="rows">
               {extra.map((row) => (
                 <li className="row" key={String(row.id)}>
-                  <strong>{text(row, "provider")}</strong>{" "}
-                  <StatusBadge tone="warn">{text(row, "state")}</StatusBadge>
+                  <strong>{providerLabel(row.provider)}</strong>{" "}
+                  <StatusBadge tone="warn">{connectionStateLabel(row.state)}</StatusBadge>
                   {row.last_error
                     ? <><br /><small>{String(row.last_error)}</small></> : null}
                 </li>

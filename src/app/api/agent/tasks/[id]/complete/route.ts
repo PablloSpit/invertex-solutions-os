@@ -45,6 +45,15 @@ export async function POST(
     );
   }
 
+  // Site gerado só conclui devolvendo o HTML em /site (que já conclui a
+  // tarefa e manda a geração para aprovação). Concluir sem site = 409.
+  if (task.task_type === "site_generation") {
+    return NextResponse.json(
+      { ok: false, error: "Devolva o site em POST /api/agent/tasks/:id/site." },
+      { status: 409 },
+    );
+  }
+
   let resultCount: number | null = null;
   try {
     const body = (await request.json()) as { resultCount?: unknown };

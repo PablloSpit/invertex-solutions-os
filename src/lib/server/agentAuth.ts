@@ -111,6 +111,7 @@ export async function authenticateAgent(request: Request): Promise<AgentAuthResu
 export interface AgentTaskRow {
   id: string;
   batch_id: string | null;
+  task_type: string;
   source: string | null;
   niche: string | null;
   country: string | null;
@@ -126,12 +127,13 @@ export interface AgentTaskRow {
 }
 
 export const AGENT_TASK_COLUMNS =
-  "id,batch_id,source,niche,country,state,city,quantity,filters,status,requested_by,claimed_by,result_count,created_at";
+  "id,batch_id,task_type,source,niche,country,state,city,quantity,filters,status,requested_by,claimed_by,result_count,created_at";
 
 export function publicTask(task: AgentTaskRow) {
   return {
     id: task.id,
     batchId: task.batch_id,
+    taskType: task.task_type ?? "search",
     source: task.source,
     niche: task.niche,
     country: task.country,
