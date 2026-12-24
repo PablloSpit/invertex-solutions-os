@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseUrl } from "@/lib/supabase/config";
 import { validateInvite } from "@/lib/domain/roles";
+import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
 import type { AppRole } from "@/lib/domain/types";
 
 export const runtime = "nodejs";
@@ -26,9 +27,9 @@ export async function POST(request: Request) {
   if (!auth.user) {
     return NextResponse.json({ ok: false, error: "Sessão expirada." }, { status: 401 });
   }
-  const { data: profile } = await supabase.from("profiles")
-    .select("role,status").eq("id", auth.user.id).maybeSingle();
-  if (!profile || profile.role !== "admin_master" || profile.status !== "active") {
+  const profile = await loadSessionProfile(supabase);
+  if (!profile
+    || !await hasModulePermission(supabase, profile, "usuarios", "admin")) {
     return NextResponse.json(
       { ok: false, error: "Somente ADM Master convida pessoas." }, { status: 403 });
   }

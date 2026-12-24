@@ -1,58 +1,31 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  bellSignature, buildBellNotifications, type BellNotification,
-} from "@/lib/domain/notification-bell";
-import { createClient } from "@/lib/supabase/client";
-
-const SEEN_KEY = "invertex-bell-seen";
+import type { CenterNotification } from "@/lib/domain/notification-center";
 
 /**
- * Sino no topo: lote pronto, lead respondeu, follow-up vencido.
- * Lê fato real do Supabase (RLS do usuário ativo) a cada 60s e ao voltar
- * para a aba. Badge some ao abrir e só volta com aviso novo. Sem créditos.
+ * Sino da central de notificações: avisos de fatos reais (lote pronto,
+ * lead respondeu, follow-up vencido, venda) com lida/não lida persistida
+ * por usuário via /api/notifications. Badge = não lidas de verdade.
  */
 export function NotificationBell() {
-  const [items, setItems] = useState<BellNotification[]>([]);
+  const [items, setItems] = useState<CenterNotification[]>([]);
+  const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState(
-    () => typeof window === "undefined" ? ""
-      : window.localStorage.getItem(SEEN_KEY) ?? "");
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const client = createClient();
-    if (!client) return;
-    const nowIso = new Date().toISOString();
-    const [pending, replied, followUps] = await Promise.all([
-      client.from("leads").select("search_batch_id")
-        .eq("status", "aguardando_aprovacao").limit(500),
-      client.from("leads").select("id,company_name,status")
-        .in("status", ["respondeu", "interessado"])
-        .order("last_contact_at", { ascending: false }).limit(10),
-      client.from("leads").select("id,company_name")
-        .eq("status", "enviado").lte("next_contact_at", nowIso)
-        .order("next_contact_at", { ascending: true }).limit(10),
-    ]);
-    if (pending.error || replied.error || followUps.error) return;
-    const byBatch = new Map<string, number>();
-    for (const row of (pending.data ?? []) as { search_batch_id: string | null }[]) {
-      const key = row.search_batch_id ?? "sem-lote";
-      byBatch.set(key, (byBatch.get(key) ?? 0) + 1);
+    try {
+      const response = await fetch("/api/notifications");
+      const payload = await response.json() as {
+        ok?: boolean; items?: CenterNotification[]; unread?: number;
+      };
+      if (!payload.ok) return;
+      setItems(payload.items ?? []);
+      setUnread(payload.unread ?? 0);
+    } catch {
+      // Sem conexão: mantém o último estado conhecido, sem inventar aviso.
     }
-    setItems(buildBellNotifications({
-      pendingByBatch: [...byBatch.entries()]
-        .map(([batchId, count]) => ({ batchId, count })),
-      repliedLeads: ((replied.data ?? []) as {
-        id: string; company_name: string; status: string;
-      }[]).map((row) => ({
-        id: row.id, companyName: row.company_name, status: row.status,
-      })),
-      overdueFollowUps: ((followUps.data ?? []) as {
-        id: string; company_name: string;
-      }[]).map((row) => ({ id: row.id, companyName: row.company_name })),
-    }));
   }, []);
 
   useEffect(() => {
@@ -83,32 +56,37 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  const signature = bellSignature(items);
-  const unseen = items.length > 0 && signature !== seen;
-
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (next) {
+  async function markRead(ids: string[] | "all") {
+    setItems((current) => current.map((item) =>
+      ids === "all" || ids.includes(item.id)
+        ? { ...item, readAt: item.readAt ?? new Date().toISOString() }
+        : item));
+    setUnread((current) => ids === "all" ? 0 : Math.max(0, current - ids.length));
+    try {
+      await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(ids === "all" ? { all: true } : { ids }),
+      });
+    } catch {
       void load();
-      setSeen(signature);
-      window.localStorage.setItem(SEEN_KEY, signature);
     }
   }
 
   return (
     <div className="bell" ref={rootRef}>
-      <button type="button" className="bell-button" onClick={toggle}
+      <button type="button" className="bell-button"
+        onClick={() => { setOpen(!open); if (!open) void load(); }}
         aria-expanded={open} aria-haspopup="true"
-        aria-label={unseen
-          ? `Notificações: ${items.length} aviso(s) novo(s)`
+        aria-label={unread > 0
+          ? `Notificações: ${unread} não lida(s)`
           : "Notificações"}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
           <path d="M10 20a2.2 2.2 0 0 0 4 0" />
         </svg>
-        {unseen && <span className="bell-badge">{items.length}</span>}
+        {unread > 0 && <span className="bell-badge">{unread}</span>}
       </button>
       {open && (
         <div className="bell-panel" role="menu" aria-label="Notificações">
@@ -119,12 +97,13 @@ export function NotificationBell() {
             </p>
           ) : (
             <ul className="bell-list">
-              {items.map((item) => (
+              {items.slice(0, 10).map((item) => (
                 <li key={item.id}>
-                  <Link href={item.href} onClick={() => setOpen(false)}>
+                  <Link href={item.href}
+                    onClick={() => { setOpen(false); void markRead([item.id]); }}>
                     <span className={`bell-dot bell-dot-${item.kind}`} aria-hidden="true" />
                     <span>
-                      <strong>{item.title}</strong>
+                      <strong>{item.title}{item.readAt ? "" : " · nova"}</strong>
                       <small>{item.detail}</small>
                     </span>
                   </Link>
@@ -132,6 +111,18 @@ export function NotificationBell() {
               ))}
             </ul>
           )}
+          <div className="actions">
+            {unread > 0 && (
+              <button type="button" className="btn btn-ghost btn-sm"
+                onClick={() => void markRead("all")}>
+                Marcar todas como lidas
+              </button>
+            )}
+            <Link href="/notificacoes" className="btn btn-ghost btn-sm"
+              onClick={() => setOpen(false)}>
+              Ver todas
+            </Link>
+          </div>
         </div>
       )}
     </div>

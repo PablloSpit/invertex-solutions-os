@@ -9,6 +9,10 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { NotificationBell } from "@/components/NotificationBell";
+import { GlobalSearch } from "@/components/GlobalSearch";
+import { canModule, type RolePermissionRow } from "@/lib/domain/permissions";
+import { ROLE_LABELS } from "@/lib/domain/roles";
+import type { AppRole } from "@/lib/domain/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { GuidedTour } from "@/components/GuidedTour";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -121,6 +125,19 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
     </>
   ),
+  notificacoes: (
+    <>
+      <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
+  auditoria: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19" />
+      <path d="m9.5 15 2 2 3.5-4" />
+    </>
+  ),
 };
 
 function NavIconSvg({ icon }: { icon: NavIcon }) {
@@ -136,50 +153,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [leadMatchesRaw, setLeadMatches] = useState<{
-    id: string; companyName: string; niche: string | null;
-    city: string | null; state: string | null;
-  }[]>([]);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => new Set());
+  const [role, setRole] = useState<AppRole | null>(null);
+  const [overrides, setOverrides] = useState<RolePermissionRow[] | undefined>(undefined);
   const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
   const today = new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", year: "numeric",
   }).format(new Date());
-  const leadMatches = query.trim().length < 2 ? [] : leadMatchesRaw;
-  const matches = query.trim()
-    ? NAV_GROUPS.flatMap((g) => g.items).filter((item) =>
-        `${item.label} ${item.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
-    : [];
-
-  // Busca rápida no topo: empresa/cidade/nicho abre a ficha do lead.
-  useEffect(() => {
-    const term = query.trim().replace(/[%_,()]/g, " ").trim();
-    if (term.length < 2) return;
-    const timer = setTimeout(() => {
-      const supabase = createClient();
-      if (!supabase) return;
-      supabase.from("leads")
-        .select("id,company_name,niche,city,state")
-        .or(`company_name.ilike.%${term}%,city.ilike.%${term}%,niche.ilike.%${term}%`)
-        .order("company_name", { ascending: true }).limit(8)
-        .then(({ data, error }) => {
-          if (error) { setLeadMatches([]); return; }
-          setLeadMatches(((data ?? []) as {
-            id: string; company_name: string; niche: string | null;
-            city: string | null; state: string | null;
-          }[]).map((row) => ({
-            id: row.id, companyName: row.company_name, niche: row.niche,
-            city: row.city, state: row.state,
-          })));
-        }, () => setLeadMatches([]));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [query]);
-
   useEffect(() => {
     const supabase = createClient();
     if (!supabase) return;
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(async ({ data }) => {
       const user = data.user;
       if (!user) return;
       const meta = user.user_metadata ?? {};
@@ -188,9 +173,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         email: user.email ?? "",
         avatarUrl: googleAvatarUrl(meta),
       });
+      const { data: profileRow } = await supabase.from("profiles")
+        .select("role").eq("id", user.id).maybeSingle();
+      if (profileRow?.role) {
+        setRole(profileRow.role as AppRole);
+        if (profileRow.role !== "admin_master") {
+          const { data: rows } = await supabase.from("role_permissions")
+            .select("role,module,action,allowed").eq("role", profileRow.role);
+          if (rows?.length) setOverrides(rows as RolePermissionRow[]);
+        }
+      }
     }).catch(() => undefined);
   }, []);
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string) => pathname === href.split("?")[0]
+    || pathname.startsWith(`${href.split("?")[0]}/`);
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      !role || canModule(role, item.module, "view", overrides)),
+  })).filter((group) => group.items.length > 0);
+  const toggleGroup = (label: string) => setClosedGroups((current) => {
+    const next = new Set(current);
+    if (next.has(label)) next.delete(label); else next.add(label);
+    return next;
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -214,7 +220,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="shell">
+    <div className={sidebarCollapsed ? "shell sidebar-collapsed" : "shell"}>
       <div
         className={menuOpen ? "sidebar-overlay visible" : "sidebar-overlay"}
         aria-hidden="true"
@@ -224,6 +230,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="sidebar-logo" aria-label="InVertex Solutions">
             <Logo />
           </div>
+          <button type="button" className="sidebar-close sidebar-collapse"
+            aria-label={sidebarCollapsed ? "Expandir menu" : "Recolher menu"}
+            aria-expanded={!sidebarCollapsed}
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d={sidebarCollapsed ? "m9 5 7 7-7 7" : "m15 5-7 7 7 7"} />
+            </svg>
+          </button>
           <button type="button" className="sidebar-close" aria-label="Fechar menu"
             onClick={() => setMenuOpen(false)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -234,30 +249,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Módulos do sistema">
-          {NAV_GROUPS.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <p className="nav-group-label">{group.label}</p>
-              <ul className="nav-list">
-                {group.items.map((item) => (
-                  <li key={item.href}>
-                    <Link href={item.href} onClick={() => setMenuOpen(false)}
-                      className={isActive(item.href) ? "nav-item active" : "nav-item"}
-                      aria-current={isActive(item.href) ? "page" : undefined}>
-                      <span className="nav-icon"><NavIconSvg icon={item.icon} /></span>
-                      <span className="nav-text">
-                        <span className="nav-label">{item.label}
-                          {item.badge && (
-                            <span className="badge badge-warn nav-badge">{item.badge}</span>
-                          )}
+          {visibleGroups.map((group) => {
+            const hasActive = group.items.some((item) => isActive(item.href));
+            const closed = closedGroups.has(group.label) && !hasActive;
+            return (
+              <div className={closed ? "nav-group closed" : "nav-group"} key={group.label}>
+                <button type="button" className="nav-group-toggle"
+                  aria-expanded={!closed}
+                  onClick={() => toggleGroup(group.label)}>
+                  <span>{group.label}</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+                    aria-hidden="true" focusable="false">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <ul className="nav-list">
+                  {group.items.map((item) => (
+                    <li key={item.href}>
+                      <Link href={item.href} onClick={() => setMenuOpen(false)}
+                        title={item.label}
+                        className={isActive(item.href) ? "nav-item active" : "nav-item"}
+                        aria-current={isActive(item.href) ? "page" : undefined}>
+                        <span className="nav-icon"><NavIconSvg icon={item.icon} /></span>
+                        <span className="nav-text">
+                          <span className="nav-label">{item.label}
+                            {item.badge && (
+                              <span className="badge badge-warn nav-badge">{item.badge}</span>
+                            )}
+                          </span>
+                          <span className="nav-hint">{item.hint}</span>
                         </span>
-                        <span className="nav-hint">{item.hint}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </nav>
 
         <div className="sidebar-foot">
@@ -300,39 +329,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="topbar-logo" aria-label="InVertex Solutions">
             <Logo compact />
           </div>
-          <div className="topbar-search">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" aria-hidden="true" focusable="false">
-              <circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" />
-            </svg>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-              placeholder="Empresa, cidade, nicho ou módulo…"
-              aria-label="Busca rápida por empresa, cidade, nicho ou módulo" />
-            {(leadMatches.length > 0 || matches.length > 0) && (
-              <ul className="topbar-search-results">
-                {leadMatches.map((lead) => (
-                  <li key={lead.id}>
-                    <Link href={`/leads?lead=${lead.id}&acao=ficha`}
-                      onClick={() => setQuery("")}>
-                      <strong>{lead.companyName}</strong>
-                      <small>
-                        {[lead.niche, lead.city
-                          ? `${lead.city}${lead.state ? `/${lead.state}` : ""}` : null]
-                          .filter(Boolean).join(" · ") || "Abrir ficha do lead"}
-                      </small>
-                    </Link>
-                  </li>
-                ))}
-                {matches.slice(0, 4).map((item) => (
-                  <li key={item.href}>
-                    <Link href={item.href} onClick={() => setQuery("")}>
-                      <strong>{item.label}</strong><small>{item.hint}</small>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <GlobalSearch />
           <div className="topbar-spacer" />
           <span className="topbar-date">{today}</span>
           <GuidedTour />
@@ -342,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="topbar-profile" title={profile.email}>
               <UserAvatar name={profile.name} avatarUrl={profile.avatarUrl} />
               <span className="topbar-profile-text">
-                <strong>{profile.name}</strong><small>ADM Master</small>
+                <strong>{profile.name}</strong><small>{role ? ROLE_LABELS[role] : "InVertex Solutions"}</small>
               </span>
             </span>
           )}

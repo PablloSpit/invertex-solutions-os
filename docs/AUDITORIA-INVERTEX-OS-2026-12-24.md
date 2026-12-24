@@ -26,8 +26,9 @@ variáveis, nunca valores. GitHub só com código/documentação (LGPD).
 - **Banco versionado:** 32 migrations, 64 tabelas, 56 policies RLS,
   32 funções/RPC. Migrations 017–019 e 023: aplicação direta no banco
   ainda não conferida uma a uma (pendência antiga registrada);
-  027–031 aplicadas nas rodadas de 22–24/12; **032 aguardando aplicação**
-  (ver §7).
+  027–032 aplicadas nas rodadas de 22–24/12 (PR #52 mergeado em
+  5693cf6, deploy Ready e conferido ao vivo em 24/12); **033 (Fase 1)
+  aguardando aplicação** (ver §7 e changelog).
 
 ## 2. Rotas e telas (incl. fora do menu)
 
@@ -58,9 +59,10 @@ de acesso.
   adiciona provedor (Muse/Codex/Claude Code/Outra), escopos
   `tasks:read`/`tasks:work` e validade — **nenhuma chave Codex/Claude
   gerada, nenhuma conexão feita**.
-- Lacunas vs. TXT §4: permissões ainda são por papel, não granulares por
-  módulo/ação configuráveis; sem registro unificado de login/logout/
-  exportações (há `audit_log`, `auth_attempts` e auditorias por módulo);
+- Lacunas vs. TXT §4: permissões granulares por módulo/ação entraram
+  na Fase 1 (migration 033, `role_permissions` + `has_permission()`);
+  registro unificado de atividades idem (`/auditoria` sobre os logs
+  existentes). Restam: logout/exportações nem sempre geram log próprio;
   recuperação de conta é a do Supabase/Google, sem processo próprio
   documentado na tela.
 
@@ -131,10 +133,10 @@ depende de credencial/decisão.
 | 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
 | 6.19 Documentos/Cofre | Planejado | Arquivos em pastas Drive manuais; cofre só com desenho seguro (pendente) | — |
 | 6.20 Automações/Integrações | Parcial | Busca 07h, vigias, sync planilha, push; sem construtor liga/desliga/histórico unificado | sync, scheduled-rotation |
-| 6.21 Intelligence (IA) | Parcial | Ponte de agentes (Muse ativa; Codex/Claude preparados no PR #52, não conectados); sem assistente de consultas | agent-bridge, conexoes-ia |
+| 6.21 Intelligence (IA) | Parcial | Ponte de agentes (Muse ativa; Codex/Claude preparados no PR #52, não conectados); busca global e central de notificações na Fase 1; sem assistente de consultas | agent-bridge, conexoes-ia, global-search, activities-notifications |
 | 6.22 Relatórios | Parcial | Dashboard/Financeiro e exportações pontuais; sem central de relatórios | sales-dashboard |
 | 6.23 Base de Conhecimento | Parcial | Docs no repo; sem tela/busca interna | — |
-| 6.24 Auditoria | Parcial | Logs existem fragmentados; sem tela única com filtros | access-guard |
+| 6.24 Auditoria | Parcial | Fase 1: tela única `/auditoria` sobre os logs existentes, filtros por módulo/ação/autor/período, metadado sensível removido, logs sem update/delete para usuário comum; logout/exportação sem log próprio em todo fluxo | access-guard, activities-notifications, permissions |
 
 Integrações reais hoje: Supabase, Vercel, GitHub, Google Sheets (Apps
 Script), Google Wallet (produção), Web Push, ponte de agentes/Muse.
@@ -188,14 +190,15 @@ Meta Ads, WhatsApp Business API, provedor de assinatura, pagamentos
 
 ## 9. Plano de fases (ordem do TXT, entregas pequenas)
 
-**Fase 1 — Fundação.** Tokens do Design System com a paleta vigente +
-documentação; consolidar componentes globais existentes (botões, cards,
-tabs, linhas compactas, estados); busca global (já há busca no topo —
-completar entidades); central de notificações sobre o push existente;
-registro de atividades unificado (visão sobre os logs atuais, sem
-apagar nenhum); permissões granulares por módulo/ação validadas no
-servidor (migration nova, reversível); `.env.example` completo.
-Aceite: TXT §11 (acesso + design system) sem regressão visual.
+**Fase 1 — Fundação. Entregue em PR próprio (24/12), aguardando
+aplicação da migration 033 e conferência ao vivo.** Tokens do Design
+System com a paleta vigente + `docs/DESIGN-SYSTEM.md`; componentes
+globais consolidados em `src/components/ui/`; menu por áreas com
+grupos/sidebar recolhíveis; busca global agrupada com permissão;
+central de notificações persistida por usuário; atividades unificadas
+sobre os logs atuais; permissões granulares por módulo/ação no
+servidor/banco (migration 033 aditiva); `.env.example` conferido.
+Detalhe, backup pré-migration e reversão no `docs/CHANGELOG-FASES.md`.
 
 **Fase 2 — Fluxo operacional.** Carteira única de clientes (tela sobre
 `clients` + histórico consolidado); propostas como entidade
@@ -243,3 +246,14 @@ chave = 401 (local). Pendente: aplicar migration 032, merge, deploy e
 conferência visual logada no aparelho. Reverter: fechar o PR sem merge
 (nada muda em produção); após merge, revert do commit + migration 032 é
 aditiva (colunas novas não quebram o código anterior).
+
+## 11. Rodada Fase 1 registrada (24/12)
+
+Fundação global entregue em PR próprio, sem merge nem migration
+aplicada pelo agente: Design System v1.0 (tokens + biblioteca),
+navegação por áreas, busca global, central de notificações, atividades
+unificadas e permissões granulares (migration 033). Testes 273/273,
+typecheck/lint/build/check-secrets limpos. Pendente: exportação manual
+do banco, aplicar migration 033, merge/deploy e conferência visual
+logada. Registro completo no formato do TXT §12 em
+`docs/CHANGELOG-FASES.md` (Fase 1).

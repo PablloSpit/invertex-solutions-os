@@ -1,0 +1,173 @@
+import type { AppRole } from "./types.ts";
+
+/**
+ * Permissões granulares por módulo e ação (Especificação Mestra §4).
+ *
+ * Papéis do TXT mapeados para o enum existente em `profiles.role`:
+ * - Sócio/Administrador total -> admin_master (Pablo e Matheus, acesso
+ *   total intacto; nunca perde permissão por configuração).
+ * - Operação -> admin, criador_sites, estoque, atendimento (recortes).
+ * - Comercial -> comercial.
+ * - Financeiro -> financeiro.
+ * - Leitura -> somente_leitura.
+ *
+ * A matriz abaixo é o PADRÃO semeado na migration 033 em
+ * `public.role_permissions`; o ADM Master pode ajustar por papel na tela
+ * Usuários. A validação que vale é a do servidor/banco
+ * (`public.has_permission` nas policies RLS + checagem nas rotas de API);
+ * esconder botão na tela é só conforto visual.
+ */
+
+export const PERMISSION_MODULES = [
+  "dashboard", "buscar", "leads", "clientes", "contratos", "projetos",
+  "studio", "financeiro", "fideliza", "estoque", "otimizacao_google",
+  "espiao_ticket", "usuarios", "configuracoes", "auditoria", "notificacoes",
+] as const;
+export type PermissionModule = (typeof PERMISSION_MODULES)[number];
+
+export const MODULE_LABELS: Record<PermissionModule, string> = {
+  dashboard: "Dashboard",
+  buscar: "Buscar / prospecção",
+  leads: "Leads e CRM",
+  clientes: "Clientes",
+  contratos: "Contratos",
+  projetos: "Projetos",
+  studio: "Studio",
+  financeiro: "Financeiro",
+  fideliza: "Comércio Fideliza",
+  estoque: "Estoque",
+  otimizacao_google: "Otimização Google",
+  espiao_ticket: "Espião Ticket",
+  usuarios: "Usuários e convites",
+  configuracoes: "Configurações",
+  auditoria: "Auditoria / atividades",
+  notificacoes: "Notificações",
+};
+
+export const PERMISSION_ACTIONS = [
+  "view", "create", "edit", "delete", "export", "admin",
+] as const;
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
+
+export const ACTION_LABELS: Record<PermissionAction, string> = {
+  view: "Visualizar",
+  create: "Criar",
+  edit: "Editar",
+  delete: "Excluir",
+  export: "Exportar",
+  admin: "Administrar",
+};
+
+const V = ["view"] as const;
+const VE = ["view", "edit"] as const;
+const VCE = ["view", "create", "edit"] as const;
+const VCEX = ["view", "create", "edit", "export"] as const;
+const FULL = ["view", "create", "edit", "delete", "export", "admin"] as const;
+const NONE = [] as const;
+
+type ModuleActions = Partial<Record<PermissionModule, readonly PermissionAction[]>>;
+
+/**
+ * Padrão por papel. Espelha o comportamento das policies anteriores
+ * (leitura ampla do usuário ativo) apenas onde o módulo é operacional;
+ * financeiro, usuários, configurações e auditoria continuam restritos.
+ */
+export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
+  admin_master: Object.fromEntries(
+    PERMISSION_MODULES.map((m) => [m, FULL]),
+  ) as ModuleActions,
+  admin: {
+    dashboard: V, buscar: VCEX, leads: VCEX, clientes: VCE, contratos: VCE,
+    projetos: VCE, studio: VCE, financeiro: V, fideliza: VE, estoque: VCE,
+    otimizacao_google: VCE, espiao_ticket: VE, usuarios: V,
+    configuracoes: V, auditoria: V, notificacoes: VE,
+  },
+  comercial: {
+    dashboard: V, buscar: VCE, leads: VCEX, clientes: VCE, contratos: VCE,
+    projetos: VCE, studio: V, financeiro: NONE, fideliza: V, estoque: V,
+    otimizacao_google: VE, espiao_ticket: VE, usuarios: NONE,
+    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+  criador_sites: {
+    dashboard: V, buscar: V, leads: V, clientes: V, contratos: V,
+    projetos: VE, studio: VCE, financeiro: NONE, fideliza: V, estoque: V,
+    otimizacao_google: V, espiao_ticket: V, usuarios: NONE,
+    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+  financeiro: {
+    dashboard: V, buscar: NONE, leads: V, clientes: V, contratos: V,
+    projetos: V, studio: NONE, financeiro: VCEX, fideliza: V, estoque: V,
+    otimizacao_google: V, espiao_ticket: V, usuarios: NONE,
+    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+  estoque: {
+    dashboard: V, buscar: NONE, leads: V, clientes: NONE, contratos: NONE,
+    projetos: NONE, studio: NONE, financeiro: NONE, fideliza: V,
+    estoque: VCEX, otimizacao_google: NONE, espiao_ticket: V,
+    usuarios: NONE, configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+  atendimento: {
+    dashboard: V, buscar: V, leads: VCE, clientes: VE, contratos: V,
+    projetos: V, studio: NONE, financeiro: NONE, fideliza: VE, estoque: V,
+    otimizacao_google: V, espiao_ticket: V, usuarios: NONE,
+    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+  somente_leitura: {
+    dashboard: V, buscar: V, leads: V, clientes: V, contratos: V,
+    projetos: V, studio: V, financeiro: NONE, fideliza: V, estoque: V,
+    otimizacao_google: V, espiao_ticket: V, usuarios: NONE,
+    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+  },
+};
+
+/** Linha da tabela role_permissions (ou override carregado do banco). */
+export interface RolePermissionRow {
+  role: AppRole;
+  module: string;
+  action: string;
+  allowed: boolean;
+}
+
+/**
+ * Pode? admin_master sempre pode (sócios com acesso total intacto).
+ * Com overrides do banco, a linha explícita vence o padrão; sem linha,
+ * vale o padrão da matriz.
+ */
+export function canModule(
+  role: AppRole,
+  module: PermissionModule,
+  action: PermissionAction,
+  overrides?: RolePermissionRow[],
+): boolean {
+  if (role === "admin_master") return true;
+  const override = overrides?.find(
+    (row) => row.role === role && row.module === module && row.action === action,
+  );
+  if (override) return override.allowed;
+  return (DEFAULT_ROLE_PERMISSIONS[role][module] ?? []).includes(action);
+}
+
+export function isPermissionModule(value: string): value is PermissionModule {
+  return (PERMISSION_MODULES as readonly string[]).includes(value);
+}
+
+export function isPermissionAction(value: string): value is PermissionAction {
+  return (PERMISSION_ACTIONS as readonly string[]).includes(value);
+}
+
+/** Matriz completa achatada, para semear a tabela e montar a tela. */
+export function defaultPermissionRows(): RolePermissionRow[] {
+  const rows: RolePermissionRow[] = [];
+  for (const role of Object.keys(DEFAULT_ROLE_PERMISSIONS) as AppRole[]) {
+    for (const mod of PERMISSION_MODULES) {
+      for (const action of PERMISSION_ACTIONS) {
+        rows.push({
+          role, module: mod, action,
+          allowed: role === "admin_master"
+            || (DEFAULT_ROLE_PERMISSIONS[role][mod] ?? []).includes(action),
+        });
+      }
+    }
+  }
+  return rows;
+}

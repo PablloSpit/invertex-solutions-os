@@ -12,6 +12,7 @@ import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
 import { Accordion, LocalModeBanner } from "./shared";
 import { UserAvatar } from "@/components/UserAvatar";
+import { PermissionsMatrix } from "./PermissionsMatrix";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
 
 interface ProfileOption {
@@ -551,15 +552,19 @@ export function UsersModule() {
         </Accordion>
       )}
 
-      <Accordion title="Papéis e permissões" hint="O que cada papel pode fazer no sistema.">
-        <ul className="rows compact-rows">
-          {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
-            <li key={r} className="row"><span><strong>{ROLE_LABELS[r]}</strong>
-              <small> · financeiro {can(r, "finance.view") ? "sim" : "não"}
-                {" · "}usuários {can(r, "users.manage") ? "sim" : "não"}
-                {" · "}aprovar lote {can(r, "batch.approve") ? "sim" : "não"}</small></span></li>
-          ))}
-        </ul>
+      <Accordion title="Papéis e permissões" hint="Permissão por módulo e ação, validada no servidor.">
+        {myRole === "admin_master"
+          ? <PermissionsMatrix />
+          : (
+            <ul className="rows compact-rows">
+              {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
+                <li key={r} className="row"><span><strong>{ROLE_LABELS[r]}</strong>
+                  <small> · financeiro {can(r, "finance.view") ? "sim" : "não"}
+                    {" · "}usuários {can(r, "users.manage") ? "sim" : "não"}
+                    {" · "}aprovar lote {can(r, "batch.approve") ? "sim" : "não"}</small></span></li>
+              ))}
+            </ul>
+          )}
         <p className="note">Desativar usuário encerra o acesso sem apagar histórico. O último ADM Master ativo não pode ser removido nem desativado.</p>
       </Accordion>
     </div>
