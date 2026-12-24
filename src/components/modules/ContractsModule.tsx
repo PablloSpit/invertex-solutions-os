@@ -16,6 +16,8 @@ import {
   type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
 import { Accordion, brl, downloadText, STATUS_LABELS, useModuleLoad } from "./shared";
+import { createOperationsData } from "@/lib/data/operations";
+import { renewalAlert } from "@/lib/domain/operations";
 
 const SERVICES = [
   "Criação de site",
@@ -43,6 +45,14 @@ interface ItemLine { quantity: number; unitAmount: number }
  */
 export function ContractsModule() {
   const db = useMemo(() => createModulesData(), []);
+  const ops = useMemo(() => createOperationsData(), []);
+  const [billingContractId, setBillingContractId] = useState("");
+  const [billingMethod, setBillingMethod] = useState("pix");
+  const [billingInstallments, setBillingInstallments] = useState(1);
+  const [billingDue, setBillingDue] = useState(
+    () => new Date().toISOString().slice(0, 10));
+  const [billingCharge, setBillingCharge] = useState("");
+  const [billingLink, setBillingLink] = useState("");
   const state = useModuleLoad<ContractsData>(async () => {
     const [contracts, leads, people, clients, products, movements, units] = await Promise.all([
       db.listContracts(), db.listContractLeads(), db.listPeople(), db.listClients(),
@@ -495,6 +505,11 @@ export function ContractsModule() {
                         {contract.payment_link
                           ? <> · <a className="btn btn-ghost btn-sm" href={contract.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
                           : ""}
+                        {contract.proposal_id ? " · veio da proposta" : ""}
+                        {contract.template_version
+                          ? ` · modelo v${contract.template_version}` : ""}
+                        {contract.ends_on
+                          ? ` · vigência até ${contract.ends_on}` : ""}
                         {" · vendeu: "}{personName(contract.sold_by)}
                         {" · "}{new Date(contract.created_at).toLocaleDateString("pt-BR")}
                       </small>
@@ -544,6 +559,94 @@ export function ContractsModule() {
               </ul>
             )}
           </section>
+
+          <Accordion title="Faturamento e renovação">
+            <p className="note">
+              Assinatura eletrônica com provedor jurídico: pendente de
+              configuração. O link de assinatura atual é aceite interno,
+              não assinatura validada.
+            </p>
+            {state.data.contracts
+              .map((contract) => ({
+                contract,
+                alert: renewalAlert(contract.ends_on ?? null,
+                  contract.renewal_alert_days ?? 30,
+                  new Date().toISOString()),
+              }))
+              .filter(({ alert }) => alert && alert.level !== "ok")
+              .map(({ contract, alert }) => (
+                <p key={contract.id} className="alert alert-warn" role="status">
+                  Renovação de {clientName(contract)}:{" "}
+                  {alert!.level === "vencido"
+                    ? `vencida há ${Math.abs(alert!.daysLeft)} dia(s)`
+                    : `vence em ${alert!.daysLeft} dia(s)`}.
+                </p>
+              ))}
+            <div className="form-grid">
+              <label className="field">Contrato
+                <select value={billingContractId}
+                  onChange={(e) => setBillingContractId(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {state.data.contracts
+                    .filter((c) => c.status !== "cancelado")
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {clientName(c)} · {brl(Number(c.total_amount ?? 0))}
+                        {c.proposal_id ? " · da proposta" : ""}
+                      </option>
+                    ))}
+                </select></label>
+              <label className="field">Forma de pagamento
+                <select value={billingMethod}
+                  onChange={(e) => setBillingMethod(e.target.value)}>
+                  <option value="pix">Pix no banco</option>
+                  <option value="cartao">Cartão via Cakto</option>
+                  <option value="presencial">Presencial Infinity Pay</option>
+                </select></label>
+              <label className="field">Parcelas (1 a 12)
+                <input type="number" min={1} max={12}
+                  value={billingInstallments}
+                  onChange={(e) => setBillingInstallments(Number(e.target.value))} /></label>
+              <label className="field">Primeiro vencimento
+                <input type="date" value={billingDue}
+                  onChange={(e) => setBillingDue(e.target.value)} /></label>
+              <label className="field">Total cobrado com taxa do cliente (R$, opcional)
+                <input type="number" min={0} step="0.01" value={billingCharge}
+                  onChange={(e) => setBillingCharge(e.target.value)} /></label>
+              <label className="field">Link Cakto (se cartão)
+                <input value={billingLink}
+                  onChange={(e) => setBillingLink(e.target.value)} /></label>
+            </div>
+            <button type="button" className="btn btn-primary" disabled={busy}
+              onClick={async () => {
+                if (!billingContractId) {
+                  setError("Selecione o contrato para faturar."); return;
+                }
+                if (!window.confirm(
+                  "Gerar os lançamentos no Financeiro? Repetir não duplica.")) return;
+                setBusy(true); setError(null); setMessage(null);
+                const result = await ops.generateBilling({
+                  contractId: billingContractId,
+                  method: billingMethod,
+                  gateway: billingMethod === "cartao" ? "cakto"
+                    : billingMethod === "presencial" ? "infinity_pay" : null,
+                  installments: billingInstallments,
+                  firstDue: billingDue,
+                  paymentLink: billingLink || null,
+                  chargeAmount: billingCharge ? Number(billingCharge) : null,
+                });
+                setBusy(false);
+                if (result.error) setError(result.error);
+                else {
+                  setMessage(result.data && result.data > 0
+                    ? `${result.data} lançamento(s) gerado(s) no Financeiro.`
+                    : "Faturamento já existia: nada duplicado.");
+                  state.reload();
+                }
+              }}>
+              Gerar faturamento sem duplicar
+            </button>
+          </Accordion>
         </>
       )}
     </div>

@@ -10,6 +10,7 @@ import {
   type PaymentRow, type ProjectRow,
 } from "@/lib/data/modules";
 import { brl, useModuleLoad } from "./shared";
+import { centsToAmount, summarizeBilling } from "@/lib/domain/operations";
 import {
   SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
 } from "./SalesOverview";
@@ -162,6 +163,33 @@ export function FinanceModule() {
       {!state.loading && state.configured && !state.error && summary && (
         <>
           <SalesKpis summary={summary} />
+          {(() => {
+            const billing = summarizeBilling({
+              contracts: state.data.contracts.map((c) => ({
+                totalAmount: c.total_amount, status: c.status,
+              })),
+              payments: state.data.payments.map((p) => ({
+                amount: Number(p.amount), status: p.status,
+                dueDate: p.due_date, paidAt: p.paid_at,
+              })),
+              todayIso: nowIso,
+            });
+            return (
+              <section className="grid" aria-label="Faturado, recebido e previsto">
+                {([
+                  ["Faturado (contratos)", billing.billedCents],
+                  ["Recebido", billing.receivedCents],
+                  ["Previsto a receber", billing.forecastCents],
+                  ["Vencido", billing.overdueCents],
+                ] as const).map(([label, cents]) => (
+                  <article key={label} className="card">
+                    <p className="metric-label">{label}</p>
+                    <p className="metric-value">{brl(centsToAmount(cents))}</p>
+                  </article>
+                ))}
+              </section>
+            );
+          })()}
           <SalesChartCard summary={summary} />
           <SalesRankings summary={summary} />
 

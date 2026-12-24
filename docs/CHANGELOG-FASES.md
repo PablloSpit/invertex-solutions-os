@@ -107,7 +107,110 @@ pendente: aceitar exportação manual por fase ou subir de plano.
    policies, reaplicar as policies `*_read_active`/`*_write_ops` da
    migration 001 e `notifications_own`; dado só pela exportação manual.
 
-## Fases 2–5
+## Fase 2 — Fluxo operacional (24/12/2026)
+
+**Backup antes da migration (obrigatório):** exportação manual do banco
+(Supabase Dashboard → Database → Backups/Export, ou `pg_dump` com a
+connection string do projeto), guardada fora do GitHub, antes de aplicar
+a migration 034. Plano Free segue sem backup automático restaurável
+verificável; decisão dos sócios (exportação manual × plano pago) continua
+pendente. Ordem de publicação: exportação → aplicar migration 034 no SQL
+Editor → merge do PR da Fase 2 → deploy Vercel → conferência ao vivo.
+
+1. **Implementado:** fluxo ponta a ponta sem duplicar cadastro —
+   Carteira única de Clientes (`/clientes`, sobre `clients` existente:
+   busca/filtros, saúde por critérios objetivos com motivo, ficha única
+   com contatos, lead de origem, propostas, contratos, projetos,
+   chamados, pagamentos, oportunidades, documentos/entregas e linha do
+   tempo; conversão lead→cliente com detecção de duplicidade por
+   documento/e-mail/telefone/nome+cidade e confirmação humana, nunca
+   mescla ambígua automática); Propostas como entidade (`/propostas`:
+   cliente/lead, validade, itens/quantidade/preço/desconto autorizado,
+   numeração única PROP-00001, status rascunho/enviada/aprovada/
+   recusada/expirada/cancelada sem "visualizada" inventada, prévia/PDF
+   com identidade InVertex, duplicar como base, converter aprovada em
+   contrato preservando itens e valores via RPC idempotente); Contratos
+   ligados a proposta/cliente, modelo versionado v1 (garantia 15 dias, 2
+   alterações em 1 semana, domínio 1 ano), vigência/alerta de renovação
+   e faturamento gerado do contrato sem duplicação (Pix banco, cartão
+   Cakto, presencial Infinity Pay, parcelas 1–12, taxa/juros do cliente
+   no total cobrado, centavos exatos); Onboarding (`/onboarding`:
+   templates por serviço — site, Otimização Google, NFC, mini app,
+   Fideliza, geral — checklist de informações/arquivos/acessos/
+   aprovações com responsável e prazo, pendências visíveis, concluir
+   cria projeto e tarefas vinculados; nunca pede senha); Agenda e
+   Tarefas (`/tarefas`: lista/dia/semana/mês, responsável, prioridade,
+   prazo, status, subtarefas, comentários, anexos por link, alerta de
+   atraso); Aprovações (`/aprovacoes`: entregáveis com versão,
+   aprovação/alteração/rejeição comentada e histórico, encerrar projeto
+   inicia pós-venda); Atendimento (`/atendimento`: chamados vinculados a
+   cliente/projeto/serviço, categoria/prioridade/responsável/status,
+   SLA configurável por prioridade, mensagens/anexos, resolução;
+   renovações e oportunidades com justificativa/responsável/resultado,
+   revisão humana); Financeiro diferenciando faturado/recebido/
+   previsto/vencido; permissões granulares novas (propostas, tarefas,
+   atendimento) validadas no servidor/RLS; menu completo por áreas sem
+   esconder função e sem item para página vazia; ajuda de uma linha.
+2. **Reutilizado:** `clients`, `contracts`, `projects`, `payments`,
+   `after_sales`, Studio/checklist, Financeiro e Dashboard de vendas,
+   matriz de permissões e componentes da Fase 1, ponte de agentes e
+   Fideliza/Wallet em produção (intactos; Padaria Teste não excluída,
+   nenhuma chave Codex/Claude gerada). Prospecção intacta: aprovação
+   manual do lote, anti-repetição, exceção Maps, Facebook 48h; planilha
+   CRM divergente continua aguardando decisão do Pabllo.
+3. **Alterados:** migration
+   `202612240034_fluxo_operacional.sql` (aditiva, transacional,
+   idempotente, sem apagar dados: client_contacts, proposals/
+   proposal_items, contract_templates, onboarding_templates/items,
+   onboardings/items, tasks/comments/attachments, deliverables/
+   approval_decisions, support_sla_policies, support_tickets/messages/
+   attachments, opportunities; colunas aditivas em clients/contracts/
+   projects/payments/after_sales; RLS por permissão; auditoria
+   automática; RPCs convert_lead_to_client,
+   convert_proposal_to_contract, generate_contract_billing,
+   complete_onboarding, close_project_start_after_sales); domínio
+   `src/lib/domain/operations.ts`; dados `src/lib/data/operations.ts`;
+   telas `/clientes`, `/propostas`, `/onboarding`, `/tarefas`,
+   `/aprovacoes`, `/atendimento`; Contratos (faturamento/renovação) e
+   Financeiro (faturado/recebido/previsto); navegação e permissões.
+4. **Integrações/testes:** 283/283 testes (10 novos da Fase 2:
+   lead→cliente sem duplicar, proposta→contrato preservando valores,
+   onboarding→projeto, faturamento sem duplicar, permissão negada,
+   saúde com motivo, SLA/atraso, migration aditiva), typecheck, lint,
+   build e check-secrets. Nenhuma integração nova simulada.
+   **Pendente de configuração:** provedor de assinatura eletrônica
+   (aceite interno não é assinatura validada), envio de proposta por
+   e-mail/WhatsApp e link público (sem integração autorizada; prévia/
+   PDF manual), Google Calendar (OAuth), WhatsApp Business API,
+   aprovação pelo cliente externo (portal da Fase 4), upload de anexo
+   para storage (anexo é link https registrado).
+5. **Pendências dos sócios:** exportação manual + aplicar migration
+   034 e conferir ao vivo; decisão de backup; planilha CRM divergente;
+   percentuais/reserva/metas [DEFINIR] intactos (nenhum lucro
+   inventado); chave do Matheus; provedor de assinatura quando forem
+   contratar.
+6. **Riscos:** telas novas dependem da migration 034 — antes dela,
+   mostram o erro real do banco (nada simulado); publicar código antes
+   da migration quebra Clientes/Propostas/Contratos (colunas novas na
+   leitura), por isso a ordem acima é obrigatória. Conversão de lead
+   com duplicidade fraca (nome+cidade) exige olho humano. Conferência
+   visual logada no aparelho continua sendo do Pabllo.
+7. **Testar manualmente:** Clientes (converter lead, ficha, saúde);
+   Propostas (criar com itens/desconto, enviar, aprovar, prévia/PDF,
+   duplicar, gerar contrato); Contratos (gerar faturamento 3x e
+   repetir — não duplica); Onboarding (iniciar, concluir itens,
+   concluir e ver projeto/tarefas); Tarefas (criar, subtarefa,
+   comentar, atrasar); Aprovações (enviar v1, pedir alteração, aprovar
+   v2, encerrar projeto e ver pós-venda); Atendimento (abrir chamado
+   crítico, responder, resolver; oportunidade de renovação); Financeiro
+   (faturado/recebido/previsto).
+8. **Reverter:** fechar o PR sem merge (nada muda). Após merge, revert
+   do commit volta o código; a migration 034 é aditiva (tabelas/colunas
+   novas não quebram o código anterior, exceto a leitura de colunas
+   novas em Contratos, que some com o revert); dado só pela exportação
+   manual prévia.
+
+## Fases 3–5
 
 Plano, escopo, migrations previstas e critérios de aceite na seção 9 da
 auditoria. Cada fase entra aqui ao ser entregue, uma por vez.

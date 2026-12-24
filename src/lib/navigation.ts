@@ -8,7 +8,13 @@ export type NavIcon =
   | "proximo-lead"
   | "espiao-ticket"
   | "leads"
+  | "clientes"
+  | "propostas"
   | "contratos"
+  | "onboarding"
+  | "tarefas"
+  | "aprovacoes"
+  | "atendimento"
   | "otimizacao-google"
   | "studio"
   | "projetos"
@@ -42,7 +48,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/leads?aba=hoje", label: "Hoje", icon: "leads", hint: "Agenda e follow-ups", group: "Visão geral", module: "leads" },
   { href: "/notificacoes", label: "Notificações", icon: "notificacoes", hint: "Avisos do sistema", group: "Visão geral", module: "notificacoes" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Prospecção", module: "leads" },
+  { href: "/clientes", label: "Clientes", icon: "clientes", hint: "Carteira única", group: "Comercial", module: "clientes" },
+  { href: "/propostas", label: "Propostas", icon: "propostas", hint: "Orçamentos", group: "Comercial", module: "propostas" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Comercial", module: "contratos" },
+  { href: "/onboarding", label: "Onboarding", icon: "onboarding", hint: "Coleta e início", group: "Operação", module: "projetos" },
+  { href: "/tarefas", label: "Agenda e Tarefas", icon: "tarefas", hint: "Prazos e responsáveis", group: "Operação", module: "tarefas" },
+  { href: "/aprovacoes", label: "Aprovações", icon: "aprovacoes", hint: "Entregas em revisão", group: "Operação", module: "projetos" },
+  { href: "/atendimento", label: "Atendimento", icon: "atendimento", hint: "Chamados e pós-venda", group: "Operação", module: "atendimento" },
   { href: "/otimizacao-google", label: "Otimização Google", icon: "otimizacao-google", hint: "Perfil da Empresa", group: "Operação", module: "otimizacao_google" },
   { href: "/studio", label: "Studio", icon: "studio", hint: "Texto Markdown", group: "Operação", module: "studio" },
   { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação", module: "projetos" },

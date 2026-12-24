@@ -114,22 +114,22 @@ depende de credencial/decisão.
 | Módulo TXT | Status real | Dependências / lacuna principal | Testes |
 | --- | --- | --- | --- |
 | 6.1 Dashboard e Hoje | Parcial | Dashboard é financeiro/vendas (decisão do Pabllo); Hoje é aba do Leads; faltam tarefas/chamados/compromissos | dashboard, sales-dashboard |
-| 6.2 Agenda e Tarefas | Planejado | Sem entidade de tarefa geral; Google Calendar pendente de OAuth | — |
+| 6.2 Agenda e Tarefas | Ativo (Fase 2) | Tarefas/subtarefas/comentários/anexos, lista/dia/semana/mês; Google Calendar pendente de configuração (OAuth) | operations |
 | 6.3 Prospecção/CRM/Radar | Ativo (parcial no Radar) | Busca 5 fontes + ponte de agentes + aprovação manual; Radar = buscas programadas/vigia, sem score explicável formal | agent-bridge, leads, search, anti-repetição |
 | 6.4 Espião Ticket | Ativo | Ofertas validadas 15+ dias, preço conferido; sem histórico de preço automático | low-ticket |
 | 6.5 Check-up/Business Score | Planejado | Sem verificações reais nem método de score | — |
-| 6.6 Propostas/Orçamentos | Parcial | PDF de proposta existe no fluxo; sem entidade proposta/itens/status | proposal (domínio) |
-| 6.7 Contratos/Assinatura | Parcial | Contrato nasce do lead fechado, assinatura por link próprio; sem provedor jurídico, sem modelos versionados | contrato-financeiro, assinatura |
-| 6.8 Onboarding | Parcial | Dossiê no Studio ao fechar; sem templates/checklist de onboarding | studio-dossie |
-| 6.9 Projetos/Studio/Entregas | Parcial | Projetos + checklist + Studio Markdown; sem kanban de tarefas, versões ou aprovação do cliente | studio, modules |
-| 6.10 Atendimento | Planejado | `after_sales` existe no banco, sem tela de chamados/SLA | — |
-| 6.11 Aprovações | Planejado | Sem central; aprovação de lote de leads é outra coisa (ativa) | aprovar-lote |
+| 6.6 Propostas/Orçamentos | Ativo (Fase 2) | Entidade com itens/status/validade/numeração, prévia/PDF, duplicar, converter em contrato; envio e link público pendentes de configuração | operations |
+| 6.7 Contratos/Assinatura | Parcial (Fase 2) | Ligado a proposta/cliente, modelo versionado v1, vigência/renovação, faturamento sem duplicar; provedor de assinatura pendente de configuração (aceite interno ≠ assinatura validada) | operations, contrato-financeiro |
+| 6.8 Onboarding | Ativo (Fase 2) | Templates por serviço, checklist com responsável/prazo, concluir cria projeto/tarefas; portal do cliente é Fase 4 | operations |
+| 6.9 Projetos/Studio/Entregas | Parcial (Fase 2) | Projetos vinculados a cliente/contrato, tarefas e entregáveis versionados com aprovação interna; aprovação do cliente externo é Fase 4 | operations, studio |
+| 6.10 Atendimento | Ativo (Fase 2) | Chamados com SLA configurável, mensagens/anexos, pós-venda ao encerrar projeto; WhatsApp API pendente de configuração | operations |
+| 6.11 Aprovações | Ativo interno (Fase 2) | Central interna com versão/decisão comentada; cliente externo só no portal da Fase 4 | operations |
 | 6.12 Marketing/Creative AI | Planejado | Sem campanhas; Meta/Google Ads pendentes de OAuth | — |
 | 6.13 Website Builder/Domínios | Parcial | `domains` no banco e regra de domínio no contrato; sem builder/monitoramento | — |
 | 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo | Fideliza + Google Wallet **em produção** (23/12); NFC Buscar ativo; cadastro de placas/QR dinâmico e Reviews: planejado; Apple Wallet inativo | comercio-fideliza |
-| 6.15 Clientes/Saúde/Growth | Parcial | `clients` sem tela; saúde/growth planejados | — |
+| 6.15 Clientes/Saúde/Growth | Ativo (Fase 2) | Carteira única com ficha/timeline, saúde com motivo, renovações/oportunidades para revisão humana | operations |
 | 6.16 Portal do Cliente | Planejado | Só páginas públicas do Fideliza e link de assinatura; sem login de cliente | — |
-| 6.17 Financeiro/Rentabilidade | Parcial | Receitas/pagamentos/custos/comissões; percentuais/reserva/metas [DEFINIR]; sem rentabilidade por projeto completa | finance, dashboard |
+| 6.17 Financeiro/Rentabilidade | Parcial (Fase 2) | Faturamento do contrato sem duplicar, faturado/recebido/previsto/vencido; percentuais/reserva/metas [DEFINIR]; rentabilidade por projeto completa segue parcial | operations, finance |
 | 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
 | 6.19 Documentos/Cofre | Planejado | Arquivos em pastas Drive manuais; cofre só com desenho seguro (pendente) | — |
 | 6.20 Automações/Integrações | Parcial | Busca 07h, vigias, sync planilha, push; sem construtor liga/desliga/histórico unificado | sync, scheduled-rotation |
@@ -257,3 +257,15 @@ typecheck/lint/build/check-secrets limpos. Pendente: exportação manual
 do banco, aplicar migration 033, merge/deploy e conferência visual
 logada. Registro completo no formato do TXT §12 em
 `docs/CHANGELOG-FASES.md` (Fase 1).
+
+## 12. Rodada Fase 2 registrada (24/12)
+
+Fluxo operacional entregue em PR próprio, sem merge nem migration
+aplicada pelo agente: carteira única de clientes, propostas como
+entidade, contratos ligados com faturamento sem duplicar, onboarding
+com templates, agenda/tarefas, aprovações internas, atendimento com
+SLA e renovações/oportunidades (migration 034 aditiva). Testes
+283/283, typecheck/lint/build/check-secrets limpos. Pendente:
+exportação manual do banco, aplicar migration 034, merge/deploy e
+conferência visual logada. Registro completo no formato do TXT §12 em
+`docs/CHANGELOG-FASES.md` (Fase 2).
