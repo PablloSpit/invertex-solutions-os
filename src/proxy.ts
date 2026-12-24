@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supabase/config";
 import { extractClientIp, isAuthorizedProfile } from "@/lib/domain/access-guard";
 import { recordUnauthorizedAttempt } from "@/lib/server/accessGuard";
+import { accessAreaForPath } from "@/lib/domain/products";
 
 const PUBLIC_PATHS = [
   "/login", "/acesso-negado", "/auth/callback",
@@ -27,7 +28,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!isSupabaseConfigured) return NextResponse.next();
   if (pathname.startsWith("/assinar/") || pathname.startsWith("/api/sign/")
-    || pathname.startsWith("/fideliza/") || pathname.startsWith("/api/fideliza/")) {
+    || pathname.startsWith("/fideliza/") || pathname.startsWith("/api/fideliza/")
+    || pathname.startsWith("/r/") || pathname.startsWith("/compartilhado/")
+    || pathname === "/portal/login" || pathname.startsWith("/portal/convite/")) {
     return NextResponse.next();
   }
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith("/icons/"))) {
@@ -63,7 +66,8 @@ export async function proxy(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "Sessão expirada." }, { status: 401 });
     }
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = accessAreaForPath(pathname) === "portal"
+      ? "/portal/login" : "/login";
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
@@ -71,8 +75,47 @@ export async function proxy(request: NextRequest) {
   // Segurança: sessão sozinha não basta — perfil precisa estar ativo no
   // banco. Conta sem autorização/inativa é encerrada, registrada e vai
   // para a tela de acesso negado. Perfil ativo nunca é barrado.
-  const { data: profile } = await supabase
-    .from("profiles").select("status").eq("id", user.id).maybeSingle();
+  const [{ data: profile }, { data: portalUser }] = await Promise.all([
+    supabase.from("profiles").select("status").eq("id", user.id).maybeSingle(),
+    supabase.from("client_portal_users").select("status")
+      .eq("auth_user_id", user.id).maybeSingle(),
+  ]);
+  const area = accessAreaForPath(pathname);
+  if (isAuthorizedProfile(profile)) return response;
+  if (portalUser?.status === "active") {
+    if (area === "portal") return response;
+    // Cliente externo tentando a área interna: nega sem encerrar a sessão
+    // legítima do portal e registra a tentativa na auditoria do portal.
+    await supabase.rpc("portal_audit", {
+      p_action: "internal_access_denied", p_entity: "route",
+      p_entity_id: pathname.slice(0, 200), p_detail: {},
+    });
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { ok: false, error: "Área interna não disponível no portal." },
+        { status: 403 });
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/portal";
+    url.search = "?erro=area-interna";
+    return NextResponse.redirect(url);
+  }
+  if (area === "portal") {
+    // Sessão sem vínculo ativo (convite ainda não aceito, suspenso ou
+    // revogado): aceite passa pela rota própria; o resto volta ao login
+    // do portal. Nunca vira acesso interno.
+    if (pathname === "/api/portal/claim") return response;
+    await supabase.auth.signOut();
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { ok: false, error: "Acesso ao portal não autorizado." },
+        { status: 403 });
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = "/portal/login";
+    url.search = portalUser ? "?erro=suspenso" : "?erro=sem-vinculo";
+    return NextResponse.redirect(url);
+  }
   if (!isAuthorizedProfile(profile)) {
     const attempt = await recordUnauthorizedAttempt({
       ip: extractClientIp(request.headers),

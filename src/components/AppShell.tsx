@@ -224,6 +224,38 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M5 19.5V4.5M9 7h7M9 10.5h5" />
     </>
   ),
+  "portal-clientes": (
+    <>
+      <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.5 20c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5" />
+    </>
+  ),
+  documentos: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19M9.5 14.5h5M12 12v5" />
+    </>
+  ),
+  "nfc-qr": (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <path d="M13.5 13.5h3v3h-3zM20.5 13.5v3M13.5 20.5h3M20.5 17.5v3" />
+    </>
+  ),
+  reviews: (
+    <>
+      <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />
+    </>
+  ),
+  "sites-dominios": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z" />
+    </>
+  ),
 };
 
 function NavIconSvg({ icon }: { icon: NavIcon }) {

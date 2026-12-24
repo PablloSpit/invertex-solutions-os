@@ -120,18 +120,18 @@ depende de credencial/decisão.
 | 6.5 Check-up/Business Score | Ativo (Fase 3) | Verificações reais no servidor, método/pesos transparentes, snapshots, CSV/PDF; SEO/performance externos pendentes de configuração | checkup-radar |
 | 6.6 Propostas/Orçamentos | Ativo (Fase 2) | Entidade com itens/status/validade/numeração, prévia/PDF, duplicar, converter em contrato; envio e link público pendentes de configuração | operations |
 | 6.7 Contratos/Assinatura | Parcial (Fase 2) | Ligado a proposta/cliente, modelo versionado v1, vigência/renovação, faturamento sem duplicar; provedor de assinatura pendente de configuração (aceite interno ≠ assinatura validada) | operations, contrato-financeiro |
-| 6.8 Onboarding | Ativo (Fase 2) | Templates por serviço, checklist com responsável/prazo, concluir cria projeto/tarefas; portal do cliente é Fase 4 | operations |
-| 6.9 Projetos/Studio/Entregas | Parcial (Fase 2) | Projetos vinculados a cliente/contrato, tarefas e entregáveis versionados com aprovação interna; aprovação do cliente externo é Fase 4 | operations, studio |
+| 6.8 Onboarding | Ativo (Fase 2) | Templates por serviço, checklist com responsável/prazo, concluir cria projeto/tarefas; cliente acompanha pelo portal da Fase 4 | operations, products-portal |
+| 6.9 Projetos/Studio/Entregas | Ativo (Fase 4, aguardando publicação) | Projetos/entregáveis liberados item a item aparecem no portal; cliente aprova/pede alteração/rejeita com comentário ligado à Central de Aprovações | operations, studio, products-portal |
 | 6.10 Atendimento | Ativo (Fase 2) | Chamados com SLA configurável, mensagens/anexos, pós-venda ao encerrar projeto; WhatsApp API pendente de configuração | operations |
-| 6.11 Aprovações | Ativo interno (Fase 2) | Central interna com versão/decisão comentada; cliente externo só no portal da Fase 4 | operations |
+| 6.11 Aprovações | Ativo (Fase 4, aguardando publicação) | Central interna + decisão comentada do cliente externo no portal, mesma trilha de decisões | operations, products-portal |
 | 6.12 Marketing/Creative AI | Parcial (Fase 3) | Campanhas/criativos manuais identificados; Meta/Google Ads e Creative AI pendentes de OAuth/provedor | automations |
-| 6.13 Website Builder/Domínios | Parcial (Fase 3) | Monitoramento de sites cadastrados com histórico/SSL/incidente; sem builder | automations |
-| 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo | Fideliza + Google Wallet **em produção** (23/12); NFC Buscar ativo; cadastro de placas/QR dinâmico e Reviews: planejado; Apple Wallet inativo | comercio-fideliza |
+| 6.13 Website Builder/Domínios | Parcial (Fase 4, aguardando publicação) | Sites/domínios por cliente/projeto/contrato ligados ao monitoramento (disponibilidade/SSL/histórico), vencimento com alerta, DNS só registro manual identificado; builder visual não simulado | automations, products-portal |
+| 6.14 NFC/QR/Reviews/Wallet | Parcial/Ativo (Fase 4, aguardando publicação) | Fideliza + Google Wallet **em produção** (23/12); NFC/QR dinâmico com destino editável, histórico, acesso agregado e baixa de estoque; Reviews por OAuth/API oficial pendente de credencial/autorização; Apple Wallet pendente de conta/certificado | comercio-fideliza, products-portal |
 | 6.15 Clientes/Saúde/Growth | Ativo (Fase 2) | Carteira única com ficha/timeline, saúde com motivo, renovações/oportunidades para revisão humana | operations |
-| 6.16 Portal do Cliente | Planejado | Só páginas públicas do Fideliza e link de assinatura; sem login de cliente | — |
+| 6.16 Portal do Cliente | Ativo (Fase 4, aguardando publicação) | Login separado por convite de uso único/expiração, um `client_id`, liberação item a item, projetos/entregas/documentos/contratos/pagamentos/chamados/dados de contato, auditoria; área interna negada no proxy/servidor/banco | products-portal |
 | 6.17 Financeiro/Rentabilidade | Parcial (Fase 2) | Faturamento do contrato sem duplicar, faturado/recebido/previsto/vencido; percentuais/reserva/metas [DEFINIR]; rentabilidade por projeto completa segue parcial | operations, finance |
 | 6.18 Estoque/Fornecedores | Parcial | Estoque NFC com baixa; fornecedores planejado | inventory (domínio) |
-| 6.19 Documentos/Cofre | Planejado | Arquivos em pastas Drive manuais; cofre só com desenho seguro (pendente) | — |
+| 6.19 Documentos/Cofre | Ativo/Pendente de configuração (Fase 4) | Biblioteca privada por cliente/projeto/contrato, pastas/categorias/versões/permissão/busca/share temporário com expiração/teto/log, retenção/legal hold; cofre AES-256-GCM só sócios e só com `VAULT_ENCRYPTION_KEY`; antivírus não configurado, sem varredura simulada | products-portal |
 | 6.20 Automações/Integrações | Ativo (Fase 3) | A–I com liga/desliga, condições, simulação, histórico e idempotência; integrações externas seguem pendentes de credencial | automations, sync |
 | 6.21 Intelligence (IA) | Parcial (Fase 3) | Consulta estruturada sobre dados autorizados com fonte/limitações; parte generativa pendente de provedor dos sócios; Codex/Claude seguem não conectados | reports-intelligence, agent-bridge, conexoes-ia |
 | 6.22 Relatórios | Ativo (Fase 3) | Central com filtros, seções por permissão da fonte, gráfico+tabela, CSV/PDF | reports-intelligence, sales-dashboard |
@@ -218,11 +218,15 @@ de sites; assistente de consultas só sobre dados estruturados e
 permissão do usuário; marketing manual e base de conhecimento. IA
 externa/Ads: pendente de configuração (provedor/chave dos sócios).
 
-**Fase 4 — Portal e produtos.** Portal do cliente isolado por
-`client_id` (login próprio, nunca admin); cadastro de placas NFC e QR
-dinâmico com redirecionamento próprio; Reviews só por API autorizada;
-Apple Wallet permanece inativo; cofre de acessos só com provedor/
-criptografia adequada — sem isso, estrutura documentada como pendente.
+**Fase 4 — Portal e produtos. Entregue em PR próprio (24/12),
+aguardando aplicação da migration 036, merge/deploy e conferência ao
+vivo.** Portal isolado por `client_id` com convite seguro e liberação
+item a item; documentos/cofre com bucket privado e criptografia do
+segredo no servidor; NFC/QR dinâmico com redirecionamento próprio e
+baixa de estoque; Reviews por OAuth/API oficial (pendente de
+credencial/autorização); sites/domínios ligados ao monitoramento;
+Apple Wallet pendente de conta/certificado. Detalhe e ordem de
+publicação em `docs/CHANGELOG-FASES.md`.
 
 **Fase 5 — Homologação.** Testes de segurança (ID de outro cliente,
 escalonamento, upload inválido, sessão expirada, usuário suspenso,

@@ -13,6 +13,9 @@ import {
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
 import type { AppRole } from "@/lib/domain/types";
+import {
+  brDateToIso, isoToBRDate, maskBRDate,
+} from "@/lib/domain/products";
 
 export { UserAvatar } from "@/components/UserAvatar";
 
@@ -71,6 +74,35 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} />;
+}
+
+/**
+ * Data sempre dd/mm/aaaa, independente do idioma do navegador.
+ * Valor externo continua ISO (aaaa-mm-dd) para o banco/API.
+ */
+export function DateInputBR({
+  value, onValueChange, ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & {
+  value: string; onValueChange: (iso: string) => void;
+}) {
+  const [display, setDisplay] = useState(() => isoToBRDate(value));
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    setDisplay(isoToBRDate(value));
+  }
+  return (
+    <input {...rest} type="text" inputMode="numeric" autoComplete="off"
+      placeholder="dd/mm/aaaa" maxLength={10} value={display}
+      onChange={(event) => {
+        const masked = maskBRDate(event.target.value);
+        setDisplay(masked);
+        const iso = brDateToIso(masked);
+        if (iso) onValueChange(iso);
+        else if (!masked) onValueChange("");
+      }}
+      onBlur={() => setDisplay(isoToBRDate(value))} />
+  );
 }
 
 export function SearchInput({

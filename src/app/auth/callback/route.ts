@@ -24,6 +24,12 @@ export async function GET(request: NextRequest) {
     if (supabase) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error && data.user) {
+        // Portal do Cliente: sessão externa não é perfil interno. O vínculo
+        // com um único cliente é conferido no proxy/RPC; aqui não encerra
+        // a sessão nem ativa perfil interno.
+        if (next === "/portal" || next.startsWith("/portal/")) {
+          return NextResponse.redirect(`${origin}${next}`);
+        }
         const access = await checkAccess(supabase, data.user);
         if (access.authorized) {
           return NextResponse.redirect(`${origin}${next}`);
@@ -42,5 +48,6 @@ export async function GET(request: NextRequest) {
       }
     }
   }
-  return NextResponse.redirect(`${origin}/login?erro=acesso`);
+  return NextResponse.redirect(
+    `${origin}${next.startsWith("/portal") ? "/portal/login" : "/login"}?erro=acesso`);
 }
