@@ -29,6 +29,9 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!isSupabaseConfigured) return NextResponse.next();
   if (pathname.startsWith("/assinar/") || pathname.startsWith("/api/sign/")
+    || pathname.startsWith("/aprovacao/")
+    || pathname.startsWith("/api/aprovacao-publica/")
+    || pathname.startsWith("/api/webhooks/")
     || pathname.startsWith("/fideliza/") || pathname.startsWith("/api/fideliza/")
     || pathname.startsWith("/r/") || pathname.startsWith("/compartilhado/")
     || pathname === "/portal/login" || pathname.startsWith("/portal/convite/")) {

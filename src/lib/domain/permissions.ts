@@ -25,6 +25,7 @@ export const PERMISSION_MODULES = [
   "espiao_ticket", "checkup", "diagnostico", "radar", "relatorios", "automacoes",
   "intelligence", "marketing", "conhecimento",
   "portal", "documentos", "produtos",
+  "solicitacoes", "escopo", "orcamentos", "monitor", "google_connect",
   "usuarios", "configuracoes", "auditoria", "notificacoes",
 ] as const;
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
@@ -59,6 +60,11 @@ export const MODULE_LABELS: Record<PermissionModule, string> = {
   usuarios: "Usuários e convites",
   configuracoes: "Configurações",
   auditoria: "Auditoria / atividades",
+  solicitacoes: "Solicitações e aprovações formais",
+  escopo: "Escopo contratado",
+  orcamentos: "Orçamentos e catálogo",
+  monitor: "InVertex Monitor",
+  google_connect: "Google Connect",
   notificacoes: "Notificações",
 };
 
@@ -100,7 +106,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: VCE, espiao_ticket: VCE, checkup: VCEX, diagnostico: VCEX, radar: VCEX,
     relatorios: VCEX, automacoes: VCE, intelligence: V, marketing: VCE,
     conhecimento: VCE, portal: VCE, documentos: VCE, produtos: VCE, usuarios: V,
-    configuracoes: V, auditoria: V, notificacoes: VE,
+    configuracoes: V, auditoria: V,
+    solicitacoes: VCE, escopo: VCE, orcamentos: VCE, monitor: VCE, google_connect: V,
+    notificacoes: VE,
   },
   comercial: {
     dashboard: V, buscar: VCE, leads: VCEX, clientes: VCE, propostas: VCEX, contratos: VCE,
@@ -108,7 +116,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: VCE, espiao_ticket: VCE, checkup: VCEX, diagnostico: VCEX, radar: VCE,
     relatorios: ["view", "export"], automacoes: V, intelligence: V,
     marketing: VCE, conhecimento: V, portal: V, documentos: VCE, produtos: VCE, usuarios: NONE,
-    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    configuracoes: NONE, auditoria: NONE,
+    solicitacoes: VCE, escopo: V, orcamentos: VCEX, monitor: V, google_connect: V,
+    notificacoes: VE,
   },
   criador_sites: {
     dashboard: V, buscar: V, leads: V, clientes: V, propostas: V, contratos: V,
@@ -116,7 +126,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: VCE, espiao_ticket: VCE, checkup: V, diagnostico: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: VE,
     conhecimento: VE, portal: NONE, documentos: VE, produtos: VE, usuarios: NONE,
-    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    configuracoes: NONE, auditoria: NONE,
+    solicitacoes: VE, escopo: V, orcamentos: V, monitor: VE, google_connect: V,
+    notificacoes: VE,
   },
   financeiro: {
     dashboard: V, buscar: NONE, leads: V, clientes: V, propostas: V, contratos: V,
@@ -124,7 +136,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: V, espiao_ticket: V, checkup: V, diagnostico: V, radar: NONE,
     relatorios: VCEX, automacoes: V, intelligence: V, marketing: NONE,
     conhecimento: V, portal: NONE, documentos: V, produtos: V, usuarios: NONE,
-    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    configuracoes: NONE, auditoria: NONE,
+    solicitacoes: V, escopo: V, orcamentos: V, monitor: NONE, google_connect: NONE,
+    notificacoes: VE,
   },
   estoque: {
     dashboard: V, buscar: NONE, leads: V, clientes: NONE, contratos: NONE,
@@ -133,7 +147,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: NONE, espiao_ticket: V, checkup: NONE, diagnostico: NONE, radar: NONE,
     relatorios: V, automacoes: V, intelligence: NONE, marketing: NONE,
     conhecimento: V, portal: NONE, documentos: NONE, produtos: VCE,
-    usuarios: NONE, configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    usuarios: NONE, configuracoes: NONE, auditoria: NONE,
+    solicitacoes: NONE, escopo: NONE, orcamentos: NONE, monitor: NONE, google_connect: NONE,
+    notificacoes: VE,
   },
   atendimento: {
     dashboard: V, buscar: V, leads: VCE, clientes: VE, propostas: V, contratos: V,
@@ -141,7 +157,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: VCE, espiao_ticket: VCE, checkup: V, diagnostico: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: V,
     conhecimento: VE, portal: VE, documentos: VE, produtos: V, usuarios: NONE,
-    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    configuracoes: NONE, auditoria: NONE,
+    solicitacoes: VCEX, escopo: V, orcamentos: V, monitor: V, google_connect: V,
+    notificacoes: VE,
   },
   somente_leitura: {
     dashboard: V, buscar: V, leads: V, clientes: V, propostas: V, contratos: V,
@@ -149,7 +167,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, ModuleActions> = {
     otimizacao_google: V, espiao_ticket: V, checkup: V, diagnostico: V, radar: V,
     relatorios: V, automacoes: V, intelligence: V, marketing: V,
     conhecimento: V, portal: NONE, documentos: V, produtos: V, usuarios: NONE,
-    configuracoes: NONE, auditoria: NONE, notificacoes: VE,
+    configuracoes: NONE, auditoria: NONE,
+    solicitacoes: V, escopo: V, orcamentos: V, monitor: V, google_connect: V,
+    notificacoes: VE,
   },
 };
 

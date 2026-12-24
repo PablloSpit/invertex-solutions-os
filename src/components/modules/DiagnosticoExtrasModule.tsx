@@ -304,6 +304,7 @@ interface DiagnosticoSettings {
   contact_whatsapp?: string | null;
   contact_email?: string | null;
   contact_website?: string | null;
+  contact_instagram?: string | null;
   website?: string | null;
   show_score_default?: boolean | null;
   default_show_score?: boolean | null;
@@ -337,7 +338,7 @@ export function DiagnosticoConfigModule() {
   const [settings, setSettings] = useState<DiagnosticoSettings | null>(null);
   const [form, setForm] = useState({
     contact_name: "", contact_phone: "", contact_email: "",
-    contact_website: "", show_score_default: false,
+    contact_website: "", contact_instagram: "", show_score_default: false,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -351,6 +352,7 @@ export function DiagnosticoConfigModule() {
       contact_phone: loaded.contact_phone ?? loaded.contact_whatsapp ?? "",
       contact_email: loaded.contact_email ?? "",
       contact_website: loaded.contact_website ?? loaded.website ?? "",
+      contact_instagram: loaded.contact_instagram ?? "",
       show_score_default: Boolean(
         loaded.show_score_default ?? loaded.default_show_score),
     });
@@ -405,6 +407,7 @@ export function DiagnosticoConfigModule() {
           contact_phone: form.contact_phone.trim() || null,
           contact_email: form.contact_email.trim() || null,
           contact_website: form.contact_website.trim() || null,
+          contact_instagram: form.contact_instagram.trim() || null,
           show_score_default: form.show_score_default,
         }));
       if (payload.settings) setSettings(payload.settings);
@@ -470,6 +473,12 @@ export function DiagnosticoConfigModule() {
                 <TextInput value={form.contact_website} inputMode="url"
                   onChange={(event) => setForm((current) => ({
                     ...current, contact_website: event.target.value }))} />
+              </Field>
+              <Field label="Instagram">
+                <TextInput value={form.contact_instagram} inputMode="url"
+                  placeholder="https://instagram.com/invertexsolutions"
+                  onChange={(event) => setForm((current) => ({
+                    ...current, contact_instagram: event.target.value }))} />
               </Field>
             </div>
             <label className="check-inline">

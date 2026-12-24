@@ -1,0 +1,994 @@
+================================================================================
+INVERTEX SOLUTIONS
+INVERTEX OS — ESPECIFICAÇÃO MESTRA DE EXPANSÃO
+Documento de instrução técnica para o Muse
+Versão 1.0 — 24/12/2026
+================================================================================
+
+SUMÁRIO
+ 1. Instrução principal ao Muse
+ 2. Contexto e objetivo
+ 3. Arquitetura e regras gerais
+ 4. Especificação dos módulos (4.1 a 4.11)
+ 5. Integrações entre módulos
+ 6. Modelo de dados
+ 7. Interface e experiência
+ 8. Segurança, permissões, LGPD, auditoria e erros
+ 9. Implementação em fases
+10. Testes de aceitação e critérios de conclusão
+11. Restrições e ações proibidas
+12. Entrega esperada do Muse
+Anexo A. Dependências e decisões pendentes
+Anexo B. Referências externas
+
+CONVENÇÕES
+- DEVE / OBRIGATÓRIO: requisito que precisa ser cumprido.
+- PODE: recurso opcional, somente se não prejudicar os obrigatórios.
+- [DP-nn]: depende de decisão dos sócios, credencial, fornecedor ou documentação
+  externa. Consulte o Anexo A.
+- Nomes de tabelas, campos e estados são referências conceituais. Adapte-os ao
+  banco e aos padrões já existentes.
+
+
+================================================================================
+1. INSTRUÇÃO PRINCIPAL AO MUSE
+================================================================================
+
+Você vai EXPANDIR o InVertex OS, um sistema que já está em funcionamento. Ele
+possui estrutura, identidade visual, banco de dados, autenticação,
+funcionalidades e componentes próprios.
+
+1.1 Antes de escrever qualquer código
+  a) Analise a arquitetura, o código, o banco, a autenticação, as permissões,
+     as rotas, os componentes e o padrão visual existentes.
+  b) Entregue um RELATÓRIO DE ANÁLISE contendo:
+     - tecnologias e versões em uso;
+     - entidades existentes (clientes, contratos, projetos, tarefas,
+       financeiro e outras) e como serão reutilizadas;
+     - o que já existe de cada módulo pedido, total ou parcialmente;
+     - alterações de banco necessárias;
+     - riscos de regressão e plano de mitigação;
+     - plano de fases ajustado à realidade do código.
+  c) Aguarde a aprovação dos sócios antes de alterar o banco ou o sistema.
+
+1.2 Durante a implementação
+  - Reutilize componentes, serviços e estruturas existentes.
+  - Preserve a identidade visual da InVertex.
+  - Não reconstrua o sistema do zero.
+  - Não remova nem degrade funcionalidades existentes.
+  - Não invente preços, integrações, endpoints, eventos, cláusulas ou dados.
+  - Implemente funcionalidades REAIS: persistência, regras no servidor,
+    permissões, tratamento de erros e testes. Tela demonstrativa, botão sem
+    ação e dado fictício em produção não contam como entrega.
+
+1.3 Quando faltar informação
+  - Registre a dependência, informe o impacto e implemente a parte que não
+    depende dela.
+  - A função dependente deve ficar desativada, com mensagem clara do tipo
+    "Aguardando configuração", e nunca simular sucesso.
+
+
+================================================================================
+2. CONTEXTO E OBJETIVO
+================================================================================
+
+A InVertex Solutions possui o InVertex OS, sistema próprio de gestão.
+
+Objetivo: adicionar onze módulos integrados para:
+  - controlar o escopo contratado e cobrar corretamente o que for adicional;
+  - formalizar solicitações e aprovações de clientes, com evidências;
+  - padronizar orçamentos com preços e margens controlados pelos sócios;
+  - reduzir lançamentos manuais no financeiro;
+  - sincronizar compromissos e assinar contratos eletronicamente;
+  - monitorar os ativos digitais dos clientes;
+  - reunir métricas do Google para diagnóstico;
+  - automatizar tarefas repetitivas com segurança.
+
+Resultado esperado: cada solicitação, orçamento, aprovação, pagamento, tarefa e
+incidente deve ser rastreável até o cliente, o contrato e o projeto.
+
+
+================================================================================
+3. ARQUITETURA E REGRAS GERAIS
+================================================================================
+
+3.1 Integração com o sistema atual
+  - Cada módulo é uma extensão do InVertex OS, com o mesmo login, menu,
+    permissões e design.
+  - Cliente, contrato, projeto, tarefa e lançamento financeiro têm UMA única
+    fonte de verdade. Se já existirem, devem ser estendidos, não duplicados.
+  - Regras de negócio e cálculos são executados e validados no servidor.
+  - Integrações externas ficam em uma camada de adaptadores, isolada das regras
+    de negócio, permitindo trocar de fornecedor.
+
+3.2 Processamento assíncrono
+  - Webhooks, sincronizações, monitoramento, e-mails e automações rodam em fila
+    ou mecanismo de tarefas compatível com a arquitetura atual.
+  - Toda tarefa tem: tentativas limitadas, espera progressiva, registro de erro,
+    fila de falhas e reprocessamento manual autorizado.
+
+3.3 Eventos internos
+  Os módulos se comunicam por eventos, por exemplo:
+  solicitacao.criada, escopo.classificado, orcamento.gerado,
+  aprovacao.respondida, pagamento.confirmado, contrato.assinado,
+  execucao.liberada, tarefa.criada, incidente.aberto, incidente.resolvido.
+  Cada evento tem identificador único, tipo, origem, entidade, data e
+  identificador de correlação (para rastrear o fluxo inteiro).
+
+3.4 Padrões obrigatórios
+  - Valores monetários em centavos inteiros (moeda BRL), nunca ponto flutuante.
+  - Percentuais com precisão decimal definida.
+  - Datas gravadas em UTC e exibidas em America/Sao_Paulo.
+  - CPF/CNPJ armazenado normalizado, com validação dos dígitos. Aceitar o CNPJ
+    alfanumérico conforme as regras vigentes da Receita Federal.
+  - Exclusão de registros financeiros, contratuais e de evidências é proibida:
+    use cancelamento ou estorno, com motivo e autor.
+  - Mudanças de banco por migrações versionadas e reversíveis, com backup.
+  - Ativação gradual por chave de funcionalidade (feature flag) por módulo.
+  - Ambientes separados de teste e produção, com credenciais distintas.
+
+
+================================================================================
+4. ESPECIFICAÇÃO DOS MÓDULOS
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 CHANGE REQUEST — SOLICITAÇÕES DE ALTERAÇÃO E SERVIÇOS ADICIONAIS
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Registrar e acompanhar todo pedido de alteração, correção ou serviço novo.
+
+FUNCIONALIDADES
+  - Cadastro pela equipe e, se o sistema já tiver área do cliente, pelo cliente.
+    Sem essa área, disponibilizar formulário por link seguro [DP-01].
+  - Campos: número sequencial, cliente, contrato, projeto, solicitante, canal de
+    origem, título, descrição, anexos, URL ou tela afetada, prioridade, prazo
+    desejado, responsável e data.
+  - Tipos: correção de falha da entrega, alteração, novo serviço, conteúdo,
+    suporte, manutenção, urgência, dúvida.
+  - Comentários internos (invisíveis ao cliente) e comentários externos.
+  - Linha do tempo com cada mudança de estado.
+  - Vínculo com análise de escopo, orçamento, aprovação, pagamento e tarefas.
+  - Um pedido com vários itens pode ser dividido, com um estado por item.
+
+ESTADOS
+  rascunho → aberta → em_analise → aguardando_informacoes → classificada →
+  aguardando_orcamento → aguardando_aprovacao → aguardando_pagamento →
+  liberada → em_execucao → em_revisao → concluida
+  Saídas: recusada, cancelada, expirada.
+
+REGRAS
+  - Nenhuma solicitação cobrável entra em execução sem passar pelo Scope Guard,
+    pela aprovação e pela regra de pagamento aplicável.
+  - Itens incluídos no contrato e correções de falha seguem direto para
+    "liberada", sem cobrança, com a justificativa registrada.
+  - Mudança no pedido depois da aprovação gera nova versão do orçamento e nova
+    aprovação.
+  - Cancelamento e recusa exigem motivo.
+  - Execução emergencial antes de aprovação ou pagamento somente por sócio
+    autorizado, com justificativa e auditoria [DP-02].
+
+--------------------------------------------------------------------------------
+4.2 SCOPE GUARD — CONTROLE DO ESCOPO CONTRATADO
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Saber o que está incluído, o que foi entregue, o que foi consumido e o que pode
+ser cobrado como adicional.
+
+CADASTRO DO ESCOPO
+  - Versões de escopo por contrato, com vigência.
+  - Itens: serviço, descrição, quantidade, unidade (páginas, rodadas de revisão,
+    horas, peças, chamados etc.), limite, periodicidade do limite (projeto,
+    mensal, anual), acumula saldo ou não, exclusões, prazo de garantia e
+    critérios de aceite.
+  - A origem de cada item é a cláusula ou proposta correspondente.
+  - Aditivos criam nova versão, sem apagar a anterior.
+  - Contratos antigos devem poder ter o escopo cadastrado manualmente.
+
+CONTROLE DE CONSUMO
+  - Registro de entregas e consumos, ligados a tarefa ou solicitação.
+  - Painel por contrato: contratado, entregue, usado, saldo e excedente.
+  - Alertas ao atingir percentuais configuráveis do limite [DP-03].
+  - Reabertura ou cancelamento estorna o consumo com registro.
+
+CLASSIFICAÇÃO DE UMA SOLICITAÇÃO
+  1) correcao_entrega: falha naquilo que foi entregue em desacordo com o
+     combinado. NÃO é cobrada automaticamente.
+  2) incluido: previsto no escopo e dentro do limite.
+  3) excedente: previsto, mas acima do limite.
+  4) adicional: fora do escopo.
+  5) indefinido: informação insuficiente ou cláusula ambígua.
+  6) cortesia: isenção concedida por sócio, com motivo.
+
+REGRAS
+  - O sistema SUGERE a classificação; uma pessoa autorizada CONFIRMA.
+  - Pedido marcado como falha da entrega nunca vira cobrança sem análise humana
+    e justificativa registrada.
+  - "Indefinido" bloqueia cobrança e execução até decisão.
+  - A decisão guarda versão do escopo, item, saldo na data, autor e motivo.
+  - Prazo e cobertura de garantia vêm do contrato; não presumir [DP-04].
+
+--------------------------------------------------------------------------------
+4.3 CLIENT APPROVAL — APROVAÇÕES FORMAIS
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Obter e comprovar a aprovação de layouts, conteúdos, orçamentos e entregas.
+
+LINK SEGURO
+  - Um link individual por aprovador e por versão.
+  - Token aleatório criptograficamente seguro, com no mínimo 128 bits. Guardar
+    somente o hash.
+  - Validade configurável, revogação e reenvio [DP-05].
+  - HTTPS, limite de tentativas, sem indexação por buscadores e sem exposição de
+    dados de outros clientes.
+  - Confirmação adicional por código enviado ao e-mail do aprovador,
+    obrigatória para os tipos e valores definidos pelos sócios [DP-05].
+
+TELA DO CLIENTE
+  - Visualização do material, resumo do que está sendo aprovado, versão, valor e
+    prazo quando houver, e termos aplicáveis [DP-06].
+  - Ações: aprovar, solicitar ajustes, recusar. Ajustes e recusa pedem
+    comentário.
+  - Abrir o link NÃO aprova. A resposta exige confirmação explícita.
+
+EVIDÊNCIAS
+  Versão, hash do conteúdo apresentado, destinatário, envio, visualizações,
+  resposta, nome informado, data e hora, IP, navegador, comentário e texto de
+  aceite exibido. Gerar comprovante em PDF.
+
+ESTADOS
+  rascunho, enviada, visualizada, aprovada, ajustes_solicitados, recusada,
+  expirada, revogada, substituida.
+
+REGRAS
+  - Conteúdo enviado é imutável. Alteração cria nova versão e marca a anterior
+    como substituída.
+  - Silêncio do cliente não significa aprovação.
+  - Uma resposta final por link.
+  - Se houver vários aprovadores, a regra (um ou todos) é definida no envio.
+  - Aprovação formal não substitui assinatura de contrato ou aditivo quando esta
+    for exigida.
+
+--------------------------------------------------------------------------------
+4.4 SCOPE CALCULATOR — CALCULADORA DE PREÇOS
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Calcular orçamentos de TODOS os serviços da InVertex de forma padronizada.
+
+CATÁLOGO CONFIGURÁVEL PELOS SÓCIOS
+  Categorias obrigatórias: projetos completos, serviços avulsos, adicionais,
+  pacotes, mensalidades, manutenção, urgências e renovações.
+  A lista de serviços e os preços reais NÃO constam neste documento. O Muse deve
+  criar a tela de cadastro e importação; os sócios preenchem [DP-07].
+
+  Campos de cada serviço: código, nome, categoria, descrição para o cliente,
+  unidade, modelo de cobrança (fixo, por unidade, por hora, faixa progressiva,
+  recorrente, renovação), preço, custo interno, horas estimadas, custos de
+  terceiros, margem mínima, itens incluídos, limites, dependências, prazo
+  estimado, validade de vigência e situação (ativo/inativo).
+
+REGRAS CONFIGURÁVEIS [DP-08]
+  - adicionais e multiplicadores de complexidade;
+  - urgência: critérios, percentual ou valor;
+  - composição de pacotes e seus descontos;
+  - descontos máximos por perfil;
+  - impostos e taxas do meio de pagamento;
+  - entrada, parcelamento e juros;
+  - periodicidade, reajuste e carência de mensalidades;
+  - renovações (domínio, hospedagem, licenças, suporte);
+  - valor mínimo, arredondamento e validade do orçamento.
+
+ORDEM DE CÁLCULO (proposta técnica; os sócios devem confirmar [DP-09])
+  1) preço dos itens x quantidade;
+  2) multiplicadores de complexidade;
+  3) adicionais;
+  4) urgência;
+  5) descontos;
+  6) impostos e taxas repassáveis;
+  7) arredondamento e valor mínimo.
+  A ordem deve ficar versionada e visível na memória de cálculo interna.
+
+FUNCIONALIDADES
+  - Montagem do orçamento com vários itens, separando valor único e recorrente.
+  - Preenchimento a partir de Change Request, excluindo itens já cobertos.
+  - Visão interna: custo, margem em valor e percentual, e alertas.
+  - Visão do cliente e PDF: itens, escopo, limites, exclusões, preços, condições,
+    prazo e validade.
+  - Histórico de versões; orçamento emitido preserva os preços da época.
+  - Desconto acima do limite ou margem abaixo da mínima exige aprovação de sócio.
+
+ESTADOS DO ORÇAMENTO
+  rascunho, aguardando_revisao_interna, emitido, enviado, aprovado, recusado,
+  expirado, substituido, cancelado.
+
+SIGILO OBRIGATÓRIO
+  Custo interno, margem, multiplicadores internos e observações internas NUNCA
+  aparecem em PDF, link, e-mail, resposta de API pública, código da página do
+  cliente ou metadados de arquivo. A visão do cliente é montada no servidor a
+  partir de uma lista explícita de campos permitidos.
+
+REGRAS
+  - Serviço sem preço cadastrado não pode ser orçado automaticamente; exibir
+    "Preço não configurado".
+  - Alterar o catálogo não muda orçamentos já emitidos.
+
+--------------------------------------------------------------------------------
+4.5 GOOGLE CALENDAR
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Sincronizar reuniões, prazos, entregas, manutenções e compromissos.
+
+FUNCIONALIDADES
+  - Conexão por OAuth 2.0 com a API oficial do Google Calendar.
+  - Cada usuário conecta sua conta e escolhe o calendário de destino.
+  - Criar, atualizar e cancelar eventos ligados a tarefas e projetos.
+  - Sincronização incremental e notificações de mudança suportadas pela API,
+    com reconciliação periódica.
+  - Guardar o identificador externo do evento para evitar duplicidade.
+  - Direção configurável: somente envio ou bidirecional [DP-10].
+  - Convidar pessoas externas somente com confirmação do usuário.
+
+REGRAS
+  - Importar do Google apenas eventos do calendário autorizado. Eventos pessoais
+    não relacionados não devem ser expostos a outros usuários.
+  - Exclusão no Google não apaga a tarefa; apenas sinaliza a divergência.
+  - Em edição simultânea, registrar o conflito e aplicar a política escolhida.
+  - Token revogado: marcar "reconexão necessária" e avisar, sem perder a fila.
+
+ESTADOS
+  nao_conectado, conectado, sincronizando, erro, reconexao_necessaria.
+  Por evento: pendente, sincronizado, conflito, falhou, cancelado.
+
+--------------------------------------------------------------------------------
+4.6 ASSINATURA ELETRÔNICA
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Enviar contratos e aditivos para assinatura e refletir o resultado no sistema.
+
+FORNECEDOR
+  Ainda não definido [DP-11]. Antes da escolha, o Muse deve apresentar
+  comparação com base em documentação oficial: API, webhooks, ambiente de teste,
+  autenticação dos signatários, trilha de evidências, custos, armazenamento,
+  adequação à LGPD e à legislação brasileira (MP 2.200-2/2001 e Lei
+  14.063/2020). O tipo de assinatura exigido para os contratos da InVertex deve
+  ser confirmado pelos sócios, preferencialmente com orientação jurídica [DP-12].
+
+FUNCIONALIDADES
+  - Criar o documento a partir de modelo aprovado ou enviar PDF existente.
+  - Definir signatários, ordem, método de autenticação e prazo.
+  - Revisão humana antes do envio.
+  - Receber atualizações por webhook validado, com consulta de confirmação.
+  - Armazenar o documento assinado, o relatório de evidências e o hash.
+  - Reenviar, cancelar e criar nova versão.
+
+ESTADOS
+  rascunho, enviado, visualizado, parcialmente_assinado, assinado, recusado,
+  expirado, cancelado, erro.
+
+REGRAS
+  - Somente "assinado" por todos ativa o contrato e o escopo.
+  - Documento enviado não é editado.
+  - O Muse não redige nem altera cláusulas sem aprovação dos sócios.
+
+--------------------------------------------------------------------------------
+4.7 CAKTO — INTEGRAÇÃO FINANCEIRA AUTOMÁTICA
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Sincronizar dados comerciais e financeiros pela API e pelos Webhooks oficiais.
+
+DOCUMENTAÇÃO
+  Consultar obrigatoriamente a versão atual em https://docs.cakto.com.br
+  (índice: https://docs.cakto.com.br/llms.txt). Pontos observados em 24/12/2026,
+  a CONFIRMAR na implementação:
+  - a API usa o endereço https://api.cakto.com.br e token Bearer;
+  - as chaves de API têm escopos (por exemplo, leitura e escrita de webhooks);
+  - o webhook recebe apenas eventos dos produtos informados no cadastro;
+  - a aplicação deve responder em até 8 segundos e há retentativas, portanto o
+    mesmo evento pode chegar mais de uma vez;
+  - o guia descreve um "secret" no corpo e, em versão consultada, também
+    assinatura HMAC-SHA256 nos cabeçalhos. Versões indexadas da documentação
+    divergem: verificar a versão vigente e usar a assinatura, se disponível;
+  - o reenvio de evento usa o conteúdo original, que pode estar desatualizado.
+
+ESCOPO DA SINCRONIZAÇÃO
+  Produtos, serviços, ofertas, planos, mensalidades, assinaturas, cobranças,
+  pedidos, pagamentos, reembolsos, chargebacks e demais dados EFETIVAMENTE
+  disponibilizados pela API. O que a API não oferecer deve ser listado no
+  relatório, sem simulação.
+
+CARGA E SINCRONIZAÇÃO
+  - Carga inicial paginada, retomável, respeitando limites de requisição.
+  - Webhooks para atualização imediata; consulta periódica para recuperar
+    eventos perdidos.
+  - Painel com última sincronização, falhas e botão de reprocessar.
+  - Lista de produtos cobertos pelo webhook, com alerta quando houver produto
+    sincronizado fora da cobertura.
+
+PROCESSAMENTO DO WEBHOOK
+  1) Receber por HTTPS e limitar tamanho e taxa.
+  2) Validar a origem conforme a documentação vigente; comparar segredos em
+     tempo constante. Rejeitar o que for inválido.
+  3) Persistir o evento sem registrar o segredo e com dados pessoais protegidos.
+  4) Responder rapidamente e processar em fila.
+  5) Aplicar idempotência com chave baseada no tipo de evento e no
+     identificador oficial da transação, com restrição única no banco.
+  6) Não permitir que evento antigo regrida um estado mais recente (por
+     exemplo, "aprovado" depois de "reembolsado"). Na dúvida, consultar a API.
+
+IDENTIFICAÇÃO DO CLIENTE
+  - Chave prioritária: CPF/CNPJ normalizado, correspondência EXATA.
+  - Uma única correspondência: vincular.
+  - Nenhuma: enviar para a fila "não identificado". Criar cliente novo somente
+    se houver CPF/CNPJ válido e a criação automática for autorizada [DP-13].
+  - Sem CPF/CNPJ, ou com mais de uma correspondência: conciliação manual.
+  - E-mail e telefone podem aparecer como sugestão, nunca como vínculo
+    automático. Vincular por semelhança de nome é PROIBIDO.
+
+CONCILIAÇÃO
+  - Comparar cobranças internas e transações da Cakto por identificador externo,
+    cliente, valor e produto ou oferta.
+  - Registrar separadamente valor bruto, taxas e líquido, quando fornecidos.
+  - Divergências, parciais e duplicidades vão para fila de revisão.
+  - Reembolso e chargeback geram lançamento de estorno e alerta; nunca apagam o
+    pagamento original.
+
+ESTADOS INTERNOS
+  Pagamento: pendente, confirmado, recusado, cancelado, reembolsado,
+  chargeback, em_revisao. O mapeamento com os estados e eventos da Cakto deve
+  ser montado a partir da documentação oficial e apresentado aos sócios.
+  Evento: recebido, processando, processado, ignorado_duplicado, falhou,
+  rejeitado.
+
+LIMITE
+  Criar, alterar ou cancelar produtos, cobranças, assinaturas ou reembolsos na
+  Cakto não faz parte desta etapa sem autorização expressa [DP-14].
+
+--------------------------------------------------------------------------------
+4.8 INFINITY PAY — LANÇAMENTO FINANCEIRO MANUAL
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Registrar recebimentos da Infinity Pay. NÃO desenvolver integração automática.
+
+FORMULÁRIO
+  Cliente (obrigatório), CPF/CNPJ quando disponível, serviço (obrigatório),
+  contrato, orçamento ou cobrança relacionada, valor bruto (obrigatório), taxa e
+  líquido quando conhecidos, data do recebimento (obrigatória), forma de
+  pagamento (obrigatória), número de parcelas, identificador da transação,
+  comprovante, observação e responsável (preenchido pelo usuário autenticado).
+
+REGRAS
+  - Origem fixa e visível: "Manual — Infinity Pay".
+  - Distinguir venda parcelada de dinheiro efetivamente recebido em cada data.
+  - Alertar possível duplicidade (mesmo cliente, valor, data ou transação).
+  - Comprovante: PDF ou imagem, com validação de tipo e tamanho, armazenamento
+    privado. Obrigatoriedade a definir [DP-15].
+  - Se o lançamento libera execução, pode exigir conferência por segunda pessoa
+    [DP-15].
+  - Correção ou estorno preserva o histórico.
+
+ESTADOS
+  registrado, aguardando_conferencia, confirmado, rejeitado, estornado.
+
+--------------------------------------------------------------------------------
+4.9 INVERTEX MONITOR
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Monitorar sites, domínios, certificados SSL e serviços digitais dos clientes.
+
+CADASTRO
+  Cliente, projeto, ativo, URL, tipo de verificação, frequência, tempo limite,
+  códigos HTTP esperados, texto esperado, responsável, janela de manutenção,
+  autorização de monitoramento e situação.
+
+VERIFICAÇÕES
+  - Disponibilidade, resposta HTTP, redirecionamentos e tempo de resposta.
+  - SSL: validade, cadeia, correspondência do domínio e dias para expirar.
+  - Domínio: DNS e data de expiração, quando houver fonte confiável (por
+    exemplo, RDAP); caso contrário, informar manualmente.
+  - URLs críticas (páginas de venda, login, contato).
+  - Endpoints de teste autorizados, sem criar pedidos, cobranças ou dados reais.
+
+FALSOS POSITIVOS
+  - Abrir incidente somente após N falhas consecutivas, confirmadas por nova
+    tentativa e, se possível, por segunda origem.
+  - Declarar recuperação após M sucessos consecutivos.
+  - Frequência, tempo limite, N, M e antecedência dos alertas de SSL e domínio
+    são configuráveis [DP-16].
+  - Falha da própria infraestrutura de monitoramento não abre incidente de
+    cliente; gera alerta interno.
+
+INCIDENTES
+  Início, fim, duração, severidade, evidências, responsável, tarefa, notas e
+  causa. Um incidente aberto por ativo e tipo de falha.
+  Estados: suspeita, aberto, reconhecido, em_tratamento, recuperado, encerrado,
+  falso_positivo.
+  Estados do ativo: ativo, degradado, indisponivel, em_manutencao, pausado,
+  desconhecido.
+
+SEGURANÇA
+  Bloquear endereços internos, de loopback e de metadados de nuvem, inclusive
+  após redirecionamento (proteção contra SSRF). Não fazer testes de invasão nem
+  de carga.
+
+COMUNICAÇÃO
+  Alertas internos por canais disponíveis no sistema. Avisar o cliente somente
+  com regra autorizada ou confirmação humana [DP-17].
+
+--------------------------------------------------------------------------------
+4.10 GOOGLE CONNECT
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Reunir dados de Google Analytics 4, Search Console, Google Business Profile e
+Google Ads para diagnóstico. Somente LEITURA nesta etapa.
+
+CONEXÃO
+  - APIs oficiais, OAuth 2.0, escopos mínimos e consentimento explícito do
+    titular da conta. Nunca pedir nem guardar senha do Google.
+  - Tokens criptografados, somente no servidor, com revogação e desconexão.
+  - O usuário escolhe propriedade, site, perfil ou conta e a vincula ao cliente.
+
+PRÉ-REQUISITOS A VERIFICAR [DP-18]
+  Projeto no Google Cloud, tela de consentimento e verificação do app para os
+  escopos usados; solicitação de acesso às APIs do Business Profile; token de
+  desenvolvedor para a API do Google Ads. Os prazos dependem do Google.
+
+DADOS (quando disponíveis pela API e pela permissão)
+  - GA4: usuários, sessões, páginas, origens, eventos e conversões ou eventos
+    principais.
+  - Search Console: cliques, impressões, CTR, posição, consultas, páginas e
+    situação de sitemaps.
+  - Business Profile: dados do perfil, desempenho e avaliações permitidas.
+  - Google Ads: campanhas, status, custo, impressões, cliques e conversões.
+
+FUNCIONALIDADES
+  - Sincronização agendada e manual, por período, com data da última coleta.
+  - Comparação entre períodos e painel por cliente.
+  - Diagnóstico por regras transparentes e configuráveis, sempre mostrando o
+    dado de origem. Não afirmar causa que os dados não comprovem [DP-19].
+  - "Sem dado", "sem permissão" e "zero" são situações diferentes.
+
+ESTADOS
+  nao_conectado, conectado, sincronizando, parcial, erro,
+  reconexao_necessaria.
+
+PROIBIDO
+  Alterar campanhas, orçamentos, perfis, propriedades, sitemaps ou qualquer
+  configuração externa.
+
+--------------------------------------------------------------------------------
+4.11 AUTOMATION ENGINE
+--------------------------------------------------------------------------------
+
+OBJETIVO
+Central de regras no formato GATILHO → CONDIÇÕES → AÇÕES.
+
+GATILHOS
+  Eventos internos (item 3.3), mudanças de estado, datas e agendamentos, limites
+  de escopo, incidentes e eventos de integrações.
+
+CONDIÇÕES
+  Cliente, tipo, estado, valor, prazo, serviço, severidade, origem; combinações
+  E/OU.
+
+AÇÕES
+  Criar tarefa, atribuir responsável, mudar estado permitido, notificar,
+  registrar histórico, criar evento de agenda, gerar rascunho de orçamento,
+  preparar aprovação ou mensagem.
+
+FUNCIONALIDADES
+  - Criar, testar em simulação (sem efeitos), ativar, pausar e versionar.
+  - Histórico de execuções com entrada, resultado de cada ação e erros.
+  - Reprocessar apenas as ações que falharam.
+  - Botão geral de parada.
+
+PROTEÇÕES
+  - Chave única por regra, versão, evento e ação para evitar duplicidade.
+  - Limite de profundidade da cadeia e detecção de ciclos.
+  - Limite de execuções por período.
+  - Ações externas (enviar ao cliente, convidar, cobrar) exigem autorização
+    prévia da regra por sócio ou confirmação humana.
+  - A automação não ultrapassa as permissões de quem a ativou e não pode
+    aprovar orçamento, confirmar pagamento sem evidência, conceder desconto ou
+    assinar documento.
+
+ESTADOS
+  Regra: rascunho, ativa, pausada, arquivada, com_erro.
+  Execução: na_fila, executando, concluida, parcial, falhou, ignorada,
+  bloqueada.
+
+REGRAS INICIAIS SUGERIDAS (criadas desativadas, para os sócios ativarem)
+  - Nova solicitação → avisar responsável.
+  - Orçamento aprovado → gerar cobrança interna pendente.
+  - Execução liberada → criar tarefa e evento.
+  - Incidente aberto → alerta e tarefa.
+  - Limite de escopo próximo → avisar responsável pelo contrato.
+
+
+================================================================================
+5. INTEGRAÇÕES ENTRE MÓDULOS
+================================================================================
+
+5.1 Solicitação até execução
+  1) Cliente solicita → Change Request criado.
+  2) Scope Guard sugere a classificação; responsável confirma.
+  3a) Incluído ou correção: liberar sem cobrança e seguir ao passo 7.
+  3b) Indefinido: pedir informações ou decisão de sócio.
+  3c) Excedente ou adicional: Scope Calculator monta o orçamento.
+  4) Revisão interna → Client Approval.
+  5) Aprovado: criar cobrança. Se exigir aditivo, enviar para assinatura.
+  6) Pagamento confirmado (Cakto ou Infinity Pay conferido), conforme a política
+     de liberação [DP-20].
+  7) Execução liberada → tarefa → Google Calendar.
+  8) Entrega → aprovação de aceite → consumo registrado → histórico.
+  Desvios: ajuste pedido volta ao passo 4 com nova versão; recusa encerra; falta
+  de pagamento mantém "aguardando_pagamento".
+
+5.2 Contrato até projeto
+  Orçamento aprovado → contrato → assinatura eletrônica → contrato ativo →
+  versão de escopo ativada → projeto e tarefas. A política deve informar se o
+  projeto exige também pagamento de entrada [DP-20].
+
+5.3 Cakto
+  Evento → validação → idempotência → confirmação → identificação por CPF/CNPJ →
+  financeiro → conciliação → liberação, se a regra permitir. Cliente não
+  identificado não libera nada.
+
+5.4 Infinity Pay
+  Lançamento manual → comprovante → conferência → financeiro (origem manual) →
+  liberação.
+
+5.5 Monitor
+  Falha confirmada → incidente → alerta → tarefa → tratamento → recuperação →
+  encerramento. O Scope Guard informa se a correção está coberta; se não estiver,
+  abre-se uma solicitação. A indisponibilidade não gera cobrança automática.
+
+5.6 Google Connect
+  Autorização → coleta → métricas → diagnóstico → recomendação interna →
+  solicitação ou proposta, somente com decisão humana.
+
+5.7 Automation Engine
+  Escuta os eventos e executa as regras sem contornar validações dos módulos.
+
+5.8 Rastreabilidade
+  A partir de qualquer registro deve ser possível navegar até cliente, contrato,
+  projeto, solicitação, orçamento, aprovação, pagamento, tarefa e incidente
+  relacionados.
+
+
+================================================================================
+6. MODELO DE DADOS (REFERÊNCIA CONCEITUAL)
+================================================================================
+
+Reutilizar entidades existentes. Todas as entidades novas têm: id, criado_em,
+criado_por, atualizado_em e, quando aplicável, versão e estado.
+
+EXISTENTES A ESTENDER
+  usuarios, clientes (cpf_cnpj normalizado, único quando preenchido), contratos,
+  projetos, tarefas, lancamentos_financeiros.
+  Antes de criar a restrição de unicidade, listar duplicados existentes para
+  revisão manual; não mesclar automaticamente.
+
+ESCOPO E SOLICITAÇÕES
+  solicitacoes (cliente, contrato, projeto, tipo, prioridade, estado)
+  solicitacao_itens (solicitacao, descrição, classificação, estado)
+  anexos, comentarios (visibilidade interna ou externa)
+  escopo_versoes (contrato, vigência, origem)
+  escopo_itens (versão, serviço, limite, unidade, periodicidade, exclusões)
+  escopo_consumos (item, quantidade, referência, estorno)
+  decisoes_escopo (item da solicitação, classificação, motivo, autor)
+
+COMERCIAL
+  servicos, servico_precos (com vigência), regras_preco (versionadas)
+  orcamentos, orcamento_versoes, orcamento_itens (cópia dos preços)
+  aprovacoes, aprovacao_links (hash do token, expiração),
+  aprovacao_evidencias
+  documentos_assinatura, signatarios, eventos_assinatura
+
+FINANCEIRO
+  cobrancas (cliente, orçamento, valor, vencimento, estado)
+  pagamentos (cobrança, origem: cakto ou infinity_manual, id externo, bruto,
+  taxa, líquido, parcelas, estado)
+  comprovantes, estornos, conciliacoes
+  objetos_externos (provedor, tipo, id externo, entidade interna; único)
+
+INTEGRAÇÕES
+  conexoes (provedor, titular, escopos, estado)
+  credenciais (referência a cofre ou valor criptografado)
+  webhook_eventos (provedor, chave de idempotência única, estado, tentativas)
+  sincronizacoes (cursor, início, fim, resultado)
+  calendario_vinculos (tarefa, id do evento, estado)
+  google_recursos (cliente, produto, identificador)
+  google_metricas (recurso, métrica, dimensões, data, valor, coletado_em)
+
+MONITORAMENTO E AUTOMAÇÃO
+  ativos_monitorados, verificacoes (com retenção e agregação), incidentes,
+  incidente_eventos
+  automacoes, automacao_versoes, execucoes, execucao_acoes
+  auditoria, notificacoes, configuracoes
+
+RELACIONAMENTOS PRINCIPAIS
+  cliente 1:N contratos; contrato 1:N projetos e versões de escopo;
+  solicitação 1:N itens; orçamento 1:N versões; versão 1:N aprovações;
+  cobrança 1:N pagamentos; ativo 1:N verificações e incidentes.
+
+ÍNDICES
+  cliente, estado, datas, id externo por provedor e chave de idempotência.
+
+
+================================================================================
+7. INTERFACE E EXPERIÊNCIA
+================================================================================
+
+7.1 Identidade: usar cores, tipografia, componentes, ícones e linguagem já
+    existentes no InVertex OS.
+7.2 Navegação sugerida (adaptar ao menu atual): Solicitações, Escopo,
+    Aprovações, Orçamentos, Agenda, Contratos, Financeiro, Monitor, Google,
+    Automações, Configurações.
+7.3 Ficha do cliente com abas e linha do tempo unificada.
+7.4 Listas com busca, filtros, ordenação, paginação e exportação conforme a
+    permissão.
+7.5 Painel inicial com pendências: solicitações em análise, aprovações
+    vencendo, pagamentos não identificados, incidentes, falhas de integração e
+    limites de escopo.
+7.6 Todos os formulários com validação clara, prevenção de duplo envio e
+    preservação dos dados em caso de erro.
+7.7 Estados de tela obrigatórios: carregando, vazio, erro, sem permissão, não
+    configurado e sucesso.
+7.8 Responsividade: funcionar em celular, tablet e computador. As telas de
+    aprovação devem ser pensadas primeiro para celular.
+7.9 Acessibilidade: contraste, navegação por teclado, rótulos e não depender
+    apenas de cor para indicar estado.
+7.10 Ações sensíveis pedem confirmação mostrando o efeito.
+
+
+================================================================================
+8. SEGURANÇA, PERMISSÕES, LGPD, AUDITORIA E ERROS
+================================================================================
+
+8.1 Perfis sugeridos (mapear aos existentes e confirmar [DP-21])
+  SÓCIO: acesso total; preços, custos, margens, descontos, credenciais,
+  exceções, automações externas.
+  GESTOR DE PROJETOS: solicitações, escopo, aprovações, tarefas, monitor;
+  orçamentos sem ver custos, salvo permissão.
+  COMERCIAL: orçamentos e envios, dentro do limite de desconto.
+  FINANCEIRO: cobranças, pagamentos, conciliação e estornos.
+  TÉCNICO: tarefas, monitor e incidentes; sem financeiro.
+  CLIENTE: somente os próprios itens, pelos links ou área autorizada.
+
+8.2 Regras de acesso
+  - Permissão verificada no servidor em toda ação, não apenas escondendo botões.
+  - Negar por padrão.
+  - Isolamento entre clientes testado.
+
+8.3 Proteções
+  - Segredos fora do código e do repositório; em cofre ou variáveis protegidas.
+  - HTTPS, criptografia de tokens em repouso, rotação de credenciais.
+  - Proteção contra injeção, XSS, CSRF, SSRF e abuso de requisições.
+  - Uploads privados, com validação de tipo e tamanho, e acesso por link
+    temporário.
+  - Recomendar autenticação em dois fatores para sócios e financeiro.
+  - Backups com teste de restauração.
+
+8.4 LGPD (Lei 13.709/2018)
+  - Coletar apenas o necessário e registrar finalidade e base legal [DP-22].
+  - Definir prazos de retenção e descarte por tipo de dado [DP-22].
+  - Permitir atender solicitações do titular (acesso, correção, exportação,
+    eliminação quando aplicável), respeitando obrigações legais de guarda.
+  - Mascarar CPF/CNPJ quando a exibição completa não for necessária.
+  - Não registrar segredos, tokens ou dados sensíveis em logs.
+  - Informar ao cliente, nas telas de aprovação, o tratamento das evidências.
+  - Ter procedimento para incidente de segurança.
+
+8.5 Auditoria e histórico
+  Registrar quem, quando, o quê, valor anterior e novo, origem e correlação.
+  Auditar obrigatoriamente: preços, descontos, classificações, aprovações,
+  pagamentos, estornos, permissões, conexões, automações e exceções. A auditoria
+  não pode ser editada por usuários.
+
+8.6 Tratamento de erros
+  - Mensagem clara ao usuário, sem detalhes internos; log técnico completo.
+  - Erros temporários: nova tentativa com espera progressiva.
+  - Erros definitivos (credencial inválida, permissão): parar e avisar.
+  - Limite de requisições: respeitar o provedor.
+  - Falha externa não pode corromper dados nem travar o restante do sistema.
+  - Operações com várias etapas devem ser transacionais ou retomáveis.
+  - Painel de saúde das integrações e fila de falhas.
+
+
+================================================================================
+9. IMPLEMENTAÇÃO EM FASES
+================================================================================
+
+Cada fase termina com testes, demonstração com dados de teste, documentação e
+aprovação dos sócios antes da seguinte.
+
+FASE 0 — Análise: relatório do item 1.1, backup, ambiente de teste, testes de
+regressão do que já existe e coleta das decisões do Anexo A.
+FASE 1 — Fundações: permissões, auditoria, eventos, filas, anexos,
+configurações e chaves de funcionalidade.
+FASE 2 — Change Request e Scope Guard.
+FASE 3 — Scope Calculator e Client Approval.
+FASE 4 — Financeiro: cobranças, Infinity Pay manual e Cakto.
+FASE 5 — Assinatura eletrônica e Google Calendar.
+FASE 6 — InVertex Monitor.
+FASE 7 — Google Connect.
+FASE 8 — Automation Engine completa (a base de eventos vem da Fase 1).
+FASE 9 — Testes de ponta a ponta, segurança, desempenho, migração final,
+treinamento e ativação gradual.
+
+Pedidos de acesso ao Google e escolha do fornecedor de assinatura devem começar
+na Fase 0, para não atrasar as fases dependentes.
+
+
+================================================================================
+10. TESTES DE ACEITAÇÃO E CRITÉRIOS DE CONCLUSÃO
+================================================================================
+
+GERAIS
+  T01 Funcionalidades anteriores continuam funcionando.
+  T02 Usuário sem permissão é bloqueado também por chamada direta à API.
+  T03 Cliente não acessa dados de outro alterando link ou identificador.
+
+CHANGE REQUEST E SCOPE GUARD
+  T04 Solicitação percorre os estados e mantém linha do tempo.
+  T05 Falha da entrega não gera cobrança automática.
+  T06 Pedido acima do limite é classificado como excedente, com saldo correto.
+  T07 Classificação indefinida bloqueia cobrança e execução.
+
+CLIENT APPROVAL
+  T08 Link expirado, revogado ou substituído não aceita resposta.
+  T09 Abrir o link não aprova; clique duplo gera uma única resposta.
+  T10 Comprovante mostra versão, data, resposta e evidências.
+
+SCOPE CALCULATOR
+  T11 Valores conferem com casos de teste aprovados pelos sócios.
+  T12 PDF, link, resposta de rede e metadados não contêm custo nem margem.
+  T13 Mudar o catálogo não altera orçamento emitido.
+  T14 Serviço sem preço não é orçado.
+
+CALENDAR E ASSINATURA
+  T15 Sincronizar duas vezes não duplica evento.
+  T16 Token revogado exibe pedido de reconexão.
+  T17 Contrato só é ativado com todas as assinaturas; webhook inválido é
+      rejeitado.
+
+CAKTO
+  T18 Webhook com secret ou assinatura inválida é rejeitado.
+  T19 O mesmo evento enviado várias vezes gera um único pagamento.
+  T20 CPF/CNPJ exato vincula; nome parecido não vincula.
+  T21 Reembolso gera estorno; evento antigo não desfaz o reembolso.
+  T22 Falha é registrada, reprocessável e recuperada pela conciliação.
+
+INFINITY PAY
+  T23 Lançamento exibe origem manual, responsável e comprovante.
+  T24 Possível duplicidade é alertada; estorno preserva histórico.
+
+MONITOR
+  T25 Uma falha isolada não abre incidente.
+  T26 Falhas consecutivas abrem um único incidente, alerta e tarefa.
+  T27 Recuperação é detectada; SSL próximo do vencimento alerta.
+  T28 Endereço interno é bloqueado.
+
+GOOGLE CONNECT
+  T29 Só dados autorizados são importados; nenhuma escrita externa ocorre.
+  T30 Desconectar revoga o acesso e interrompe coletas.
+
+AUTOMATION ENGINE
+  T31 Simulação não produz efeitos.
+  T32 Evento repetido não repete ação; ciclo é interrompido.
+  T33 Ação externa sem autorização é bloqueada.
+
+PONTA A PONTA
+  T34 Fluxo 5.1 completo, com pagamento Cakto e com Infinity Pay.
+  T35 Fluxo de contrato, assinatura, escopo e projeto.
+
+CRITÉRIOS DE CONCLUSÃO
+  - Requisitos obrigatórios implementados e testes aprovados com evidências.
+  - Nenhuma falha crítica ou alta aberta.
+  - Sem dados fictícios, telas sem função ou segredos no código.
+  - Migrações e restauração testadas.
+  - Documentação e treinamento entregues.
+  - Pendências externas listadas, com o módulo marcado como "não concluído" ou
+    "aguardando dependência". Nunca declarar pronto o que não foi testado.
+
+
+================================================================================
+11. RESTRIÇÕES E AÇÕES PROIBIDAS
+================================================================================
+
+  - Reconstruir o sistema do zero.
+  - Remover ou alterar funcionalidades existentes sem aprovação.
+  - Apagar ou sobrescrever dados de produção.
+  - Inventar preços, serviços, prazos, políticas, cláusulas, endpoints ou
+    eventos.
+  - Entregar integrações simuladas como reais.
+  - Criar integração automática com a Infinity Pay nesta etapa.
+  - Vincular pagamentos por nome ou criar clientes duplicados.
+  - Cobrar automaticamente correção de falha da entrega.
+  - Expor custos ou margens ao cliente.
+  - Alterar configurações externas do Google.
+  - Executar cobranças, reembolsos, envios ou convites sem autorização.
+  - Usar dados reais em testes sem autorização.
+  - Fazer coleta por raspagem de tela para contornar limites de API.
+  - Publicar em produção sem aprovação dos sócios.
+
+
+================================================================================
+12. ENTREGA ESPERADA DO MUSE
+================================================================================
+
+  1) Relatório de análise e plano de implementação.
+  2) Código integrado ao InVertex OS, por fases.
+  3) Migrações de banco, com plano de reversão.
+  4) Testes automatizados e relatório dos testes de aceitação.
+  5) Documentação técnica: arquitetura, dados, eventos, integrações, variáveis de
+     ambiente (nomes, sem valores) e operação.
+  6) Manual de uso por perfil.
+  7) Lista de dependências, limitações das APIs e itens não implementados.
+  8) Instruções de implantação, ativação, monitoramento e reversão.
+
+FORMATO DO RELATÓRIO DE CADA FASE
+  Feito; testado (com evidência); não feito e motivo; decisões necessárias;
+  riscos.
+
+
+================================================================================
+ANEXO A — DEPENDÊNCIAS E DECISÕES PENDENTES
+================================================================================
+
+Enquanto não houver resposta, vale o comportamento indicado.
+
+DP-01 Área ou formulário do cliente. Até decidir: cadastro só pela equipe.
+DP-02 Quem autoriza execução emergencial. Até decidir: não permitida.
+DP-03 Percentuais de alerta de consumo. Até decidir: sem alerta automático.
+DP-04 Garantia e cobertura por contrato. Até informar: análise manual.
+DP-05 Validade dos links e quando exigir código. Até decidir: envio bloqueado.
+DP-06 Textos de aceite e privacidade. Até aprovar: envio bloqueado.
+DP-07 Catálogo, preços e custos. Até preencher: sem cálculo para o item.
+DP-08 Regras comerciais. Regra não configurada não é aplicada; se for necessária
+      ao item, o orçamento não é emitido.
+DP-09 Ordem de cálculo e casos de teste. Até aprovar: orçamento não é emitido.
+DP-10 Direção da sincronização da agenda. Até decidir: somente envio.
+DP-11 Fornecedor de assinatura e credenciais. Até definir: módulo desativado.
+DP-12 Tipo de assinatura e modelos de contrato. Até definir: sem envio.
+DP-13 Criação automática de cliente pela Cakto. Até decidir: desativada.
+DP-14 Operações de escrita na Cakto. Até decidir: desativadas. Exige também
+      credenciais e definição dos produtos cobertos pelo webhook.
+DP-15 Comprovante obrigatório e dupla conferência na Infinity Pay. Até decidir:
+      comprovante e conferência obrigatórios para liberar execução.
+DP-16 Parâmetros do monitoramento e ativos autorizados. Até definir: verificação
+      não ativada.
+DP-17 Avisos ao cliente sobre incidentes. Até decidir: somente internos.
+DP-18 Projeto Google Cloud, credenciais, verificação e acessos. Até obter: a
+      integração correspondente fica desativada.
+DP-19 Regras de diagnóstico. Até definir: mostrar apenas métricas e comparações.
+DP-20 Política de liberação (integral, entrada ou faturado; por tipo de
+      serviço). Até decidir: liberação manual por sócio, com motivo.
+DP-21 Matriz final de permissões. Até aprovar: funções sensíveis só para sócios.
+DP-22 Bases legais e retenção. Definir antes da produção; sem descarte
+      automático até lá.
+
+
+================================================================================
+ANEXO B — REFERÊNCIAS EXTERNAS (SEMPRE CONSULTAR A VERSÃO ATUAL)
+================================================================================
+
+  Cakto: https://docs.cakto.com.br
+  Cakto, guia de webhooks: https://docs.cakto.com.br/conceitos/webhooks
+  Google Calendar, Analytics Data, Search Console, Business Profile e Google Ads:
+  documentação oficial em developers.google.com
+  Assinatura eletrônica: documentação do fornecedor escolhido [DP-11]
+
+================================================================================
+FIM DO DOCUMENTO
+================================================================================

@@ -74,7 +74,13 @@ export interface RadarClassification {
 export const RADAR_CRITERION =
   "Soma dos pontos das regras habilitadas sobre dados observáveis do lead, limitada a 0–100. Faixa alta a partir de 60, média a partir de 35. Confiança pela completude: contato + atividade + fonte registrados.";
 
-/** Fonte única do rótulo de confiança/faixa (lista e detalhe iguais). */
+/** Rótulo da faixa de prioridade (score), distinto da confiança. */
+export function radarBandLabel(band: RadarBand): string {
+  return band === "alta" ? "Prioridade alta"
+    : band === "media" ? "Prioridade média" : "Prioridade baixa";
+}
+
+/** Fonte única do rótulo de confiança (lista e detalhe iguais). */
 export function radarConfidenceLabel(
   confidence: RadarConfidence | RadarBand,
 ): string {
@@ -177,7 +183,7 @@ export function classifyLead(
     score,
     rawScore,
     band,
-    bandLabel: radarConfidenceLabel(band),
+    bandLabel: radarBandLabel(band),
     reasons,
     confidence,
     confidenceLabel: radarConfidenceLabel(confidence),

@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import {
-  activityActionLabel, activityEntityLabel, type ActivityItem,
+  activityActionLabel, activityEntityLabel, formatActivityDetail,
+  type ActivityItem,
 } from "@/lib/domain/activities";
 import { MODULE_LABELS, type PermissionModule } from "@/lib/domain/permissions";
 import {
@@ -121,7 +122,7 @@ export function ActivitiesModule() {
                   </small>
                   {Object.keys(item.detail).length > 0 && (
                     <small className="activity-detail">
-                      {JSON.stringify(item.detail)}
+                      {formatActivityDetail(item.detail)}
                     </small>
                   )}
                 </div>
