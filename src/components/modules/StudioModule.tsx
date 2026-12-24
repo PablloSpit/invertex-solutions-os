@@ -87,12 +87,7 @@ export function StudioModule() {
       <header className="page-head">
         <p className="eyebrow">Clientes, projetos, referências e domínios</p>
         <h1>Studio</h1>
-        <p className="lead">
-          Clientes vindos de lead interessado, contrato e pagamento já chegam com
-          nome, contato, nicho, cidade e status preenchidos. “Criar site” abre a
-          página inteira do projeto; a única geração daqui é “Gerar texto Markdown”
-          versionado.
-        </p>
+        <p className="lead">Clientes e projetos. Geração: Gerar texto Markdown.</p>
         <span className="phase-badge">Não existe botão de gerar projeto/site automaticamente</span>
       </header>
 

@@ -248,7 +248,7 @@ export function UsersModule() {
       <header className="page-head">
         <p className="eyebrow">Convites e papéis · cadastro somente por convite</p>
         <h1>Usuários</h1>
-        <p className="lead">Pablo e Matheus são ADM Master. Conta desconhecida não ganha acesso sozinha: cadastro somente por convite.</p>
+        <p className="lead">Acesso só por convite.</p>
       </header>
       <LocalModeBanner />
       {error && <p className="alert alert-error" role="alert">{error}</p>}

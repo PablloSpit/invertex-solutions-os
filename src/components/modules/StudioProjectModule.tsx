@@ -185,11 +185,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
       <header className="page-head">
         <p className="eyebrow">Criação do site · página do projeto</p>
         <h1>{data.project.name}</h1>
-        <p className="lead">
-          Informações de criação preenchidas do lead, cliente, contrato e pagamento.
-          Edite o briefing, escolha referências do nicho e gere somente o texto
-          Markdown versionado.
-        </p>
+        <p className="lead">Briefing do projeto e texto Markdown.</p>
         <span className="phase-badge">
           {PROJECT_STATUS_LABELS[data.project.status] ?? data.project.status}
         </span>{" "}
