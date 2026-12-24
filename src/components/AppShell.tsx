@@ -68,6 +68,46 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.6 15.4c1.9.7 3 2.3 3.4 4.6" />
     </>
   ),
+  clientes: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+      <circle cx="9" cy="11" r="2.4" />
+      <path d="M5.8 17c.5-1.8 1.7-2.7 3.2-2.7s2.7.9 3.2 2.7M15.5 9.5h3M15.5 13h3" />
+    </>
+  ),
+  propostas: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19M9 12h6M9 15.5h4" />
+      <path d="m15.5 18 1.2 1.2L19 17" />
+    </>
+  ),
+  onboarding: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+    </>
+  ),
+  tarefas: (
+    <>
+      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M7.5 14.5h4M7.5 17.5h7" />
+    </>
+  ),
+  aprovacoes: (
+    <>
+      <path d="M12 3.5 5 6v5.5c0 4.4 2.9 7.4 7 9 4.1-1.6 7-4.6 7-9V6z" />
+      <path d="m9 11.8 2.2 2.2 4-4.4" />
+    </>
+  ),
+  atendimento: (
+    <>
+      <path d="M4 13a8 8 0 0 1 16 0" />
+      <rect x="3" y="13" width="4" height="6" rx="1.8" />
+      <rect x="17" y="13" width="4" height="6" rx="1.8" />
+      <path d="M19 19a3 3 0 0 1-3 2h-2" />
+    </>
+  ),
   contratos: (
     <>
       <path d="M6 3.5h8L19 8v12.5H6z" />

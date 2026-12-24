@@ -48,6 +48,10 @@ export interface ContractRow {
   domain_additional_amount: number | null;
   items: ContractItem[] | null;
   city: string | null; deadline: string | null; markdown: string | null;
+  proposal_id?: string | null; template_version?: number | null;
+  starts_on?: string | null; ends_on?: string | null;
+  renewal_alert_days?: number | null;
+  signature_provider_status?: string | null;
   status: string; created_by: string | null; sold_by: string | null;
   created_at: string; updated_at: string;
 }
@@ -184,7 +188,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     listClients: () => list<ClientRow>("clients",
       "id,lead_id,company_name,email,phone,city,state,status,created_at"),
     listContracts: () => list<ContractRow>("contracts",
-      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at"),
+      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status"),
     listProjects: () => list<ProjectRow>("projects",
       "id,client_id,lead_id,contract_id,name,product,niche,status,reference_repo,reference_license,production_url,preview_url,created_by_person,sold_by,served_by,delivered_at,created_at,updated_at"),
     listPayments: () => list<PaymentRow>("payments",

@@ -79,10 +79,13 @@ test("menu por áreas: Dashboard 1º, Buscar 2º, sem item para página vazia", 
     NAV_ITEMS.find((item) => item.href === "/comercio-fideliza")?.badge, "Teste");
 });
 
-test("migration 033 semeia a mesma matriz do domínio e protege os logs", () => {
+test("migrations 033+034 semeiam a mesma matriz do domínio e protegem os logs", () => {
   const sql = readFileSync(
     new URL("../supabase/migrations/202612240033_fundacao_permissoes_notificacoes.sql",
-      import.meta.url), "utf8");
+      import.meta.url), "utf8")
+    + readFileSync(
+      new URL("../supabase/migrations/202612240034_fluxo_operacional.sql",
+        import.meta.url), "utf8");
   const allowed = defaultPermissionRows()
     .filter((row) => row.role !== "admin_master" && row.allowed);
   for (const row of allowed) {
@@ -94,12 +97,13 @@ test("migration 033 semeia a mesma matriz do domínio e protege os logs", () => 
   // allowed) com tuplas de 3 valores e o Postgres recusou a migration
   // inteira. Cada tupla do seed tem exatamente um valor por coluna
   // alvo, com allowed=true explícito (default false negaria tudo).
-  const insert = sql.match(
-    /insert into public\.role_permissions \(([^)]+)\) values([\s\S]*?)on conflict/);
-  assert.ok(insert, "seed de role_permissions não encontrado");
-  const targetColumns = insert[1].split(",").map((c) => c.trim());
+  const inserts = [...sql.matchAll(
+    /insert into public\.role_permissions \(([^)]+)\) values([\s\S]*?)on conflict/g)];
+  assert.ok(inserts.length >= 2, "seeds de role_permissions não encontrados");
+  const targetColumns = inserts[0][1].split(",").map((c) => c.trim());
   assert.deepEqual(targetColumns, ["role", "module", "action", "allowed"]);
-  const tuples = [...insert[2].matchAll(/\(([^()]*)\)/g)]
+  const tuples = inserts.flatMap((insert) =>
+    [...insert[2].matchAll(/\(([^()]*)\)/g)])
     .map((match) => match[1].split(",").map((v) => v.trim()));
   assert.equal(tuples.length, allowed.length,
     "seed e matriz do domínio divergem em quantidade");

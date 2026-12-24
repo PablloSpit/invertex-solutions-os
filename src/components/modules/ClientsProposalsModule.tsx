@@ -1,0 +1,821 @@
+"use client";
+import { useMemo, useState } from "react";
+import {
+  createModulesData, type ContractRow, type PaymentRow, type ProjectRow,
+} from "@/lib/data/modules";
+import {
+  createOperationsData, type ClientContactRow, type DeliverableRow,
+  type LeadOptionRow, type OnboardingItemRow, type OnboardingRow,
+  type OpsClientRow, type OpportunityRow, type ProposalItemRow,
+  type ProposalRow, type TaskRow, type TicketRow,
+} from "@/lib/data/operations";
+import {
+  amountToCents, canTransitionProposal, centsToAmount, clientHealth,
+  findClientDuplicates, mergeTimeline, proposalEffectiveStatus,
+  proposalTotals, validateProposal, PROPOSAL_STATUS_LABELS,
+  PROPOSAL_TRANSITIONS, type ProposalStatus, type TimelineEvent,
+} from "@/lib/domain/operations";
+import { Accordion, brl, ModuleState, useModuleLoad } from "./shared";
+
+const dateBr = (iso: string | null) => {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+const todayIso = () => new Date().toISOString();
+
+function useFeedback() {
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return { error, setError, message, setMessage, busy, setBusy };
+}
+
+interface ClientsData {
+  clients: OpsClientRow[]; contacts: ClientContactRow[];
+  leads: LeadOptionRow[]; contracts: ContractRow[]; projects: ProjectRow[];
+  payments: PaymentRow[]; proposals: ProposalRow[]; tickets: TicketRow[];
+  tasks: TaskRow[]; onboardings: OnboardingRow[];
+  onboardingItems: OnboardingItemRow[]; opportunities: OpportunityRow[];
+  deliverables: DeliverableRow[];
+}
+
+export function ClientsModule() {
+  const db = useMemo(() => createModulesData(), []);
+  const ops = useMemo(() => createOperationsData(), []);
+  const fb = useFeedback();
+  const state = useModuleLoad<ClientsData>(async () => {
+    const [clients, contacts, leads, contracts, projects, payments,
+      proposals, tickets, tasks, onboardings, onboardingItems,
+      opportunities, deliverables] = await Promise.all([
+      ops.listOpsClients(), ops.listClientContacts(), ops.listLeadOptions(),
+      db.listContracts(), db.listProjects(), db.listPayments(),
+      ops.listProposals(), ops.listTickets(), ops.listTasks(),
+      ops.listOnboardings(), ops.listOnboardingItems(),
+      ops.listOpportunities(), ops.listDeliverables(),
+    ]);
+    return {
+      data: {
+        clients: clients.data, contacts: contacts.data, leads: leads.data,
+        contracts: contracts.data, projects: projects.data,
+        payments: payments.data, proposals: proposals.data,
+        tickets: tickets.data, tasks: tasks.data,
+        onboardings: onboardings.data,
+        onboardingItems: onboardingItems.data,
+        opportunities: opportunities.data, deliverables: deliverables.data,
+      },
+      configured: clients.configured,
+      error: clients.error ?? contacts.error,
+    };
+  }, {
+    clients: [], contacts: [], leads: [], contracts: [], projects: [],
+    payments: [], proposals: [], tickets: [], tasks: [], onboardings: [],
+    onboardingItems: [], opportunities: [], deliverables: [],
+  });
+
+  const [search, setSearch] = useState("");
+  const [healthFilter, setHealthFilter] = useState("todas");
+  const [selectedId, setSelectedId] = useState("");
+  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+  const [leadId, setLeadId] = useState("");
+  const [form, setForm] = useState({
+    companyName: "", document: "", contactName: "", email: "", phone: "",
+    city: "", state: "",
+  });
+  const [contactForm, setContactForm] = useState({
+    name: "", role: "", email: "", phone: "",
+  });
+
+  const data = state.data;
+  const healthOf = (client: OpsClientRow) => {
+    const now = todayIso();
+    const clientOnboardingIds = data.onboardings
+      .filter((o) => o.client_id === client.id).map((o) => o.id);
+    const renewals = data.contracts
+      .filter((c) => c.client_id === client.id && c.status !== "cancelado")
+      .map((c) => (c as ContractRow & { ends_on?: string | null }).ends_on)
+      .filter(Boolean).sort();
+    return clientHealth({
+      overduePayments: data.payments.filter((p) =>
+        p.client_id === client.id
+        && (p.status === "atrasado"
+          || (p.status === "previsto" && p.due_date
+            && p.due_date < now.slice(0, 10)))).length,
+      openCriticalTickets: data.tickets.filter((t) =>
+        t.client_id === client.id && t.priority === "critica"
+        && !["resolvido", "fechado", "cancelado"].includes(t.status)).length,
+      openTickets: data.tickets.filter((t) =>
+        t.client_id === client.id
+        && !["resolvido", "fechado", "cancelado"].includes(t.status)).length,
+      lastContactAt: client.last_contact_at
+        ?? data.leads.find((l) => l.id === client.lead_id)?.last_contact_at
+        ?? null,
+      nextRenewalAt: renewals[0] ?? null,
+      pendingOnboardingItems: data.onboardingItems.filter((i) =>
+        clientOnboardingIds.includes(i.onboarding_id) && i.required
+        && !["concluido", "nao_aplicavel"].includes(i.status)).length,
+      overdueTasks: data.tasks.filter((t) =>
+        t.client_id === client.id
+        && !["concluida", "cancelada"].includes(t.status)
+        && t.due_at && t.due_at < now).length,
+      todayIso: now,
+    });
+  };
+
+  const visible = data.clients.filter((client) => {
+    const haystack = `${client.company_name} ${client.email ?? ""} `
+      + `${client.phone ?? ""} ${client.city ?? ""}`.toLowerCase();
+    if (search && !haystack.includes(search.toLowerCase())) return false;
+    if (healthFilter !== "todas"
+      && healthOf(client).level !== healthFilter) return false;
+    return true;
+  });
+  const selected = data.clients.find((c) => c.id === selectedId);
+  const lead = data.leads.find((l) => l.id === leadId);
+  const leadDuplicates = lead
+    ? findClientDuplicates({
+      companyName: lead.company_name, email: lead.email, phone: lead.phone,
+      city: lead.city,
+    }, data.clients.map((c) => ({
+      id: c.id, companyName: c.company_name, document: c.document,
+      email: c.email, phone: c.phone, city: c.city,
+    })).filter((c) => c.id !== selectedId))
+    : [];
+  const formDuplicates = form.companyName
+    ? findClientDuplicates(form, data.clients.map((c) => ({
+      id: c.id, companyName: c.company_name, document: c.document,
+      email: c.email, phone: c.phone, city: c.city,
+    })))
+    : [];
+
+  async function openClient(client: OpsClientRow) {
+    setSelectedId(client.id);
+    const result = await ops.clientTimeline(client.id, client.lead_id);
+    setTimeline(mergeTimeline(result.data));
+  }
+
+  async function convert(clientId?: string, confirmDuplicate = false) {
+    if (!lead) return;
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
+    const result = await ops.convertLead(lead.id, clientId ?? null,
+      confirmDuplicate);
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage(`Cliente pronto: ${result.data?.company_name ?? lead.company_name}.`);
+      state.reload();
+    }
+  }
+
+  async function createClient() {
+    if (!form.companyName.trim()) {
+      fb.setError("Informe o nome da empresa."); return;
+    }
+    if (formDuplicates.length > 0 && !window.confirm(
+      `Possível duplicidade: ${formDuplicates.map((d) =>
+        `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}. `
+      + "Criar mesmo assim?")) return;
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
+    const result = await ops.createClient(form);
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage("Cliente cadastrado na carteira única.");
+      setForm({
+        companyName: "", document: "", contactName: "", email: "",
+        phone: "", city: "", state: "",
+      });
+      state.reload();
+    }
+  }
+
+  async function addContact() {
+    if (!selected || !contactForm.name.trim()) return;
+    fb.setBusy(true);
+    const result = await ops.createContact({
+      clientId: selected.id, ...contactForm,
+    });
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage("Contato adicionado à ficha.");
+      setContactForm({ name: "", role: "", email: "", phone: "" });
+      state.reload();
+    }
+  }
+
+  const related = selected ? {
+    contacts: data.contacts.filter((c) => c.client_id === selected.id),
+    proposals: data.proposals.filter((p) => p.client_id === selected.id),
+    contracts: data.contracts.filter((c) => c.client_id === selected.id),
+    projects: data.projects.filter((p) => p.client_id === selected.id),
+    tickets: data.tickets.filter((t) => t.client_id === selected.id),
+    payments: data.payments.filter((p) => p.client_id === selected.id),
+    opportunities: data.opportunities.filter((o) => o.client_id === selected.id),
+    deliverables: data.deliverables.filter((d) => d.client_id === selected.id),
+    lead: data.leads.find((l) => l.id === selected.lead_id),
+  } : null;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <p className="eyebrow">Carteira única, sem cadastro duplicado</p>
+        <h1>Clientes</h1>
+        <p className="lead">Um cliente, uma ficha, todo o histórico.</p>
+      </header>
+      <ModuleState {...state} />
+      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <section className="card">
+            <div className="form-grid">
+              <label className="field">Buscar cliente
+                <input value={search} onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Empresa, e-mail, telefone ou cidade" /></label>
+              <label className="field">Saúde
+                <select value={healthFilter}
+                  onChange={(e) => setHealthFilter(e.target.value)}>
+                  <option value="todas">Todas</option>
+                  <option value="boa">Boa</option>
+                  <option value="atencao">Atenção</option>
+                  <option value="risco">Em risco</option>
+                </select></label>
+            </div>
+            <h2>Carteira ({visible.length})</h2>
+            {visible.length === 0 ? (
+              <p className="note">Nenhum cliente encontrado. Converta um lead ou cadastre abaixo.</p>
+            ) : (
+              <ul className="rows">
+                {visible.map((client) => {
+                  const health = healthOf(client);
+                  return (
+                    <li key={client.id} className="row">
+                      <span>
+                        <strong>{client.company_name}</strong>
+                        <small>
+                          {" · "}{client.city ?? "cidade não informada"}
+                          {client.phone ? ` · ${client.phone}` : ""}
+                          {" · saúde: "}{health.label}
+                          {" ("}{health.reasons.join("; ")}{")"}
+                        </small>
+                      </span>
+                      <span className="actions">
+                        <span className={`badge ${health.level === "risco"
+                          ? "badge-danger" : health.level === "atencao"
+                            ? "badge-warn" : "badge-ok"}`}>{health.label}</span>
+                        <button type="button" className="btn btn-ghost"
+                          onClick={() => void openClient(client)}>
+                          Ficha
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {selected && related && (
+            <Accordion title={`Ficha — ${selected.company_name}`} defaultOpen>
+              <p className="note">
+                {selected.legal_name ?? selected.company_name}
+                {selected.document ? ` · ${selected.document}` : ""}
+                {selected.email ? ` · ${selected.email}` : ""}
+                {selected.phone ? ` · ${selected.phone}` : ""}
+                {related.lead
+                  ? ` · lead de origem: ${related.lead.company_name} (${related.lead.status})`
+                  : " · sem lead de origem"}
+              </p>
+              <p className="note">
+                Saúde: <strong>{healthOf(selected).label}</strong> —{" "}
+                {healthOf(selected).reasons.join("; ")}.
+              </p>
+              <h3>Contatos ({related.contacts.length})</h3>
+              <ul className="rows">
+                {related.contacts.map((contact) => (
+                  <li key={contact.id} className="row">
+                    <span><strong>{contact.name}</strong>
+                      <small>{contact.role ? ` · ${contact.role}` : ""}
+                        {contact.email ? ` · ${contact.email}` : ""}
+                        {contact.phone ? ` · ${contact.phone}` : ""}</small>
+                    </span>
+                    {contact.is_primary && <span className="badge">Principal</span>}
+                  </li>
+                ))}
+              </ul>
+              <div className="form-grid">
+                <label className="field">Nome do contato
+                  <input value={contactForm.name}
+                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })} /></label>
+                <label className="field">Cargo
+                  <input value={contactForm.role}
+                    onChange={(e) => setContactForm({ ...contactForm, role: e.target.value })} /></label>
+                <label className="field">E-mail
+                  <input value={contactForm.email}
+                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} /></label>
+                <label className="field">Telefone
+                  <input value={contactForm.phone}
+                    onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })} /></label>
+              </div>
+              <button type="button" className="btn btn-secondary" disabled={fb.busy}
+                onClick={() => void addContact()}>Adicionar contato</button>
+
+              <h3>Propostas ({related.proposals.length}) · Contratos ({related.contracts.length}) · Projetos ({related.projects.length})</h3>
+              <ul className="rows">
+                {related.proposals.map((p) => (
+                  <li key={p.id} className="row"><span>
+                    <strong>{p.number}</strong><small> · {p.title} · {PROPOSAL_STATUS_LABELS[p.status] ?? p.status} · {brl(Number(p.total_amount))}</small>
+                  </span></li>
+                ))}
+                {related.contracts.map((c) => (
+                  <li key={c.id} className="row"><span>
+                    <strong>Contrato</strong><small> · {c.status} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}</small>
+                  </span></li>
+                ))}
+                {related.projects.map((p) => (
+                  <li key={p.id} className="row"><span>
+                    <strong>{p.name}</strong><small> · projeto · {p.status}</small>
+                  </span></li>
+                ))}
+              </ul>
+              <h3>Chamados ({related.tickets.length}) · Pagamentos ({related.payments.length}) · Oportunidades ({related.opportunities.length})</h3>
+              <ul className="rows">
+                {related.tickets.map((t) => (
+                  <li key={t.id} className="row"><span>
+                    <strong>{t.number}</strong><small> · {t.subject} · {t.status}</small>
+                  </span></li>
+                ))}
+                {related.payments.map((p) => (
+                  <li key={p.id} className="row"><span>
+                    <strong>{brl(Number(p.amount))}</strong>
+                    <small> · {p.status} · vencimento {dateBr(p.due_date)}</small>
+                  </span></li>
+                ))}
+                {related.opportunities.map((o) => (
+                  <li key={o.id} className="row"><span>
+                    <strong>{o.title}</strong><small> · {o.kind} · {o.status}</small>
+                  </span></li>
+                ))}
+              </ul>
+              <h3>Documentos e entregas</h3>
+              <ul className="rows">
+                {related.contracts.filter((c) => c.markdown).map((c) => (
+                  <li key={`doc-${c.id}`} className="row"><span>
+                    <strong>Contrato em Markdown</strong>
+                    <small> · {dateBr(c.created_at)} · ver em Contratos</small>
+                  </span></li>
+                ))}
+                {related.deliverables.map((d) => (
+                  <li key={d.id} className="row"><span>
+                    <strong>{d.title} v{d.version}</strong>
+                    <small> · {d.status}</small>
+                  </span>
+                  {d.url && <a className="btn btn-ghost" href={d.url}
+                    target="_blank" rel="noreferrer">Abrir</a>}
+                  </li>
+                ))}
+                {related.contracts.every((c) => !c.markdown)
+                  && related.deliverables.length === 0 && (
+                  <li className="row"><span>Nenhum documento registrado ainda.</span></li>
+                )}
+              </ul>
+              <h3>Linha do tempo</h3>
+              <ul className="rows">
+                {timeline.map((event) => (
+                  <li key={event.id} className="row"><span>
+                    <strong>{event.title}</strong>
+                    <small> · {dateBr(event.at)}
+                      {event.detail ? ` · ${event.detail}` : ""}</small>
+                  </span></li>
+                ))}
+                {timeline.length === 0 && (
+                  <li className="row"><span>Sem eventos registrados.</span></li>
+                )}
+              </ul>
+            </Accordion>
+          )}
+
+          <Accordion title="Converter lead em cliente">
+            <label className="field">Lead
+              <select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
+                <option value="">Selecione…</option>
+                {data.leads.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.company_name} — {l.status}
+                  </option>
+                ))}
+              </select></label>
+            {lead && leadDuplicates.length > 0 && (
+              <>
+                <p className="alert alert-warn" role="status">
+                  Possível duplicidade: {leadDuplicates.map((d) =>
+                    `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}.
+                  Nada é mesclado automaticamente — confirme o vínculo ou crie mesmo assim.
+                </p>
+                <span className="actions">
+                  {leadDuplicates.map((d) => (
+                    <button key={d.clientId} type="button"
+                      className="btn btn-secondary" disabled={fb.busy}
+                      onClick={() => {
+                        if (window.confirm(
+                          `Vincular o lead ao cliente ${d.companyName}?`)) {
+                          void convert(d.clientId, true);
+                        }
+                      }}>
+                      Vincular a {d.companyName}
+                    </button>
+                  ))}
+                  <button type="button" className="btn btn-ghost" disabled={fb.busy}
+                    onClick={() => {
+                      if (window.confirm("Criar cliente novo mesmo com duplicidade possível?")) {
+                        void convert(undefined, true);
+                      }
+                    }}>
+                    Criar mesmo assim
+                  </button>
+                </span>
+              </>
+            )}
+            {lead && leadDuplicates.length === 0 && (
+              <button type="button" className="btn btn-primary" disabled={fb.busy}
+                onClick={() => void convert()}>
+                Converter em cliente
+              </button>
+            )}
+          </Accordion>
+
+          <Accordion title="Novo cliente">
+            <div className="form-grid">
+              {([
+                ["companyName", "Empresa"], ["document", "CNPJ/CPF"],
+                ["contactName", "Responsável"], ["email", "E-mail"],
+                ["phone", "Telefone"], ["city", "Cidade"], ["state", "UF"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="field">{label}
+                  <input value={form[key]}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            {formDuplicates.length > 0 && (
+              <p className="alert alert-warn" role="status">
+                Possível duplicidade: {formDuplicates.map((d) =>
+                  `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}.
+              </p>
+            )}
+            <button type="button" className="btn btn-primary" disabled={fb.busy}
+              onClick={() => void createClient()}>
+              Cadastrar cliente
+            </button>
+          </Accordion>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- propostas */
+
+interface ItemLine {
+  name: string; description: string; quantity: number;
+  unitAmount: number; discount: number;
+}
+
+export function ProposalsModule() {
+  const ops = useMemo(() => createOperationsData(), []);
+  const fb = useFeedback();
+  const state = useModuleLoad<{
+    proposals: ProposalRow[]; items: ProposalItemRow[];
+    clients: OpsClientRow[]; leads: LeadOptionRow[];
+  }>(async () => {
+    const [proposals, items, clients, leads] = await Promise.all([
+      ops.listProposals(), ops.listProposalItems(), ops.listOpsClients(),
+      ops.listLeadOptions(),
+    ]);
+    return {
+      data: {
+        proposals: proposals.data, items: items.data,
+        clients: clients.data, leads: leads.data,
+      },
+      configured: proposals.configured, error: proposals.error,
+    };
+  }, { proposals: [], items: [], clients: [], leads: [] });
+
+  const [editingId, setEditingId] = useState<string>("");
+  const [clientId, setClientId] = useState("");
+  const [leadId, setLeadId] = useState("");
+  const [title, setTitle] = useState("Proposta comercial");
+  const [validUntil, setValidUntil] = useState("");
+  const [conditions, setConditions] = useState("");
+  const [discount, setDiscount] = useState(0);
+  const [lines, setLines] = useState<ItemLine[]>([
+    { name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 },
+  ]);
+  const [statusFilter, setStatusFilter] = useState("todas");
+
+  const data = state.data;
+  const itemInputs = lines.map((line) => ({
+    name: line.name, description: line.description,
+    quantity: line.quantity,
+    unitAmountCents: amountToCents(line.unitAmount),
+    discountCents: amountToCents(line.discount),
+  }));
+  const totals = proposalTotals(itemInputs, amountToCents(discount));
+  const clientName = (id: string | null) =>
+    data.clients.find((c) => c.id === id)?.company_name;
+  const leadName = (id: string | null) =>
+    data.leads.find((l) => l.id === id)?.company_name;
+
+  function edit(proposal: ProposalRow) {
+    setEditingId(proposal.id);
+    setClientId(proposal.client_id ?? "");
+    setLeadId(proposal.lead_id ?? "");
+    setTitle(proposal.title);
+    setValidUntil(proposal.valid_until ?? "");
+    setConditions(proposal.conditions ?? "");
+    const items = data.items.filter((i) => i.proposal_id === proposal.id);
+    const itemDiscount = items.reduce(
+      (sum, i) => sum + Number(i.discount_amount), 0);
+    setDiscount(Math.max(0, Number(proposal.discount_amount) - itemDiscount));
+    setLines(items.length > 0 ? items.map((i) => ({
+      name: i.name, description: i.description ?? "",
+      quantity: i.quantity, unitAmount: Number(i.unit_amount),
+      discount: Number(i.discount_amount),
+    })) : [{ name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 }]);
+  }
+
+  async function save() {
+    const invalid = validateProposal({
+      clientId: clientId || null, leadId: leadId || null,
+      validUntil: validUntil || null, items: itemInputs,
+      discountCents: amountToCents(discount),
+      discountAuthorizedBy: totals.discountCents > 0 ? "sessao" : null,
+    });
+    if (invalid) { fb.setError(invalid); return; }
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
+    const result = await ops.saveProposal({
+      id: editingId || undefined, clientId: clientId || null,
+      leadId: leadId || null, title, validUntil: validUntil || null,
+      conditions, discountCents: amountToCents(discount), items: itemInputs,
+    });
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage(`Proposta ${result.data?.number ?? ""} gravada.`);
+      setEditingId(result.data?.id ?? "");
+      state.reload();
+    }
+  }
+
+  async function changeStatus(proposal: ProposalRow, status: ProposalStatus) {
+    if (!canTransitionProposal(proposal.status, status)) {
+      fb.setError(`Transição não permitida: ${proposal.status} → ${status}.`);
+      return;
+    }
+    if (["aprovada", "recusada", "cancelada"].includes(status)
+      && !window.confirm(
+        `Marcar a proposta ${proposal.number} como ${PROPOSAL_STATUS_LABELS[status]}?`)) {
+      return;
+    }
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
+    const result = await ops.setProposalStatus(proposal.id, status);
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage(`Proposta ${proposal.number}: ${PROPOSAL_STATUS_LABELS[status]}.`);
+      state.reload();
+    }
+  }
+
+  async function duplicate(proposal: ProposalRow) {
+    fb.setBusy(true);
+    const result = await ops.duplicateProposal(
+      proposal, data.items.filter((i) => i.proposal_id === proposal.id));
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage(`Cópia criada: ${result.data?.number ?? ""} (rascunho).`);
+      state.reload();
+    }
+  }
+
+  async function convert(proposal: ProposalRow) {
+    if (!window.confirm(
+      `Converter a proposta ${proposal.number} em contrato, preservando itens e valores?`)) {
+      return;
+    }
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
+    const result = await ops.convertProposal(proposal.id);
+    fb.setBusy(false);
+    if (result.error) fb.setError(result.error);
+    else {
+      fb.setMessage("Contrato gerado a partir da proposta. Gere o faturamento em Contratos.");
+      state.reload();
+    }
+  }
+
+  function preview(proposal: ProposalRow) {
+    const items = data.items.filter((i) => i.proposal_id === proposal.id);
+    const esc = (v: string) => v.replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const rows = items.map((i) => `<tr><td>${esc(i.name)}`
+      + `${i.description ? `<br><small>${esc(i.description)}</small>` : ""}</td>`
+      + `<td>${i.quantity}</td><td>${brl(Number(i.unit_amount))}</td>`
+      + `<td>${brl(i.quantity * Number(i.unit_amount) - Number(i.discount_amount))}</td></tr>`)
+      .join("");
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">`
+      + `<title>Proposta ${esc(proposal.number)}</title><style>`
+      + `body{font-family:Arial,sans-serif;color:#0A1628;margin:48px;line-height:1.55}`
+      + `h1{font-size:26px;margin:0 0 4px}h2{color:#0057FF;font-size:16px}`
+      + `.meta{color:#5B6B82}table{width:100%;border-collapse:collapse}`
+      + `td,th{border-bottom:1px solid #dbe3ef;padding:8px;text-align:left}`
+      + `.total{font-size:20px;font-weight:bold}@media print{button{display:none}}`
+      + `</style></head><body><p class="meta">InVertex Solutions · Proposta ${esc(proposal.number)}</p>`
+      + `<h1>${esc(proposal.title)}</h1>`
+      + `<p class="meta">${esc(clientName(proposal.client_id) ?? leadName(proposal.lead_id) ?? "")}`
+      + `${proposal.valid_until ? ` · válida até ${dateBr(proposal.valid_until)}` : ""}</p>`
+      + `<h2>Itens</h2><table><thead><tr><th>Serviço</th><th>Qtd.</th>`
+      + `<th>Unitário</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<p>Subtotal: ${brl(Number(proposal.subtotal_amount))}`
+      + `${Number(proposal.discount_amount) > 0
+        ? `<br>Desconto: −${brl(Number(proposal.discount_amount))}` : ""}</p>`
+      + `<p class="total">Total: ${brl(Number(proposal.total_amount))}</p>`
+      + `${proposal.conditions ? `<h2>Condições</h2><p>${esc(proposal.conditions)}</p>` : ""}`
+      + `<button onclick="window.print()">Imprimir / salvar PDF</button></body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    window.open(url, "_blank", "noreferrer");
+  }
+
+  const visible = data.proposals.filter((p) =>
+    statusFilter === "todas"
+    || proposalEffectiveStatus(p.status, p.valid_until, todayIso()) === statusFilter);
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <p className="eyebrow">Orçamento com itens, validade e status</p>
+        <h1>Propostas</h1>
+        <p className="lead">Proposta aprovada vira contrato sem redigitar.</p>
+      </header>
+      <ModuleState {...state} />
+      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <section className="card">
+            <label className="field">Filtrar por status
+              <select value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="todas">Todas</option>
+                {Object.entries(PROPOSAL_STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select></label>
+            <h2>Propostas ({visible.length})</h2>
+            {visible.length === 0 ? (
+              <p className="note">Nenhuma proposta ainda. Monte a primeira abaixo.</p>
+            ) : (
+              <ul className="rows">
+                {visible.map((proposal) => {
+                  const effective = proposalEffectiveStatus(
+                    proposal.status, proposal.valid_until, todayIso());
+                  return (
+                    <li key={proposal.id} className="row">
+                      <span>
+                        <strong>{proposal.number} — {proposal.title}</strong>
+                        <small>
+                          {" · "}{clientName(proposal.client_id)
+                            ?? leadName(proposal.lead_id) ?? "sem vínculo"}
+                          {" · "}{PROPOSAL_STATUS_LABELS[effective] ?? effective}
+                          {" · "}{brl(Number(proposal.total_amount))}
+                          {proposal.valid_until
+                            ? ` · validade ${dateBr(proposal.valid_until)}` : ""}
+                          {proposal.converted_contract_id ? " · contrato gerado" : ""}
+                        </small>
+                      </span>
+                      <span className="actions">
+                        <button type="button" className="btn btn-ghost"
+                          onClick={() => edit(proposal)}>Editar</button>
+                        <button type="button" className="btn btn-ghost"
+                          onClick={() => preview(proposal)}>Prévia/PDF</button>
+                        <button type="button" className="btn btn-ghost"
+                          disabled={fb.busy}
+                          onClick={() => void duplicate(proposal)}>Duplicar</button>
+                        {(PROPOSAL_TRANSITIONS[proposal.status as ProposalStatus] ?? [])
+                          .map((next) => (
+                            <button key={next} type="button"
+                              className="btn btn-secondary" disabled={fb.busy}
+                              onClick={() => void changeStatus(proposal, next)}>
+                              {PROPOSAL_STATUS_LABELS[next]}
+                            </button>
+                          ))}
+                        {proposal.status === "aprovada"
+                          && !proposal.converted_contract_id && (
+                          <button type="button" className="btn btn-primary"
+                            disabled={fb.busy}
+                            onClick={() => void convert(proposal)}>
+                            Gerar contrato
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="note">
+              Envio por e-mail/WhatsApp e link público: pendente de
+              configuração (sem integração autorizada). Use Prévia/PDF e
+              envie manualmente.
+            </p>
+          </section>
+
+          <Accordion title={editingId ? "Editar proposta" : "Nova proposta"} defaultOpen>
+            <div className="form-grid">
+              <label className="field">Cliente
+                <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {data.clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.company_name}</option>
+                  ))}
+                </select></label>
+              <label className="field">ou Lead
+                <select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {data.leads.map((l) => (
+                    <option key={l.id} value={l.id}>{l.company_name}</option>
+                  ))}
+                </select></label>
+              <label className="field">Título
+                <input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+              <label className="field">Validade
+                <input type="date" value={validUntil}
+                  onChange={(e) => setValidUntil(e.target.value)} /></label>
+            </div>
+            <h3>Itens</h3>
+            {lines.map((line, index) => (
+              <div key={index} className="form-grid">
+                <label className="field">Serviço/item
+                  <input value={line.name} onChange={(e) => setLines(
+                    lines.map((l, i) => i === index
+                      ? { ...l, name: e.target.value } : l))} /></label>
+                <label className="field">Quantidade
+                  <input type="number" min={1} value={line.quantity}
+                    onChange={(e) => setLines(lines.map((l, i) =>
+                      i === index ? { ...l, quantity: Number(e.target.value) } : l))} /></label>
+                <label className="field">Preço unitário (R$)
+                  <input type="number" min={0} step="0.01" value={line.unitAmount}
+                    onChange={(e) => setLines(lines.map((l, i) =>
+                      i === index ? { ...l, unitAmount: Number(e.target.value) } : l))} /></label>
+                <label className="field">Desconto do item (R$)
+                  <input type="number" min={0} step="0.01" value={line.discount}
+                    onChange={(e) => setLines(lines.map((l, i) =>
+                      i === index ? { ...l, discount: Number(e.target.value) } : l))} /></label>
+                <button type="button" className="btn btn-ghost"
+                  onClick={() => setLines(lines.filter((_, i) => i !== index))}>
+                  Remover item
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn btn-ghost"
+              onClick={() => setLines([...lines, {
+                name: "", description: "", quantity: 1, unitAmount: 0, discount: 0,
+              }])}>
+              Adicionar item
+            </button>
+            <div className="form-grid">
+              <label className="field">Desconto geral autorizado (R$)
+                <input type="number" min={0} step="0.01" value={discount}
+                  onChange={(e) => setDiscount(Number(e.target.value))} /></label>
+              <label className="field">Condições
+                <input value={conditions}
+                  onChange={(e) => setConditions(e.target.value)}
+                  placeholder="Ex.: 50% na assinatura, 50% na entrega" /></label>
+            </div>
+            <p className="note">
+              Subtotal {brl(centsToAmount(totals.subtotalCents))}
+              {totals.discountCents > 0
+                ? ` · desconto −${brl(centsToAmount(totals.discountCents))}` : ""}
+              {" · "}<strong>Total {brl(centsToAmount(totals.totalCents))}</strong>
+            </p>
+            <span className="actions">
+              <button type="button" className="btn btn-primary" disabled={fb.busy}
+                onClick={() => void save()}>
+                {editingId ? "Salvar proposta" : "Criar proposta"}
+              </button>
+              {editingId && (
+                <button type="button" className="btn btn-ghost"
+                  onClick={() => setEditingId("")}>
+                  Nova proposta
+                </button>
+              )}
+            </span>
+          </Accordion>
+        </>
+      )}
+    </div>
+  );
+}
