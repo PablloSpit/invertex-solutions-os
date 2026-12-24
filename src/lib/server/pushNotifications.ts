@@ -37,6 +37,14 @@ async function sendToProfiles(
     return { sent: 0, error: `Registrar notificação falhou: ${logError.message}` };
   }
 
+  // Central de notificações interna: o mesmo fato vira aviso persistido
+  // por destinatário (event_key único). Antes da migration 033 a coluna
+  // não existe e o erro é ignorado — o push segue normalmente.
+  await client.from("notifications").insert(targets.map((profileId) => ({
+    profile_id: profileId, kind: payload.type, title: payload.title,
+    body: payload.body, link: payload.url, event_key: eventKey,
+  }))).then(() => undefined, () => undefined);
+
   const { data: subscriptions, error } = await client
     .from("push_subscriptions")
     .select("id,endpoint,p256dh,auth")
