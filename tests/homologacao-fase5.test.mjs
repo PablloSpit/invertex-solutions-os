@@ -89,3 +89,18 @@ test("Fase 5: backup documentado com limite do plano Free", () => {
   assert.match(doc, /pg_restore/);
   assert.match(doc, /nunca no repositório/);
 });
+
+test("Fase 5: rotas sensíveis exigem permissão de módulo", () => {
+  const sig = read("src/app/api/contracts/[id]/signature-link/route.ts");
+  assert.match(sig, /requireModule\("contratos", "edit"/);
+  const fin = read("src/app/api/documents/finalize/route.ts");
+  assert.ok(fin.indexOf("Sem permissão para fechar") < fin.indexOf("alreadyReady"),
+    "permissão antes de devolver versão pronta");
+  const proxy = read("src/proxy.ts");
+  assert.match(proxy, /share-download/);
+  for (const route of ["src/app/api/checkup/route.ts",
+    "src/app/api/checkup/export/route.ts", "src/app/api/radar/route.ts"]) {
+    assert.match(read(route), /auditEvent/, route);
+    assert.ok(!read(route).includes('from("audit_log")'), route);
+  }
+});

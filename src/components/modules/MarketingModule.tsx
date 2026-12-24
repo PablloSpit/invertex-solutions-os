@@ -266,7 +266,7 @@ export function MarketingModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Marketing"
-        help="Campanhas manuais e biblioteca de criativos. Métrica manual é identificada como manual."
+        help="Campanhas manuais e criativos, métrica manual rotulada."
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
       <ModuleState {...state} />

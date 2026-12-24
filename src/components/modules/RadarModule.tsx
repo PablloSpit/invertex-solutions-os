@@ -116,7 +116,7 @@ export function RadarModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Radar"
-        help="Oportunidades explicáveis a partir dos leads já coletados, sem coleta nova."
+        help="Oportunidades explicáveis dos leads já coletados."
         actions={(
           <>
             <Link className="btn btn-secondary" href="/buscar">Buscar</Link>

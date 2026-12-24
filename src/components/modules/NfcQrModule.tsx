@@ -91,7 +91,7 @@ export function NfcQrModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Produtos" title="NFC e QR Dinâmico"
-        help="Placa e QR apontam para a URL curta; o destino muda sem trocar o código físico." />
+        help="Destino muda sem trocar a placa nem o QR físico." />
       <LoadState {...state} text="Carregando placas e QR Codes…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (

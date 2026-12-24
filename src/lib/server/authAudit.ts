@@ -14,11 +14,23 @@ export async function auditAuthEvent(
   action: "auth.login" | "auth.logout" | "auth.portal_login" | "auth.portal_logout",
   detail: Record<string, unknown> = {},
 ): Promise<boolean> {
+  return auditEvent(supabase, profileId, action, "auth", profileId, detail);
+}
+
+/** Mesmo registro para ação crítica/exportação (check-up, radar...). */
+export async function auditEvent(
+  supabase: SupabaseClient,
+  profileId: string | null,
+  action: string,
+  entity: string,
+  entityId: string | null,
+  detail: Record<string, unknown> = {},
+): Promise<boolean> {
   const row = {
     actor_profile: profileId,
     action,
-    entity: "auth",
-    entity_id: profileId,
+    entity,
+    entity_id: entityId,
     origin: "app",
     detail,
   };

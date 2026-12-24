@@ -147,7 +147,7 @@ export function DocumentsModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Produtos" title="Documentos e Cofre"
-        help="Biblioteca privada por cliente/projeto/contrato, com versões e acesso registrado." />
+        help="Biblioteca privada com versões e acesso registrado." />
       <LoadState {...state} text="Carregando documentos…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (

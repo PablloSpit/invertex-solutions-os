@@ -330,6 +330,17 @@ Verificação completa sobre Fases 0–4 publicadas (PR #56, merge
   (dump + buckets + variáveis + chave do cofre separada, restauração
   em projeto de teste). Limite do plano Free registrado; primeiro
   teste de restauração com dado real depende dos sócios.
+- **Achados da homologação corrigidos nesta fase:** link de
+  assinatura exigia só sessão (agora `contratos.edit`); finalizar
+  upload devolvia versão pronta antes da permissão (ordem invertida);
+  auditoria de check-up/exportação/radar falhava silenciosa por
+  insert de sessão (agora via servidor); link compartilhado de
+  documento era barrado pelo proxy para visitante externo (liberado
+  por token); status da Wallet e materialização de busca exigem
+  permissão do módulo; menu mobile fecha tocando fora; alvos de
+  toque mínimos no celular; ajudas de tela encurtadas para uma linha.
+  Sem rate-limit distribuído em assinatura/claim/share (token com
+  hash, expiração e uso único mitigam; registrado como risco).
 - **Não homologado sem aparelho/credencial:** push no celular,
   conferência visual logada final, Wallet com conta Google comum,
   proximidade em aparelho real, chave do Matheus, integrações

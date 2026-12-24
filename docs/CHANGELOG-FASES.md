@@ -481,7 +481,7 @@ Editor → merge do PR → deploy Vercel → conferência ao vivo.
    LoginForm, Configurações, Relatórios, Dashboard, Contratos,
    Financeiro, Documentos, Sites/Domínios, Check-up, `globals.css`,
    docs de auditoria/backup/changelog.
-4. **Integrações/testes:** suíte completa verde (ver PR), typecheck,
+4. **Integrações/testes:** 339/339 testes, typecheck,
    lint sem erro, build e check-secrets limpos. Prova em Postgres
    descartável (PGlite com stubs de Auth/Storage): migrations
    001–037 em sequência, 037 reaplicada 2x; 113 tabelas com RLS,

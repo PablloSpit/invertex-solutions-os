@@ -72,7 +72,7 @@ export function ReviewsModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Produtos" title="Reviews Google"
-        help="Avaliações reais do Business Profile, com resposta somente após aprovação." />
+        help="Avaliações reais, resposta só após aprovação." />
       <LoadState {...state} text="Carregando Reviews Google…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (

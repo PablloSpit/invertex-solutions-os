@@ -347,6 +347,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div
         className={menuOpen ? "sidebar-overlay visible" : "sidebar-overlay"}
         aria-hidden="true"
+        onClick={() => setMenuOpen(false)}
       />
       <aside className={menuOpen ? "sidebar open" : "sidebar"} aria-label="Menu lateral">
         <div className="sidebar-head">

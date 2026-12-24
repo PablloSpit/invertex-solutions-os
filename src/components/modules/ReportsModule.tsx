@@ -169,7 +169,7 @@ export function ReportsModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Inteligência" title="Relatórios"
-        help="Números reais por área, com fonte e período — nada estimado sem rótulo."
+        help="Números reais por área, com fonte e período."
         actions={(
           <>
             <Button variant="secondary" loading={exporting === "csv"}
