@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auditEvent } from "@/lib/server/authAudit";
 import {
-  DEFAULT_RADAR_RULES, RADAR_CRITERION, classifyLead, summarizeRadarSources,
+  DEFAULT_RADAR_RULES, RADAR_CRITERION, classifyLead, radarOfferConfidence,
+  summarizeRadarSources,
   validateRadarRuleUpdates, type RadarLeadInput, type RadarRule,
 } from "@/lib/domain/radar";
 import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
@@ -94,8 +95,7 @@ export async function GET(request: Request) {
     source: "Espião Ticket (Biblioteca de Anúncios da Meta)",
     collectedAt: offer.last_seen_at,
     criterion: "Oferta validada: anúncio ativo há 15+ dias com preço conferido na coleta.",
-    confidence: (offer.days_active ?? 0) >= 15 && offer.price !== null
-      ? "alta" : (offer.days_active ?? 0) >= 15 ? "media" : "baixa",
+    ...radarOfferConfidence(offer),
   }));
 
   return NextResponse.json({

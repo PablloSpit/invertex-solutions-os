@@ -19,6 +19,7 @@ import {
 import { Accordion, brl, downloadText, STATUS_LABELS, useModuleLoad } from "./shared";
 import { createOperationsData } from "@/lib/data/operations";
 import { renewalAlert } from "@/lib/domain/operations";
+import { DateInputBR } from "@/components/ui";
 
 const SERVICES = [
   "Criação de site",
@@ -425,9 +426,9 @@ export function ContractsModule() {
                           e.target.value === "" ? null : Number(e.target.value))} /></label>
                   )}
                   <label className="field">
-                    Vencimento{installments > 1 ? " da 1ª parcela" : ""}
-                    <input type="date" value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)} /></label>
+                    Vencimento{installments > 1 ? " da 1ª parcela" : ""} (dd/mm/aaaa)
+                    <DateInputBR value={dueDate} onValueChange={setDueDate}
+                      aria-label="Vencimento em dia, mês e ano" /></label>
                   <label className="field">Prazo de entrega
                     <input value={deadline} placeholder="Ex.: 7 dias úteis"
                       onChange={(e) => setDeadline(e.target.value)} /></label>
@@ -608,9 +609,9 @@ export function ContractsModule() {
                 <input type="number" min={1} max={12}
                   value={billingInstallments}
                   onChange={(e) => setBillingInstallments(Number(e.target.value))} /></label>
-              <label className="field">Primeiro vencimento
-                <input type="date" value={billingDue}
-                  onChange={(e) => setBillingDue(e.target.value)} /></label>
+              <label className="field">Primeiro vencimento (dd/mm/aaaa)
+                <DateInputBR value={billingDue} onValueChange={setBillingDue}
+                  aria-label="Primeiro vencimento em dia, mês e ano" /></label>
               <label className="field">Total cobrado com taxa do cliente (R$, opcional)
                 <input type="number" min={0} step="0.01" value={billingCharge}
                   onChange={(e) => setBillingCharge(e.target.value)} /></label>

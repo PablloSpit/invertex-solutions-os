@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  fromAuditLog, fromAuthAttempt, fromLeadEvent, fromLoyaltyAudit,
-  fromPushLog, mergeActivities, sanitizeActivityDetail,
+  activityActionLabel, activityEntityLabel, fromAuditLog, fromAuthAttempt,
+  fromLeadEvent, fromLoyaltyAudit, fromPushLog, mergeActivities,
+  moduleForEntity, sanitizeActivityDetail,
 } from "../src/lib/domain/activities.ts";
 import {
   bellToNotificationRow, missingNotificationRows, rowToCenterNotification,
@@ -101,4 +102,19 @@ test("notificações: não lidas primeiro e contagem certa", () => {
   ]);
   assert.equal(items[0].id, "2");
   assert.equal(unreadCount(items), 1);
+});
+
+test("auditoria: ações e entidades exibidas em pt-BR, filtro aceita o rótulo", () => {
+  assert.equal(activityActionLabel("member.deleted"),
+    "Cliente do programa excluído");
+  assert.equal(activityActionLabel("update"), "Registro atualizado");
+  assert.equal(activityEntityLabel("search_batches"), "Lote de busca");
+  assert.equal(moduleForEntity("search_batches"), "buscar");
+  const items = [fromAuditLog({
+    id: "9", actor_profile: "p1", action: "member.deleted",
+    entity: "loyalty_member", entity_id: "m9", detail: {},
+    created_at: "2026-12-24T12:00:00Z",
+  })];
+  assert.equal(mergeActivities(items, { action: "excluído" }).length, 1);
+  assert.equal(mergeActivities(items, { action: "member.deleted" }).length, 1);
 });

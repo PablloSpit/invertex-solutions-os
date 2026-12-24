@@ -137,6 +137,7 @@ depende de credencial/decisão.
 | 6.22 Relatórios | Ativo (Fase 3) | Central com filtros, seções por permissão da fonte, gráfico+tabela, CSV/PDF | reports-intelligence, sales-dashboard |
 | 6.23 Base de Conhecimento | Ativo (Fase 3) | Tela com busca/categoria/versão/responsável e busca global | automations, global-search |
 | 6.24 Auditoria | Ativo (Fase 5) | Tela única `/auditoria` sobre os logs existentes, filtros, metadado sensível removido, logs sem update/delete para usuário comum; login/logout (interno e portal) e exportações geram registro próprio desde a Fase 5 | access-guard, activities-notifications, permissions, homologacao-fase5 |
+| Diagnóstico Digital (InVertex Intelligence) | Ativo/Pendente de configuração | Diagnóstico de Google/site/Instagram/integrado sobre lead/cliente existente, achados com evidência, revisão humana, PDF executivo e proposta/tarefa; IA generativa e APIs Google Business/Instagram pendentes de configuração — análise Google/Instagram pelos materiais enviados (prints/PDFs/observações), site pelo Check-up real | diagnostico (testes novos do módulo) + suíte completa |
 
 Integrações reais hoje: Supabase, Vercel, GitHub, Google Sheets (Apps
 Script), Google Wallet (produção), Web Push, ponte de agentes/Muse.
@@ -350,3 +351,54 @@ Verificação completa sobre Fases 0–4 publicadas (PR #56, merge
   percentuais/reserva/metas [DEFINIR]; credenciais futuras da ficha
   de integrações; chave/instalação do Matheus; push no aparelho;
   nicho da busca de 28/12 ainda não informado.
+
+## 15. Auditoria aplicada — módulo Diagnóstico Digital (24/12)
+
+Especificação própria em `docs/ESPECIFICACAO-DIAGNOSTICO-DIGITAL.txt`
+(cópia fiel do arquivo entregue pelo Pabllo). Auditoria prévia sobre o
+sistema das Fases 0–5, antes de implementar:
+
+**O que já existia e foi reutilizado (sem duplicar):**
+
+- **Check-up/Business Score (6.5):** verificações reais de site no
+  servidor com método/pesos transparentes, snapshots e exportação —
+  base da análise de site do diagnóstico; achado de site nasce da
+  evidência do Check-up, não de texto inventado.
+- **Radar (6.3):** classificação explicável com fonte/data/critério/
+  confiança — mesmo padrão de evidência e confiança dos achados.
+- **Intelligence (6.21):** consulta estruturada sobre dados
+  autorizados com fonte/limitações; a parte generativa continua
+  pendente de provedor dos sócios (não simulada).
+- **Documentos/storage privado (6.19):** biblioteca privada, bucket
+  privado, versões, permissão e log — padrão de anexos/evidências e
+  da biblioteca de relatórios (PDF gerado guardado, não público).
+- **Propostas e tarefas (6.6/6.2):** proposta com itens/status/
+  validade e agenda/tarefas com responsável/prazo — destino comercial
+  do diagnóstico (follow-up e proposta) sem entidade paralela.
+- **Permissões e auditoria (Fase 1/5):** matriz granular por
+  módulo/ação, RLS e `audit_log` — módulo novo entra na matriz
+  (`diagnostico`) e gera trilha como os demais.
+- **Design System v1.0:** tokens, componentes globais e paleta
+  vigente; nenhuma identidade visual paralela.
+
+**Decisão de não duplicar lead/cliente:** o diagnóstico referencia
+`leads`/`clients` existentes (conversão lead→cliente já é única por
+`lead_id`); empresa nova só entra pelo cadastro existente, com
+confirmação. Nenhum cadastro paralelo de prospect.
+
+**O que faltava (criado pelo módulo, migration 038):** entidade do
+diagnóstico com escopo (Google/site/Instagram/completo), status e
+histórico/comparação por empresa; anexos/evidências vinculados;
+achados por canal com tipo, evidência, confiança e fonte;
+recomendações cruzadas com o catálogo real de serviços da InVertex;
+relatórios/PDF executivo versionado com revisão humana antes da
+saída final; modelos de análise e configurações do módulo.
+
+**Pendente de configuração (não simular):** IA generativa (provedor
+dos sócios não conectado — Codex/Claude seguem preparados sem
+conexão) e APIs Google Business/Instagram (sem credencial/OAuth).
+Enquanto isso, a análise de Google e Instagram é feita **pelos
+materiais enviados** (prints, imagens, PDFs e observações dos
+sócios) e a de site pelo Check-up real; item sem evidência aparece
+como "Não foi possível avaliar com os materiais fornecidos", nunca
+como falha inventada nem auditoria completa.

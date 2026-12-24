@@ -5,7 +5,8 @@ import {
   isPrivateOrReservedIp, normalizeCheckupUrl, parseHtmlSignals,
 } from "../src/lib/domain/checkup.ts";
 import {
-  DEFAULT_RADAR_RULES, classifyLead, validateRadarRuleUpdates,
+  DEFAULT_RADAR_RULES, classifyLead, radarConfidenceLabel,
+  radarOfferConfidence, validateRadarRuleUpdates,
 } from "../src/lib/domain/radar.ts";
 import { canModule } from "../src/lib/domain/permissions.ts";
 
@@ -168,4 +169,22 @@ test("permissões: comercial exporta check-up; estoque não vê check-up nem rad
   assert.equal(canModule("comercial", "radar", "edit"), true);
   assert.equal(canModule("estoque", "checkup", "view"), false);
   assert.equal(canModule("estoque", "radar", "view"), false);
+});
+
+test("radar: confiança de lead e de oferta usam o mesmo rótulo (lista = detalhe)", () => {
+  assert.equal(radarConfidenceLabel("alta"), "Alta");
+  assert.equal(radarConfidenceLabel("media"), "Média");
+  assert.equal(radarConfidenceLabel("baixa"), "Baixa");
+  const validated = radarOfferConfidence({ days_active: 20, price: 49.9 });
+  assert.deepEqual(validated, { confidence: "alta", confidenceLabel: "Alta" });
+  assert.deepEqual(radarOfferConfidence({ days_active: 20, price: null }),
+    { confidence: "media", confidenceLabel: "Média" });
+  assert.deepEqual(radarOfferConfidence({ days_active: 3, price: 49.9 }),
+    { confidence: "baixa", confidenceLabel: "Baixa" });
+  // O rótulo da oferta é exatamente o da classificação de lead.
+  const lead = classifyLead(leadBase, DEFAULT_RADAR_RULES,
+    new Date("2026-12-24T12:00:00Z"));
+  assert.equal(lead.confidenceLabel, radarConfidenceLabel(lead.confidence));
+  assert.equal(validated.confidenceLabel,
+    radarConfidenceLabel(validated.confidence));
 });

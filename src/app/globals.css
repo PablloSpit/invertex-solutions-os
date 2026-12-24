@@ -1340,6 +1340,10 @@ html[data-theme="dark"] .lead-list-state-label{fill:#cfe0ff}
 .compact-rows .row>span:first-child{flex:1 1 auto;min-width:0;line-height:1.35}
 .compact-rows .row small{display:block;margin-top:1px;font-size:12.5px;line-height:1.4}
 .compact-rows .row .btn{flex:none;min-height:38px;padding:7px 14px}
+.compact-rows .row .badge{flex:none;white-space:nowrap;overflow-wrap:normal}
+@media (max-width:640px){
+  .compact-rows .row .badge{white-space:normal;max-width:46%}
+}
 .compact-rows .row .actions{flex:none;flex-wrap:nowrap}
 .compact-rows .row select{min-height:38px;padding-top:6px;padding-bottom:6px}
 .ai-connections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin:10px 0}

@@ -74,6 +74,29 @@ export interface RadarClassification {
 export const RADAR_CRITERION =
   "Soma dos pontos das regras habilitadas sobre dados observáveis do lead, limitada a 0–100. Faixa alta a partir de 60, média a partir de 35. Confiança pela completude: contato + atividade + fonte registrados.";
 
+/** Fonte única do rótulo de confiança/faixa (lista e detalhe iguais). */
+export function radarConfidenceLabel(
+  confidence: RadarConfidence | RadarBand,
+): string {
+  return confidence === "alta" ? "Alta"
+    : confidence === "media" ? "Média" : "Baixa";
+}
+
+/**
+ * Confiança de uma oferta do Espião Ticket exibida no Radar: mesma
+ * escala e mesmo rótulo da confiança dos leads. Validada = anúncio
+ * ativo há 15+ dias com preço conferido.
+ */
+export function radarOfferConfidence(offer: {
+  days_active?: number | null; price?: number | string | null;
+}): { confidence: RadarConfidence; confidenceLabel: string } {
+  const days = offer.days_active ?? 0;
+  const confidence: RadarConfidence = days >= 15 && offer.price !== null
+    && offer.price !== undefined
+    ? "alta" : days >= 15 ? "media" : "baixa";
+  return { confidence, confidenceLabel: radarConfidenceLabel(confidence) };
+}
+
 const PRIORITY_CITIES = ["sao jose dos campos", "jacarei"];
 
 function normalizeText(value: string | null | undefined): string {
@@ -154,10 +177,10 @@ export function classifyLead(
     score,
     rawScore,
     band,
-    bandLabel: band === "alta" ? "Alta" : band === "media" ? "Média" : "Baixa",
+    bandLabel: radarConfidenceLabel(band),
     reasons,
     confidence,
-    confidenceLabel: confidence === "alta" ? "Alta" : confidence === "media" ? "Média" : "Baixa",
+    confidenceLabel: radarConfidenceLabel(confidence),
     source: lead.source,
     collectedAt: lead.last_activity_at ?? lead.created_at ?? null,
     criterion: RADAR_CRITERION,

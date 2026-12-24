@@ -212,6 +212,38 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
     </>
   ),
+  "diagnostico-novo": (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6" />
+    </>
+  ),
+  diagnosticos: (
+    <>
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5V8.5H19M9 13.5h6M9 17h4" />
+      <path d="m15.8 15.6 1.4 1.4 2.3-2.6" />
+    </>
+  ),
+  "diagnostico-modelos": (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="2.5" />
+      <path d="m7.5 9 1.4 1.4L11.5 7.8M13.5 9.5h3M7.5 14.5l1.4 1.4 2.6-2.6M13.5 14.5h3" />
+    </>
+  ),
+  "diagnostico-relatorios": (
+    <>
+      <path d="M5 3.5h11L19.5 7v13.5h-14.5z" />
+      <path d="M15.5 3.5V7.5h4M8.5 12.5h7M8.5 16h7" />
+    </>
+  ),
+  "diagnostico-configuracoes": (
+    <>
+      <path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
+      <circle cx="15" cy="8" r="2.2" />
+      <circle cx="9" cy="16" r="2.2" />
+    </>
+  ),
   marketing: (
     <>
       <path d="M4 11v3l11 5V5L4 10z" />

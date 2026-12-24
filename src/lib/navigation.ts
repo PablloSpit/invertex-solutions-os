@@ -30,6 +30,11 @@ export type NavIcon =
   | "relatorios"
   | "automacoes"
   | "intelligence"
+  | "diagnostico-novo"
+  | "diagnosticos"
+  | "diagnostico-modelos"
+  | "diagnostico-relatorios"
+  | "diagnostico-configuracoes"
   | "marketing"
   | "conhecimento"
   | "portal-clientes"
@@ -83,6 +88,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", hint: "Dados e exportação", group: "Inteligência", module: "relatorios" },
   { href: "/automacoes", label: "Automações", icon: "automacoes", hint: "Regras e histórico", group: "Inteligência", module: "automacoes" },
   { href: "/intelligence", label: "Intelligence", icon: "intelligence", hint: "Consulta aos dados", group: "Inteligência", module: "intelligence" },
+  { href: "/diagnosticos/novo", label: "Novo diagnóstico", icon: "diagnostico-novo", hint: "Diagnóstico Digital", group: "Inteligência", module: "diagnostico" },
+  { href: "/diagnosticos", label: "Diagnósticos salvos", icon: "diagnosticos", hint: "Histórico e status", group: "Inteligência", module: "diagnostico" },
+  { href: "/diagnosticos/modelos", label: "Modelos de análise", icon: "diagnostico-modelos", hint: "Checklists por canal", group: "Inteligência", module: "diagnostico" },
+  { href: "/diagnosticos/relatorios", label: "Biblioteca de relatórios", icon: "diagnostico-relatorios", hint: "PDFs gerados", group: "Inteligência", module: "diagnostico" },
+  { href: "/diagnosticos/configuracoes", label: "Configurações do diagnóstico", icon: "diagnostico-configuracoes", hint: "Contatos e score", group: "Inteligência", module: "diagnostico" },
   { href: "/marketing", label: "Marketing", icon: "marketing", hint: "Campanhas e criativos", group: "Inteligência", module: "marketing" },
   { href: "/conhecimento", label: "Conhecimento", icon: "conhecimento", hint: "Procedimentos internos", group: "Inteligência", module: "conhecimento" },
   { href: "/usuarios", label: "Usuários", icon: "usuarios", hint: "Convites e papéis", group: "Administração", module: "usuarios" },

@@ -58,18 +58,115 @@ export function sanitizeActivityDetail(
 }
 
 const ENTITY_MODULE: Record<string, string> = {
-  lead: "leads", leads: "leads", search_batch: "buscar", search_task: "buscar",
+  lead: "leads", leads: "leads", search_batch: "buscar", search_batches: "buscar",
+  search_task: "buscar", search_tasks: "buscar",
+  scheduled_search: "buscar", scheduled_searches: "buscar",
   client: "clientes", clients: "clientes", contract: "contratos",
   contracts: "contratos", project: "projetos", projects: "projetos",
-  merchant: "fideliza", loyalty_program: "fideliza", loyalty_member: "fideliza",
-  agent_key: "usuarios", user_invite: "usuarios", profile: "usuarios",
-  payment: "financeiro", cost: "financeiro", commission: "financeiro",
-  inventory: "estoque", otimizacao: "otimizacao_google",
+  proposal: "propostas", proposals: "propostas",
+  task: "tarefas", tasks: "tarefas",
+  support_ticket: "atendimento", support_tickets: "atendimento",
+  document: "documentos", documents: "documentos",
+  merchant: "fideliza", merchants: "fideliza",
+  loyalty_program: "fideliza", loyalty_programs: "fideliza",
+  loyalty_member: "fideliza", loyalty_members: "fideliza",
+  agent_key: "usuarios", agent_keys: "usuarios",
+  user_invite: "usuarios", user_invites: "usuarios",
+  profile: "usuarios", profiles: "usuarios",
+  payment: "financeiro", payments: "financeiro",
+  cost: "financeiro", costs: "financeiro",
+  commission: "financeiro", commissions: "financeiro",
+  inventory: "estoque", inventory_movements: "estoque",
+  otimizacao: "otimizacao_google", radar_score_rules: "radar",
+  settings: "configuracoes", notifications: "notificacoes",
 };
 
 export function moduleForEntity(entity: string | null | undefined): string {
   if (!entity) return "sistema";
   return ENTITY_MODULE[entity] ?? entity;
+}
+
+/** Rótulos pt-BR das entidades gravadas nos logs (valor interno intacto). */
+export const ACTIVITY_ENTITY_LABELS: Record<string, string> = {
+  lead: "Lead", leads: "Lead",
+  search_batch: "Lote de busca", search_batches: "Lote de busca",
+  search_task: "Tarefa de busca", search_tasks: "Tarefa de busca",
+  scheduled_searches: "Busca programada",
+  client: "Cliente", clients: "Cliente",
+  contract: "Contrato", contracts: "Contrato",
+  project: "Projeto", projects: "Projeto",
+  proposal: "Proposta", proposals: "Proposta",
+  task: "Tarefa", tasks: "Tarefa",
+  support_ticket: "Chamado", support_tickets: "Chamado",
+  document: "Documento", documents: "Documento",
+  merchant: "Comércio", merchants: "Comércio",
+  loyalty_program: "Programa de fidelidade",
+  loyalty_programs: "Programa de fidelidade",
+  loyalty_member: "Cliente do programa", loyalty_members: "Cliente do programa",
+  agent_key: "Chave de agente", agent_keys: "Chave de agente",
+  user_invite: "Convite de usuário", user_invites: "Convite de usuário",
+  profile: "Usuário", profiles: "Usuário",
+  payment: "Pagamento", payments: "Pagamento",
+  cost: "Custo", costs: "Custo",
+  commission: "Comissão", commissions: "Comissão",
+  inventory: "Estoque", inventory_movements: "Movimentação de estoque",
+  radar_score_rules: "Regras do Radar",
+  settings: "Configurações", notifications: "Notificação",
+};
+
+export function activityEntityLabel(entity: string | null | undefined): string {
+  return entity ? ACTIVITY_ENTITY_LABELS[entity] ?? entity : "";
+}
+
+/** Rótulos pt-BR das ações gravadas nos logs (valor interno intacto). */
+export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
+  insert: "Registro criado", update: "Registro atualizado",
+  delete: "Registro excluído", create: "Registro criado",
+  edit: "Registro editado", view: "Visualização", export: "Exportação",
+  "auth.login": "Login", "auth.logout": "Logout",
+  "auth.portal_login": "Login no Portal do Cliente",
+  "auth.portal_logout": "Logout do Portal do Cliente",
+  acesso_recusado: "Acesso recusado",
+  "batch.approved": "Lote de busca aprovado",
+  "batch.source_approved": "Fonte do lote aprovada",
+  "batch.approve": "Lote de busca aprovado",
+  batch_approved: "Lote de busca aprovado",
+  search_returned: "Busca retornou leads",
+  duplicate_discarded: "Lead duplicado descartado",
+  "lead.approved": "Lead aprovado",
+  "lead.message_sent": "Mensagem enviada ao lead",
+  "lead.response": "Lead respondeu",
+  "lead.status_changed": "Status do lead alterado",
+  contract_created: "Contrato criado", contract_closed: "Contrato fechado",
+  "contract.closed": "Contrato fechado", contract_status: "Status do contrato alterado",
+  payment_status: "Status do pagamento alterado",
+  "payment.recorded": "Pagamento registrado",
+  "project.updated": "Projeto atualizado",
+  "agent_key.created": "Chave de agente criada",
+  "agent_key.revoked": "Chave de agente revogada",
+  "member.enrolled": "Cliente inscrito no programa",
+  "member.deleted": "Cliente do programa excluído",
+  "member.qr_regenerated": "QR do cliente regenerado",
+  "member.wallet_recovered": "Cartão da carteira recuperado",
+  "merchant.deleted": "Comércio excluído",
+  "program.deleted": "Programa de fidelidade excluído",
+  "wallet.class_created": "Classe da carteira criada",
+  "wallet.class_synced": "Carteira sincronizada",
+  "checkup.run": "Check-up executado", "checkup.export": "Check-up exportado",
+  "radar.rules_update": "Regras do Radar atualizadas",
+  "reports.export": "Relatório exportado",
+  "sheet.manual_edit": "Planilha editada manualmente",
+  vault_reveal: "Segredo do cofre revelado",
+  document_download: "Documento baixado",
+  google_review_reply: "Avaliação do Google respondida",
+};
+
+export function activityActionLabel(action: string): string {
+  const known = ACTIVITY_ACTION_LABELS[action];
+  if (known) return known;
+  // Ação nova ainda sem rótulo: mostra legível, sem inventar significado.
+  const readable = action.replace(/[._]+/g, " ").trim();
+  return readable ? readable[0].toUpperCase() + readable.slice(1) : action;
 }
 
 interface AuditRow {
@@ -168,9 +265,11 @@ export function mergeActivities(
   return items
     .filter((item) => {
       if (filters.module && item.module !== filters.module) return false;
-      if (filters.action
-        && !item.action.toLowerCase().includes(filters.action.toLowerCase())) {
-        return false;
+      if (filters.action) {
+        const term = filters.action.toLowerCase();
+        const matches = item.action.toLowerCase().includes(term)
+          || activityActionLabel(item.action).toLowerCase().includes(term);
+        if (!matches) return false;
       }
       if (filters.actorId && item.actorId !== filters.actorId) return false;
       const at = Date.parse(item.createdAt);

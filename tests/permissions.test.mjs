@@ -79,7 +79,7 @@ test("menu por áreas: Dashboard 1º, Buscar 2º, sem item para página vazia", 
     NAV_ITEMS.find((item) => item.href === "/comercio-fideliza")?.badge, "Teste");
 });
 
-test("migrations 033+034+035+036+037 semeiam a mesma matriz do domínio e protegem os logs", () => {
+test("migrations 033+034+035+036+037+038 semeiam a mesma matriz do domínio e protegem os logs", () => {
   const sql = readFileSync(
     new URL("../supabase/migrations/202612240033_fundacao_permissoes_notificacoes.sql",
       import.meta.url), "utf8")
@@ -94,6 +94,9 @@ test("migrations 033+034+035+036+037 semeiam a mesma matriz do domínio e proteg
         import.meta.url), "utf8")
     + readFileSync(
       new URL("../supabase/migrations/202612240037_homologacao_permissoes.sql",
+        import.meta.url), "utf8")
+    + readFileSync(
+      new URL("../supabase/migrations/202612240038_diagnostico_digital.sql",
         import.meta.url), "utf8");
   const allowed = defaultPermissionRows()
     .filter((row) => row.role !== "admin_master" && row.allowed);
