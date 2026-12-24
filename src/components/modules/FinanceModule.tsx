@@ -133,14 +133,7 @@ export function FinanceModule() {
       <header className="page-head">
         <p className="eyebrow">Vendas e caixa derivados dos contratos fechados</p>
         <h1>Financeiro</h1>
-        <p className="lead">
-          Sem cadastro manual: ao fechar um cliente em{" "}
-          <strong>Contratos</strong>, a venda e a cobrança nascem aqui —
-          Pix direto no banco, cartão via link Cakto ou presencial Infinity
-          Pay, com parcelas, vencimento e taxas repassadas ao cliente.
-          Filtre por período para ver valor de vendas, quantidade, ticket
-          médio, o que mais vendeu e quem vendeu.
-        </p>
+        <p className="lead">Vendas, recebimentos e caixa.</p>
       </header>
 
       <SalesPeriodFilter state={periodState} />

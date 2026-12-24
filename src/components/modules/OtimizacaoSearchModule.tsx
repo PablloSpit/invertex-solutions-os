@@ -189,10 +189,7 @@ export function OtimizacaoSearchModule() {
       <header className="page-head">
         <p className="eyebrow">Otimização do perfil do Google · só Google Maps</p>
         <h1>Otimização Buscar</h1>
-        <p className="lead">
-          Comércio com perfil mal cuidado no Google, em qualquer cidade do Brasil:
-          fotos fracas, informações erradas e poucas avaliações viram venda de otimização.
-        </p>
+        <p className="lead">Perfil mal cuidado no Google vira venda de otimização.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">

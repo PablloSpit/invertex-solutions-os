@@ -221,11 +221,7 @@ export function ContractsModule() {
       <header className="page-head">
         <p className="eyebrow">Lead fechado → contrato → Financeiro + Estoque + Studio</p>
         <h1>Contratos</h1>
-        <p className="lead">
-          Feche o cliente aqui: serviços, domínio, produtos do estoque e
-          forma de pagamento. Gerar o contrato cria cliente e projeto, lança
-          a cobrança no Financeiro, baixa o estoque e enfileira a planilha.
-        </p>
+        <p className="lead">Feche o cliente e gere o contrato.</p>
       </header>
       {lead && (
         <section className="card" aria-label="Lead selecionado para o contrato">

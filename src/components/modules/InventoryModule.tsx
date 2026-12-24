@@ -112,7 +112,7 @@ export function InventoryModule() {
       <header className="page-head">
         <p className="eyebrow">Placas NFC e produtos físicos</p>
         <h1>Estoque</h1>
-        <p className="lead">Produtos, unidades e movimentos — entrada, reserva, venda, instalação, devolução, perda e ajuste, sem baixa dupla. A venda via contrato baixa daqui e pode deixar o saldo negativo até repor.</p>
+        <p className="lead">Produtos e saldo do estoque.</p>
       </header>
 
       <ModuleState {...state} />

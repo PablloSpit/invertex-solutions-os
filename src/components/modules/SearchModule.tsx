@@ -661,7 +661,7 @@ export function SearchModule() {
       <header className="page-head">
         <p className="eyebrow">Prospecção · segunda opção do menu</p>
         <h1>Buscar</h1>
-        <p className="lead">Crie a lista por nicho e cidade, ou busque por fonte. Tudo volta aguardando aprovação.</p>
+        <p className="lead">Busque por nicho, cidade ou fonte.</p>
         <span className="phase-badge">Busca programada diária às 07h (America/Sao_Paulo) na aba Programar</span>
       </header>
       {!data.configured && (

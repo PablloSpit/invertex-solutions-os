@@ -172,10 +172,7 @@ export function NfcSearchModule() {
       <header className="page-head">
         <p className="eyebrow">Plaquinha NFC de avaliação · só Google Maps</p>
         <h1>NFC Buscar</h1>
-        <p className="lead">
-          Comércio com poucas avaliações no Google, em qualquer cidade do Brasil:
-          fecha pelo WhatsApp e só entrega a plaquinha.
-        </p>
+        <p className="lead">Poucas avaliações no Google viram venda de plaquinha.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">

@@ -130,7 +130,7 @@ export function SettingsModule() {
       <header className="page-head">
         <p className="eyebrow">Integrações e sincronização</p>
         <h1>Configurações</h1>
-        <p className="lead">Percentuais, reserva de caixa em R$ e meta editáveis aqui; campo vazio não entra nos cálculos.</p>
+        <p className="lead">Percentuais, reserva e meta.</p>
       </header>
 
       <ModuleState {...state} />

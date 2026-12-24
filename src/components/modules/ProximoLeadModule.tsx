@@ -415,11 +415,7 @@ export function ProximoLeadModule() {
       <header className="page-head">
         <p className="eyebrow">Prospecção presencial · só Google Maps</p>
         <h1>Próximo Lead</h1>
-        <p className="lead">
-          Ative sua localização, escolha o nicho e o raio: o sistema acha os
-          estabelecimentos perto de você, monta a rota parada a parada e o
-          script de abordagem de cada um. Foco: plaquinha NFC de avaliação.
-        </p>
+        <p className="lead">Rota presencial com script por parada.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
