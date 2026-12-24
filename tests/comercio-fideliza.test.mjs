@@ -4,7 +4,8 @@ import test from "node:test";
 import {
   canRedeem, enrollmentUrl, extractMemberToken, loyaltyCan, memberCardUrl,
   normalizeBrandColor, parseCoordinate, relevantLocations, validateBranding,
-  memberNameMatches, memberQrPayload, normalizePhone, normalizeSlug, transactionDelta,
+  memberNameMatches, memberQrPayload, normalizePhone, normalizeSlug, programOperationPoints,
+  transactionDelta,
   validateEnrollment, validateProgram, validateSlug, walletEnvStatus,
 } from "../src/lib/domain/comercio-fideliza.ts";
 import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
@@ -246,4 +247,68 @@ test("fideliza: migration 030 bucket seguro e exclusão lógica de cliente", () 
   assert.match(module_, /Selecionar imagem do aparelho/);
   assert.match(module_, /Apagar cliente/);
   assert.match(module_, /BRAND_IMAGE_SPECS/);
+});
+
+test("fideliza: regra de pontos 100% — visita/compra, meta e resgate", () => {
+  const visitas = { earningMode: "visit", pointsPerTransaction: 5, rewardThreshold: 10 };
+  const compras = { earningMode: "points", pointsPerTransaction: 3, rewardThreshold: 10 };
+  // Visita vale sempre 1, compra vale o configurado, resgate custa a meta.
+  assert.equal(programOperationPoints(visitas, "earn"), 1);
+  assert.equal(programOperationPoints(compras, "earn"), 3);
+  assert.equal(programOperationPoints(visitas, "redeem"), 10);
+  assert.equal(programOperationPoints(compras, "adjustment"), null);
+
+  // Fluxo visitas: 10 visitas = meta, resgate zera.
+  let balance = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const r = transactionDelta({
+      type: "earn", points: programOperationPoints(visitas, "earn"), balance });
+    assert.equal(r.ok, true); balance = r.balanceAfter;
+  }
+  assert.equal(balance, 10);
+  assert.equal(canRedeem(balance, visitas.rewardThreshold), true);
+  const redeem = transactionDelta({
+    type: "redeem", points: programOperationPoints(visitas, "redeem"), balance });
+  assert.deepEqual(redeem, { ok: true, delta: -10, balanceAfter: 0 });
+
+  // Fluxo compras: 3+3+3+3=12, resgate desconta só a meta e sobra 2.
+  balance = 0;
+  for (let i = 0; i < 4; i += 1) {
+    balance = transactionDelta({
+      type: "earn", points: programOperationPoints(compras, "earn"), balance }).balanceAfter;
+  }
+  assert.equal(balance, 12);
+  assert.equal(transactionDelta({
+    type: "redeem", points: programOperationPoints(compras, "redeem"), balance,
+  }).balanceAfter, 2);
+  // Abaixo da meta não resgata.
+  assert.equal(canRedeem(9, 10), false);
+  assert.equal(transactionDelta({ type: "redeem", points: 10, balance: 9 }).ok, false);
+
+  // Servidor impõe a regra (não aceita quantidade da tela) e sincroniza Wallet.
+  const route = read("src/app/api/comercio-fideliza/operations/route.ts");
+  assert.match(route, /programOperationPoints/);
+  assert.match(route, /p_points: points/);
+  assert.match(route, /syncMemberWallet/);
+});
+
+test("fideliza: excluir comércio/programa só ADM Master com confirmação", () => {
+  const sql = read("supabase/migrations/202612240031_fideliza_excluir_comercio_programa.sql");
+  assert.match(sql, /loyalty_delete_merchant/);
+  assert.match(sql, /loyalty_delete_program/);
+  assert.match(sql, /grant execute .* to service_role/);
+  assert.match(sql, /revoke all .* from public, anon, authenticated/);
+  for (const route of [
+    "src/app/api/comercio-fideliza/merchants/[id]/delete/route.ts",
+    "src/app/api/comercio-fideliza/programs/[id]/delete/route.ts",
+  ]) {
+    const code = read(route);
+    assert.match(code, /admin_master/);
+    assert.match(code, /confirmName/);
+  }
+  const ui = read("src/components/modules/ComercioFidelizaModule.tsx");
+  assert.match(ui, /Excluir comércio/);
+  assert.match(ui, /Excluir programa/);
+  assert.match(ui, /<strong>Teste<\/strong>/);
+  assert.match(ui, /<strong>Real<\/strong>/);
 });

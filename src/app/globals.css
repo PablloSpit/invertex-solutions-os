@@ -1299,3 +1299,16 @@ html[data-theme="dark"] .tabs{background:#13233d}
 html[data-theme="dark"] .tab[aria-selected="true"],html[data-theme="dark"] .tab.active{background:#1d3357;color:#fff}
 html[data-theme="dark"] .sidebar{background:#0c1a30}
 html[data-theme="dark"] .dash-map-svg,html[data-theme="dark"] .heat-map,html[data-theme="dark"] .route-map{background:#0f2038}
+
+/* Mapa da busca por estados clicáveis (24/12) */
+.lead-list-state{fill:#dbe9ff;stroke:#fff;stroke-width:1.4;stroke-linejoin:round;cursor:pointer;transition:fill .15s}
+.lead-list-state:hover{fill:#b9d2ff}
+.lead-list-state:focus{outline:none;fill:#b9d2ff}
+.lead-list-state.is-selected{fill:var(--blue)}
+.lead-list-state-label{font-size:10px;font-weight:800;fill:var(--navy);pointer-events:none}
+.lead-list-state-label.is-selected{fill:#fff}
+html[data-theme="dark"] .lead-list-state{fill:#1d3357;stroke:#0d1b31}
+html[data-theme="dark"] .lead-list-state:hover,html[data-theme="dark"] .lead-list-state:focus{fill:#2a4a7d}
+html[data-theme="dark"] .lead-list-state.is-selected{fill:var(--blue)}
+html[data-theme="dark"] .lead-list-state-label{fill:#cfe0ff}
+.check-row input[type="radio"]{width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--blue);cursor:pointer}

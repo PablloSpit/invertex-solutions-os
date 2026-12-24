@@ -250,6 +250,42 @@ export function ComercioFidelizaModule() {
     setMessage(`Cliente ${member.customer_name} apagado.`);
     state.reload();
   }
+  const [confirmDeleteMerchant, setConfirmDeleteMerchant] = useState(false);
+  const [confirmDeleteProgram, setConfirmDeleteProgram] = useState(false);
+  async function deleteMerchant() {
+    if (!merchant) return;
+    setBusy(true); setError(null); setMessage(null);
+    const response = await fetch(
+      `/api/comercio-fideliza/merchants/${merchant.id}/delete`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirmName: merchant.display_name }),
+      }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!payload?.ok) { setError(payload?.error ?? "Não foi possível excluir o comércio."); return; }
+    setConfirmDeleteMerchant(false);
+    setMerchantId("");
+    setMessage(`Comércio ${merchant.display_name} excluído.`);
+    state.reload();
+  }
+  async function deleteProgram() {
+    if (!program) return;
+    setBusy(true); setError(null); setMessage(null);
+    const response = await fetch(
+      `/api/comercio-fideliza/programs/${program.id}/delete`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirmName: program.name }),
+      }).catch(() => null);
+    const payload = await response?.json().catch(() => null) as
+      { ok?: boolean; error?: string } | null;
+    setBusy(false);
+    if (!payload?.ok) { setError(payload?.error ?? "Não foi possível excluir o programa."); return; }
+    setConfirmDeleteProgram(false);
+    setProgForId(null);
+    setMessage(`Programa ${program.name} excluído.`);
+    state.reload();
+  }
   const visibleMembers = members.filter((m) =>
     `${m.customer_name} ${m.customer_phone ?? ""} ${m.customer_email ?? ""}`
       .toLowerCase().includes(memberSearch.trim().toLowerCase()));
@@ -428,7 +464,7 @@ export function ComercioFidelizaModule() {
           </section>
 
           {isSuper && (
-            <Accordion title="Novo comércio" hint="Cadastro pela InVertex. Teste fictício fica rotulado.">
+            <Accordion title="Novo comércio" hint="Escolha Teste (fictício) ou Real (cliente).">
               <div className="form-grid">
                 <label className="field">Nome público
                   <input value={newName} onChange={(e) => setNewName(e.target.value)}
@@ -438,11 +474,19 @@ export function ComercioFidelizaModule() {
                 <label className="field">Endereço público (slug)
                   <input value={newSlug} onChange={(e) => setNewSlug(e.target.value)}
                     placeholder={normalizeSlug(newName) || "padaria-teste"} /></label>
-                <label className="check-row">
-                  <input type="checkbox" checked={newIsTest}
-                    onChange={(e) => setNewIsTest(e.target.checked)} />
-                  <span>Comércio fictício de teste</span>
-                </label>
+                <fieldset className="field">
+                  <legend>Tipo de comércio</legend>
+                  <label className="check-row">
+                    <input type="radio" name="novo-comercio-tipo" checked={newIsTest}
+                      onChange={() => setNewIsTest(true)} />
+                    <span><strong>Teste</strong> — fictício, só para testar. Fica rotulado.</span>
+                  </label>
+                  <label className="check-row">
+                    <input type="radio" name="novo-comercio-tipo" checked={!newIsTest}
+                      onChange={() => setNewIsTest(false)} />
+                    <span><strong>Real</strong> — vai para o cliente, sem rótulo de teste.</span>
+                  </label>
+                </fieldset>
               </div>
               <button type="button" className="btn btn-secondary" disabled={busy}
                 onClick={() => void createMerchant()}>
@@ -477,6 +521,31 @@ export function ComercioFidelizaModule() {
                   {" · "}/{merchant.slug}
                   {myMerchantRole && <> · seu papel: {myMerchantRole}</>}
                 </p>
+                {isSuper && !confirmDeleteMerchant && (
+                  <button type="button" className="btn btn-danger" disabled={busy}
+                    onClick={() => setConfirmDeleteMerchant(true)}>
+                    Excluir comércio
+                  </button>
+                )}
+                {isSuper && confirmDeleteMerchant && (
+                  <div className="alert alert-warn" role="alertdialog"
+                    aria-label={`Excluir ${merchant.display_name}`}>
+                    <p>
+                      Excluir <strong>{merchant.display_name}</strong> inteiro?
+                      Programa, clientes, pontos e equipe somem. Não tem volta.
+                    </p>
+                    <span className="actions">
+                      <button type="button" className="btn btn-danger" disabled={busy}
+                        onClick={() => void deleteMerchant()}>
+                        Sim, excluir comércio
+                      </button>
+                      <button type="button" className="btn btn-ghost" disabled={busy}
+                        onClick={() => setConfirmDeleteMerchant(false)}>
+                        Cancelar
+                      </button>
+                    </span>
+                  </div>
+                )}
               </section>
 
               <div className="tabs" role="tablist" aria-label="Área do comércio">
@@ -547,6 +616,11 @@ export function ComercioFidelizaModule() {
               {tab === "Programa" && (
                 <section className="card">
                   <h2>Programa de fidelidade</h2>
+                  <p className="note">
+                    Cliente ganha ponto a cada {prog.earningMode === "visit" ? "visita" : "compra"};
+                    ao completar {prog.rewardThreshold || 0}, ganha{" "}
+                    {prog.rewardTitle.trim() || "a recompensa"} e o saldo desconta a meta.
+                  </p>
                   {!canConfigure && (
                     <p className="alert alert-warn">Atendente não altera regras do programa.</p>
                   )}
@@ -554,17 +628,17 @@ export function ComercioFidelizaModule() {
                     <label className="field">Nome
                       <input value={prog.name} disabled={!canConfigure}
                         onChange={(e) => setProg({ ...prog, name: e.target.value })} /></label>
-                    <label className="field">Modo
+                    <label className="field">Como o cliente ganha ponto
                       <select value={prog.earningMode} disabled={!canConfigure}
                         onChange={(e) => setProg({ ...prog, earningMode: e.target.value })}>
-                        <option value="visit">Visitas (1 ponto por visita)</option>
-                        <option value="points">Pontos</option>
+                        <option value="visit">Por visita (1 ponto cada)</option>
+                        <option value="points">Por compra (pontos definidos abaixo)</option>
                       </select></label>
-                    <label className="field">Pontos por operação
+                    <label className="field">Pontos por compra
                       <input type="number" min={1} value={prog.pointsPerTransaction}
                         disabled={!canConfigure || prog.earningMode === "visit"}
                         onChange={(e) => setProg({ ...prog, pointsPerTransaction: Number(e.target.value) })} /></label>
-                    <label className="field">Quantidade para recompensa
+                    <label className="field">Meta: pontos para ganhar a recompensa
                       <input type="number" min={1} value={prog.rewardThreshold}
                         disabled={!canConfigure}
                         onChange={(e) => setProg({ ...prog, rewardThreshold: Number(e.target.value) })} /></label>
@@ -588,10 +662,37 @@ export function ComercioFidelizaModule() {
                         onChange={(e) => setProg({ ...prog, termsText: e.target.value })} /></label>
                   </div>
                   {canConfigure && (
-                    <button type="button" className="btn btn-secondary" disabled={busy}
-                      onClick={() => void saveProgram()}>
-                      Salvar programa
-                    </button>
+                    <span className="actions">
+                      <button type="button" className="btn btn-secondary" disabled={busy}
+                        onClick={() => void saveProgram()}>
+                        Salvar programa
+                      </button>
+                      {isSuper && program && !confirmDeleteProgram && (
+                        <button type="button" className="btn btn-danger" disabled={busy}
+                          onClick={() => setConfirmDeleteProgram(true)}>
+                          Excluir programa
+                        </button>
+                      )}
+                    </span>
+                  )}
+                  {isSuper && program && confirmDeleteProgram && (
+                    <div className="alert alert-warn" role="alertdialog"
+                      aria-label={`Excluir ${program.name}`}>
+                      <p>
+                        Excluir o programa <strong>{program.name}</strong>?
+                        Clientes e pontos dele somem. Não tem volta.
+                      </p>
+                      <span className="actions">
+                        <button type="button" className="btn btn-danger" disabled={busy}
+                          onClick={() => void deleteProgram()}>
+                          Sim, excluir programa
+                        </button>
+                        <button type="button" className="btn btn-ghost" disabled={busy}
+                          onClick={() => setConfirmDeleteProgram(false)}>
+                          Cancelar
+                        </button>
+                      </span>
+                    </div>
                   )}
                 </section>
               )}

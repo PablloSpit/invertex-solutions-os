@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { extractMemberToken, type TransactionType } from "@/lib/domain/comercio-fideliza";
+import {
+  extractMemberToken, programOperationPoints, type EarningMode, type TransactionType,
+} from "@/lib/domain/comercio-fideliza";
 import { extractClientIp } from "@/lib/domain/access-guard";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -75,6 +77,34 @@ export async function POST(request: Request) {
     if (!body.memberId || !body.type || !body.externalReference) {
       return NextResponse.json({ ok: false, error: "Operação incompleta." }, { status: 400 });
     }
+    if (body.type !== "earn" && body.type !== "redeem") {
+      return NextResponse.json({ ok: false, error: "Operação inválida." }, { status: 400 });
+    }
+    const { data: member } = await db.from("loyalty_members")
+      .select("id,merchant_id,program_id,points_balance")
+      .eq("id", body.memberId).maybeSingle();
+    if (!member || !(await merchantRole(profile, member.merchant_id))) {
+      return NextResponse.json({ ok: false, error: "Cliente não encontrado." }, { status: 404 });
+    }
+    const { data: program } = await db.from("loyalty_programs")
+      .select("earning_mode,points_per_transaction,reward_threshold")
+      .eq("id", member.program_id).maybeSingle();
+    if (!program) {
+      return NextResponse.json({ ok: false, error: "Programa não encontrado." }, { status: 404 });
+    }
+    const points = programOperationPoints({
+      earningMode: program.earning_mode as EarningMode,
+      pointsPerTransaction: program.points_per_transaction,
+      rewardThreshold: program.reward_threshold,
+    }, body.type);
+    if (!points) {
+      return NextResponse.json({ ok: false, error: "Operação inválida." }, { status: 400 });
+    }
+    if (body.type === "redeem" && member.points_balance < points) {
+      return NextResponse.json(
+        { ok: false, error: `Saldo insuficiente: ${member.points_balance} ponto(s), resgate custa ${points}.` },
+        { status: 400 });
+    }
     const supabase = await createClient();
     if (!supabase) {
       return NextResponse.json({ ok: false, error: "Servidor não configurado." }, { status: 503 });
@@ -82,7 +112,7 @@ export async function POST(request: Request) {
     const { data, error } = await supabase.rpc("loyalty_apply_transaction", {
       p_member_id: body.memberId,
       p_type: body.type,
-      p_points: Math.trunc(body.points ?? 0),
+      p_points: points,
       p_note: body.note?.slice(0, 300) ?? null,
       p_external_reference: body.externalReference.slice(0, 120),
       p_location_id: null,

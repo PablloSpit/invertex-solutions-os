@@ -218,3 +218,15 @@ test("calendário de follow-ups e mapa de calor por cidade", () => {
   assert.equal(heat[0].city, "Campinas");
   assert.equal(heat[0].heat, 100);
 });
+
+import { BRAZIL_STATE_SHAPES } from "../src/lib/domain/brazil-map.ts";
+
+test("mapa da busca: 27 estados separados e selecionáveis", () => {
+  assert.equal(BRAZIL_STATE_SHAPES.length, 27);
+  const ufs = BRAZIL_STATE_SHAPES.map((s) => s.uf);
+  assert.equal(new Set(ufs).size, 27);
+  for (const shape of BRAZIL_STATE_SHAPES) {
+    assert.match(shape.path, /^M[\d.,]+( L[\d.,]+)+ Z$/);
+    assert.ok(shape.name.length > 1);
+  }
+});
