@@ -337,35 +337,65 @@ create index if not exists knowledge_articles_category_idx
   where deleted_at is null;
 
 -- ------------------------------------------- índices da busca global
--- A busca do topo filtra por várias colunas com ilike; trigram em todas
--- as colunas pesquisadas evita varredura completa conforme a base cresce.
+-- A busca do topo (src/app/api/search/global/route.ts) filtra por ilike
+-- nas colunas abaixo; trigram em cada uma evita varredura completa
+-- conforme a base cresce. Nomes reais do schema acumulado (001–034):
+-- clients NÃO tem coluna "name" — é company_name/contact_name; leads é
+-- company_name; projects é name; merchants é display_name; otimização
+-- é company_name. Os índices de company_name/name/display_name já
+-- nasceram na 033 e são repetidos aqui com o mesmo nome (if not exists)
+-- para a 035 ser autossuficiente.
+-- Cada índice só é criado se a tabela/coluna de texto existir de fato:
+-- índice de performance nunca pode bloquear a migration (em 24/12 a
+-- aplicação em produção parou com column "name" does not exist).
 create extension if not exists pg_trgm;
-create index if not exists leads_city_trgm_idx
-  on public.leads using gin (city gin_trgm_ops);
-create index if not exists leads_niche_trgm_idx
-  on public.leads using gin (niche gin_trgm_ops);
-create index if not exists leads_phone_trgm_idx
-  on public.leads using gin (phone gin_trgm_ops);
-create index if not exists leads_email_trgm_idx
-  on public.leads using gin (email gin_trgm_ops);
-create index if not exists clients_contact_trgm_idx
-  on public.clients using gin (contact_name gin_trgm_ops);
-create index if not exists clients_email_trgm_idx
-  on public.clients using gin (email gin_trgm_ops);
-create index if not exists clients_phone_trgm_idx
-  on public.clients using gin (phone gin_trgm_ops);
-create index if not exists projects_product_trgm_idx
-  on public.projects using gin (product gin_trgm_ops);
-create index if not exists projects_niche_trgm_idx
-  on public.projects using gin (niche gin_trgm_ops);
-create index if not exists merchants_slug_trgm_idx
-  on public.merchants using gin (slug gin_trgm_ops);
-create index if not exists otimizacao_code_trgm_idx
-  on public.otimizacao_google_projects using gin (code gin_trgm_ops);
-create index if not exists otimizacao_city_trgm_idx
-  on public.otimizacao_google_projects using gin (city gin_trgm_ops);
+do $$
+declare
+  item record;
+begin
+  for item in
+    select * from (values
+      ('leads_company_trgm_idx','leads','company_name'),
+      ('leads_city_trgm_idx','leads','city'),
+      ('leads_niche_trgm_idx','leads','niche'),
+      ('leads_phone_trgm_idx','leads','phone'),
+      ('leads_email_trgm_idx','leads','email'),
+      ('clients_company_trgm_idx','clients','company_name'),
+      ('clients_contact_trgm_idx','clients','contact_name'),
+      ('clients_city_trgm_idx','clients','city'),
+      ('clients_email_trgm_idx','clients','email'),
+      ('clients_phone_trgm_idx','clients','phone'),
+      ('contracts_city_trgm_idx','contracts','city'),
+      ('projects_name_trgm_idx','projects','name'),
+      ('projects_product_trgm_idx','projects','product'),
+      ('projects_niche_trgm_idx','projects','niche'),
+      ('merchants_display_trgm_idx','merchants','display_name'),
+      ('merchants_slug_trgm_idx','merchants','slug'),
+      ('otimizacao_company_trgm_idx','otimizacao_google_projects','company_name'),
+      ('otimizacao_code_trgm_idx','otimizacao_google_projects','code'),
+      ('otimizacao_city_trgm_idx','otimizacao_google_projects','city')
+    ) as t(idx, tbl, col)
+  loop
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public'
+        and table_name = item.tbl
+        and column_name = item.col
+        and data_type in ('text','character varying','character')
+    ) then
+      execute format(
+        'create index if not exists %I on public.%I using gin (%I gin_trgm_ops)',
+        item.idx, item.tbl, item.col);
+    else
+      raise notice 'trigram ignorado: %.% não existe neste banco', item.tbl, item.col;
+    end if;
+  end loop;
+end $$;
+-- knowledge_articles nasce nesta migration: colunas garantidas.
 create index if not exists knowledge_title_trgm_idx
   on public.knowledge_articles using gin (title gin_trgm_ops);
+create index if not exists knowledge_category_trgm_idx
+  on public.knowledge_articles using gin (category gin_trgm_ops);
 create index if not exists knowledge_body_trgm_idx
   on public.knowledge_articles using gin (body_markdown gin_trgm_ops);
 
