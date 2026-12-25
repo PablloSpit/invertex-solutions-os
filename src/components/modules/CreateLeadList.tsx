@@ -213,6 +213,11 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   >
                     <title>{shape.name} ({shape.uf})</title>
                   </path>
+                  {shape.leaderX !== undefined && shape.leaderY !== undefined && (
+                    <line x1={shape.leaderX} y1={shape.leaderY}
+                      x2={shape.labelX - 10} y2={shape.labelY}
+                      className="lead-list-state-leader" aria-hidden="true" />
+                  )}
                   <text x={shape.labelX} y={shape.labelY} textAnchor="middle"
                     className={`lead-list-state-label${state === shape.uf ? " is-selected" : ""}`}
                     aria-hidden="true">
@@ -227,7 +232,8 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   Number(SMALL_STATE_UFS.includes(b.uf)))
                 .map((shape) => (
                   <circle key={`hit-${shape.uf}`}
-                    cx={shape.labelX} cy={shape.labelY} r="16"
+                    cx={shape.leaderX ?? shape.labelX}
+                    cy={shape.leaderY ?? shape.labelY} r="16"
                     className="lead-list-state-hit" aria-hidden="true"
                     onClick={() => setState(shape.uf)}>
                     <title>{shape.name} ({shape.uf})</title>

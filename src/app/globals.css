@@ -1561,3 +1561,11 @@ html[data-theme="dark"] .lead-list-state-label.is-selected{stroke:rgba(0,87,255,
   .lead-list-map svg{max-height:none}
   .lead-list-map figcaption{margin-top:2px}
 }
+
+/* Mapa real do Brasil (contornos IBGE) — 24/12 */
+.lead-list-state{stroke-width:1.1}
+.lead-list-state-label{font-size:11.5px;stroke-width:2.5px}
+.lead-list-state-label.is-selected{font-size:12px}
+.lead-list-state-leader{stroke:#5B6B82;stroke-width:.8;pointer-events:none}
+html[data-theme="dark"] .lead-list-state-leader{stroke:#8fa8c8}
+.lead-list-map{padding:8px}
