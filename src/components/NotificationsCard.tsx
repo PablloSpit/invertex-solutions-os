@@ -96,7 +96,7 @@ export function NotificationsCard() {
         </p>
       )}
 
-      <ul className="rows">
+      <ul className="rows compact-rows">
         <li className="row">
           <span>Este aparelho</span>
           <span className="badge">{active ? "Ativado" : "Desativado"}</span>
