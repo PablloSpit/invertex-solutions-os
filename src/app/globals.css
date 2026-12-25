@@ -954,9 +954,6 @@ h1,h2,h3,.field,.card p,.acc-body p,.lead-name,.lead-meta{overflow-wrap:anywhere
 .lead-list-head-icon{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--blue);color:#fff;box-shadow:0 8px 20px rgba(0,87,255,.28)}
 .lead-list-head h2{margin:0}
 .lead-list-head .note{margin:3px 0 0}
-.lead-list-mode{margin-left:auto;display:inline-flex;gap:4px;background:#eef3fb;border:1px solid var(--border);border-radius:999px;padding:4px;font-size:13.5px;font-weight:700;color:var(--muted)}
-.lead-list-mode span{padding:7px 16px;border-radius:999px}
-.lead-list-mode .is-active{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(0,87,255,.25)}
 .lead-list-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.85fr);gap:24px;align-items:start}
 .lead-list-form{min-width:0}
 .lead-list-place{display:grid;grid-template-columns:minmax(0,1fr) 110px 130px;gap:0 14px}
@@ -987,7 +984,6 @@ h1,h2,h3,.field,.card p,.acc-body p,.lead-name,.lead-meta{overflow-wrap:anywhere
   .lead-list-card{padding:20px 16px}
   .lead-list-place{grid-template-columns:minmax(0,1fr) 96px}
   .lead-list-qty-field{grid-column:1/-1}
-  .lead-list-mode{margin-left:0}
 }
 
 /* Sino, foco, quadro, meta diária e decisor (22/12/2026) */
@@ -1150,7 +1146,6 @@ html[data-theme="dark"] .lt-filters .check-inline,html[data-theme="dark"] .kanba
 html[data-theme="dark"] .acc-summary:hover,html[data-theme="dark"] .lead-summary:hover,
 html[data-theme="dark"] .lt-ideas .check-inline:hover{background:#14263f}
 html[data-theme="dark"] .tabs,html[data-theme="dark"] .dash-seg,
-html[data-theme="dark"] .lead-list-mode{background:#0d1b31;border-color:#22385c}
 html[data-theme="dark"] .tab{color:#c7d6ee}
 html[data-theme="dark"] .tab:hover{color:#fff}
 html[data-theme="dark"] .tab[aria-selected="true"],html[data-theme="dark"] .tab.active,
@@ -1543,4 +1538,26 @@ p,li,span,div,h1,h2,h3{overflow-wrap:break-word}
   .empty-state{padding:24px 16px}
   .acc-summary{padding:14px 16px}
   .acc-body{padding:2px 16px 16px}
+}
+
+/* Mapa da busca grande e legível (24/12/2026): sem teto de altura que
+   espremia o Brasil no meio do card; siglas maiores com contorno e
+   área de toque ampliada nos estados pequenos. */
+.lead-list-grid{grid-template-columns:minmax(0,1.15fr) minmax(320px,.95fr)}
+.lead-list-map{padding:10px;max-height:none;overflow:visible}
+.lead-list-map svg{display:block;width:100%;height:auto;max-height:none}
+.lead-list-state-label{font-size:13px;dominant-baseline:central;paint-order:stroke;stroke:rgba(255,255,255,.8);stroke-width:3px;stroke-linejoin:round}
+.lead-list-state-label.is-selected{font-size:14px;stroke:rgba(0,87,255,.9)}
+.lead-list-state-hit{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lead-list-map-pin{pointer-events:none}
+html[data-theme="dark"] .lead-list-state-label{stroke:rgba(13,27,49,.85)}
+html[data-theme="dark"] .lead-list-state-label.is-selected{stroke:rgba(0,87,255,.9)}
+@media (max-width:960px){
+  .lead-list-grid{grid-template-columns:minmax(0,1fr)}
+  .lead-list-map svg{max-height:none}
+}
+@media (max-width:640px){
+  .lead-list-map{padding:6px;max-height:none;overflow:visible}
+  .lead-list-map svg{max-height:none}
+  .lead-list-map figcaption{margin-top:2px}
 }

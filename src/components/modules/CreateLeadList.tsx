@@ -15,6 +15,8 @@ import { SOURCE_LABELS } from "./shared";
 import { downloadCsv } from "@/lib/client/downloadCsv";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+/** Estados pequenos: área de toque do mapa renderizada por último (por cima). */
+const SMALL_STATE_UFS = ["DF", "SE", "AL", "RJ", "ES", "PB", "RN", "SC", "PE", "CE"];
 
 interface Props {
   pendingLeads: PendingLead[];
@@ -70,12 +72,8 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
           </span>
           <div>
             <h2 id="criar-lista-titulo">Criar nova lista</h2>
-            <p className="note">Nicho, região e qualidade. Nota mínima {LEAD_LIST_MIN_SCORE}, melhor nota primeiro.</p>
+            <p className="note">Nicho e região juntos: preencha o nicho e toque no estado do mapa (ou digite a cidade). Nota mínima {LEAD_LIST_MIN_SCORE}, melhor nota primeiro.</p>
           </div>
-          <span className="lead-list-mode" aria-hidden="true">
-            <span>Nicho</span>
-            <span className="is-active">Região</span>
-          </span>
         </div>
 
         <div className="lead-list-grid">
@@ -222,6 +220,19 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   </text>
                 </g>
               ))}
+              {/* Área de toque ampliada (estados pequenos), menores por último */}
+              {[...BRAZIL_STATE_SHAPES]
+                .sort((a, b) =>
+                  Number(SMALL_STATE_UFS.includes(a.uf)) -
+                  Number(SMALL_STATE_UFS.includes(b.uf)))
+                .map((shape) => (
+                  <circle key={`hit-${shape.uf}`}
+                    cx={shape.labelX} cy={shape.labelY} r="16"
+                    className="lead-list-state-hit" aria-hidden="true"
+                    onClick={() => setState(shape.uf)}>
+                    <title>{shape.name} ({shape.uf})</title>
+                  </circle>
+                ))}
               {pin && place && (
                 <g className="lead-list-map-pin">
                   <circle cx={pin.x} cy={pin.y} r="13" />
