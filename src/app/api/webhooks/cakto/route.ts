@@ -1,13 +1,20 @@
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/server/accessGuard";
 import {
-  caktoIdempotencyKey, caktoStateTransition, decimalToCents,
-  identifyCaktoClient, mapCaktoState, normalizeDocument,
+  caktoIdempotencyKey, caktoStateTransition, normalizeDocument,
 } from "@/lib/domain/expansion";
+import {
+  caktoAlertForState, caktoServiceForProduct, classifyCaktoEvent,
+  convertCentsToBrl, formatCaktoAmount, matchCaktoCandidate,
+  normalizeEmail, parseCaktoOrder,
+} from "@/lib/domain/cakto";
+import { caktoPaymentAlertPayload } from "@/lib/domain/notifications";
 import {
   emitInternalEvent, enqueueJob, sanitizeWebhookPayload,
   verifyCaktoWebhook,
 } from "@/lib/server/expansion";
+import { getExchangeQuote } from "@/lib/server/exchangeRates";
+import { notifyAdminMasters } from "@/lib/server/pushNotifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +26,9 @@ export const dynamic = "force-dynamic";
  * Responde rápido (<8s), persiste sem segredo, idempotência única por
  * evento+id oficial, anti-regressão de estado, identificação só por
  * CPF/CNPJ exato, fila não identificado, estorno sem apagar.
+ * Moeda original (BRL/USD) + equivalente em BRL pela cotação real do
+ * evento (migration 045); recusado/chargeback/reembolso alertam os
+ * sócios (notificação interna + push, uma vez por evento).
  * Sem CAKTO_WEBHOOK_SECRET: rejeita (aguardando configuração, DP-14).
  */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -58,13 +68,8 @@ export async function POST(request: Request) {
   const orders = Array.isArray(dataRaw) ? dataRaw : [dataRaw];
   const results = [];
   for (const raw of orders) {
-    const data = (raw && typeof raw === "object")
-      ? raw as Record<string, unknown> : {};
-    const externalId = typeof data.id === "string" ? data.id
-      : event === "checkout_abandonment"
-        ? `${String(data.customerEmail ?? "")}:${String(
-          (data.offer as Record<string, unknown> | null)?.id ?? "")}:${String(data.createdAt ?? "")}`
-        : "";
+    const order = parseCaktoOrder(event, raw);
+    const externalId = order.externalId;
     if (!event || !externalId) {
       results.push({ ignorado: "evento sem identificador oficial" });
       continue;
@@ -92,28 +97,97 @@ export async function POST(request: Request) {
     });
 
     // Processamento imediato leve (fila guarda reprocessamento).
-    const customer = (data.customer ?? {}) as Record<string, unknown>;
-    const document = typeof customer.docNumber === "string"
-      ? customer.docNumber : null;
-    const { data: matches } = document
-      ? await supabase.from("clients").select("id,document,document_normalized")
-        .eq("document_normalized", normalizeDocument(document)).limit(5)
-      : { data: [] };
-    const identification = identifyCaktoClient({
-      document,
-      matches: ((matches ?? []) as Record<string, unknown>[]).map((m) => ({
+    // Vínculo sem duplicar: CPF/CNPJ exato, depois e-mail exato, depois
+    // nome completo exato — sempre único; ambíguo cai na fila manual.
+    const customer = order.customer;
+    const document = customer.document;
+    const buyer = {
+      document, email: customer.email, name: customer.name,
+    };
+    const clientQuery = supabase.from("clients")
+      .select("id,lead_id,company_name,legal_name,contact_name,document,document_normalized,email")
+      .limit(20);
+    const { data: clientRows } = document
+      ? await clientQuery.eq("document_normalized", normalizeDocument(document))
+      : customer.email
+        ? await clientQuery.ilike("email", normalizeEmail(customer.email))
+        : customer.name
+          ? await clientQuery.or(
+            `contact_name.ilike.${customer.name},legal_name.ilike.${customer.name},company_name.ilike.${customer.name}`)
+          : { data: [] };
+    const clientMatch = matchCaktoCandidate(buyer,
+      ((clientRows ?? []) as Record<string, unknown>[]).map((m) => ({
         id: String(m.id),
         document: (m.document_normalized as string | null)
           ?? (m.document as string | null),
-      })),
-      autoCreateAuthorized: false, // DP-13 desativada
-    });
-    const state = mapCaktoState(event,
-      typeof data.status === "string" ? data.status : null);
-    const grossCents = decimalToCents(data.amount) ?? 0;
-    const feeCents = decimalToCents(data.fees);
+        email: m.email as string | null,
+        names: [m.contact_name, m.legal_name, m.company_name] as
+          (string | null)[],
+      })), normalizeDocument);
+    const matchedClient = clientMatch.id
+      ? ((clientRows ?? []) as Record<string, unknown>[])
+        .find((m) => String(m.id) === clientMatch.id) : null;
+    let leadId = (matchedClient?.lead_id as string | null) ?? null;
+    let leadMatchReason = "";
+    if (!leadId && (customer.email || customer.name)) {
+      const leadQuery = supabase.from("leads")
+        .select("id,company_name,email,status").limit(20);
+      const { data: leadRows } = customer.email
+        ? await leadQuery.ilike("email", normalizeEmail(customer.email))
+        : await leadQuery.ilike("company_name", customer.name as string);
+      const leadMatch = matchCaktoCandidate(buyer,
+        ((leadRows ?? []) as Record<string, unknown>[]).map((m) => ({
+          id: String(m.id), email: m.email as string | null,
+          names: [m.company_name as string | null],
+        })), normalizeDocument);
+      leadId = leadMatch.id;
+      leadMatchReason = leadMatch.reason;
+    }
+    // Contrato existente do cliente/lead (mais recente, não cancelado).
+    let contractId: string | null = null;
+    if (clientMatch.id || leadId) {
+      const contractQuery = supabase.from("contracts").select("id")
+        .neq("status", "cancelado")
+        .order("created_at", { ascending: false }).limit(1);
+      const { data: contractRows } = clientMatch.id
+        ? await contractQuery.eq("client_id", clientMatch.id)
+        : await contractQuery.eq("lead_id", leadId as string);
+      contractId = ((contractRows ?? [])[0] as { id?: string } | undefined)
+        ?.id ?? null;
+    }
+    const identification = {
+      clientId: clientMatch.id,
+      action: clientMatch.id ? "vincular" : "fila_nao_identificado",
+      reason: clientMatch.id
+        ? `${clientMatch.reason}${leadId ? " Lead ligado." : ""}`
+          + `${contractId ? " Contrato ligado." : ""}`
+        : leadId ? `Lead ligado (${leadMatchReason}) Cliente em conciliação.`
+          : clientMatch.reason,
+    };
+    const classification = classifyCaktoEvent(event, order.status);
+    const state = classification.state;
+    const grossCents = order.grossCents;
+    const feeCents = order.feeCents;
+    const netCents = feeCents !== null ? grossCents - feeCents : null;
+    // Cotação real do evento (BRL = 1); sem cotação, equivalente fica null.
+    const quote = order.currency === "BRL"
+      ? { rateBrl: 1, source: "registros", quotedAt: new Date().toISOString() }
+      : await getExchangeQuote(order.currency).catch(() => null);
+    const rateBrl = quote?.rateBrl ?? null;
+    const money = {
+      currency: order.currency,
+      gross_brl_cents: convertCentsToBrl(grossCents, rateBrl),
+      fee_brl_cents: convertCentsToBrl(feeCents, rateBrl),
+      net_brl_cents: convertCentsToBrl(netCents, rateBrl),
+      exchange_rate_brl: rateBrl,
+      exchange_source: quote?.source ?? null,
+      exchange_quoted_at: quote?.quotedAt ?? null,
+      product_external_id: order.productExternalId,
+      offer_external_id: order.offerExternalId,
+    };
     let paymentId: string | null = null;
-    if (state && event !== "checkout_abandonment") {
+    let stateApplied = false;
+    if (state && classification.category !== "abandono") {
       const { data: existing } = await supabase.from("expansion_payments")
         .select("id,state").eq("origin", "cakto")
         .eq("external_id", externalId).maybeSingle();
@@ -121,64 +195,107 @@ export async function POST(request: Request) {
       const transition = caktoStateTransition(
         current as Parameters<typeof caktoStateTransition>[0], state);
       if (!existing) {
-        const { data: payment } = await supabase.from("expansion_payments")
-          .insert({
-            client_id: identification.clientId, origin: "cakto",
-            external_id: externalId, gross_cents: grossCents,
-            fee_cents: feeCents,
-            net_cents: feeCents !== null ? grossCents - feeCents : null,
-            installments: typeof data.installments === "number"
-              ? data.installments : null,
-            payment_method: typeof data.paymentMethod === "string"
-              ? data.paymentMethod : null,
-            state,
-            paid_at: typeof data.paidAt === "string" ? data.paidAt : null,
-            idempotency_key: idempotencyKey,
-          }).select("id").maybeSingle();
+        const base = {
+          client_id: identification.clientId, lead_id: leadId,
+          contract_id: contractId, origin: "cakto",
+          external_id: externalId, gross_cents: grossCents,
+          fee_cents: feeCents, net_cents: netCents,
+          installments: order.installments,
+          payment_method: order.paymentMethod,
+          state, paid_at: order.paidAt,
+          idempotency_key: idempotencyKey,
+        };
+        const insertedPayment = await supabase
+          .from("expansion_payments").insert({ ...base, ...money })
+          .select("id").maybeSingle();
+        let payment = insertedPayment.data;
+        if (insertedPayment.error
+          && /currency|_brl_cents|exchange_|lead_id|column/.test(
+            insertedPayment.error.message)) {
+          // Migrations 045/046 ainda não aplicadas: não perde o pagamento.
+          const { lead_id: _lead, ...legacyBase } = base;
+          void _lead;
+          payment = (await supabase.from("expansion_payments")
+            .insert(legacyBase).select("id").maybeSingle()).data;
+        }
         paymentId = (payment as { id?: string } | null)?.id ?? null;
+        stateApplied = Boolean(paymentId);
       } else if (transition.apply) {
         paymentId = String((existing as { id: string }).id);
-        await supabase.from("expansion_payments").update({
-          state, updated_at: new Date().toISOString(),
-        }).eq("id", paymentId);
+        stateApplied = true;
+        const { error: updateError } = await supabase
+          .from("expansion_payments").update({
+            state, ...money, gross_cents: grossCents,
+            fee_cents: feeCents, net_cents: netCents,
+            paid_at: order.paidAt,
+            updated_at: new Date().toISOString(),
+          }).eq("id", paymentId);
+        if (updateError) {
+          await supabase.from("expansion_payments").update({
+            state, updated_at: new Date().toISOString(),
+          }).eq("id", paymentId);
+        }
         if (state === "reembolsado" || state === "chargeback") {
-          await supabase.from("payment_reversals").insert({
+          const reversal = {
             payment_id: paymentId,
             kind: state === "reembolsado" ? "reembolso" : "chargeback",
             amount_cents: grossCents,
             reason: `Evento Cakto ${event} (original preservado).`,
-          });
+          };
+          const { error: reversalError } = await supabase
+            .from("payment_reversals").insert({
+              ...reversal, currency: order.currency,
+              amount_brl_cents: money.gross_brl_cents,
+            });
+          if (reversalError) {
+            await supabase.from("payment_reversals").insert(reversal);
+          }
         }
       } else {
         results.push({ externalId, ignorado: transition.reason });
       }
-      if (paymentId) {
-        await supabase.from("reconciliations").insert({
+      if (paymentId && stateApplied) {
+        const reconciliation = {
           payment_id: paymentId, provider: "cakto", external_id: externalId,
           received_cents: grossCents, fee_cents: feeCents,
-          net_cents: feeCents !== null ? grossCents - feeCents : null,
+          net_cents: netCents,
           state: identification.clientId ? "conciliado" : "em_revisao",
           detail: identification.reason,
-        });
+        };
+        const { error: reconciliationError } = await supabase
+          .from("reconciliations")
+          .insert({ ...reconciliation, currency: order.currency });
+        if (reconciliationError) {
+          await supabase.from("reconciliations").insert(reconciliation);
+        }
       }
     }
-    if (!identification.clientId && event !== "checkout_abandonment") {
-      await supabase.from("cakto_unidentified").insert({
+    if (!identification.clientId && !leadId
+      && classification.category !== "abandono") {
+      const unidentified = {
         webhook_event_id: webhookEventId, external_id: externalId,
         document_normalized: document ? normalizeDocument(document) : null,
-        customer_name: typeof customer.name === "string" ? customer.name : null,
-        customer_email: typeof customer.email === "string" ? customer.email : null,
-        customer_phone: typeof customer.phone === "string" ? customer.phone : null,
-        product_external_id: typeof (data.product as Record<string, unknown> | null)?.id === "string"
-          ? String((data.product as Record<string, unknown>).id) : null,
+        customer_name: customer.name, customer_email: customer.email,
+        customer_phone: customer.phone,
+        product_external_id: order.productExternalId,
         amount_cents: grossCents,
-      });
+      };
+      const { error: unidentifiedError } = await supabase
+        .from("cakto_unidentified")
+        .insert({ ...unidentified, currency: order.currency });
+      if (unidentifiedError) {
+        await supabase.from("cakto_unidentified").insert(unidentified);
+      }
     }
     await supabase.from("external_objects").upsert({
       provider: "cakto", object_type: "pedido", external_id: externalId,
       entity_type: paymentId ? "expansion_payment" : null,
       entity_id: paymentId, client_id: identification.clientId,
-      snapshot: { evento: event, estado: state },
+      snapshot: {
+        evento: event, estado: state, moeda: order.currency,
+        valorCentavos: grossCents, valorBrlCentavos: money.gross_brl_cents,
+        produto: order.productExternalId, oferta: order.offerExternalId,
+      },
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }, { onConflict: "provider,object_type,external_id" });
@@ -186,16 +303,108 @@ export async function POST(request: Request) {
       state: "processado", processed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", webhookEventId);
-    if (state === "confirmado" && identification.clientId) {
+    if (stateApplied && state) {
       await emitInternalEvent(supabase, {
-        type: "pagamento.confirmado", origin: "cakto",
+        type: `pagamento.${state}`, origin: "cakto",
         entityType: "expansion_payment", entityId: paymentId,
         clientId: identification.clientId,
-        payload: { externalId, valorCentavos: grossCents },
+        payload: {
+          externalId, moeda: order.currency, valorCentavos: grossCents,
+          valorBrlCentavos: money.gross_brl_cents,
+        },
       });
+      const alert = caktoAlertForState(state, classification.category);
+      if (alert) {
+        // Uma vez por evento (chave única no log de push/notificações).
+        await notifyAdminMasters(caktoPaymentAlertPayload({
+          externalId, title: alert.title,
+          amountLabel: formatCaktoAmount(grossCents, order.currency),
+        }), `cakto:${event}:${externalId}`).catch(() => undefined);
+      }
+    }
+    // Venda aprovada ligada ao lead: lead vira fechado (sem duplicar).
+    if (stateApplied && state === "confirmado" && leadId) {
+      await supabase.from("leads").update({
+        status: "fechado", updated_at: new Date().toISOString(),
+      }).eq("id", leadId)
+        .not("status", "in", "(bloqueado,nunca_abordar,fechado)");
+    }
+    // Assinatura mensal (Otimização Google / Fideliza, BRL): o evento
+    // liga, atrasa, pausa ou cancela o serviço no sistema.
+    const service = caktoServiceForProduct({
+      productExternalId: order.productExternalId,
+      productName: order.productName,
+      configured: {
+        otimizacao_google: process.env.CAKTO_PRODUCT_OTIMIZACAO_ID,
+        fideliza: process.env.CAKTO_PRODUCT_FIDELIZA_ID,
+      },
+    });
+    const subscriptionAction = classification.subscription
+      ?? (service && state === "confirmado" ? "ativar" : null);
+    if (service && subscriptionAction) {
+      const subState = subscriptionAction === "ativar" ? "ativa"
+        : subscriptionAction === "atrasar" ? "atrasada"
+          : subscriptionAction === "pausar" ? "pausada" : "cancelada";
+      let merchantId: string | null = null;
+      let projectId: string | null = null;
+      if (service === "otimizacao_google" && (identification.clientId || leadId)) {
+        const projectQuery = supabase.from("otimizacao_google_projects")
+          .select("id").order("created_at", { ascending: false }).limit(1);
+        const { data: projects } = identification.clientId
+          ? await projectQuery.eq("client_id", identification.clientId)
+          : await projectQuery.eq("lead_id", leadId as string);
+        projectId = ((projects ?? [])[0] as { id?: string } | undefined)
+          ?.id ?? null;
+        if (projectId) {
+          await supabase.from("otimizacao_google_projects").update({
+            monthly_plan_status: subState === "ativa" ? "ativo"
+              : subState === "cancelada" ? "cancelado" : "pausado",
+            payment_status: subState === "ativa" ? "pago"
+              : subState === "atrasada" ? "vencido" : "pendente",
+            monthly_amount: grossCents / 100,
+            updated_at: new Date().toISOString(),
+          }).eq("id", projectId);
+        }
+      }
+      if (service === "fideliza" && identification.clientId) {
+        const { data: merchants } = await supabase.from("merchants")
+          .select("id").eq("client_id", identification.clientId).limit(2);
+        if ((merchants ?? []).length === 1) {
+          merchantId = String((merchants as { id: string }[])[0].id);
+          const active = subState === "ativa";
+          await supabase.from("merchants").update({
+            active, subscription_status: subState,
+            updated_at: new Date().toISOString(),
+          }).eq("id", merchantId);
+          await supabase.from("loyalty_programs").update({
+            status: active ? "active" : "paused",
+            updated_at: new Date().toISOString(),
+          }).eq("merchant_id", merchantId)
+            .in("status", active ? ["paused"] : ["active"]);
+        }
+      }
+      const linked = Boolean(projectId || merchantId
+        || identification.clientId || leadId);
+      await supabase.from("cakto_subscriptions").upsert({
+        external_id: order.subscriptionExternalId
+          ?? `produto:${order.productExternalId ?? service}:`
+            + `${identification.clientId ?? leadId ?? externalId}`,
+        service, product_external_id: order.productExternalId,
+        offer_external_id: order.offerExternalId,
+        client_id: identification.clientId, lead_id: leadId,
+        contract_id: contractId, merchant_id: merchantId,
+        otimizacao_project_id: projectId,
+        currency: order.currency, amount_cents: grossCents,
+        state: linked ? subState : "aguardando_vinculo",
+        last_event: event, last_event_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "external_id" }).then(
+        () => undefined, () => undefined);
     }
     results.push({
-      externalId, estado: state, identificacao: identification.action,
+      externalId, estado: state, categoria: classification.category,
+      moeda: order.currency, identificacao: identification.action,
+      cliente: identification.clientId, lead: leadId, contrato: contractId,
     });
   }
   return NextResponse.json({ ok: true, resultados: results });
