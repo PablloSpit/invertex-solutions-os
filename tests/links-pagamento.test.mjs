@@ -27,12 +27,16 @@ test("catálogo: sites BRL/USD, entradas, assinaturas e placas 1 ou 2", () => {
   assert.equal(new Set(PAYMENT_LINK_KEYS).size, PAYMENT_LINK_KEYS.length);
 });
 
-test("só o link conhecido existe; nenhuma URL inventada", () => {
-  const items = buildPaymentLinks();
+test("só o link conhecido existe, e só para o dono dele; nenhuma URL inventada", () => {
+  const items = buildPaymentLinks(undefined, {}, "pabllo");
   const withUrl = items.filter((i) => i.url);
   assert.deepEqual(withUrl.map((i) => i.key), ["otimizacao-assinatura"]);
   assert.equal(withUrl[0].url, "https://pay.cakto.com.br/arhixa5_1556037");
   assert.deepEqual(Object.keys(KNOWN_PAYMENT_LINKS), ["otimizacao-assinatura"]);
+  // Outro sócio (ou dono desconhecido) nunca vê o link do Pabllo.
+  assert.equal(buildPaymentLinks(undefined, {}, "matheus")
+    .filter((i) => i.url).length, 0);
+  assert.equal(buildPaymentLinks().filter((i) => i.url).length, 0);
 });
 
 test("link colado em Configurações vence e preço editado reflete", () => {

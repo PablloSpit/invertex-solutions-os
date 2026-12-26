@@ -26,10 +26,15 @@ export const PAYMENT_LINK_CATEGORIES = [
 export type PaymentLinkCategory =
   (typeof PAYMENT_LINK_CATEGORIES)[number]["id"];
 
-/** Links reais já conhecidos; o resto é colado em Configurações. */
+/**
+ * Links reais já conhecidos DA CONTA DO PABLLO; o resto é colado em
+ * Configurações. Nunca aparecem para o outro sócio: a aba Links é por
+ * pessoa e cada Cakto tem os próprios checkouts.
+ */
 export const KNOWN_PAYMENT_LINKS: Record<string, string> = {
   "otimizacao-assinatura": "https://pay.cakto.com.br/arhixa5_1556037",
 };
+export const KNOWN_PAYMENT_LINKS_OWNER = "pabllo";
 
 export interface PaymentLinkItem {
   key: string;
@@ -62,7 +67,7 @@ export function normalizeCheckoutUrl(value: unknown): string | null {
   }
 }
 
-/** Lê settings.payment_links; só chaves do catálogo e URLs válidas. */
+/** Lê um mapa de links; só chaves do catálogo e URLs válidas. */
 export function parsePaymentLinks(value: unknown): Record<string, string> {
   const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const links: Record<string, string> = {};
@@ -71,6 +76,48 @@ export function parsePaymentLinks(value: unknown): Record<string, string> {
     if (url) links[key] = url;
   }
   return links;
+}
+
+/**
+ * Links são por pessoa (decisão de Pabllo, 26/12/2026): cada sócio tem
+ * a própria Cakto, então settings.payment_links guarda
+ * { byUser: { [profileId]: { chave: url } } } e cada um só vê os
+ * seus. Formato antigo (mapa plano compartilhado) NÃO é exibido para
+ * ninguém — a migration 049 move o mapa plano para o dono original;
+ * sem ela, nada vaza de um sócio para o outro.
+ */
+export function parsePaymentLinksForUser(
+  value: unknown, userId: string | null | undefined,
+): Record<string, string> {
+  if (!userId) return {};
+  const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const byUser = (raw.byUser && typeof raw.byUser === "object"
+    ? raw.byUser : {}) as Record<string, unknown>;
+  return parsePaymentLinks(byUser[userId]);
+}
+
+/**
+ * Grava os links do usuário preservando os dos outros sócios. Mapa
+ * plano legado é preservado em byUser.legacy (nunca exibido) para não
+ * apagar nada antes da migration 049 rodar.
+ */
+export function mergePaymentLinksForUser(
+  existing: unknown, userId: string, links: Record<string, string>,
+): { byUser: Record<string, Record<string, string>> } {
+  const raw = (existing && typeof existing === "object"
+    ? existing : {}) as Record<string, unknown>;
+  const byUserRaw = (raw.byUser && typeof raw.byUser === "object"
+    ? raw.byUser : {}) as Record<string, unknown>;
+  const byUser: Record<string, Record<string, string>> = {};
+  for (const [owner, map] of Object.entries(byUserRaw)) {
+    byUser[owner] = parsePaymentLinks(map);
+  }
+  const legacy = parsePaymentLinks(raw);
+  if (Object.keys(legacy).length > 0 && !byUser.legacy) {
+    byUser.legacy = legacy;
+  }
+  byUser[userId] = parsePaymentLinks(links);
+  return { byUser };
 }
 
 /**
@@ -183,11 +230,13 @@ export const PAYMENT_LINK_KEYS: string[] =
 export function buildPaymentLinks(
   pricing: PricingSettings = DEFAULT_PRICING,
   saved: Record<string, string> = {},
+  ownerKey: string | null = null,
 ): PaymentLinkItem[] {
   return catalog(pricing).map((item) => ({
     ...item,
     url: normalizeCheckoutUrl(saved[item.key])
-      ?? KNOWN_PAYMENT_LINKS[item.key] ?? null,
+      ?? (ownerKey === KNOWN_PAYMENT_LINKS_OWNER
+        ? KNOWN_PAYMENT_LINKS[item.key] ?? null : null),
   }));
 }
 

@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument,
 } from "@/lib/domain/expansion";
-import { formatCaktoAmount } from "@/lib/domain/cakto";
+import {
+  caktoSellerLabel, formatCaktoAmount, summarizeCaktoBySeller,
+} from "@/lib/domain/cakto";
 import {
   OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
 } from "@/lib/domain/pricing";
@@ -151,7 +153,7 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
         setExtra((extraList.items as Row[]) ?? []);
       } else setExtra([]);
       if (tab === "financeiro") {
-        const payments = await list("pagamentos", "&por_pagina=25")
+        const payments = await list("pagamentos", "&por_pagina=100")
           .catch(() => ({ items: [] }));
         setCaktoPayments((payments.items as Row[]) ?? []);
       } else setCaktoPayments([]);
@@ -669,13 +671,42 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
           </section>
 
           <section className="card">
+            <h2 className="section-title">Cakto — total e por sócio</h2>
+            <p className="note">
+              Cada sócio tem a própria Cakto; tudo cai aqui junto, com o
+              dono identificado. Confirmado em real (dólar pelo
+              equivalente da cotação do evento).
+            </p>
+            {(() => {
+              const totals = summarizeCaktoBySeller(caktoPayments);
+              return (
+                <div className="grid">
+                  <StatCard label="Total confirmado (os dois)"
+                    value={formatCaktoAmount(totals.totalBrlCents, "BRL")}
+                    hint={`${totals.count} pagamento(s)`} />
+                  <StatCard label="Pabllo"
+                    value={formatCaktoAmount(totals.bySeller.pabllo.brlCents, "BRL")}
+                    hint={`${totals.bySeller.pabllo.count} pagamento(s)`} />
+                  <StatCard label="Matheus"
+                    value={formatCaktoAmount(totals.bySeller.matheus.brlCents, "BRL")}
+                    hint={`${totals.bySeller.matheus.count} pagamento(s)`} />
+                  {totals.bySeller.sem_dono.count > 0 && (
+                    <StatCard label="Sócio não identificado"
+                      value={formatCaktoAmount(totals.bySeller.sem_dono.brlCents, "BRL")}
+                      hint={`${totals.bySeller.sem_dono.count} pagamento(s) — conferir secret/produtos`} />
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+          <section className="card">
             <h2 className="section-title">Pagamentos Cakto por produto</h2>
             {caktoPayments.length === 0
               ? <EmptyState title="Nenhum pagamento Cakto ainda"
                   text="Site, Otimização, Fideliza e placa NFC caem aqui pelo webhook, já reconhecidos pelo produto." />
               : (
                 <DataTable caption="Pagamentos Cakto"
-                  columns={["Produto", "Valor", "Estado", "Quando"]}>
+                  columns={["Produto", "Sócio", "Valor", "Estado", "Quando"]}>
                   {caktoPayments.map((row) => (
                     <tr key={String(row.id)}>
                       <td>{officialProductLabel(
@@ -684,6 +715,8 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
                         ) ?? null,
                         typeof row.product_name === "string" ? row.product_name : null)}
                       </td>
+                      <td>{caktoSellerLabel(
+                        typeof row.seller === "string" ? row.seller : null)}</td>
                       <td>{centsCurrency(row.gross_cents, row.currency)}</td>
                       <td>{text(row, "state")}</td>
                       <td>{dateBr(row.paid_at ?? row.created_at)}</td>

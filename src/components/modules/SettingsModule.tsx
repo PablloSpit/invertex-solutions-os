@@ -59,7 +59,8 @@ export function SettingsModule() {
     ]);
     return {
       data: {
-        settings: settings.data, pricing: pricing.data, links: links.data,
+        settings: settings.data, pricing: pricing.data, links: links.data.links,
+        ownerKey: links.data.ownerKey,
         role: profile?.role ?? null,
       },
       configured: settings.configured, error: settings.error ?? links.error,
@@ -67,6 +68,7 @@ export function SettingsModule() {
   }, {
     settings: emptySettings, pricing: DEFAULT_PRICING,
     links: {} as Record<string, string>, role: null as string | null,
+    ownerKey: null as string | null,
   });
 
   const [draft, setDraft] = useState<Record<FieldKey, string> | null>(null);
@@ -140,7 +142,8 @@ export function SettingsModule() {
 
   const [linksDraft, setLinksDraft] = useState<Record<string, string> | null>(null);
   const [linkErrors, setLinkErrors] = useState<Record<string, string>>({});
-  const linkItems = buildPaymentLinks(state.data.pricing, state.data.links);
+  const linkItems = buildPaymentLinks(
+    state.data.pricing, state.data.links, state.data.ownerKey);
   const linkValues: Record<string, string> = linksDraft ?? Object.fromEntries(
     linkItems.map((item) => [item.key, state.data.links[item.key] ?? item.url ?? ""]),
   );
@@ -157,7 +160,7 @@ export function SettingsModule() {
     setBusy(false);
     if (result.error) { setError(result.error); return; }
     setLinksDraft(null);
-    setMessage("Links de pagamento gravados. Eles já aparecem na aba Links.");
+    setMessage("Seus links gravados. Eles já aparecem na sua aba Links.");
     state.reload();
   }
 
@@ -312,11 +315,12 @@ export function SettingsModule() {
           </section>
 
           <section className="card compact-card">
-            <h2>Links de pagamento (Cakto)</h2>
+            <h2>Meus links de pagamento (minha Cakto)</h2>
             <p className="note">
-              Cole o link de checkout de cada oferta. Ele aparece na aba
-              Links de pagamento, pronto para copiar e mandar ao cliente.
-              Campo vazio = oferta pendente na aba, sem link inventado.
+              Cole o link de checkout de cada oferta da SUA conta Cakto.
+              Ele aparece só na sua aba Links de pagamento — cada sócio
+              tem os próprios links, sem misturar. Campo vazio = oferta
+              pendente na aba, sem link inventado.
             </p>
             {([
               ["Sites em real", linkItems.filter((i) => i.key.startsWith("site-brl-"))],

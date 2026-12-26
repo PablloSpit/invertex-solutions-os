@@ -20,7 +20,13 @@ import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
 import {
   parsePricingSettings, type PricingSettings,
 } from "@/lib/domain/pricing";
-import { parsePaymentLinks } from "@/lib/domain/payment-links";
+import {
+  mergePaymentLinksForUser, parsePaymentLinksForUser,
+} from "@/lib/domain/payment-links";
+import {
+  caktoSellerForProfile, caktoSellerLabel, parseCaktoSellers,
+  type CaktoSellerKey,
+} from "@/lib/domain/cakto";
 
 /**
  * Camada de dados dos módulos Contratos, Studio, Projetos, Financeiro,
@@ -675,14 +681,35 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       return { data: null, configured: true };
     },
 
-    // Links de checkout Cakto colados em Configurações
-    // (settings.payment_links); ausente = só os links conhecidos.
-    getPaymentLinks: async (): Promise<ModuleResult<Record<string, string>>> => {
-      if (!client) return { data: {}, configured: false };
-      const { data, error } = await client.from("settings")
-        .select("value").eq("key", "payment_links").maybeSingle();
-      if (error) return { data: {}, configured: true, error: error.message };
-      return { data: parsePaymentLinks(data?.value), configured: true };
+    // Links de checkout Cakto POR PESSOA (settings.payment_links.byUser):
+    // cada sócio tem a própria Cakto e só vê/grava os próprios links.
+    getPaymentLinks: async (): Promise<ModuleResult<{
+      links: Record<string, string>;
+      ownerKey: CaktoSellerKey | null;
+      ownerLabel: string | null;
+    }>> => {
+      const empty = { links: {}, ownerKey: null, ownerLabel: null };
+      if (!client) return { data: empty, configured: false };
+      const profile = await currentProfile();
+      const [linksRow, sellersRow] = await Promise.all([
+        client.from("settings").select("value")
+          .eq("key", "payment_links").maybeSingle(),
+        client.from("settings").select("value")
+          .eq("key", "cakto_sellers").maybeSingle(),
+      ]);
+      if (linksRow.error) {
+        return { data: empty, configured: true, error: linksRow.error.message };
+      }
+      const ownerKey = caktoSellerForProfile(
+        parseCaktoSellers(sellersRow.data?.value), profile);
+      return {
+        data: {
+          links: parsePaymentLinksForUser(linksRow.data?.value, profile?.id),
+          ownerKey,
+          ownerLabel: ownerKey ? caktoSellerLabel(ownerKey) : null,
+        },
+        configured: true,
+      };
     },
 
     savePaymentLinks: async (
@@ -690,9 +717,19 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     ): Promise<ModuleResult<null>> => {
       if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
       const profile = await currentProfile();
+      if (!profile) {
+        return { data: null, configured: true, error: "Sessão expirada. Entre de novo." };
+      }
+      // Lê o mapa inteiro e regrava só a fatia do usuário logado:
+      // os links do outro sócio nunca são tocados.
+      const { data: existing, error: readError } = await client
+        .from("settings").select("value")
+        .eq("key", "payment_links").maybeSingle();
+      if (readError) return { data: null, configured: true, error: readError.message };
       const { error } = await client.from("settings").upsert({
-        key: "payment_links", value: parsePaymentLinks(value),
-        is_secret: false, updated_by: profile?.id ?? null,
+        key: "payment_links",
+        value: mergePaymentLinksForUser(existing?.value, profile.id, value),
+        is_secret: false, updated_by: profile.id,
       }, { onConflict: "key" });
       if (error) return { data: null, configured: true, error: error.message };
       return { data: null, configured: true };

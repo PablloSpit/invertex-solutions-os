@@ -259,7 +259,7 @@ export function paymentsSheetSpec(payments: PaymentSheetState[]): SheetTabSpec {
 export const SUBSCRIPTIONS_SHEET_TAB = "Assinaturas";
 export const SUBSCRIPTIONS_SHEET_HEADERS = [
   "ID da assinatura", "Empresa", "Produto oficial", "Entrada", "Mensalidade",
-  "Moeda", "Estado", "Último evento", "Atualizado em",
+  "Moeda", "Estado", "Último evento", "Atualizado em", "Sócio (Cakto)",
 ];
 
 export interface SubscriptionSheetState {
@@ -272,6 +272,8 @@ export interface SubscriptionSheetState {
   state: string;
   lastEvent?: string | null;
   updatedAt?: string | null;
+  /** Dono da conta Cakto (Pabllo/Matheus); vazio = não identificado. */
+  sellerLabel?: string | null;
 }
 
 /** Assinaturas (Otimização/Fideliza) → aba Assinaturas, upsert por ID. */
@@ -293,6 +295,7 @@ export function subscriptionsSheetSpec(
         "Estado": sub.state,
         "Último evento": text(sub.lastEvent),
         "Atualizado em": dateOnly(sub.updatedAt),
+        "Sócio (Cakto)": text(sub.sellerLabel),
       },
     })),
   };
