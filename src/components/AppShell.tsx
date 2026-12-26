@@ -530,21 +530,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <nav className="sidebar-nav" aria-label="Módulos do sistema" ref={navRef}>
           {visibleGroups.map((group) => {
-            const hasActive = group.items.some((item) => isActive(item.href));
-            // Fechado por padrão, inclusive o grupo da tela atual
-            // (destacado no título): só abre no clique do Pabllo.
+            // Fechado por padrão: só abre no clique do Pabllo.
+            // No menu minimizado os ícones dos itens aparecem
+            // mesmo com o grupo fechado (ver globals.css).
             const closed = closedGroups.has(group.label);
             return (
-              <div className={[
-                "nav-group", closed ? "closed" : "", hasActive ? "has-active" : "",
-              ].filter(Boolean).join(" ")} key={group.label}>
+              <div className={closed ? "nav-group closed" : "nav-group"}
+                key={group.label}>
                 <button type="button" className="nav-group-toggle"
                   aria-expanded={!closed}
                   onClick={() => toggleGroup(group.label)}>
                   <span>{group.label}</span>
-                  <span className="nav-group-count" aria-hidden="true">
-                    {group.items.length}
-                  </span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
                     aria-hidden="true" focusable="false">

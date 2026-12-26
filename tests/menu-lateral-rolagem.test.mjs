@@ -7,10 +7,14 @@ const shell = readFileSync(
   new URL("../src/components/AppShell.tsx", import.meta.url), "utf8");
 const tour = readFileSync(
   new URL("../src/components/GuidedTour.tsx", import.meta.url), "utf8");
+const install = readFileSync(
+  new URL("../src/components/InstallApp.tsx", import.meta.url), "utf8");
 
 // Pedido do Pabllo (26/12/2026): rolar a página não pode levar o menu
-// lateral junto — menu e conteúdo com rolagens independentes, menu
-// mais organizado e bonito (grupos claros, item ativo evidente).
+// lateral junto. O visual novo (contagem, divisor, título fixo) foi
+// reprovado por captura no mesmo dia: volta o padrão anterior, com
+// itens de ícone e nome, mantendo grupos fechados abrindo no clique,
+// menu fixo com rolagem própria e ícones clicáveis no minimizado.
 
 test("shell ocupa a tela e conteúdo rola separado do menu", () => {
   assert.match(css, /\.shell\{height:100vh;height:100dvh;overflow:hidden\}/);
@@ -27,22 +31,29 @@ test("menu lateral tem rolagem própria, logo e rodapé fixos", () => {
   assert.match(css, /\.sidebar-head\{flex:none/);
   assert.match(css, /\.sidebar-foot\{flex:none/);
   assert.match(css, /\.sidebar\{[^}]*min-height:0/);
-  // Barra de rolagem do menu visível e discreta (Atlas).
-  assert.match(css, /\.sidebar-nav::-webkit-scrollbar\{width:6px\}/);
 });
 
-test("grupos claros: divisor, título fixo na rolagem e contagem", () => {
-  assert.match(css, /\.nav-group\+\.nav-group\{border-top:/);
-  assert.match(css, /\.nav-group-toggle\{position:sticky/);
-  assert.match(css, /\.nav-group\.has-active \.nav-group-toggle/);
-  assert.match(shell, /nav-group-count/);
-  assert.match(shell, /hasActive \? "has-active"/);
+test("padrão visual anterior: sem contagem, divisor nem título fixo", () => {
+  assert.ok(!/nav-group-count/.test(css));
+  assert.ok(!/nav-group-count/.test(shell));
+  assert.ok(!/\.nav-group\+\.nav-group\{border-top:/.test(css));
+  assert.ok(!/\.nav-group-toggle\{position:sticky/.test(css));
+  // Item com ícone e nome, como antes.
+  assert.match(shell, /className="nav-icon"/);
+  assert.match(shell, /className="nav-label"/);
+  // Grupo fechado compacto, um título embaixo do outro.
+  assert.match(css, /\.nav-group\.closed\{margin-bottom:2px\}/);
 });
 
-test("item ativo evidente: fundo, barra lateral e ícone cheio", () => {
-  assert.match(css, /\.nav-item\.active::before\{display:block/);
-  assert.match(css, /\.nav-item\.active \.nav-icon\{background:var\(--blue\)/);
-  assert.match(css, /\.nav-item\.active \.nav-label\{font-weight:800\}/);
+test("minimizado mostra os ícones clicáveis, mesmo com grupo fechado", () => {
+  // Sem título de grupo nem setinha solta no minimizado.
+  assert.match(css,
+    /\.shell\.sidebar-collapsed \.nav-group-toggle\{display:none\}/);
+  // A lista de itens aparece mesmo com o grupo fechado: os ícones
+  // são links de navegação (nome no title).
+  assert.match(css,
+    /\.shell\.sidebar-collapsed \.nav-group\.closed \.nav-list\{display:flex\}/);
+  assert.match(shell, /title=\{item\.label\}/);
 });
 
 test("item ativo entra na vista do menu e tela nova volta ao topo", () => {
@@ -55,7 +66,7 @@ test("grupos fechados por padrão, abrindo só no clique", () => {
   // Estado inicial: todos os grupos fechados.
   assert.match(shell,
     /new Set\(NAV_GROUPS\.map\(\(group\) => group\.label\)\)/);
-  // Nem o grupo da tela atual abre sozinho; ele só fica destacado.
+  // Nem o grupo da tela atual abre sozinho.
   assert.match(shell, /const closed = closedGroups\.has\(group\.label\);/);
   assert.ok(!/closedGroups\.has\(group\.label\) && !hasActive/.test(shell));
   // Abrir/fechar é pelo clique no título do grupo.
@@ -70,4 +81,17 @@ test("preferências do menu salvas no aparelho", () => {
 test("tour guiado rola o conteúdo, não a janela", () => {
   assert.match(tour, /querySelector<HTMLElement>\("\.shell-main"\)/);
   assert.match(tour, /scroller\.scrollTo/);
+});
+
+test("minimizado: Instalar aplicativo só ícone, com dica ao passar o mouse", () => {
+  assert.match(install, /title="Instalar aplicativo"/);
+  assert.match(install, /aria-label="Instalar aplicativo"/);
+  assert.match(install, /<span>Instalar aplicativo<\/span>/);
+  // Ícone padronizado com os do menu: 20px, traço 1.8.
+  assert.match(install, /strokeWidth="1\.8"/);
+  assert.match(css, /\.install-app-btn svg\{width:20px;height:20px/);
+  assert.match(css,
+    /\.shell\.sidebar-collapsed \.install-app-btn span,[^}]*display:none/);
+  assert.match(css,
+    /\.shell\.sidebar-collapsed \.install-app-btn\{width:48px;height:48px/);
 });

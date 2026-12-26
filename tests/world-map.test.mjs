@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  WORLD_MAP_HEIGHT, WORLD_MAP_VIEWBOX, WORLD_MAP_WIDTH, WORLD_OUTLINE_PATHS,
-  WORLD_PLACES, buildSaleEntries, locateWorldCity, normalizeCountry,
-  projectWorld, summarizeWorldMap,
+  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_HEIGHT,
+  WORLD_MAP_VIEWBOX, WORLD_MAP_WIDTH, WORLD_OUTLINE_PATHS, WORLD_PLACES,
+  buildSaleEntries, locateWorldCity, normalizeCountry, projectWorld,
+  summarizeWorldMap,
 } from "../src/lib/domain/world-map.ts";
 
 test("projeção mundial: cantos, centro e ordem geográfica", () => {
@@ -129,4 +130,31 @@ test("Dashboard: mapa-múndi só de vendas, sem prospecção nem textos técnico
   assert.doesNotMatch(dashboard, /Prospecção/);
   assert.match(dashboard, /Vendas/);
   assert.match(dashboard, /Sem localização exata/);
+});
+
+test("países separados: linhas de fronteira e nome ao passar/clicar", () => {
+  assert.ok(WORLD_BORDER_PATHS.length >= 20);
+  for (const path of WORLD_BORDER_PATHS) {
+    assert.match(path, /^M[\d.]+,[\d.]+ L/);
+    for (const [, x, y] of path.matchAll(/([\d.]+),([\d.]+)/g)) {
+      assert.ok(Number(x) >= 0 && Number(x) <= WORLD_MAP_WIDTH);
+      assert.ok(Number(y) >= 0 && Number(y) <= WORLD_MAP_HEIGHT);
+    }
+  }
+  const names = WORLD_COUNTRY_LABELS.map((c) => c.name);
+  for (const expected of ["Brasil", "Estados Unidos", "Portugal", "China", "Austrália"]) {
+    assert.ok(names.includes(expected), expected);
+  }
+  assert.equal(new Set(names).size, names.length);
+  for (const country of WORLD_COUNTRY_LABELS) {
+    const { x, y } = projectWorld(country.lat, country.lng);
+    assert.ok(x >= 0 && x <= WORLD_MAP_WIDTH && y >= 0 && y <= WORLD_MAP_HEIGHT,
+      country.name);
+  }
+  const dashboard = readFileSync(
+    new URL("../src/components/modules/DashboardModule.tsx", import.meta.url), "utf8");
+  assert.match(dashboard, /WORLD_BORDER_PATHS/);
+  assert.match(dashboard, /dash-map-country-chip/);
+  assert.match(dashboard, /onMouseEnter=\{\(\) => setMapCountry\(country\.name\)\}/);
+  assert.match(dashboard, /onClick=\{\(\) => setMapCountry\(country\.name\)\}/);
 });
