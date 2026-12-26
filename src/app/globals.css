@@ -726,7 +726,8 @@ input[type="checkbox"],input[type="radio"],
 /* Botões: mesmo padrão bonito em todo o sistema */
 .btn-sm{border-radius:999px;padding:8px 16px}
 .btn-ghost{border-radius:999px}
-.install-app-btn{border-radius:999px;min-height:48px;font-family:inherit;font-size:15px}
+.install-app-btn{border-radius:999px;min-height:48px;font-family:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;gap:10px}
+.install-app-btn svg{width:20px;height:20px;flex:none}
 .install-app-help{color:var(--muted)}
 .dash-seg button{border-radius:999px;min-height:38px;padding:8px 16px;font-family:inherit;font-weight:700;cursor:pointer}
 .form-grid>.btn{align-self:end;margin-bottom:14px}
@@ -1622,92 +1623,84 @@ html[data-theme="dark"] .lead-list-state-leader{stroke:#8fa8c8}
 html[data-theme="dark"] .tabs-scroll-btn{background:#13233d;border-color:#24406b;color:#dbe7fb}
 html[data-theme="dark"] .tabs-scroll-btn:hover:not(:disabled){background:#1d3357;color:#fff}
 
-/* Menu lateral com rolagem própria (26/12/2026, pedido do Pabllo):
-   a página não rola mais inteira levando o menu junto. O shell ocupa
-   a altura da tela; o conteúdo rola em .shell-main e o menu rola em
-   .sidebar-nav — duas rolagens independentes. Cabeçalho (logo) e
-   rodapé (perfil/sair) do menu ficam fixos; só a lista de módulos
-   rola. Grupos com divisor e título fixo durante a rolagem, item
-   ativo evidente (fundo, barra, ícone cheio), padrão Atlas limpo. */
+/* Menu lateral no padrão visual anterior (reprovado o visual novo
+   em 26/12/2026): itens com ícone e nome, título de grupo simples,
+   sem contagem/divisor/título fixo. Mantido só o que o Pabllo pediu:
+   grupos fechados abrindo no clique, menu fixo com rolagem própria
+   (conteúdo rola em .shell-main, menu rola em .sidebar-nav, logo e
+   rodapé fixos) e, minimizado, os ícones dos itens visíveis e
+   clicáveis para navegar mesmo com os grupos fechados. */
 .shell{height:100vh;height:100dvh;overflow:hidden}
-.sidebar{--sidebar-surface:#f8fafd;position:relative;top:auto;height:auto;
-  min-height:0;align-self:stretch;background:var(--sidebar-surface);
-  border-right:1px solid var(--border);box-shadow:none;gap:0;
-  padding:16px 14px 14px}
-.sidebar-head{flex:none;padding:2px 2px 14px;border-bottom:1px solid var(--border)}
+.sidebar{position:relative;top:auto;height:auto;min-height:0;
+  align-self:stretch}
+.sidebar-head{flex:none}
 .sidebar-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
-  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
-  padding:6px 4px 10px 2px;scrollbar-width:thin;
-  scrollbar-color:#c3d0e2 transparent}
-.sidebar-nav::-webkit-scrollbar{width:6px}
-.sidebar-nav::-webkit-scrollbar-track{background:transparent}
-.sidebar-nav::-webkit-scrollbar-thumb{background:#c3d0e2;border-radius:99px}
-.sidebar-nav::-webkit-scrollbar-thumb:hover{background:#9db8dc}
-.sidebar-foot{flex:none;background:var(--sidebar-surface)}
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sidebar-foot{flex:none}
 .shell-main{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;
   overflow-x:hidden;overscroll-behavior-y:contain;
-  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
-  scrollbar-color:#c3d0e2 transparent}
-.shell-main::-webkit-scrollbar{width:10px}
-.shell-main::-webkit-scrollbar-track{background:transparent}
-.shell-main::-webkit-scrollbar-thumb{background:#c3d0e2;border-radius:99px;
-  border:2px solid var(--bg)}
-.shell-main::-webkit-scrollbar-thumb:hover{background:#9db8dc}
-/* Grupos claros: divisor entre grupos e título que acompanha a rolagem */
-.nav-group{margin:0;padding:6px 0 14px}
-.nav-group+.nav-group{border-top:1px solid var(--border)}
-.nav-group:last-child{padding-bottom:2px}
-.nav-group-toggle{position:sticky;top:-6px;z-index:2;align-items:center;
-  background:var(--sidebar-surface);padding:10px 10px 8px;color:#7c8aa0}
-.nav-group-toggle:hover{color:var(--navy)}
-.nav-group.has-active .nav-group-toggle{color:var(--blue-dark)}
-.nav-group-count{flex:none;min-width:22px;text-align:center;font-size:11px;
-  font-weight:800;letter-spacing:0;color:#7c8aa0;background:#eef2f8;
-  border:1px solid var(--border);border-radius:999px;padding:1px 7px;
-  margin-left:auto}
-.nav-group.has-active .nav-group-count{color:var(--blue-dark);
-  background:var(--blue-soft);border-color:var(--blue-border)}
-.nav-group-toggle svg{margin-left:6px}
-/* Item ativo evidente + microinterações */
-.nav-list{gap:2px}
-.nav-item{border:1px solid transparent}
-.nav-item:hover{transform:translateX(2px)}
-.nav-item.active,.nav-item[aria-current="page"]{
-  background:linear-gradient(90deg,var(--blue-soft),rgba(0,87,255,.05));
-  color:var(--navy);border-color:var(--blue-border);
-  box-shadow:0 4px 14px rgba(0,87,255,.10)}
-.nav-item.active::before{display:block;content:"";position:absolute;
-  left:0;top:8px;bottom:8px;width:3.5px;border-radius:0 99px 99px 0;
-  background:var(--blue)}
-.nav-item.active .nav-label{font-weight:800}
-.nav-item.active .nav-icon{background:var(--blue);color:#fff;
-  box-shadow:0 6px 16px rgba(0,87,255,.40)}
+  -webkit-overflow-scrolling:touch}
+/* Grupo fechado fica compacto, um título embaixo do outro; aberto,
+   volta o espaçamento de antes entre os grupos. */
+.nav-group.closed{margin-bottom:2px}
+.nav-group-toggle{padding:8px 10px;border-radius:10px}
+.nav-group-toggle:hover{background:#fff;color:var(--navy)}
+.nav-group:not(.closed) .nav-group-toggle{padding-bottom:8px}
 .nav-item:focus-visible,.nav-group-toggle:focus-visible{
-  outline:3px solid rgba(0,87,255,.35);outline-offset:1px;border-radius:12px}
+  outline:3px solid rgba(0,87,255,.35);outline-offset:1px}
 @media (min-width:1025px){
-  .shell.sidebar-collapsed .nav-group-count{display:none}
-  .shell.sidebar-collapsed .nav-group-toggle{padding-left:4px;padding-right:4px}
+  /* Minimizado: sem título de grupo nem setinha solta — só os
+     ícones de todos os itens, clicáveis (nome no title), com a
+     rolagem própria do menu. */
+  .shell.sidebar-collapsed .nav-group-toggle{display:none}
+  .shell.sidebar-collapsed .nav-group,
+  .shell.sidebar-collapsed .nav-group.closed{margin-bottom:10px}
+  .shell.sidebar-collapsed .nav-group.closed .nav-list{display:flex}
+  .shell.sidebar-collapsed .nav-item{min-height:48px}
+  .shell.sidebar-collapsed .sidebar-head{flex-direction:column;gap:8px}
+  .shell.sidebar-collapsed .sidebar-logo{flex:none}
+  .shell.sidebar-collapsed .sidebar-logo .logo{justify-content:center}
+  /* Minimizado: Instalar aplicativo vira só o ícone (dica no title),
+     sem texto quebrado; a ajuda do iPhone volta ao expandir. */
+  .shell.sidebar-collapsed .install-app-btn{width:48px;height:48px;min-height:48px;
+    padding:0;margin:0 auto;border-radius:14px}
+  .shell.sidebar-collapsed .install-app-btn span,
+  .shell.sidebar-collapsed .install-app-help{display:none}
 }
 @media (max-width:860px){
   .sidebar{position:fixed;left:0;top:0;bottom:0;height:100dvh}
 }
-html[data-theme="dark"] .sidebar{--sidebar-surface:#0c1a30;background:var(--sidebar-surface)}
-html[data-theme="dark"] .nav-group+.nav-group{border-top-color:#1d3357}
-html[data-theme="dark"] .sidebar-head{border-bottom-color:#1d3357}
-html[data-theme="dark"] .nav-group-count{background:#13233d;border-color:#24406b;color:#9db8dc}
-html[data-theme="dark"] .nav-group.has-active .nav-group-toggle{color:#8ab4ff}
-html[data-theme="dark"] .nav-item.active,html[data-theme="dark"] .nav-item[aria-current="page"]{
-  background:linear-gradient(90deg,rgba(0,87,255,.28),rgba(0,87,255,.08));
-  color:#fff;border-color:rgba(0,87,255,.55)}
-html[data-theme="dark"] .sidebar-nav{scrollbar-color:#2a4470 transparent}
-html[data-theme="dark"] .sidebar-nav::-webkit-scrollbar-thumb{background:#2a4470}
-html[data-theme="dark"] .shell-main{scrollbar-color:#2a4470 transparent}
-html[data-theme="dark"] .shell-main::-webkit-scrollbar-thumb{background:#2a4470;border-color:#0A1628}
+html[data-theme="dark"] .nav-group-toggle:hover{background:#13233d;color:#fff}
 @media print{
   .shell{height:auto;overflow:visible}
   .sidebar{display:none}
   .shell-main{overflow:visible}
 }
+
+/* Mapa-múndi grande do Dashboard (26/12/2026): países separados por
+   linhas de fronteira simplificadas e nome do país separado, legível,
+   ao passar o mouse/tocar — sem poluir o mapa com rótulos fixos. */
+.dash-map-country-chip{display:inline-flex;align-items:center;gap:8px;
+  min-height:36px;margin:0 0 10px;padding:7px 14px;border-radius:999px;
+  background:var(--blue-soft);border:1px solid var(--blue-border);
+  color:var(--navy);font-size:14px;font-weight:700}
+.dash-map-country-chip.is-empty{background:#f4f6fa;border-color:var(--border);
+  color:var(--muted);font-weight:600}
+.dash-map-svg path.dash-map-border{fill:none;stroke:rgba(10,22,40,.38);
+  stroke-width:.7;stroke-linejoin:round;stroke-linecap:round}
+.dash-map-country-hit{fill:transparent;cursor:pointer;outline:none}
+.dash-map-country-hit:hover,.dash-map-country-hit:focus-visible{
+  fill:rgba(0,87,255,.14)}
+.dash-map-country-label{font-size:11px;font-weight:800;fill:var(--navy);
+  paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round;
+  pointer-events:none}
+html[data-theme="dark"] .dash-map-country-chip{background:#13233d;
+  border-color:#24406b;color:#fff}
+html[data-theme="dark"] .dash-map-country-chip.is-empty{background:#0d1b31;
+  border-color:#22385c;color:#9db8dc}
+html[data-theme="dark"] .dash-map-svg path.dash-map-border{
+  stroke:rgba(219,231,251,.42)}
+html[data-theme="dark"] .dash-map-country-label{fill:#fff;stroke:#0A1628}
 
 /* Agenda e Tarefas (26/12/2026): calendário claro no padrão Atlas,
    vencidas/hoje/próximos dias separados e concluir com um toque. */

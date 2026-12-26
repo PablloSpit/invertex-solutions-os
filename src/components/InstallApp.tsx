@@ -43,8 +43,14 @@ export function InstallApp() {
   if (!deferred && !isIos) return null;
   return (
     <div className="install-app">
-      <button type="button" className="install-app-btn" onClick={install}>
-        Instalar aplicativo
+      <button type="button" className="install-app-btn" onClick={install}
+        title="Instalar aplicativo" aria-label="Instalar aplicativo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M12 3v11M7.5 10 12 14.5 16.5 10" />
+          <path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17" />
+        </svg>
+        <span>Instalar aplicativo</span>
       </button>
       {showIos && (
         <p className="install-app-help">

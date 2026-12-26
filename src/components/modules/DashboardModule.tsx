@@ -6,7 +6,8 @@ import { goalProgress, saoPauloDay } from "@/lib/domain/dashboard";
 import { resolveSalesPeriod, summarizeSales } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
 import {
-  WORLD_MAP_VIEWBOX, WORLD_OUTLINE_PATHS, buildSaleEntries, summarizeWorldMap,
+  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_VIEWBOX,
+  WORLD_OUTLINE_PATHS, buildSaleEntries, projectWorld, summarizeWorldMap,
 } from "@/lib/domain/world-map";
 import {
   createModulesData, type ClientRow, type ContractRow, type CostRow,
@@ -170,6 +171,9 @@ export function DashboardModule() {
     [sales.contracts, sales.clients, sales.countryByClientId],
   );
   const salesMap = useMemo(() => summarizeWorldMap(saleEntries), [saleEntries]);
+  // País sob o mouse/toque no mapa grande: nome mostrado separado,
+  // legível, sem rótulo fixo poluindo o mapa.
+  const [mapCountry, setMapCountry] = useState<string | null>(null);
 
   const clientName = useMemo(() => {
     const byId = new Map(sales.clients.map((c) => [c.id, c.company_name]));
@@ -377,12 +381,41 @@ export function DashboardModule() {
                 do cliente aparece aqui.
               </p>
             )}
+            <p className={mapCountry
+              ? "dash-map-country-chip" : "dash-map-country-chip is-empty"}
+              role="status" aria-live="polite">
+              {mapCountry ?? "Passe o mouse ou toque num país para ver o nome"}
+            </p>
             <svg viewBox={WORLD_MAP_VIEWBOX} role="img" className="dash-map-svg"
-              aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}>
+              aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}
+              onMouseLeave={() => setMapCountry(null)}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (
                 <path key={index} d={path} fill="rgba(0,87,255,.07)"
                   stroke="rgba(10,22,40,.28)" strokeWidth={0.8} strokeLinejoin="round" />
               ))}
+              {WORLD_BORDER_PATHS.map((path, index) => (
+                <path key={`border-${index}`} d={path} className="dash-map-border" />
+              ))}
+              {WORLD_COUNTRY_LABELS.map((country) => {
+                const { x, y } = projectWorld(country.lat, country.lng);
+                return (
+                  <g key={country.name}>
+                    <circle cx={x} cy={y} r={15} className="dash-map-country-hit"
+                      tabIndex={0} role="button" aria-label={country.name}
+                      onMouseEnter={() => setMapCountry(country.name)}
+                      onClick={() => setMapCountry(country.name)}
+                      onFocus={() => setMapCountry(country.name)}>
+                      <title>{country.name}</title>
+                    </circle>
+                    {mapCountry === country.name && (
+                      <text x={x} y={y - 10} textAnchor="middle"
+                        className="dash-map-country-label">
+                        {country.name}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
               {salesMap.points.map((point) => {
                 const radius = 3 + Math.min(8, Math.sqrt(point.total) * 1.6);
                 const placeLabel = [point.city, point.region, point.country]

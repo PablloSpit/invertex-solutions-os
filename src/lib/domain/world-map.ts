@@ -386,6 +386,99 @@ export const WORLD_OUTLINE_PATHS: string[] = WORLD_OUTLINES_LNG_LAT.map(
       .join(" ") + " Z",
 );
 
+
+/**
+ * Linhas internas simplificadas dos países principais em [lng, lat],
+ * desenhadas à mão sobre as fronteiras reais aproximadas — só para
+ * separar e reconhecer cada país no mapa grande do Dashboard.
+ * Ilustrativo, não é fronteira oficial.
+ */
+const WORLD_BORDER_LINES_LNG_LAT: [number, number][][] = [
+  // América do Norte e Central
+  [[-141,70],[-141,60],[-139,60],[-133,56],[-127,49],[-123,49],[-95,49],[-89,48],[-84,47],[-79,43],[-76,44],[-71,45],[-67,47]],
+  [[-117,33],[-111,32],[-108,32],[-106,32],[-105,30],[-102,29],[-99,27],[-97,26]],
+  [[-92,15],[-90,14],[-88,14],[-88,16],[-91,18],[-88,18]],
+  [[-88,14],[-86,13],[-84,12],[-83,10],[-80,9]],
+  // América do Sul
+  [[-72,12],[-71,9],[-68,7],[-65,6],[-61,5],[-60,8]],
+  [[-77,7],[-75,5],[-73,4],[-70,4],[-67,2],[-66,0],[-70,-4],[-70,-9],[-70,-14],[-69,-17],[-70,-18]],
+  [[-80,1],[-77,-1],[-75,-4],[-74,-8],[-72,-12],[-70,-15],[-69,-17]],
+  [[-52,5],[-54,3],[-56,2],[-59,1],[-62,0],[-64,-2],[-66,-4],[-69,-8],[-70,-11],[-73,-9],[-70,-14]],
+  [[-69,-17],[-66,-18],[-63,-19],[-60,-20],[-58,-22],[-57,-25],[-58,-28],[-57,-30],[-54,-32],[-53,-34]],
+  [[-58,-22],[-62,-22],[-66,-23],[-68,-27],[-69,-32],[-70,-37],[-72,-42],[-73,-47],[-71,-52]],
+  [[-70,-18],[-68,-20],[-67,-23]],
+  // Europa
+  [[-9,43],[-2,43],[0,43],[3,43]],
+  [[3,43],[6,44],[7,44],[8,46],[10,47]],
+  [[6,50],[8,49],[12,48],[14,48],[17,49],[19,50],[22,52],[24,54]],
+  [[18,56],[21,56],[24,58],[28,59],[30,60]],
+  [[12,55],[18,56],[21,60],[23,64],[25,66],[28,68],[31,70]],
+  [[24,54],[28,52],[30,50],[32,48],[36,47],[39,47]],
+  [[19,42],[22,40],[23,38],[26,41],[28,42],[30,45]],
+  // África
+  [[-10,29],[-6,29],[-2,32],[3,33],[8,33],[10,34]],
+  [[10,34],[10,30],[12,25],[15,23],[20,22],[25,22],[30,22],[32,22],[35,22]],
+  [[-17,15],[-12,15],[-6,16],[0,16],[6,15],[10,14],[15,13],[20,14],[24,15],[28,16],[33,18],[37,18],[40,15]],
+  [[9,4],[9,0],[12,-2],[15,-4],[18,-6],[22,-8],[25,-10],[28,-12],[31,-13],[34,-14],[36,-16],[36,-20],[33,-22],[31,-26],[28,-29],[25,-32]],
+  [[12,-18],[15,-17],[18,-17],[22,-17],[25,-18],[28,-20],[31,-22]],
+  [[40,15],[40,10],[42,5],[40,0],[38,-5],[39,-10],[40,-15]],
+  // Oriente Médio e Ásia
+  [[30,41],[36,42],[42,42],[44,39],[48,38],[50,36],[54,36],[58,36],[61,35],[66,35],[70,34],[74,35],[78,34]],
+  [[35,31],[39,32],[42,32],[47,30],[50,29],[52,26],[55,24],[58,23],[59,22]],
+  [[44,39],[44,35],[47,30]],
+  [[61,25],[66,25],[70,28],[72,32],[75,34],[78,33],[80,30],[85,28],[88,27],[92,24],[92,22],[94,24],[97,28],[98,25],[100,20],[103,15],[105,10]],
+  [[80,15],[80,20],[85,22],[88,22]],
+  [[100,6],[100,10],[102,14],[105,16],[107,12]],
+  [[78,34],[82,38],[86,42],[90,45],[95,48],[100,50],[105,50],[110,50],[115,50],[120,50],[125,49],[130,48],[135,46],[140,46],[142,50]],
+  [[122,38],[124,40],[127,40],[130,42]],
+  [[110,20],[110,25],[115,28],[118,30],[120,32]],
+  // Oceania: Austrália separada em estados só como referência visual
+  [[129,-14],[129,-26],[129,-32]],
+  [[141,-26],[141,-34],[146,-35],[150,-37]],
+];
+export const WORLD_BORDER_PATHS: string[] = WORLD_BORDER_LINES_LNG_LAT.map(
+  (line) => line.map(([lng, lat], index) => {
+    const { x, y } = projectWorld(lat, lng);
+    return `${index === 0 ? "M" : "L"}${x},${y}`;
+  }).join(" "),
+);
+
+/** País reconhecível no mapa: nome pt-BR e ponto central aproximado. */
+export interface WorldCountryLabel { name: string; lat: number; lng: number }
+export const WORLD_COUNTRY_LABELS: WorldCountryLabel[] = [
+  { name: "Canadá", lat: 57, lng: -106 }, { name: "Estados Unidos", lat: 39, lng: -98 },
+  { name: "México", lat: 23, lng: -102 }, { name: "Guatemala", lat: 15, lng: -90 },
+  { name: "Cuba", lat: 21.5, lng: -78 },
+  { name: "Colômbia", lat: 4, lng: -74 }, { name: "Venezuela", lat: 7, lng: -66 },
+  { name: "Equador", lat: -1.5, lng: -78 }, { name: "Peru", lat: -9, lng: -75 },
+  { name: "Brasil", lat: -10, lng: -52 }, { name: "Bolívia", lat: -17, lng: -65 },
+  { name: "Paraguai", lat: -23, lng: -58 }, { name: "Argentina", lat: -35, lng: -65 },
+  { name: "Chile", lat: -33, lng: -71 }, { name: "Uruguai", lat: -33, lng: -56 },
+  { name: "Groenlândia", lat: 72, lng: -40 },
+  { name: "Islândia", lat: 65, lng: -19 }, { name: "Irlanda", lat: 53, lng: -8 },
+  { name: "Reino Unido", lat: 54, lng: -2 }, { name: "Portugal", lat: 39.5, lng: -8 },
+  { name: "Espanha", lat: 40, lng: -4 }, { name: "França", lat: 47, lng: 2 },
+  { name: "Alemanha", lat: 51, lng: 10 }, { name: "Itália", lat: 43, lng: 12 },
+  { name: "Polônia", lat: 52, lng: 19 }, { name: "Suécia", lat: 62, lng: 15 },
+  { name: "Noruega", lat: 65, lng: 12 }, { name: "Finlândia", lat: 64, lng: 26 },
+  { name: "Ucrânia", lat: 49, lng: 32 }, { name: "Rússia", lat: 61, lng: 90 },
+  { name: "Turquia", lat: 39, lng: 35 }, { name: "Grécia", lat: 39, lng: 22 },
+  { name: "Marrocos", lat: 32, lng: -6 }, { name: "Argélia", lat: 28, lng: 2 },
+  { name: "Líbia", lat: 27, lng: 17 }, { name: "Egito", lat: 27, lng: 30 },
+  { name: "Nigéria", lat: 9, lng: 8 }, { name: "Etiópia", lat: 9, lng: 40 },
+  { name: "Quênia", lat: 1, lng: 38 }, { name: "Angola", lat: -13, lng: 17 },
+  { name: "Zâmbia", lat: -14, lng: 28 }, { name: "Moçambique", lat: -18, lng: 35 },
+  { name: "África do Sul", lat: -29, lng: 25 }, { name: "Madagascar", lat: -19, lng: 47 },
+  { name: "Arábia Saudita", lat: 24, lng: 45 }, { name: "Irã", lat: 32, lng: 53 },
+  { name: "Iraque", lat: 33, lng: 44 }, { name: "Paquistão", lat: 30, lng: 70 },
+  { name: "Índia", lat: 21, lng: 78 }, { name: "China", lat: 35, lng: 105 },
+  { name: "Mongólia", lat: 47, lng: 105 }, { name: "Japão", lat: 37, lng: 138 },
+  { name: "Coreia do Sul", lat: 37, lng: 128 }, { name: "Tailândia", lat: 16, lng: 101 },
+  { name: "Vietnã", lat: 16, lng: 108 }, { name: "Indonésia", lat: -2, lng: 115 },
+  { name: "Filipinas", lat: 13, lng: 122 }, { name: "Austrália", lat: -25, lng: 134 },
+  { name: "Nova Zelândia", lat: -42, lng: 173 },
+];
+
 // ------------------------------------------------------------- agrupamento
 export interface MapEntry {
   id: string;
