@@ -4,15 +4,16 @@ import {
   caktoIdempotencyKey, caktoStateTransition, normalizeDocument,
 } from "@/lib/domain/expansion";
 import {
-  caktoAlertForState, caktoServiceForProduct, classifyCaktoEvent,
-  convertCentsToBrl, formatCaktoAmount, matchCaktoCandidate,
-  normalizeEmail, parseCaktoOrder,
+  caktoAlertForState, caktoSellerLabel, caktoServiceForProduct,
+  classifyCaktoEvent, convertCentsToBrl, formatCaktoAmount,
+  matchCaktoCandidate, normalizeEmail, parseCaktoOrder,
+  resolveCaktoSeller, type CaktoSellerKey,
 } from "@/lib/domain/cakto";
 import { caktoPaymentAlertPayload } from "@/lib/domain/notifications";
 import {
   emitInternalEvent, enqueueJob, sanitizeWebhookPayload,
-  verifyCaktoWebhook,
 } from "@/lib/server/expansion";
+import { verifyCaktoWebhookMulti } from "@/lib/server/caktoWebhook";
 import { getExchangeQuote } from "@/lib/server/exchangeRates";
 import { notifyAdminMasters } from "@/lib/server/pushNotifications";
 import {
@@ -36,6 +37,21 @@ export const dynamic = "force-dynamic";
  */
 const MAX_BODY_BYTES = 256 * 1024;
 
+/**
+ * IDs de produto por conta: variáveis sem sufixo são da conta do
+ * Pabllo (já existiam); sufixo _MATHEUS é da conta do Matheus.
+ */
+function productIdsForSeller(seller: CaktoSellerKey) {
+  const suffix = seller === "matheus" ? "_MATHEUS" : "";
+  return {
+    site_brl: process.env[`CAKTO_PRODUCT_SITE_BRL${suffix}_ID`],
+    site_usd: process.env[`CAKTO_PRODUCT_SITE_USD${suffix}_ID`],
+    otimizacao_google: process.env[`CAKTO_PRODUCT_OTIMIZACAO${suffix}_ID`],
+    fideliza: process.env[`CAKTO_PRODUCT_FIDELIZA${suffix}_ID`],
+    placa_nfc: process.env[`CAKTO_PRODUCT_PLACA_NFC${suffix}_ID`],
+  };
+}
+
 export async function POST(request: Request) {
   const rawBody = await request.text();
   if (rawBody.length > MAX_BODY_BYTES) {
@@ -49,12 +65,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "JSON inválido." },
       { status: 400 });
   }
-  const verification = verifyCaktoWebhook({
+  // Cada sócio tem a própria Cakto e o próprio secret: quem validou
+  // identifica o dono da venda. CAKTO_WEBHOOK_SECRET é o do Pabllo
+  // (já existia); CAKTO_WEBHOOK_SECRET_MATHEUS é o do Matheus.
+  const verification = verifyCaktoWebhookMulti({
     rawBody,
     timestamp: request.headers.get("x-cakto-timestamp"),
     signature: request.headers.get("x-cakto-signature"),
     bodySecret: typeof payload.secret === "string" ? payload.secret : null,
-    configuredSecret: process.env.CAKTO_WEBHOOK_SECRET ?? null,
+    secrets: [
+      { seller: "pabllo" as const, secret: process.env.CAKTO_WEBHOOK_SECRET },
+      { seller: "matheus" as const, secret: process.env.CAKTO_WEBHOOK_SECRET_MATHEUS },
+    ],
   });
   if (!verification.ok) {
     return NextResponse.json({ ok: false, error: verification.reason },
@@ -77,15 +99,48 @@ export async function POST(request: Request) {
       results.push({ ignorado: "evento sem identificador oficial" });
       continue;
     }
-    const idempotencyKey = caktoIdempotencyKey(event, externalId);
-    const { data: inserted, error } = await supabase.from("webhook_events")
+    const sellerResolution = resolveCaktoSeller({
+      secretSeller: verification.seller,
+      productExternalId: order.productExternalId,
+      productIdsBySeller: {
+        pabllo: Object.values(productIdsForSeller("pabllo")),
+        matheus: Object.values(productIdsForSeller("matheus")),
+      },
+    });
+    const seller = sellerResolution.seller;
+    // IDs externos podem repetir entre contas: o do Matheus ganha
+    // prefixo nas chaves únicas; o do Pabllo mantém o formato antigo
+    // para não duplicar evento já processado.
+    const scopedExternalId = seller === "matheus"
+      ? `matheus:${externalId}` : externalId;
+    const idempotencyKey = seller === "matheus"
+      ? `cakto:matheus:${event}:${externalId}`
+      : caktoIdempotencyKey(event, externalId);
+    let { data: inserted, error } = await supabase.from("webhook_events")
       .insert({
         provider: "cakto", event_type: event, external_id: externalId,
         idempotency_key: idempotencyKey,
         payload: sanitizeWebhookPayload(payload),
-        state: "recebido",
+        state: "recebido", seller,
       }).select("id").maybeSingle();
-    if (error) {
+    if (error && /seller|column/.test(error.message)) {
+      // Migration 049 ainda não aplicada: grava sem o dono.
+      const retry = await supabase.from("webhook_events").insert({
+        provider: "cakto", event_type: event, external_id: externalId,
+        idempotency_key: idempotencyKey,
+        payload: sanitizeWebhookPayload(payload), state: "recebido",
+      }).select("id").maybeSingle();
+      if (!retry.error && retry.data) {
+        inserted = retry.data;
+        error = null;
+      } else if (retry.error && /duplicate|unique/i.test(retry.error.message)) {
+        results.push({ duplicado: true, externalId });
+        continue;
+      } else {
+        return NextResponse.json(
+          { ok: false, error: "Falha ao persistir o evento." }, { status: 500 });
+      }
+    } else if (error) {
       if (/duplicate|unique/i.test(error.message)) {
         results.push({ duplicado: true, externalId });
         continue;
@@ -94,6 +149,17 @@ export async function POST(request: Request) {
         { ok: false, error: "Falha ao persistir o evento." }, { status: 500 });
     }
     const webhookEventId = String((inserted as { id: string }).id);
+    // Perfil do sócio dono da conta (e-mail configurado na Vercel);
+    // sem configuração, seller textual já identifica o dono.
+    let sellerProfileId: string | null = null;
+    const sellerEmail = seller === "matheus"
+      ? process.env.CAKTO_SELLER_MATHEUS_EMAIL
+      : seller === "pabllo" ? process.env.CAKTO_SELLER_PABLLO_EMAIL : null;
+    if (sellerEmail) {
+      const { data: sellerProfile } = await supabase.from("profiles")
+        .select("id").ilike("email", sellerEmail.trim()).maybeSingle();
+      sellerProfileId = (sellerProfile as { id?: string } | null)?.id ?? null;
+    }
     await enqueueJob(supabase, {
       kind: "cakto.processar_evento",
       payload: { webhookEventId }, dedupeKey: `job:${idempotencyKey}`,
@@ -171,13 +237,7 @@ export async function POST(request: Request) {
       productExternalId: order.productExternalId,
       productName: order.productName,
       currency: order.currency,
-      configured: {
-        site_brl: process.env.CAKTO_PRODUCT_SITE_BRL_ID,
-        site_usd: process.env.CAKTO_PRODUCT_SITE_USD_ID,
-        otimizacao_google: process.env.CAKTO_PRODUCT_OTIMIZACAO_ID,
-        fideliza: process.env.CAKTO_PRODUCT_FIDELIZA_ID,
-        placa_nfc: process.env.CAKTO_PRODUCT_PLACA_NFC_ID,
-      },
+      configured: productIdsForSeller(seller ?? "pabllo"),
     });
     const classification = classifyCaktoEvent(event, order.status);
     const state = classification.state;
@@ -204,13 +264,25 @@ export async function POST(request: Request) {
       // planilhas leem daqui. Sem match, null — nada presumido.
       official_product: officialProduct?.id ?? null,
       product_name: order.productName,
+      // Dono da venda: conta Cakto de origem (migration 049).
+      seller, seller_profile_id: sellerProfileId,
     };
     let paymentId: string | null = null;
     let stateApplied = false;
     if (state && classification.category !== "abandono") {
-      const { data: existing } = await supabase.from("expansion_payments")
+      // Mesmo external_id pode existir nas duas contas: busca pelo dono.
+      let existingQuery = supabase.from("expansion_payments")
         .select("id,state").eq("origin", "cakto")
-        .eq("external_id", externalId).maybeSingle();
+        .eq("external_id", externalId);
+      if (seller) existingQuery = existingQuery.eq("seller", seller);
+      const existingResult = await existingQuery.maybeSingle();
+      let existing = existingResult.data;
+      const existingError = existingResult.error;
+      if (existingError && /seller|column/.test(existingError.message)) {
+        ({ data: existing } = await supabase.from("expansion_payments")
+          .select("id,state").eq("origin", "cakto")
+          .eq("external_id", externalId).maybeSingle());
+      }
       const current = (existing as { state?: string } | null)?.state ?? null;
       const transition = caktoStateTransition(
         current as Parameters<typeof caktoStateTransition>[0], state);
@@ -230,7 +302,7 @@ export async function POST(request: Request) {
           .select("id").maybeSingle();
         let payment = insertedPayment.data;
         if (insertedPayment.error
-          && /currency|_brl_cents|exchange_|lead_id|official_product|product_name|column/.test(
+          && /currency|_brl_cents|exchange_|lead_id|official_product|product_name|seller|column/.test(
             insertedPayment.error.message)) {
           // Migrations 045/046 ainda não aplicadas: não perde o pagamento.
           const { lead_id: _lead, ...legacyBase } = base;
@@ -302,19 +374,23 @@ export async function POST(request: Request) {
       };
       const { error: unidentifiedError } = await supabase
         .from("cakto_unidentified")
-        .insert({ ...unidentified, currency: order.currency });
+        .insert({
+          ...unidentified, currency: order.currency,
+          seller, seller_profile_id: sellerProfileId,
+        });
       if (unidentifiedError) {
         await supabase.from("cakto_unidentified").insert(unidentified);
       }
     }
     await supabase.from("external_objects").upsert({
-      provider: "cakto", object_type: "pedido", external_id: externalId,
+      provider: "cakto", object_type: "pedido", external_id: scopedExternalId,
       entity_type: paymentId ? "expansion_payment" : null,
       entity_id: paymentId, client_id: identification.clientId,
       snapshot: {
         evento: event, estado: state, moeda: order.currency,
         valorCentavos: grossCents, valorBrlCentavos: money.gross_brl_cents,
         produto: order.productExternalId, oferta: order.offerExternalId,
+        socio: seller, socioNome: caktoSellerLabel(seller),
       },
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -331,7 +407,7 @@ export async function POST(request: Request) {
         payload: {
           externalId, moeda: order.currency, valorCentavos: grossCents,
           valorBrlCentavos: money.gross_brl_cents,
-          produto: officialProduct?.id ?? null,
+          produto: officialProduct?.id ?? null, socio: seller,
           produtoNome: officialProductLabel(officialProduct, order.productName),
         },
       });
@@ -340,9 +416,11 @@ export async function POST(request: Request) {
         // Uma vez por evento (chave única no log de push/notificações).
         await notifyAdminMasters(caktoPaymentAlertPayload({
           externalId, title: alert.title,
-          amountLabel: `${officialProductLabel(officialProduct, order.productName)} · `
+          amountLabel: `${caktoSellerLabel(seller)} · `
+            + `${officialProductLabel(officialProduct, order.productName)} · `
             + formatCaktoAmount(grossCents, order.currency),
-        }), `cakto:${event}:${externalId}`).catch(() => undefined);
+        }), `cakto:${seller ?? "sem-dono"}:${event}:${externalId}`)
+          .catch(() => undefined);
       }
     }
     // Venda aprovada ligada ao lead: lead vira fechado (sem duplicar).
@@ -358,8 +436,9 @@ export async function POST(request: Request) {
       productExternalId: order.productExternalId,
       productName: order.productName,
       configured: {
-        otimizacao_google: process.env.CAKTO_PRODUCT_OTIMIZACAO_ID,
-        fideliza: process.env.CAKTO_PRODUCT_FIDELIZA_ID,
+        otimizacao_google:
+          productIdsForSeller(seller ?? "pabllo").otimizacao_google,
+        fideliza: productIdsForSeller(seller ?? "pabllo").fideliza,
       },
     });
     const subscriptionAction = classification.subscription
@@ -408,10 +487,14 @@ export async function POST(request: Request) {
       }
       const linked = Boolean(projectId || merchantId
         || identification.clientId || leadId);
-      await supabase.from("cakto_subscriptions").upsert({
-        external_id: order.subscriptionExternalId
-          ?? `produto:${order.productExternalId ?? service}:`
-            + `${identification.clientId ?? leadId ?? externalId}`,
+      const subscriptionExternalId = order.subscriptionExternalId
+        ? (seller === "matheus"
+          ? `matheus:${order.subscriptionExternalId}`
+          : order.subscriptionExternalId)
+        : `produto:${order.productExternalId ?? service}:`
+          + `${identification.clientId ?? leadId ?? scopedExternalId}`;
+      const subscriptionRow = {
+        external_id: subscriptionExternalId,
         service, product_external_id: order.productExternalId,
         offer_external_id: order.offerExternalId,
         client_id: identification.clientId, lead_id: leadId,
@@ -424,30 +507,40 @@ export async function POST(request: Request) {
         setup_cents: officialProduct?.setupCents ?? null,
         monthly_cents: officialProduct?.monthlyCents ?? null,
         state: linked ? subState : "aguardando_vinculo",
+        seller, seller_profile_id: sellerProfileId,
         last_event: event, last_event_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }, { onConflict: "external_id" }).then(
-        () => undefined, () => undefined);
+      };
+      const subUpsert = await supabase.from("cakto_subscriptions")
+        .upsert(subscriptionRow, { onConflict: "external_id" });
+      if (subUpsert.error
+        && /seller|setup_cents|monthly_cents|column/.test(subUpsert.error.message)) {
+        // Migrations 047/049 pendentes: grava o essencial sem o dono.
+        const {
+          seller: _s, seller_profile_id: _sp,
+          setup_cents: _setup, monthly_cents: _monthly, ...legacySub
+        } = subscriptionRow;
+        void _s; void _sp; void _setup; void _monthly;
+        await supabase.from("cakto_subscriptions")
+          .upsert(legacySub, { onConflict: "external_id" })
+          .then(() => undefined, () => undefined);
+      }
       // Planilha financeira: aba Assinaturas reflete entrada/mensalidade/
       // estado (worker cria aba e cabeçalhos novos no fim, sem apagar).
       await supabase.rpc("enqueue_sheet_sync", {
         p_entity: "cakto_subscription",
-        p_entity_id: order.subscriptionExternalId
-          ?? `produto:${order.productExternalId ?? service}:`
-            + `${identification.clientId ?? leadId ?? externalId}`,
+        p_entity_id: subscriptionExternalId,
         p_destination: "financeiro",
-        p_payload: {
-          external_id: order.subscriptionExternalId
-            ?? `produto:${order.productExternalId ?? service}:`
-              + `${identification.clientId ?? leadId ?? externalId}`,
-        },
-        p_idempotency_key: `cakto_subscription:${externalId}:${event}`,
+        p_payload: { external_id: subscriptionExternalId },
+        p_idempotency_key:
+          `cakto_subscription:${scopedExternalId}:${event}`,
       }).then(() => undefined, () => undefined);
     }
     results.push({
       externalId, estado: state, categoria: classification.category,
       moeda: order.currency, identificacao: identification.action,
       cliente: identification.clientId, lead: leadId, contrato: contractId,
+      socio: seller, socioNome: caktoSellerLabel(seller),
     });
   }
   return NextResponse.json({ ok: true, resultados: results });

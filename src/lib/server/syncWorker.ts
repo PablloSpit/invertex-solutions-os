@@ -26,6 +26,7 @@ import {
 import {
   OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
 } from "@/lib/domain/pricing";
+import { caktoSellerLabel } from "@/lib/domain/cakto";
 
 /**
  * Worker sistema → planilhas cérebro (CRM, mestre da Otimização Google e
@@ -467,6 +468,7 @@ async function syncCaktoSubscription(
     state: String(sub.state ?? ""),
     lastEvent: sub.last_event ?? null,
     updatedAt: sub.updated_at ?? null,
+    sellerLabel: sub.seller ? caktoSellerLabel(String(sub.seller)) : null,
   }])]);
 }
 

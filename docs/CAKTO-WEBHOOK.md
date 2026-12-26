@@ -130,3 +130,61 @@ os três produtos novos na Cakto (logo + nome padrão) e incluí-los no
 webhook "InVertex Solutions" → guardar os IDs nas variáveis da Vercel e
 redeploy → compra de teste conferindo produto reconhecido no Financeiro
 e a linha na aba Assinaturas.
+
+## Cada sócio com a própria Cakto (26/12/2026, noite)
+
+Decisão de Pabllo: a Cakto dele e a do Matheus são contas separadas,
+tudo caindo no mesmo sistema, dashboard, financeiro e planilhas, com
+a venda identificada por dono. A aba Links é por pessoa: cada um vê e
+grava só os próprios links (`settings.payment_links.byUser`, migration
+049 move o mapa antigo para o Pabllo).
+
+Como o sistema sabe de quem é a venda:
+
+- O webhook tenta os dois secrets: `CAKTO_WEBHOOK_SECRET` (Pabllo) e
+  `CAKTO_WEBHOOK_SECRET_MATHEUS` (Matheus). Quem validou é o dono.
+- Reforço: IDs de produto por conta. Variáveis sem sufixo são do
+  Pabllo (`CAKTO_PRODUCT_SITE_BRL_ID` etc.); com sufixo `_MATHEUS`
+  são do Matheus (`CAKTO_PRODUCT_SITE_BRL_MATHEUS_ID`,
+  `CAKTO_PRODUCT_SITE_USD_MATHEUS_ID`,
+  `CAKTO_PRODUCT_OTIMIZACAO_MATHEUS_ID`,
+  `CAKTO_PRODUCT_FIDELIZA_MATHEUS_ID`,
+  `CAKTO_PRODUCT_PLACA_NFC_MATHEUS_ID`).
+- O dono grava em `expansion_payments.seller`,
+  `cakto_subscriptions.seller`, `cakto_unidentified.seller` e
+  `webhook_events.seller` (`pabllo`/`matheus`), mais
+  `seller_profile_id` quando `CAKTO_SELLER_PABLLO_EMAIL` /
+  `CAKTO_SELLER_MATHEUS_EMAIL` (Vercel) apontam o perfil. Sem secret
+  nem produto conhecido, `seller` fica vazio — nunca presumido.
+- IDs externos podem repetir entre contas: chaves únicas do Matheus
+  ganham prefixo `matheus:`; as do Pabllo mantêm o formato antigo.
+- Financeiro (aba "Cakto e Infinity") mostra total confirmado dos
+  dois e separado por sócio, e a coluna Sócio em cada pagamento. A
+  aba Assinaturas da planilha financeira ganha a coluna "Sócio
+  (Cakto)" no fim, sem apagar nada.
+
+### Passo a passo — segundo sócio (Matheus) conectar a Cakto dele
+
+1. Aplicar a migration 049 no Supabase e publicar (merge + deploy).
+2. Na Cakto do Matheus, criar os mesmos produtos no padrão
+   "INVERTEX SOLUTIONS | <produto>" com a logo oficial e os preços
+   oficiais: site BRL (R$ 97–997), site USD (US$ 197–1.997),
+   Otimização Google (entrada R$ 297 + R$ 117/mês, mensalidade após
+   30 dias), Fideliza (instalação R$ 297 + R$ 97/mês, após 30 dias) e
+   placa NFC (R$ 85 / duas por R$ 150), checkout personalizado no
+   mesmo padrão dos sites.
+3. Na Cakto do Matheus, criar o webhook "InVertex Solutions"
+   apontando para
+   `https://invertex-solutions-os.vercel.app/api/webhooks/cakto`,
+   todos os eventos, todos os produtos dele.
+4. Copiar o secret que a Cakto dele gerar e colar na Vercel como
+   `CAKTO_WEBHOOK_SECRET_MATHEUS` (Production) — nunca no chat, no
+   código ou no GitHub. Junto, `CAKTO_SELLER_MATHEUS_EMAIL` com o
+   e-mail do perfil dele no sistema e os IDs dos produtos dele nas
+   variáveis `CAKTO_PRODUCT_*_MATHEUS_ID`. Redeploy.
+5. No sistema, logado como Matheus: Configurações → "Meus links de
+   pagamento" e colar os checkouts dele. A aba Links dele passa a
+   mostrar só os links dele; a do Pabllo não muda.
+6. Compra de teste (ou reenvio de evento pelo painel dele) e conferir
+   no Financeiro: pagamento com Sócio = Matheus, total por sócio
+   somando, e a linha na aba Assinaturas da planilha com o sócio.

@@ -313,3 +313,164 @@ export function caktoServiceForProduct(input: {
   if (/fideliza|wallet/.test(name)) return "fideliza";
   return null;
 }
+
+/* ------------------------- cada sócio com a própria Cakto ------------------------- */
+
+/**
+ * Decisão de Pabllo (26/12/2026): cada sócio tem a própria conta Cakto
+ * (a dele e a do Matheus), tudo caindo no mesmo sistema, dashboard e
+ * planilhas, com a venda identificada por dono. O dono é descoberto
+ * pelo secret que validou o webhook (um por conta) e, como reforço,
+ * pelo ID do produto configurado de cada sócio. Sem nenhum dos dois,
+ * seller fica null — nunca presumido.
+ */
+export const CAKTO_SELLERS = [
+  { key: "pabllo", label: "Pabllo" },
+  { key: "matheus", label: "Matheus" },
+] as const;
+
+export type CaktoSellerKey = (typeof CAKTO_SELLERS)[number]["key"];
+
+export function isCaktoSellerKey(value: unknown): value is CaktoSellerKey {
+  return value === "pabllo" || value === "matheus";
+}
+
+export function caktoSellerLabel(key: string | null | undefined): string {
+  return CAKTO_SELLERS.find((s) => s.key === key)?.label
+    ?? "Sócio não identificado";
+}
+
+export interface CaktoSellerResolution {
+  seller: CaktoSellerKey | null;
+  by: "secret" | "produto" | null;
+  reason: string;
+}
+
+/**
+ * De qual conta Cakto veio o evento: o secret que validou manda;
+ * produto configurado de um sócio confirma/desempata quando o secret
+ * é o legado compartilhado. Conflito secret × produto: vale o secret
+ * (é a credencial da conta que disparou) e o motivo registra.
+ */
+export function resolveCaktoSeller(input: {
+  secretSeller: CaktoSellerKey | null;
+  productExternalId: string | null;
+  productIdsBySeller: Partial<Record<CaktoSellerKey,
+    (string | null | undefined)[]>>;
+}): CaktoSellerResolution {
+  let productSeller: CaktoSellerKey | null = null;
+  if (input.productExternalId) {
+    for (const seller of CAKTO_SELLERS) {
+      const ids = input.productIdsBySeller[seller.key] ?? [];
+      if (ids.some((id) => id && id === input.productExternalId)) {
+        productSeller = seller.key;
+        break;
+      }
+    }
+  }
+  if (input.secretSeller) {
+    return {
+      seller: input.secretSeller, by: "secret",
+      reason: productSeller && productSeller !== input.secretSeller
+        ? `Secret da conta de ${caktoSellerLabel(input.secretSeller)}; `
+          + "produto configurado em outra conta — conferir IDs."
+        : `Secret da conta de ${caktoSellerLabel(input.secretSeller)}.`,
+    };
+  }
+  if (productSeller) {
+    return {
+      seller: productSeller, by: "produto",
+      reason: `Produto da conta de ${caktoSellerLabel(productSeller)}.`,
+    };
+  }
+  return {
+    seller: null, by: null,
+    reason: "Conta Cakto de origem não identificada: conferir secret/produtos por sócio.",
+  };
+}
+
+/** settings.cakto_sellers: quem é cada sócio no sistema (sem segredo). */
+export interface CaktoSellerIdentity {
+  label: string;
+  email: string | null;
+  profileId: string | null;
+}
+
+export function parseCaktoSellers(
+  value: unknown,
+): Record<CaktoSellerKey, CaktoSellerIdentity> {
+  const raw = rec(value);
+  const out = {} as Record<CaktoSellerKey, CaktoSellerIdentity>;
+  for (const seller of CAKTO_SELLERS) {
+    const entry = rec(raw[seller.key]);
+    out[seller.key] = {
+      label: str(entry.label) ?? seller.label,
+      email: str(entry.email)?.toLowerCase() ?? null,
+      profileId: str(entry.profileId ?? entry.profile_id),
+    };
+  }
+  return out;
+}
+
+/** Qual sócio é o usuário logado (por profile ou e-mail); null = nenhum. */
+export function caktoSellerForProfile(
+  sellers: Record<CaktoSellerKey, CaktoSellerIdentity>,
+  profile: { id: string; email?: string | null } | null,
+): CaktoSellerKey | null {
+  if (!profile) return null;
+  for (const seller of CAKTO_SELLERS) {
+    const identity = sellers[seller.key];
+    if (identity.profileId && identity.profileId === profile.id) {
+      return seller.key;
+    }
+    if (identity.email && profile.email
+      && identity.email === profile.email.trim().toLowerCase()) {
+      return seller.key;
+    }
+  }
+  return null;
+}
+
+export interface CaktoSellerTotals {
+  /** Confirmado em centavos de BRL (equivalente quando moeda é outra). */
+  totalBrlCents: number;
+  count: number;
+  bySeller: Record<CaktoSellerKey | "sem_dono",
+    { brlCents: number; count: number }>;
+}
+
+/**
+ * Total e por sócio dos pagamentos Cakto confirmados — Dashboard e
+ * Financeiro mostram os dois sócios juntos e separados. Sem
+ * equivalente em BRL (cotação ausente), o valor não entra no total:
+ * nada é convertido no chute.
+ */
+export function summarizeCaktoBySeller(rows: {
+  state?: string | null;
+  seller?: string | null;
+  currency?: string | null;
+  gross_cents?: number | string | null;
+  gross_brl_cents?: number | string | null;
+}[]): CaktoSellerTotals {
+  const bySeller: CaktoSellerTotals["bySeller"] = {
+    pabllo: { brlCents: 0, count: 0 },
+    matheus: { brlCents: 0, count: 0 },
+    sem_dono: { brlCents: 0, count: 0 },
+  };
+  let totalBrlCents = 0;
+  let count = 0;
+  for (const row of rows) {
+    if (row.state !== "confirmado") continue;
+    const brl = row.gross_brl_cents != null
+      ? Number(row.gross_brl_cents)
+      : (row.currency ?? "BRL") === "BRL" && row.gross_cents != null
+        ? Number(row.gross_cents) : null;
+    if (brl === null || !Number.isFinite(brl)) continue;
+    const bucket = isCaktoSellerKey(row.seller) ? row.seller : "sem_dono";
+    bySeller[bucket].brlCents += brl;
+    bySeller[bucket].count += 1;
+    totalBrlCents += brl;
+    count += 1;
+  }
+  return { totalBrlCents, count, bySeller };
+}

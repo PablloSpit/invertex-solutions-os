@@ -22,11 +22,17 @@ export function PaymentLinksModule() {
       db.getPricingSettings(), db.getPaymentLinks(),
     ]);
     return {
-      data: { pricing: pricing.data, links: links.data },
+      data: {
+        pricing: pricing.data, links: links.data.links,
+        ownerKey: links.data.ownerKey, ownerLabel: links.data.ownerLabel,
+      },
       configured: pricing.configured,
       error: pricing.error ?? links.error,
     };
-  }, { pricing: DEFAULT_PRICING, links: {} as Record<string, string> });
+  }, {
+    pricing: DEFAULT_PRICING, links: {} as Record<string, string>,
+    ownerKey: null as string | null, ownerLabel: null as string | null,
+  });
 
   const [category, setCategory] = useState<PaymentLinkCategory>("todos");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -34,8 +40,9 @@ export function PaymentLinksModule() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const items = useMemo(
-    () => buildPaymentLinks(state.data.pricing, state.data.links),
-    [state.data.pricing, state.data.links],
+    () => buildPaymentLinks(
+      state.data.pricing, state.data.links, state.data.ownerKey),
+    [state.data.pricing, state.data.links, state.data.ownerKey],
   );
   const visible = filterPaymentLinks(items, category);
   const ready = items.filter((item) => item.url).length;
@@ -62,8 +69,11 @@ export function PaymentLinksModule() {
         <p className="eyebrow">Fechar sem abrir a Cakto</p>
         <h1>Links de pagamento</h1>
         <p className="lead">
-          Escolha a categoria, confira o valor e copie o link para mandar
-          ao cliente. {ready} de {items.length} ofertas já têm link.
+          Estes são os seus links, da sua Cakto
+          {state.data.ownerLabel ? ` (${state.data.ownerLabel})` : ""} —
+          cada sócio vê só os próprios. Escolha a categoria, confira o
+          valor e copie o link para mandar ao cliente. {ready} de{" "}
+          {items.length} ofertas já têm link.
         </p>
       </header>
 
