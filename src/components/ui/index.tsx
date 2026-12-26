@@ -7,9 +7,9 @@
  * Tela nova usa estes componentes; tela antiga migra aos poucos.
  */
 import {
-  useEffect, useRef, useState, type ButtonHTMLAttributes,
-  type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
+  useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes,
+  type InputHTMLAttributes, type PointerEvent as ReactPointerEvent,
+  type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
 import type { AppRole } from "@/lib/domain/types";
