@@ -8,6 +8,8 @@ import { createStudioData, type StudioHomeData } from "@/lib/data/studio";
 import { Accordion, brl, StatusBadge, useModuleLoad } from "./shared";
 import { StudioReferences } from "./StudioReferences";
 import { StudioGeneration } from "./StudioGeneration";
+import { StudioMiniApps } from "./StudioMiniApps";
+import { StudioSmartLinks } from "./StudioSmartLinks";
 
 const EMPTY: StudioHomeData = {
   leads: [], clients: [], contracts: [], payments: [], projects: [], references: [],
@@ -88,7 +90,7 @@ export function StudioModule() {
       <header className="page-head">
         <p className="eyebrow">Clientes, projetos, referências e domínios</p>
         <h1>Studio</h1>
-        <p className="lead">Clientes, projetos e geração de sites em massa com a IA conectada.</p>
+        <p className="lead">Clientes, projetos, sites em massa, mini apps por nicho e link inteligente que converte.</p>
         <span className="phase-badge">Preview só publica depois da sua aprovação</span>
       </header>
 
@@ -98,6 +100,10 @@ export function StudioModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <StudioGeneration />
+
+          <StudioMiniApps />
+
+          <StudioSmartLinks />
 
           <section aria-labelledby="studio-clientes">
             <div className="list-toolbar">

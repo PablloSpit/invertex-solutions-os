@@ -42,11 +42,16 @@ export const STATUS_LABELS: Record<string, string> = {
   aprovado_publicado: "Aprovado e publicado", rejeitado: "Rejeitado",
   bloqueado_apagado: "Bloqueado — preview apagado", falhou: "Falhou",
   cancelado: "Cancelado",
+  ativo: "Ativo", inativo: "Desativado", novo: "Novo",
+  em_atendimento: "Em atendimento", concluido: "Concluído",
+  arquivado: "Arquivado", pendente: "Pendente", confirmado: "Confirmado",
+  recusado: "Recusado",
 };
 
 export const SOURCE_LABELS: Record<string, string> = {
   google_maps: "Google Maps", instagram: "Instagram", threads: "Threads",
   facebook: "Facebook", google: "Google", manual: "Manual", planilha: "Planilha",
+  link_inteligente: "Link inteligente",
 };
 
 
@@ -163,6 +168,10 @@ const STATUS_TONES: Record<string, string> = {
   aprovado_publicado: "badge-ok", gerando: "badge-warn", na_fila: "badge-neutral",
   rejeitado: "badge-danger", bloqueado_apagado: "badge-danger",
   falhou: "badge-danger", cancelado: "badge-neutral",
+  ativo: "badge-ok", inativo: "badge-neutral", novo: "badge-warn",
+  em_atendimento: "badge-warn", concluido: "badge-ok",
+  arquivado: "badge-neutral", pendente: "badge-warn",
+  confirmado: "badge-ok", recusado: "badge-danger",
 };
 
 /** Badge de status com cor por significado (rótulo continua vindo do mapa). */
