@@ -35,6 +35,8 @@ export async function proxy(request: NextRequest) {
     || pathname.startsWith("/fideliza/") || pathname.startsWith("/api/fideliza/")
     || pathname.startsWith("/r/") || pathname.startsWith("/compartilhado/")
     || pathname.startsWith("/preview/")
+    || pathname.startsWith("/app/") || pathname.startsWith("/api/app/")
+    || pathname.startsWith("/link/") || pathname.startsWith("/api/link/")
     || pathname === "/portal/login" || pathname.startsWith("/portal/convite/")) {
     return NextResponse.next();
   }
