@@ -8,44 +8,150 @@ import {
 import { paymentMethodLabel } from "@/lib/domain/finance";
 import {
   DISPLAY_CURRENCIES, currencyByCode, formatMoney, rateLabel,
+  type ExchangeQuote, type QuoteStatus,
 } from "@/lib/domain/currency";
 
 const CURRENCY_KEY = "invertex-moeda-exibicao";
-interface CurrencyState { code: string; rates: Record<string, number> }
+const LAST_QUOTES_KEY = "invertex-cotacao-ultima";
+interface CurrencyState { code: string }
 function loadCurrency(): CurrencyState {
   try {
     const raw = JSON.parse(window.localStorage.getItem(CURRENCY_KEY) ?? "null");
-    if (raw && typeof raw.code === "string") return { code: raw.code, rates: raw.rates ?? {} };
+    if (raw && typeof raw.code === "string") return { code: raw.code };
   } catch { /* aparelho sem storage */ }
-  return { code: "BRL", rates: {} };
+  return { code: "BRL" };
 }
-/** Moeda de exibição compartilhada Dashboard/Financeiro (taxa registrada). */
+/** Última cotação real conhecida neste aparelho (reserva rotulada). */
+function loadLastQuote(code: string): ExchangeQuote | null {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(LAST_QUOTES_KEY) ?? "null");
+    const quote = raw?.[code] as ExchangeQuote | undefined;
+    if (quote && quote.code === code && quote.rateBrl > 0) {
+      return { ...quote, stale: true };
+    }
+  } catch { /* aparelho sem storage */ }
+  return null;
+}
+function saveLastQuote(quote: ExchangeQuote) {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(LAST_QUOTES_KEY) ?? "{}");
+    raw[quote.code] = { ...quote, stale: false };
+    window.localStorage.setItem(LAST_QUOTES_KEY, JSON.stringify(raw));
+  } catch { /* ok */ }
+}
+
+interface QuoteState { quote: ExchangeQuote | null; status: QuoteStatus }
+/** Cache compartilhado: seletor, KPIs, gráfico e rankings usam 1 busca. */
+const quoteStore = new Map<string, QuoteState & { fetchedAt: number }>();
+const quoteInflight = new Map<string, Promise<void>>();
+const QUOTE_CLIENT_TTL_MS = 60 * 60 * 1000;
+
+function readQuoteState(code: string): QuoteState {
+  if (code === "BRL") return { quote: null, status: "live" };
+  const cached = quoteStore.get(code);
+  if (cached) return { quote: cached.quote, status: cached.status };
+  const last = typeof window === "undefined" ? null : loadLastQuote(code);
+  return last
+    ? { quote: last, status: "stale" }
+    : { quote: null, status: "loading" };
+}
+function ensureQuote(code: string) {
+  if (code === "BRL" || quoteInflight.has(code)) return;
+  const cached = quoteStore.get(code);
+  if (cached && Date.now() - cached.fetchedAt < QUOTE_CLIENT_TTL_MS) return;
+  const request = fetch(`/api/cotacao?code=${encodeURIComponent(code)}`)
+    .then(async (response) => {
+      const data = await response.json().catch(() => null) as {
+        quote?: ExchangeQuote | null; status?: QuoteStatus;
+      } | null;
+      if (!response.ok || !data) throw new Error("cotação indisponível");
+      const quote = data.quote ?? null;
+      if (quote && !quote.stale) saveLastQuote(quote);
+      quoteStore.set(code, {
+        quote,
+        status: quote ? (quote.stale ? "stale" : "live") : "unavailable",
+        fetchedAt: Date.now(),
+      });
+    })
+    .catch(() => {
+      const last = loadLastQuote(code);
+      quoteStore.set(code, {
+        quote: last,
+        status: last ? "stale" : "unavailable",
+        fetchedAt: Date.now(),
+      });
+    })
+    .finally(() => {
+      quoteInflight.delete(code);
+      window.dispatchEvent(new Event("invertex-currency-quote"));
+    });
+  quoteInflight.set(code, request);
+}
+
+/**
+ * Moeda de exibição compartilhada Dashboard/Financeiro, convertida pela
+ * cotação REAL da fonte pública (sem taxa editável). Sem cotação, money()
+ * mostra "Indisponível" — nunca converte com valor inventado.
+ */
 export function useDisplayCurrency() {
   const [state, setState] = useState<CurrencyState>(
-    () => (typeof window === "undefined" ? { code: "BRL", rates: {} } : loadCurrency()));
+    () => (typeof window === "undefined" ? { code: "BRL" } : loadCurrency()));
+  const currency = currencyByCode(state.code);
+  const [, setQuoteTick] = useState(0);
   useEffect(() => {
     const onChange = () => setState(loadCurrency());
     window.addEventListener("invertex-currency", onChange);
     return () => window.removeEventListener("invertex-currency", onChange);
   }, []);
-  const currency = currencyByCode(state.code);
-  const rate = state.rates[currency.code] ?? currency.defaultRateBrl;
-  const save = (next: CurrencyState) => {
-    setState(next);
-    try { window.localStorage.setItem(CURRENCY_KEY, JSON.stringify(next)); } catch { /* ok */ }
+  useEffect(() => {
+    ensureQuote(currency.code);
+    const onQuote = () => setQuoteTick((tick) => tick + 1);
+    window.addEventListener("invertex-currency-quote", onQuote);
+    return () => window.removeEventListener("invertex-currency-quote", onQuote);
+  }, [currency.code]);
+  const { quote, status } = readQuoteState(currency.code);
+  const rate = currency.code === "BRL" ? 1 : (quote?.rateBrl ?? null);
+  const setCode = (code: string) => {
+    setState({ code });
+    try {
+      window.localStorage.setItem(CURRENCY_KEY, JSON.stringify({ code }));
+    } catch { /* ok */ }
     window.dispatchEvent(new Event("invertex-currency"));
   };
   return {
-    currency, rate,
-    money: (v: number | null | undefined) => formatMoney(v, currency, rate),
-    setCode: (code: string) => save({ ...state, code }),
-    setRate: (value: number) => save({
-      ...state, rates: { ...state.rates, [currency.code]: value },
-    }),
+    currency, quote, status, rate,
+    money: (v: number | null | undefined) => formatMoney(
+      v, currency, rate, status === "loading" ? "…" : "Indisponível"),
+    setCode,
   };
 }
+
+interface ClosingEntry {
+  closingDate: string; rateBrl: number; source: string; quotedAt: string;
+}
 export function CurrencySelector() {
-  const { currency, rate, setCode, setRate } = useDisplayCurrency();
+  const { currency, quote, status, setCode } = useDisplayCurrency();
+  const [historyState, setHistoryState] = useState<
+    { code: string; entries: ClosingEntry[] }>({ code: "BRL", entries: [] });
+  const history = historyState.code === currency.code ? historyState.entries : [];
+  useEffect(() => {
+    if (currency.code === "BRL") return;
+    let cancelled = false;
+    fetch(`/api/cotacao?code=${encodeURIComponent(currency.code)}&historico=7`)
+      .then((response) => response.json().catch(() => null))
+      .then((data) => {
+        if (!cancelled) {
+          setHistoryState({
+            code: currency.code,
+            entries: Array.isArray(data?.history) ? data.history : [],
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryState({ code: currency.code, entries: [] });
+      });
+    return () => { cancelled = true; };
+  }, [currency.code]);
   return (
     <div className="form-grid" aria-label="Moeda de exibição">
       <label className="field">Moeda de exibição
@@ -55,13 +161,30 @@ export function CurrencySelector() {
           ))}
         </select>
       </label>
-      {currency.code !== "BRL" && (
-        <label className="field">Taxa registrada (1 {currency.code} = R$)
-          <input type="number" min={0.0001} step="any" value={rate}
-            onChange={(e) => setRate(Number(e.target.value))} />
-        </label>
+      <p className="note">
+        {rateLabel(currency, quote, status)}
+        {quote?.source === "exchangerate-api" && (
+          <>{" "}<a href="https://www.exchangerate-api.com" target="_blank"
+            rel="noreferrer">Rates By Exchange Rate API</a></>
+        )}
+      </p>
+      {currency.code !== "BRL" && history.length > 0 && (
+        <details>
+          <summary>Fechamentos diários de {currency.code}</summary>
+          <ul className="dash-rows">
+            {history.map((entry) => (
+              <li key={entry.closingDate} className="dash-row">
+                <span>{entry.closingDate.split("-").reverse().join("/")}</span>
+                <strong>
+                  1 {currency.code} = R$ {entry.rateBrl.toLocaleString("pt-BR", {
+                    maximumFractionDigits: 6,
+                  })}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-      <p className="note">{rateLabel(currency, rate)}</p>
     </div>
   );
 }

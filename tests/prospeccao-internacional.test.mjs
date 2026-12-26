@@ -82,11 +82,15 @@ test("scripts por idioma com tradução pt e abertura curta com link", () => {
   assert.match(pt, /prévia/);
 });
 
-test("todas as moedas dos países no seletor, conversão pela taxa registrada", () => {
+test("todas as moedas dos países no seletor, conversão pela cotação real", () => {
   const codes = new Set(DISPLAY_CURRENCIES.map((c) => c.code));
   for (const country of COUNTRIES) assert.ok(codes.has(country.currency), country.currency);
   assert.ok(DISPLAY_CURRENCIES.length >= 100);
+  // Sem taxa editável/padrão inventado: moeda não carrega cotação embutida.
+  for (const c of DISPLAY_CURRENCIES) assert.ok(!("defaultRateBrl" in c), c.code);
   assert.equal(convertFromBrl(540, 5.4), 100);
   assert.match(formatMoney(540, currencyByCode("USD"), 5.4), /100/);
-  assert.match(formatMoney(100, currencyByCode("BRL"), 1), /100/);
+  assert.match(formatMoney(100, currencyByCode("BRL"), null), /100/);
+  // Sem cotação da fonte: indisponível, nunca taxa 1 falsa.
+  assert.equal(formatMoney(100, currencyByCode("USD"), null), "Indisponível");
 });
