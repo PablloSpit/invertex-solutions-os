@@ -6,7 +6,7 @@ import {
 } from "@/lib/domain/finance";
 import { createModulesData } from "@/lib/data/modules";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { ModuleState, useModuleLoad } from "./shared";
+import { Accordion, ModuleState, useModuleLoad } from "./shared";
 import { NotificationsCard } from "@/components/NotificationsCard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
@@ -18,6 +18,9 @@ import {
   DEFAULT_PRICING, OFFICIAL_PRODUCTS, formatPriceCents,
   type PricingSettings,
 } from "@/lib/domain/pricing";
+import {
+  buildPaymentLinks, validatePaymentLinks,
+} from "@/lib/domain/payment-links";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
@@ -50,17 +53,21 @@ const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
 export function SettingsModule() {
   const db = useMemo(() => createModulesData(), []);
   const state = useModuleLoad(async () => {
-    const [settings, pricing, profile] = await Promise.all([
-      db.getFinanceSettings(), db.getPricingSettings(), db.currentProfile(),
+    const [settings, pricing, links, profile] = await Promise.all([
+      db.getFinanceSettings(), db.getPricingSettings(),
+      db.getPaymentLinks(), db.currentProfile(),
     ]);
     return {
       data: {
-        settings: settings.data, pricing: pricing.data,
+        settings: settings.data, pricing: pricing.data, links: links.data,
         role: profile?.role ?? null,
       },
-      configured: settings.configured, error: settings.error,
+      configured: settings.configured, error: settings.error ?? links.error,
     };
-  }, { settings: emptySettings, pricing: DEFAULT_PRICING, role: null as string | null });
+  }, {
+    settings: emptySettings, pricing: DEFAULT_PRICING,
+    links: {} as Record<string, string>, role: null as string | null,
+  });
 
   const [draft, setDraft] = useState<Record<FieldKey, string> | null>(null);
   const [fieldErrors, setFieldErrors] = useState<
@@ -128,6 +135,29 @@ export function SettingsModule() {
     if (result.error) { setError(result.error); return; }
     setPricingDraft(null);
     setMessage("Preços oficiais gravados.");
+    state.reload();
+  }
+
+  const [linksDraft, setLinksDraft] = useState<Record<string, string> | null>(null);
+  const [linkErrors, setLinkErrors] = useState<Record<string, string>>({});
+  const linkItems = buildPaymentLinks(state.data.pricing, state.data.links);
+  const linkValues: Record<string, string> = linksDraft ?? Object.fromEntries(
+    linkItems.map((item) => [item.key, state.data.links[item.key] ?? item.url ?? ""]),
+  );
+  async function saveLinks() {
+    const { links, errors } = validatePaymentLinks(linkValues);
+    setLinkErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError("Corrija os links destacados abaixo — nada foi gravado.");
+      setMessage(null);
+      return;
+    }
+    setBusy(true); setError(null); setMessage(null);
+    const result = await db.savePaymentLinks(links);
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setLinksDraft(null);
+    setMessage("Links de pagamento gravados. Eles já aparecem na aba Links.");
     state.reload();
   }
 
@@ -278,6 +308,54 @@ export function SettingsModule() {
               </button>
             ) : (
               <p className="note">Somente ADM Master altera estes valores.</p>
+            )}
+          </section>
+
+          <section className="card compact-card">
+            <h2>Links de pagamento (Cakto)</h2>
+            <p className="note">
+              Cole o link de checkout de cada oferta. Ele aparece na aba
+              Links de pagamento, pronto para copiar e mandar ao cliente.
+              Campo vazio = oferta pendente na aba, sem link inventado.
+            </p>
+            {([
+              ["Sites em real", linkItems.filter((i) => i.key.startsWith("site-brl-"))],
+              ["Sites em dólar", linkItems.filter((i) => i.key.startsWith("site-usd-"))],
+              ["Otimização Google", linkItems.filter((i) => i.key.startsWith("otimizacao-"))],
+              ["Fideliza", linkItems.filter((i) => i.key.startsWith("fideliza-"))],
+              ["Placas NFC", linkItems.filter((i) => i.key.startsWith("placa-"))],
+            ] as [string, typeof linkItems][]).map(([group, items]) => (
+              <Accordion key={group} inline title={group}
+                hint={`${items.filter((i) => linkValues[i.key]).length} de ${items.length} com link`}>
+                {items.map((item) => (
+                  <label key={item.key} className="field">
+                    {item.label} — {item.priceLabel}
+                    <input type="url" inputMode="url" disabled={!isMaster}
+                      placeholder="https://pay.cakto.com.br/…"
+                      value={linkValues[item.key] ?? ""}
+                      aria-invalid={Boolean(linkErrors[item.key])}
+                      style={linkErrors[item.key]
+                        ? { borderColor: "var(--danger)" } : undefined}
+                      onChange={(e) => {
+                        setLinksDraft({ ...linkValues, [item.key]: e.target.value });
+                        setLinkErrors((c) => ({ ...c, [item.key]: "" }));
+                      }} />
+                    {linkErrors[item.key] && (
+                      <small role="alert" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                        {linkErrors[item.key]}
+                      </small>
+                    )}
+                  </label>
+                ))}
+              </Accordion>
+            ))}
+            {isMaster ? (
+              <button type="button" className="btn btn-secondary" disabled={busy}
+                onClick={() => void saveLinks()}>
+                {busy ? "Gravando…" : "Gravar links"}
+              </button>
+            ) : (
+              <p className="note">Somente ADM Master altera estes links.</p>
             )}
           </section>
 

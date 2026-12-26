@@ -20,6 +20,7 @@ import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
 import {
   parsePricingSettings, type PricingSettings,
 } from "@/lib/domain/pricing";
+import { parsePaymentLinks } from "@/lib/domain/payment-links";
 
 /**
  * Camada de dados dos módulos Contratos, Studio, Projetos, Financeiro,
@@ -669,6 +670,29 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       const profile = await currentProfile();
       const { error } = await client.from("settings").upsert({
         key: "pricing", value, is_secret: false, updated_by: profile?.id ?? null,
+      }, { onConflict: "key" });
+      if (error) return { data: null, configured: true, error: error.message };
+      return { data: null, configured: true };
+    },
+
+    // Links de checkout Cakto colados em Configurações
+    // (settings.payment_links); ausente = só os links conhecidos.
+    getPaymentLinks: async (): Promise<ModuleResult<Record<string, string>>> => {
+      if (!client) return { data: {}, configured: false };
+      const { data, error } = await client.from("settings")
+        .select("value").eq("key", "payment_links").maybeSingle();
+      if (error) return { data: {}, configured: true, error: error.message };
+      return { data: parsePaymentLinks(data?.value), configured: true };
+    },
+
+    savePaymentLinks: async (
+      value: Record<string, string>,
+    ): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const profile = await currentProfile();
+      const { error } = await client.from("settings").upsert({
+        key: "payment_links", value: parsePaymentLinks(value),
+        is_secret: false, updated_by: profile?.id ?? null,
       }, { onConflict: "key" });
       if (error) return { data: null, configured: true, error: error.message };
       return { data: null, configured: true };

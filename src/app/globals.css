@@ -1569,3 +1569,15 @@ html[data-theme="dark"] .lead-list-state-label.is-selected{stroke:rgba(0,87,255,
 .lead-list-state-leader{stroke:#5B6B82;stroke-width:.8;pointer-events:none}
 html[data-theme="dark"] .lead-list-state-leader{stroke:#8fa8c8}
 .lead-list-map{padding:8px}
+
+/* Links de pagamento (26/12/2026): filtro por categoria + copiar */
+.paylink-filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.paylink-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:0 16px;align-items:start}
+.paylink-card{margin:8px 0}
+.paylink-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.paylink-head h2{margin:0;font-size:17px}
+.paylink-url{overflow-wrap:anywhere;font-size:13.5px;color:var(--muted)}
+@media (max-width:640px){
+  .paylink-filters .btn{flex:1 1 auto}
+  .paylink-card .actions .btn{flex:1 1 auto}
+}
