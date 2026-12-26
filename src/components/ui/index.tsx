@@ -192,6 +192,141 @@ export function ErrorState({
 }
 
 /* ------------------------------------------------------------------ abas */
+/**
+ * Fileira de abas rolável no desktop e no celular (26/12/2026):
+ * botões ‹ › clicáveis quando há abas escondidas, arrastar com o
+ * mouse para rolar e aba ativa trazida para a vista. No toque, a
+ * rolagem continua a nativa do aparelho.
+ */
+export function ScrollableTabRow({
+  label, activeKey, className = "", rowClassName = "", children,
+}: {
+  label: string;
+  /** Muda quando a aba ativa muda: ela é trazida para a vista. */
+  activeKey?: string;
+  className?: string;
+  rowClassName?: string;
+  children: ReactNode;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; startScroll: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const firstActiveRef = useRef(true);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  const updateArrows = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setCanPrev(el.scrollLeft > 4);
+    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    updateArrows();
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(updateArrows) : null;
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    window.addEventListener("resize", updateArrows);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateArrows);
+    };
+  }, [updateArrows, children]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || activeKey === undefined) return;
+    const active = el.querySelector<HTMLElement>('[aria-selected="true"], [aria-pressed="true"]');
+    if (active) {
+      const behavior = firstActiveRef.current
+        || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto" : "smooth";
+      active.scrollIntoView({ behavior, block: "nearest", inline: "nearest" });
+    }
+    firstActiveRef.current = false;
+    const timer = setTimeout(updateArrows, 350);
+    return () => clearTimeout(timer);
+  }, [activeKey, updateArrows]);
+
+  const scrollByPage = (direction: 1 | -1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto" : "smooth";
+    el.scrollBy({
+      left: direction * Math.max(240, el.clientWidth * 0.7), behavior,
+    });
+  };
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const el = scrollerRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    dragRef.current = {
+      startX: event.clientX, startScroll: el.scrollLeft, moved: false,
+    };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const el = scrollerRef.current;
+    if (!drag || !el) return;
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      setDragging(true);
+    }
+    if (drag.moved) el.scrollLeft = drag.startScroll - dx;
+  };
+  const endDrag = () => {
+    if (dragRef.current?.moved) suppressClickRef.current = true;
+    dragRef.current = null;
+    setDragging(false);
+    updateArrows();
+  };
+
+  const hasOverflow = canPrev || canNext;
+  return (
+    <div className={`tabs-scroll ${className}`.trim()}>
+      {hasOverflow && (
+        <button type="button" className="tabs-scroll-btn"
+          aria-label={`Rolar ${label} para a esquerda`}
+          disabled={!canPrev} onClick={() => scrollByPage(-1)}>
+          ‹
+        </button>
+      )}
+      <div ref={scrollerRef} role="tablist" aria-label={label}
+        className={`tabs ${rowClassName}${dragging ? " is-dragging" : ""}`.trim()}
+        onScroll={updateArrows}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onPointerLeave={endDrag}
+        onClickCapture={(event) => {
+          if (suppressClickRef.current) {
+            suppressClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}>
+        {children}
+      </div>
+      {hasOverflow && (
+        <button type="button" className="tabs-scroll-btn"
+          aria-label={`Rolar ${label} para a direita`}
+          disabled={!canNext} onClick={() => scrollByPage(1)}>
+          ›
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Tabs<T extends string>({
   tabs, value, onChange, label,
 }: {
@@ -199,7 +334,7 @@ export function Tabs<T extends string>({
   value: T; onChange: (id: T) => void; label: string;
 }) {
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <ScrollableTabRow label={label} activeKey={value}>
       {tabs.map((tab) => (
         <button key={tab.id} type="button" role="tab"
           aria-selected={value === tab.id}
@@ -209,7 +344,7 @@ export function Tabs<T extends string>({
           {tab.count !== undefined && <span className="tab-count">{tab.count}</span>}
         </button>
       ))}
-    </div>
+    </ScrollableTabRow>
   );
 }
 
