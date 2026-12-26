@@ -15,7 +15,8 @@ import {
 
 export const PAYMENT_LINK_CATEGORIES = [
   { id: "todos", label: "Todos" },
-  { id: "sites", label: "Sites" },
+  { id: "sites-brl", label: "Sites em real" },
+  { id: "sites-usd", label: "Sites internacionais" },
   { id: "otimizacao", label: "Otimização Google" },
   { id: "fideliza", label: "Fideliza" },
   { id: "placas", label: "Placas NFC" },
@@ -157,7 +158,7 @@ function siteItems(
     priceCents: cents,
     currency: product.currency,
     priceLabel: formatPriceCents(cents, product.currency),
-    categories: ["sites"],
+    categories: [productId === "site_brl" ? "sites-brl" : "sites-usd"],
   }));
 }
 
@@ -245,4 +246,21 @@ export function filterPaymentLinks(
 ): PaymentLinkItem[] {
   if (category === "todos") return items;
   return items.filter((item) => item.categories.includes(category));
+}
+
+/**
+ * Grupos da visão "Todos": cada oferta aparece uma vez, no grupo
+ * principal (primeira categoria) — Sites em real e Sites
+ * internacionais separados, sem duplicar entrada/assinatura.
+ */
+export function groupPaymentLinks(
+  items: PaymentLinkItem[],
+): { id: string; label: string; items: PaymentLinkItem[] }[] {
+  return PAYMENT_LINK_CATEGORIES
+    .filter((cat) => !["todos", "entradas", "assinaturas"].includes(cat.id))
+    .map((cat) => ({
+      id: cat.id, label: cat.label,
+      items: items.filter((item) => item.categories[0] === cat.id),
+    }))
+    .filter((group) => group.items.length > 0);
 }
