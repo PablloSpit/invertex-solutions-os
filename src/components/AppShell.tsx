@@ -540,7 +540,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <GlobalSearch />
           <div className="topbar-spacer" />
           <span className="topbar-date">{today}</span>
-          <GuidedTour />
+          <GuidedTour visibleHrefs={visibleGroups.flatMap((group) =>
+            group.items.map((item) => item.href))} />
           <ThemeToggle />
           <NotificationBell />
           {profile && (
