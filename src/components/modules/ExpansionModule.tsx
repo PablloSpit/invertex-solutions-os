@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument,
 } from "@/lib/domain/expansion";
+import { formatCaktoAmount } from "@/lib/domain/cakto";
 import {
   Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
   LoadingState, PageHeader, SearchInput, Select, StatCard, StatusBadge,
@@ -81,6 +82,11 @@ const dateBr = (value: unknown) => value
   }) : "—";
 const cents = (value: unknown) => formatCentsBRL(
   typeof value === "number" ? value : null);
+/** Valor na moeda original do pagamento (BRL/USD), nunca disfarçado. */
+const centsCurrency = (value: unknown, currency: unknown) => (
+  typeof value === "number"
+    ? formatCaktoAmount(value, typeof currency === "string" ? currency : "BRL")
+    : "—");
 
 /**
  * Expansão (Especificação Mestra 24/12/2026): os 11 módulos em abas,
@@ -665,7 +671,7 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
                       <td>{text(row, "customer_name")}<br />
                         <small>{text(row, "customer_email")}</small></td>
                       <td>{maskDocument(String(row.document_normalized ?? ""))}</td>
-                      <td>{cents(row.amount_cents)}</td>
+                      <td>{centsCurrency(row.amount_cents, row.currency)}</td>
                       <td>{text(row, "state")}</td>
                     </tr>
                   ))}

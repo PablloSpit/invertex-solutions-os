@@ -12,7 +12,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto";
 
 export interface PushPayload {
   type: PushEventType;
@@ -115,6 +115,21 @@ export function followUpDuePayload(input: {
     body: `Follow-up vencido.${attempts} Toque para marcar: respondeu, não respondeu, interessado ou não quis.`,
     url: leadResponseUrl(input.leadId),
     tag: `lead-followup:${input.leadId}`,
+  };
+}
+
+/** Alerta de pagamento Cakto (recusado/chargeback/reembolso) aos sócios. */
+export function caktoPaymentAlertPayload(input: {
+  externalId: string;
+  title: string;
+  amountLabel: string;
+}): PushPayload {
+  return {
+    type: "pagamento_cakto",
+    title: input.title,
+    body: `${input.amountLabel} · pedido ${input.externalId}. Veja no Financeiro.`,
+    url: "/financeiro",
+    tag: `cakto:${input.externalId}:${input.title}`,
   };
 }
 
