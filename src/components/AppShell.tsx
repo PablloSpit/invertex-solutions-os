@@ -120,6 +120,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 1 0 6.4 6.4l1.5-1.5" />
     </>
   ),
+  cobrancas: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4M12 12.2v4.6M10.2 14.5h3.6" />
+    </>
+  ),
   "otimizacao-google": (
     <>
       <path d="M12 21s-6.5-5.1-6.5-10A6.5 6.5 0 0 1 12 4.5 6.5 6.5 0 0 1 18.5 11c0 4.9-6.5 10-6.5 10z" />

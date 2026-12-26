@@ -21,8 +21,17 @@ import {
   parsePricingSettings, type PricingSettings,
 } from "@/lib/domain/pricing";
 import {
+  KNOWN_PAYMENT_LINKS, KNOWN_PAYMENT_LINKS_OWNER,
   mergePaymentLinksForUser, parsePaymentLinksForUser,
 } from "@/lib/domain/payment-links";
+import {
+  billingIdentityKey, billingSourceKey, firstDueOn, nextDueOn,
+  parseBillingReminderSettings, paymentLinkKeyForService,
+  type BillingReminderStatus, type BillingService,
+} from "@/lib/domain/billing-reminders";
+import {
+  parseAiConnections, type AiConnectionRecord,
+} from "@/lib/domain/agentBridge";
 import {
   caktoSellerForProfile, caktoSellerLabel, parseCaktoSellers,
   type CaktoSellerKey,
@@ -45,6 +54,22 @@ export interface ModuleResult<T> {
 const NOT_CONFIGURED = "Conexão não configurada neste ambiente: nada foi lido nem salvo.";
 
 export interface PersonOption { id: string; fullName: string; profileId: string | null }
+export interface BillingReminderRow {
+  id: string; service: BillingService; status: BillingReminderStatus;
+  origin: string; origin_kind: string | null;
+  client_id: string | null; lead_id: string | null;
+  contract_id: string | null; subscription_external_id: string | null;
+  seller: string | null; seller_profile_id: string | null;
+  owner_profile_id: string | null;
+  customer_name: string | null; customer_phone: string | null;
+  customer_email: string | null;
+  monthly_cents: number | null; currency: string;
+  payment_link_key: string; sold_on: string | null; due_on: string;
+  cycle: number; charged_at: string | null; paid_at: string | null;
+  created_at: string;
+  /** Link da mensalidade do dono da venda (aba Links por pessoa). */
+  paymentLink: string | null;
+}
 export interface ClientRow {
   id: string; lead_id: string | null; company_name: string; email: string | null;
   phone: string | null; city: string | null; state: string | null; status: string;
@@ -730,6 +755,194 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         key: "payment_links",
         value: mergePaymentLinksForUser(existing?.value, profile.id, value),
         is_secret: false, updated_by: profile.id,
+      }, { onConflict: "key" });
+      if (error) return { data: null, configured: true, error: error.message };
+      return { data: null, configured: true };
+    },
+
+    // Lembretes de cobrança de mensalidade (migration 050): venda
+    // Cakto ou manual agenda +30 dias, recorrente; o link da mensagem
+    // é o da mensalidade do DONO da venda (Links por pessoa).
+    listBillingReminders: async (): Promise<ModuleResult<{
+      reminders: BillingReminderRow[];
+      caktoChargesAfter30Days: boolean;
+      senderName: string | null;
+    }>> => {
+      const empty = {
+        reminders: [] as BillingReminderRow[],
+        caktoChargesAfter30Days: false, senderName: null,
+      };
+      if (!client) return { data: empty, configured: false };
+      const profile = await currentProfile();
+      const [rows, linksRow, settingsRow, profileRow] = await Promise.all([
+        client.from("billing_reminders").select(
+          "id,service,status,origin,origin_kind,client_id,lead_id,contract_id,subscription_external_id,seller,seller_profile_id,owner_profile_id,customer_name,customer_phone,customer_email,monthly_cents,currency,payment_link_key,sold_on,due_on,cycle,charged_at,paid_at,created_at",
+        ).order("due_on", { ascending: true }).limit(500),
+        client.from("settings").select("value")
+          .eq("key", "payment_links").maybeSingle(),
+        client.from("settings").select("value")
+          .eq("key", "billing_reminders").maybeSingle(),
+        profile
+          ? client.from("profiles").select("full_name")
+            .eq("id", profile.id).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      if (rows.error) {
+        return { data: empty, configured: true, error: rows.error.message };
+      }
+      const linksValue = linksRow.data?.value;
+      const reminders = ((rows.data ?? []) as BillingReminderRow[])
+        .map((row) => {
+          const ownerId = row.seller_profile_id ?? row.owner_profile_id;
+          const ownerLinks = parsePaymentLinksForUser(linksValue, ownerId);
+          const viewerLinks = parsePaymentLinksForUser(
+            linksValue, profile?.id);
+          const paymentLink = ownerLinks[row.payment_link_key]
+            ?? (row.seller === KNOWN_PAYMENT_LINKS_OWNER
+              ? KNOWN_PAYMENT_LINKS[row.payment_link_key] ?? null : null)
+            ?? (!row.seller ? viewerLinks[row.payment_link_key] ?? null : null);
+          return { ...row, paymentLink };
+        });
+      return {
+        data: {
+          reminders,
+          caktoChargesAfter30Days: parseBillingReminderSettings(
+            settingsRow.data?.value).caktoChargesAfter30Days,
+          senderName: (profileRow.data as { full_name?: string } | null)
+            ?.full_name ?? null,
+        },
+        configured: true,
+      };
+    },
+
+    createBillingReminder: async (input: {
+      service: BillingService;
+      clientId: string | null;
+      customerName: string; customerPhone: string;
+      customerEmail: string;
+      monthlyCents: number; soldOn: string;
+    }): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const profile = await currentProfile();
+      if (!profile) {
+        return { data: null, configured: true, error: "Sessão expirada. Entre de novo." };
+      }
+      const dueOn = firstDueOn(input.soldOn);
+      const identityKey = billingIdentityKey({
+        clientId: input.clientId, email: input.customerEmail,
+        phone: input.customerPhone, name: input.customerName,
+      });
+      const { error } = await client.from("billing_reminders").insert({
+        service: input.service, status: "pendente", origin: "manual",
+        origin_kind: "manual", client_id: input.clientId,
+        owner_profile_id: profile.id,
+        customer_name: input.customerName.trim() || null,
+        customer_phone: input.customerPhone.trim() || null,
+        customer_email: input.customerEmail.trim() || null,
+        monthly_cents: input.monthlyCents, currency: "BRL",
+        payment_link_key: paymentLinkKeyForService(input.service),
+        sold_on: input.soldOn, due_on: dueOn, cycle: 1,
+        source_key: billingSourceKey({
+          seller: null, service: input.service, identityKey, dueOn,
+        }) + `:${Date.now()}`,
+        created_by: profile.id,
+      });
+      if (error) return { data: null, configured: true, error: error.message };
+      return { data: null, configured: true };
+    },
+
+    /**
+     * Cobrado/pago agenda o próximo ciclo (+30 dias) uma única vez
+     * (source_key do ciclo); cancelado encerra sem agendar.
+     */
+    updateBillingReminderStatus: async (
+      reminder: BillingReminderRow, status: BillingReminderStatus,
+    ): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const now = new Date().toISOString();
+      const { error } = await client.from("billing_reminders").update({
+        status,
+        charged_at: status === "cobrado" ? now : reminder.charged_at,
+        paid_at: status === "pago" ? now : reminder.paid_at,
+        cancelled_at: status === "cancelado" ? now : null,
+        updated_at: now,
+      }).eq("id", reminder.id);
+      if (error) return { data: null, configured: true, error: error.message };
+      if (status === "cobrado" || status === "pago") {
+        const dueOn = nextDueOn(reminder.due_on);
+        const identityKey = billingIdentityKey({
+          clientId: reminder.client_id, leadId: reminder.lead_id,
+          email: reminder.customer_email, phone: reminder.customer_phone,
+          name: reminder.customer_name,
+        });
+        const { error: nextError } = await client
+          .from("billing_reminders").insert({
+            service: reminder.service, status: "pendente",
+            origin: reminder.origin, origin_kind: "renovacao",
+            client_id: reminder.client_id, lead_id: reminder.lead_id,
+            contract_id: reminder.contract_id,
+            subscription_external_id: reminder.subscription_external_id,
+            seller: reminder.seller,
+            seller_profile_id: reminder.seller_profile_id,
+            owner_profile_id: reminder.owner_profile_id,
+            customer_name: reminder.customer_name,
+            customer_phone: reminder.customer_phone,
+            customer_email: reminder.customer_email,
+            monthly_cents: reminder.monthly_cents,
+            currency: reminder.currency,
+            payment_link_key: reminder.payment_link_key,
+            sold_on: reminder.due_on, due_on: dueOn,
+            cycle: reminder.cycle + 1,
+            source_key: billingSourceKey({
+              seller: reminder.seller, service: reminder.service,
+              identityKey, dueOn,
+            }),
+          });
+        if (nextError && !/duplicate|unique/i.test(nextError.message)) {
+          return {
+            data: null, configured: true,
+            error: `Baixado, mas o próximo ciclo falhou: ${nextError.message}`,
+          };
+        }
+      }
+      return { data: null, configured: true };
+    },
+
+    /** Cakto liberou cobrança após 30 dias: lembrete vira conferência. */
+    saveBillingReminderSettings: async (
+      caktoChargesAfter30Days: boolean,
+    ): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const profile = await currentProfile();
+      const { error } = await client.from("settings").upsert({
+        key: "billing_reminders",
+        value: { cakto_charges_after_30_days: caktoChargesAfter30Days },
+        is_secret: false, updated_by: profile?.id ?? null,
+      }, { onConflict: "key" });
+      if (error) return { data: null, configured: true, error: error.message };
+      return { data: null, configured: true };
+    },
+
+    // Registro Conexões IA (settings.ai_connections): função/status de
+    // cada IA. Registrar não conecta — conexão é chave + MCP.
+    getAiConnections: async (): Promise<
+      ModuleResult<Record<string, AiConnectionRecord>>> => {
+      const empty = parseAiConnections(null);
+      if (!client) return { data: empty, configured: false };
+      const { data, error } = await client.from("settings")
+        .select("value").eq("key", "ai_connections").maybeSingle();
+      if (error) return { data: empty, configured: true, error: error.message };
+      return { data: parseAiConnections(data?.value), configured: true };
+    },
+
+    saveAiConnections: async (
+      value: Record<string, AiConnectionRecord>,
+    ): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const profile = await currentProfile();
+      const { error } = await client.from("settings").upsert({
+        key: "ai_connections", value: parseAiConnections(value),
+        is_secret: false, updated_by: profile?.id ?? null,
       }, { onConflict: "key" });
       if (error) return { data: null, configured: true, error: error.message };
       return { data: null, configured: true };

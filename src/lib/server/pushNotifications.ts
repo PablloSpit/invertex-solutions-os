@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  followUpDuePayload, leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
+  billingDuePayload, followUpDuePayload, leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
   searchReadyPayload, type PushPayload,
 } from "@/lib/domain/notifications";
+import {
+  addDays, billingKindFor, billingServiceLabel, dateInSaoPaulo,
+  parseBillingReminderSettings, type BillingService,
+} from "@/lib/domain/billing-reminders";
 import { agentServiceClient } from "./agentAuth";
 import { sendWebPush, vapidConfigFromEnv, VAPID_ENV_HINT } from "./webPush";
 
@@ -327,5 +331,72 @@ export async function notifyDueFollowUps(now = new Date()): Promise<{
     return { checked: leads.length, notified, sent };
   } catch (error) {
     return { checked: 0, notified: 0, sent: 0, error: error instanceof Error ? error.message : "Falha ao avisar follow-ups." };
+  }
+}
+
+/**
+ * Cobrança de mensalidade (26/12/2026): lembrete aberto que vence
+ * amanhã, hoje ou já vencido gera push para o dono da venda (celular
+ * PWA e desktop/notebook onde o navegador permitiu — mesma assinatura
+ * push existente), no máximo 1x por dia por lembrete. Sem dono
+ * identificado, avisa os ADM Master. Chamado pelo cron diário das
+ * 07h (SP) e pela rota de eventos ao abrir o app. Fail-soft: sem a
+ * migration 050, devolve o motivo e não derruba nada.
+ */
+export async function notifyDueBillingReminders(now = new Date()): Promise<{
+  checked: number; notified: number; sent: number; skipped?: string; error?: string;
+}> {
+  const { client, result } = serviceClientOrSkip();
+  if (!client) return { checked: 0, notified: 0, sent: 0, skipped: result?.skipped };
+  try {
+    const today = dateInSaoPaulo(now.toISOString());
+    const tomorrow = addDays(today, 1);
+    const { data: reminders, error } = await client
+      .from("billing_reminders")
+      .select("id,service,status,customer_name,monthly_cents,due_on,seller_profile_id,owner_profile_id")
+      .in("status", ["pendente", "cobrado"])
+      .lte("due_on", tomorrow)
+      .order("due_on", { ascending: true })
+      .limit(50);
+    if (error) {
+      return {
+        checked: 0, notified: 0, sent: 0,
+        skipped: "Lembretes aguardando a migration 050.",
+      };
+    }
+    if (!reminders?.length) {
+      return { checked: 0, notified: 0, sent: 0, skipped: "Nenhuma mensalidade vencendo." };
+    }
+    const { data: settingsRow } = await client.from("settings")
+      .select("value").eq("key", "billing_reminders").maybeSingle();
+    const kind = billingKindFor(parseBillingReminderSettings(
+      settingsRow?.value).caktoChargesAfter30Days);
+    const { data: admins } = await client.from("profiles")
+      .select("id").eq("role", "admin_master").eq("status", "active");
+    const adminIds = (admins ?? []).map((a) => a.id);
+
+    let notified = 0;
+    let sent = 0;
+    for (const reminder of reminders) {
+      const timing = reminder.due_on === tomorrow ? "amanha" as const
+        : reminder.due_on === today ? "hoje" as const : "vencido" as const;
+      const payload = billingDuePayload({
+        reminderId: reminder.id,
+        customerName: reminder.customer_name,
+        serviceLabel: billingServiceLabel(reminder.service as BillingService),
+        monthlyCents: reminder.monthly_cents,
+        dueOn: reminder.due_on, timing, kind,
+      });
+      const owner = reminder.owner_profile_id ?? reminder.seller_profile_id;
+      const result = await sendToProfiles(
+        client, owner ? [owner] : adminIds, payload,
+        pushEventKey(payload, `${timing}:${today}`),
+      );
+      if (result.sent > 0) notified += 1;
+      sent += result.sent;
+    }
+    return { checked: reminders.length, notified, sent };
+  } catch (error) {
+    return { checked: 0, notified: 0, sent: 0, error: error instanceof Error ? error.message : "Falha ao avisar cobranças." };
   }
 }

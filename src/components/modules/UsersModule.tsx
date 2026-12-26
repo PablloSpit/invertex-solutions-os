@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AGENT_PROVIDERS, AGENT_SCOPES, DEFAULT_AGENT_SCOPES, agentKeyPrefix,
-  agentProviderLabel, type AgentProvider, type AgentScope,
+  AGENT_PROVIDERS, AGENT_SCOPES, AI_CONNECTION_STATUSES,
+  DEFAULT_AGENT_SCOPES, agentKeyPrefix, agentProviderLabel,
+  parseAiConnections, type AgentProvider, type AgentScope,
+  type AiConnectionRecord, type AiConnectionStatus,
 } from "@/lib/domain/agentBridge";
 import { can, guardLastAdminMaster, ROLE_LABELS, validateInvite } from "@/lib/domain/roles";
 import {
@@ -87,6 +89,9 @@ export function UsersModule() {
   const [attempts, setAttempts] = useState<AuthAttemptRow[]>([]);
   const [blockedIps, setBlockedIps] = useState<BlockedIpRow[]>([]);
   const [keysBusy, setKeysBusy] = useState(false);
+  const [aiConnections, setAiConnections] = useState<
+    Record<string, AiConnectionRecord>>(() => parseAiConnections(null));
+  const [aiBusy, setAiBusy] = useState(false);
 
   const loadKeys = useCallback(async () => {
     const client = clientRef.current;
@@ -109,9 +114,10 @@ export function UsersModule() {
       ]);
     setProfiles((allProfiles ?? []) as ProfileOption[]);
     const db = createModulesData(client);
-    const [profilesResult, invitesResult] = await Promise.all([
-      db.listProfiles(), db.listInvites(),
+    const [profilesResult, invitesResult, aiResult] = await Promise.all([
+      db.listProfiles(), db.listInvites(), db.getAiConnections(),
     ]);
+    setAiConnections(aiResult.data);
     setAllProfiles(profilesResult.data);
     setInvites(invitesResult.data);
     const [{ data: attemptRows }, { data: blockedRows }] = await Promise.all([
@@ -134,6 +140,16 @@ export function UsersModule() {
   }, []);
 
   useEffect(() => { void loadKeys(); }, [loadKeys]);
+
+  async function saveAiConnections() {
+    setAiBusy(true);
+    setError(null);
+    const db = createModulesData(clientRef.current);
+    const result = await db.saveAiConnections(aiConnections);
+    setAiBusy(false);
+    if (result.error) setError(result.error);
+    else setMessage("Registro das Conexões IA salvo. Nada foi conectado ainda.");
+  }
 
   async function createKey() {
     const client = clientRef.current;
@@ -308,10 +324,59 @@ export function UsersModule() {
                     }}>
                     Gerar chave {provider.label}
                   </button>
+                  <label className="field">Função
+                    <input
+                      value={aiConnections[provider.id]?.role ?? ""}
+                      onChange={(e) => setAiConnections((current) => ({
+                        ...current,
+                        [provider.id]: {
+                          ...current[provider.id], role: e.target.value,
+                        },
+                      }))} />
+                  </label>
+                  <label className="field">Situação
+                    <select
+                      value={aiConnections[provider.id]?.status ?? "preparado"}
+                      onChange={(e) => setAiConnections((current) => ({
+                        ...current,
+                        [provider.id]: {
+                          ...current[provider.id],
+                          status: e.target.value as AiConnectionStatus,
+                        },
+                      }))}>
+                      {AI_CONNECTION_STATUSES.map((statusOption) => (
+                        <option key={statusOption.id} value={statusOption.id}>
+                          {statusOption.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">Observação
+                    <input
+                      value={aiConnections[provider.id]?.note ?? ""}
+                      onChange={(e) => setAiConnections((current) => ({
+                        ...current,
+                        [provider.id]: {
+                          ...current[provider.id], note: e.target.value,
+                        },
+                      }))} />
+                  </label>
                 </article>
               );
             })}
           </div>
+          <p className="note">
+            Registro de função e situação de cada IA (ex.: Claude Code com
+            assinatura paga, aguardando conectar). Salvar aqui não conecta
+            nada — a conexão é a chave do dono + comando abaixo, quando
+            você mandar.
+          </p>
+          <span className="actions">
+            <button type="button" className="btn btn-secondary"
+              disabled={aiBusy} onClick={() => void saveAiConnections()}>
+              {aiBusy ? "Salvando…" : "Salvar registro das IAs"}
+            </button>
+          </span>
           <details className="ai-instructions">
             <summary>Como conectar Codex e Claude Code (quando quiser)</summary>
             <p className="note">
