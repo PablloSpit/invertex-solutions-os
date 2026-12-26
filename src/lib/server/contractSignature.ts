@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  SIGNATURE_LINK_TTL_MINUTES, signatureExpiresAt,
+} from "@/lib/domain/contract-signature";
 
 export function signatureTokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -14,15 +17,50 @@ export function adminDb(): SupabaseClient | null {
   });
 }
 
+/**
+ * Gera o link único de assinatura (15 minutos). Gerar um novo revoga os
+ * anteriores ainda não assinados do mesmo contrato — só o último link
+ * enviado funciona. Contrato cancelado, sem cláusulas ou já assinado não
+ * gera link novo.
+ */
 export async function createSignatureLink(contractId: string, createdBy: string) {
   const db = adminDb();
   if (!db) return { error: "Servidor sem chave de serviço configurada." };
+
+  const { data: contract, error: contractError } = await db
+    .from("contracts").select("id,status,markdown")
+    .eq("id", contractId).maybeSingle();
+  if (contractError) return { error: contractError.message };
+  if (!contract) return { error: "Contrato não encontrado." };
+  if (contract.status === "cancelado") {
+    return { error: "Contrato cancelado não gera link de assinatura." };
+  }
+  if (!contract.markdown?.trim()) {
+    return { error: "Este contrato ainda não tem as cláusulas geradas." };
+  }
+
+  const { data: signed, error: signedError } = await db
+    .from("contract_signatures").select("id")
+    .eq("contract_id", contractId).not("signed_at", "is", null)
+    .limit(1).maybeSingle();
+  if (signedError) return { error: signedError.message };
+  if (signed) return { error: "Este contrato já foi assinado." };
+
+  const now = new Date();
+  const { error: revokeError } = await db.from("contract_signatures")
+    .update({ revoked_at: now.toISOString() })
+    .eq("contract_id", contractId)
+    .is("signed_at", null).is("revoked_at", null);
+  if (revokeError) return { error: revokeError.message };
+
   const token = randomBytes(32).toString("base64url");
+  const expiresAt = signatureExpiresAt(now);
   const { error } = await db.from("contract_signatures").insert({
     contract_id: contractId,
     token_hash: signatureTokenHash(token),
     created_by: createdBy,
+    expires_at: expiresAt,
   });
   if (error) return { error: error.message };
-  return { token };
+  return { token, expiresAt, ttlMinutes: SIGNATURE_LINK_TTL_MINUTES };
 }

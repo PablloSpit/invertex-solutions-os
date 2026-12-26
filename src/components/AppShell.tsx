@@ -122,6 +122,14 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M13.5 3.5V8.5H19M9 13h6M9 16.5h6" />
     </>
   ),
+  "assinatura-contratos": (
+    <>
+      <path d="M5 3.5h9L19 8v12.5H5z" />
+      <path d="M13.5 3.5V8.5H19" />
+      <path d="M8 17.5c1.6-2.6 2.8-2.6 3.6-.8.7 1.5 1.8 1.4 3.4-.9" />
+      <path d="M8 20h8" />
+    </>
+  ),
   links: (
     <>
       <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 1 0-6.4-6.4l-1.5 1.5" />

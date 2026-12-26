@@ -1,26 +1,65 @@
 import { NextResponse } from "next/server";
 import { adminDb, signatureTokenHash } from "@/lib/server/contractSignature";
 import { extractClientIp } from "@/lib/domain/access-guard";
+import {
+  SIGNATURE_CONTRACT_ACCEPTANCE_TEXT, SIGNATURE_LINK_TTL_MINUTES,
+  SIGNATURE_PRIVACY_TEXT, SIGNATURE_PRIVACY_VERSION,
+  buildSignedContractPdf, jpegDimensions, signatureLinkState,
+  signedContractFileName, validateSignatureAcceptance,
+} from "@/lib/domain/contract-signature";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Link único de assinatura: vale 15 minutos, expira sem assinar e morre
+ * após assinar (reabrir não mostra o contrato de novo). O PDF assinado
+ * sai na resposta do POST, para o cliente baixar na mesma tela.
+ */
 async function loadSignature(token: string) {
   const db = adminDb();
-  if (!db) return { error: "Servidor não configurado.", status: 503 as const };
+  if (!db) return { error: "Servidor não configurado.", status: 503 as const, code: "unconfigured" };
   const { data, error } = await db.from("contract_signatures")
-    .select("id,contract_id,signer_name,signed_at,expires_at")
+    .select("id,contract_id,signer_name,signed_at,expires_at,revoked_at")
     .eq("token_hash", signatureTokenHash(token)).maybeSingle();
-  if (error) return { error: error.message, status: 500 as const };
-  if (!data) return { error: "Link de assinatura inválido.", status: 404 as const };
-  if (new Date(data.expires_at).getTime() < Date.now() && !data.signed_at) {
-    return { error: "Link de assinatura expirado. Peça um novo.", status: 410 as const };
+  if (error) return { error: error.message, status: 500 as const, code: "error" };
+  if (!data) {
+    return { error: "Link de assinatura inválido.", status: 404 as const, code: "invalid" };
+  }
+  const state = signatureLinkState(data);
+  if (state === "signed") {
+    return {
+      error: "Este link já foi usado e o contrato já foi assinado. "
+        + "Ele não abre mais; peça uma cópia a quem te enviou, se precisar.",
+      status: 410 as const, code: "signed",
+    };
+  }
+  if (state === "revoked") {
+    return {
+      error: "Este link foi substituído por um novo. Use o link mais recente "
+        + "que você recebeu.",
+      status: 410 as const, code: "revoked",
+    };
+  }
+  if (state === "expired") {
+    return {
+      error: `Este link expirou (validade de ${SIGNATURE_LINK_TTL_MINUTES} minutos). `
+        + "Peça um novo link para assinar.",
+      status: 410 as const, code: "expired",
+    };
   }
   const { data: contract } = await db.from("contracts")
     .select("id,total_amount,status,markdown,client_id").eq("id", data.contract_id)
     .maybeSingle();
+  if (!contract?.markdown?.trim()) {
+    return {
+      error: "As cláusulas deste contrato ainda não estão disponíveis. "
+        + "Avise quem te enviou o link.",
+      status: 409 as const, code: "no_clauses",
+    };
+  }
   let companyName = "";
-  if (contract?.client_id) {
+  if (contract.client_id) {
     const { data: client } = await db.from("clients").select("company_name")
       .eq("id", contract.client_id).maybeSingle();
     companyName = client?.company_name ?? "";
@@ -35,16 +74,21 @@ export async function GET(
   const { token } = await params;
   const loaded = await loadSignature(token);
   if ("error" in loaded) {
-    return NextResponse.json({ ok: false, error: loaded.error }, { status: loaded.status });
+    return NextResponse.json(
+      { ok: false, error: loaded.error, code: loaded.code },
+      { status: loaded.status });
   }
   return NextResponse.json({
     ok: true,
-    signed: Boolean(loaded.signature.signed_at),
-    signerName: loaded.signature.signer_name,
-    signedAt: loaded.signature.signed_at,
     companyName: loaded.companyName,
-    totalAmount: loaded.contract?.total_amount ?? null,
-    markdown: loaded.contract?.markdown ?? null,
+    totalAmount: loaded.contract.total_amount ?? null,
+    markdown: loaded.contract.markdown,
+    expiresAt: loaded.signature.expires_at,
+    serverNow: new Date().toISOString(),
+    ttlMinutes: SIGNATURE_LINK_TTL_MINUTES,
+    contractAcceptanceText: SIGNATURE_CONTRACT_ACCEPTANCE_TEXT,
+    privacyText: SIGNATURE_PRIVACY_TEXT,
+    privacyVersion: SIGNATURE_PRIVACY_VERSION,
   });
 }
 
@@ -55,30 +99,63 @@ export async function POST(
   const { token } = await params;
   const loaded = await loadSignature(token);
   if ("error" in loaded) {
-    return NextResponse.json({ ok: false, error: loaded.error }, { status: loaded.status });
-  }
-  if (loaded.signature.signed_at) {
-    return NextResponse.json({ ok: false, error: "Este contrato já foi assinado por este link." }, { status: 409 });
-  }
-  const body = await request.json().catch(() => ({})) as {
-    signerName?: string; signaturePng?: string; accepted?: boolean;
-  };
-  const signerName = body.signerName?.trim() ?? "";
-  if (signerName.length < 2 || body.accepted !== true ||
-      !body.signaturePng?.startsWith("data:image/png;base64,") ||
-      body.signaturePng.length > 400_000) {
     return NextResponse.json(
-      { ok: false, error: "Informe seu nome, desenhe a assinatura e confirme o aceite." },
-      { status: 400 });
+      { ok: false, error: loaded.error, code: loaded.code },
+      { status: loaded.status });
   }
+  const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+  const valid = validateSignatureAcceptance(body);
+  if (!valid.ok) {
+    return NextResponse.json({ ok: false, error: valid.error }, { status: 400 });
+  }
+  const jpegBase64 = valid.signatureJpeg.slice("data:image/jpeg;base64,".length);
+  const jpegBytes = Buffer.from(jpegBase64, "base64");
+  if (!jpegDimensions(jpegBytes)) {
+    return NextResponse.json(
+      { ok: false, error: "Desenhe sua assinatura no quadro." }, { status: 400 });
+  }
+
   const signedAt = new Date().toISOString();
-  const { error } = await loaded.db.from("contract_signatures").update({
-    signer_name: signerName,
-    signature_png: body.signaturePng,
-    signed_at: signedAt,
-    signer_ip: extractClientIp(request.headers),
-    signer_user_agent: request.headers.get("user-agent")?.slice(0, 500) ?? null,
-  }).eq("id", loaded.signature.id).is("signed_at", null);
+  const signerIp = extractClientIp(request.headers);
+  // Atualização atômica: só assina se o link continuar ativo neste instante
+  // (não assinado, não revogado e dentro dos 15 minutos).
+  const { data: updated, error } = await loaded.db
+    .from("contract_signatures").update({
+      signer_name: valid.signerName,
+      signature_png: valid.signaturePng,
+      signed_at: signedAt,
+      accepted_contract_at: signedAt,
+      accepted_privacy_at: signedAt,
+      privacy_version: SIGNATURE_PRIVACY_VERSION,
+      signer_ip: signerIp,
+      signer_user_agent: request.headers.get("user-agent")?.slice(0, 500) ?? null,
+    })
+    .eq("id", loaded.signature.id)
+    .is("signed_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", signedAt)
+    .select("id");
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, signedAt });
+  if (!updated?.length) {
+    return NextResponse.json({
+      ok: false, code: "expired",
+      error: "Este link não está mais ativo. Peça um novo link para assinar.",
+    }, { status: 410 });
+  }
+
+  const pdf = buildSignedContractPdf({
+    markdown: loaded.contract.markdown ?? "",
+    companyName: loaded.companyName,
+    signerName: valid.signerName,
+    signedAt,
+    signerIp,
+    signatureJpeg: jpegBytes,
+  });
+  return NextResponse.json({
+    ok: true,
+    signedAt,
+    signerName: valid.signerName,
+    downloadFileName: signedContractFileName(loaded.companyName),
+    downloadPdfBase64: Buffer.from(pdf).toString("base64"),
+  });
 }

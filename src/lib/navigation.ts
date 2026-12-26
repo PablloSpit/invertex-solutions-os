@@ -12,6 +12,7 @@ export type NavIcon =
   | "clientes"
   | "propostas"
   | "contratos"
+  | "assinatura-contratos"
   | "links"
   | "cobrancas"
   | "onboarding"
@@ -80,6 +81,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/clientes", label: "Clientes", icon: "clientes", hint: "Carteira única", group: "Comercial", module: "clientes" },
   { href: "/propostas", label: "Propostas", icon: "propostas", hint: "Propostas comerciais", group: "Comercial", module: "propostas" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Comercial", module: "contratos" },
+  { href: "/assinatura-contratos", label: "Assinatura de contratos", icon: "assinatura-contratos", hint: "Link único de 15 min", group: "Comercial", module: "contratos" },
   { href: "/links", label: "Links de pagamento", icon: "links", hint: "Copiar e mandar", group: "Comercial", module: "propostas" },
   { href: "/cobrancas", label: "Cobranças", icon: "cobrancas", hint: "Mensalidade +30 dias", group: "Comercial", module: "financeiro" },
   { href: "/onboarding", label: "Onboarding", icon: "onboarding", hint: "Coleta e início", group: "Operação", module: "projetos" },
