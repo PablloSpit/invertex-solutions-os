@@ -1060,12 +1060,29 @@ html[data-theme="dark"] .markdown-preview{background:#0d1b31;color:#e8eef7}
 .sign-page{max-width:760px;margin:32px auto}
 .signature-canvas{width:100%;height:220px;border:2px dashed var(--border);
   border-radius:16px;background:#fff;touch-action:none;cursor:crosshair}
-.tour-overlay{position:fixed;inset:0;background:rgba(10,22,40,.55);z-index:80;
-  display:flex;align-items:center;justify-content:center;padding:18px}
-.tour-card{background:#fff;color:#0A1628;border-radius:24px;padding:28px;
-  max-width:440px;width:100%;box-shadow:0 24px 60px rgba(10,22,40,.35)}
-.tour-card h2{margin:12px 0 8px}.tour-card .actions{margin-top:18px}
+/* Guia completo: cartão fixo embaixo, anel destacando a tela atrás. */
+.tour-overlay{position:fixed;inset:0;z-index:80}
+.tour-overlay.dim{background:rgba(10,22,40,.55)}
+.tour-ring{position:fixed;z-index:81;pointer-events:none;border-radius:16px;
+  outline:3px solid #0057FF;outline-offset:2px;
+  box-shadow:0 0 0 9999px rgba(10,22,40,.55);transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease}
+.tour-card{position:fixed;z-index:82;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom));background:#fff;color:#0A1628;
+  border-radius:24px;padding:22px 24px;width:min(520px,calc(100vw - 24px));
+  max-height:calc(100dvh - 32px);overflow:auto;
+  box-shadow:0 24px 60px rgba(10,22,40,.35)}
+.tour-card h2{margin:12px 0 8px}.tour-card p{margin:0;line-height:1.55}
+.tour-card .actions{margin-top:18px}
+.tour-progress{height:8px;border-radius:999px;background:rgba(0,87,255,.14);
+  margin-top:16px;overflow:hidden}
+.tour-progress span{display:block;height:100%;border-radius:999px;background:#0057FF;
+  transition:width .25s ease}
+.tour-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tour-actions .btn-primary{margin-left:auto}
 html[data-theme="dark"] .tour-card{background:#101f38;color:#e8eef7}
+@media (min-width:861px){
+  .tour-card{left:auto;right:24px;transform:none;bottom:24px}
+}
 .heat-map{list-style:none;margin:0 0 18px;padding:0;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 .heat-map li{border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px}
