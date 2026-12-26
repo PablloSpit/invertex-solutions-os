@@ -105,7 +105,7 @@ export function DiagnosticoModelosModule() {
           const checklist = checklistLabels(model.checklist ?? model.items);
           const channel = model.channel ?? model.scope ?? "";
           return (
-            <section className="card" key={model.id}>
+            <section className="card compact-card" key={model.id}>
               <h2 className="section-title" style={{ marginTop: 0 }}>
                 {model.name || model.title || "Modelo de análise"}
               </h2>
@@ -116,9 +116,12 @@ export function DiagnosticoModelosModule() {
               )}
               {model.description && <p className="note">{model.description}</p>}
               {checklist.length > 0 ? (
-                <ul className="scope-list">
-                  {checklist.map((label) => <li key={label}>{label}</li>)}
-                </ul>
+                <details>
+                  <summary>Checklist ({checklist.length} itens)</summary>
+                  <ul className="scope-list">
+                    {checklist.map((label) => <li key={label}>{label}</li>)}
+                  </ul>
+                </details>
               ) : (
                 <p className="note">Checklist ainda não detalhado neste modelo.</p>
               )}
@@ -311,21 +314,26 @@ interface DiagnosticoSettings {
   integrations?: Record<string, unknown> | null;
 }
 
-const INTEGRATIONS: { key: string; label: string; hint: string }[] = [
+const INTEGRATIONS: {
+  key: string; label: string; hint: string; missing: string;
+}[] = [
   {
     key: "ai",
     label: "IA generativa (análise assistida)",
     hint: "Sem credencial configurada, a análise usa só verificações e materiais enviados — nada é simulado.",
+    missing: "Falta: sócios escolherem o provedor de IA e conectarem a credencial dele no servidor. Registro em Usuários · Conexões IA.",
   },
   {
     key: "google",
     label: "APIs do Google (Perfil da Empresa/Maps)",
     hint: "Sem credencial, o Google é avaliado pelos links e prints fornecidos.",
+    missing: "Falta: credencial do Google Cloud (OAuth) conectada em Google Connect.",
   },
   {
     key: "instagram",
     label: "API do Instagram (Meta)",
     hint: "Sem credencial, o Instagram é avaliado pelos links e prints fornecidos.",
+    missing: "Falta: aplicativo Meta aprovado e token da conta conectados pelos sócios.",
   },
 ];
 
@@ -501,8 +509,12 @@ export function DiagnosticoConfigModule() {
 
           <section className="card">
             <h2 className="section-title" style={{ marginTop: 0 }}>
-              Integrações
+              Integrações e APIs
             </h2>
+            <p className="note">
+              Pendente não quebra o diagnóstico: ele usa links e prints
+              fornecidos. Nada é simulado enquanto a credencial não entra.
+            </p>
             <ul className="rows">
               {INTEGRATIONS.map((integration) => {
                 const configured = integrationStatus(integration.key);
@@ -511,6 +523,9 @@ export function DiagnosticoConfigModule() {
                     <span>
                       <strong>{integration.label}</strong>
                       <br /><small>{integration.hint}</small>
+                      {!configured && (
+                        <><br /><small>{integration.missing}</small></>
+                      )}
                     </span>
                     <StatusBadge tone={configured ? "ok" : "warn"}>
                       {configured ? "Configurada" : "Pendente de configuração"}

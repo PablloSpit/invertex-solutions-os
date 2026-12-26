@@ -48,3 +48,17 @@ test("componente navega, destaca e tem Pular/Voltar/Próximo", () => {
   const shell = readFileSync("src/components/AppShell.tsx", "utf8");
   assert.match(shell, /<GuidedTour visibleHrefs=/);
 });
+
+test("tour aparece de verdade: portal no body, fora da topbar", () => {
+  // Regressão 26/12/2026: o overlay fixed dentro da topbar sumia,
+  // porque o backdrop-filter dela prende o fixed à faixa da topbar
+  // e a rolagem do .shell-main recorta o resto.
+  const src = readFileSync("src/components/GuidedTour.tsx", "utf8");
+  assert.match(src, /createPortal\(/);
+  assert.match(src, /document\.body/);
+  assert.match(src, /tour-open-btn/);
+  const css = readFileSync("src/app/globals.css", "utf8");
+  assert.match(css, /\.tour-overlay\{position:fixed;inset:0;z-index:130\}/);
+  assert.match(css, /\.tour-card\{position:absolute;z-index:2;/);
+  assert.match(css, /\.tour-ring\{position:absolute;z-index:1;/);
+});

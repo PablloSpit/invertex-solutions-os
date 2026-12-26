@@ -312,3 +312,21 @@ test("fideliza: excluir comércio/programa só ADM Master com confirmação", ()
   assert.match(ui, /<strong>Teste<\/strong>/);
   assert.match(ui, /<strong>Real<\/strong>/);
 });
+
+test("fideliza: botão no topo e abas com estado vazio sem comércio", () => {
+  const ui = read("src/components/modules/ComercioFidelizaModule.tsx");
+  // Botão no topo abre o cadastro (Teste/Real mantidos).
+  assert.match(ui, /Adicionar novo comércio/);
+  assert.match(ui, /openNewMerchant/);
+  assert.match(ui, /id="fideliza-novo-comercio"/);
+  assert.match(ui, /<strong>Teste<\/strong>/);
+  assert.match(ui, /<strong>Real<\/strong>/);
+  // Sem comércio, cada aba mostra estado vazio próprio orientando cadastrar,
+  // em vez de tela morta (conteúdo das abas só existe com comércio).
+  assert.match(ui, /TAB_EMPTY_DESCRIPTIONS/);
+  for (const tab of ["Programa", "Cartão", "Clientes", "Operações", "Equipe",
+    "Página pública", "Carteiras", "Auditoria"]) {
+    assert.match(ui, new RegExp(`"${tab}":`));
+  }
+  assert.match(ui, /\{tab\}: nenhum comércio cadastrado ainda/);
+});

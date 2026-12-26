@@ -51,7 +51,14 @@ export async function POST(request: Request) {
   const ruleKey = isRuleKey(body.ruleKey) ? body.ruleKey : undefined;
 
   const required = dryRun && !checkSiteId ? "view" : "edit";
-  if (!await hasModulePermission(supabase, profile, "automacoes", required)) {
+  // Verificar site mora na tela InVertex Monitor (26/12/2026):
+  // quem edita o Monitor também pode verificar, sem precisar de
+  // permissão de Automações.
+  const allowed = await hasModulePermission(
+    supabase, profile, "automacoes", required)
+    || (checkSiteId !== null && await hasModulePermission(
+      supabase, profile, "monitor", "edit"));
+  if (!allowed) {
     return NextResponse.json(
       {
         ok: false,

@@ -1,5 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import {
   EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument,
 } from "@/lib/domain/expansion";
@@ -12,35 +14,56 @@ import {
 import {
   Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
   LoadingState, PageHeader, SearchInput, Select, StatCard, StatusBadge,
-  Tabs, TextInput, Textarea,
+  TextInput, Textarea,
 } from "@/components/ui";
 
 type Row = Record<string, unknown>;
 type TabId = "pendencias" | "solicitacoes" | "escopo" | "aprovacoes"
   | "orcamentos" | "financeiro" | "monitor" | "google" | "regras";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "pendencias", label: "Pendências" },
-  { id: "solicitacoes", label: "Solicitações" },
-  { id: "escopo", label: "Escopo" },
-  { id: "aprovacoes", label: "Aprovações formais" },
-  { id: "orcamentos", label: "Orçamentos" },
-  { id: "financeiro", label: "Cakto e Infinity" },
-  { id: "monitor", label: "Monitor" },
-  { id: "google", label: "Google e Agenda" },
-  { id: "regras", label: "Regras" },
-];
-
-const HELP: Record<TabId, string> = {
-  pendencias: "O que espera decisão, pagamento, conferência ou tratamento.",
-  solicitacoes: "Pedido do cliente com estado, itens, comentários e linha do tempo.",
-  escopo: "O que o contrato cobre, o que foi consumido e o saldo.",
-  aprovacoes: "Aprovação formal por link, com evidência e comprovante.",
-  orcamentos: "Catálogo dos sócios e cálculo padronizado, sem expor margem.",
-  financeiro: "Cakto automática e Infinity Pay manual, com conciliação.",
-  monitor: "Sites monitorados, incidentes e recuperação.",
-  google: "Calendar e Google Connect somente leitura, aguardando credencial.",
-  regras: "Gatilho, condições e ações sobre eventos internos, com simulação.",
+/**
+ * Cada aba é uma área própria, com título e ajuda específicos
+ * (pedido do Pabllo em 26/12/2026): entrar por Orçamentos mostra
+ * Orçamentos, entrar por Solicitações mostra Solicitações — sem
+ * misturar uma coisa com a outra no cabeçalho.
+ */
+const SECTIONS: Record<TabId, { eyebrow: string; title: string; help: string }> = {
+  pendencias: {
+    eyebrow: "Operação", title: "Pendências",
+    help: "Só o que espera decisão, pagamento, conferência ou tratamento.",
+  },
+  solicitacoes: {
+    eyebrow: "Operação", title: "Solicitações",
+    help: "Pedidos do cliente: criar, acompanhar o estado e tratar um por um.",
+  },
+  escopo: {
+    eyebrow: "Operação", title: "Escopo contratado",
+    help: "O que o contrato cobre, o que já foi consumido e o saldo.",
+  },
+  aprovacoes: {
+    eyebrow: "Operação", title: "Aprovações formais",
+    help: "Aprovação do cliente por link, com evidência e comprovante.",
+  },
+  orcamentos: {
+    eyebrow: "Comercial", title: "Orçamentos",
+    help: "Catálogo de serviços e preços dos sócios e os orçamentos montados.",
+  },
+  financeiro: {
+    eyebrow: "Comercial", title: "Cakto e Infinity",
+    help: "Pagamentos da Cakto automáticos e Infinity Pay manual, separados.",
+  },
+  monitor: {
+    eyebrow: "Produtos", title: "InVertex Monitor",
+    help: "Sites monitorados, incidentes abertos e recuperação. Só monitoramento fica aqui.",
+  },
+  google: {
+    eyebrow: "Inteligência", title: "Google Connect",
+    help: "Conexões Google somente leitura (Agenda, GA4, Search Console, Ads e Perfil da Empresa).",
+  },
+  regras: {
+    eyebrow: "Inteligência", title: "Regras de automação",
+    help: "Regras por evento interno (gatilho, condições e ações), com simulação. As regras fixas A–I ficam em Automações.",
+  },
 };
 
 async function api(path: string, init?: RequestInit) {
@@ -99,10 +122,12 @@ const centsCurrency = (value: unknown, currency: unknown) => (
  * formulários validados e estados completos. Módulo dependente de
  * decisão/credencial mostra "Aguardando configuração".
  */
-export function ExpansionModule({ initialTab = "pendencias" }: {
-  initialTab?: TabId;
+export function ExpansionModule({ section = "pendencias" }: {
+  section?: TabId;
 }) {
-  const [tab, setTab] = useState<TabId>(initialTab);
+  // Cada item do menu abre só a sua tela (26/12/2026): sem fileira de
+  // abas misturando Solicitações, Orçamentos, Monitor e o resto.
+  const tab = section;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -116,6 +141,7 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
   const [extra, setExtra] = useState<Row[]>([]);
   const [caktoPayments, setCaktoPayments] = useState<Row[]>([]);
   const [form, setForm] = useState<Row>({});
+  const [busySite, setBusySite] = useState<string | null>(null);
 
   const resourceByTab: Record<TabId, string> = {
     pendencias: "solicitacoes", solicitacoes: "solicitacoes",
@@ -185,6 +211,45 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
     }
   };
 
+  // Ações do ativo monitorado (antes ficavam em Automações).
+  const checkSiteNow = async (row: Row) => {
+    setBusySite(String(row.id)); setError(null); setNotice(null);
+    try {
+      const response = await fetch("/api/automations/run", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ checkSiteId: row.id }),
+      });
+      const payload = await response.json().catch(() => null) as
+        { ok?: boolean; error?: string;
+          checks?: { results: { ok: boolean; httpStatus: number | null;
+            error: string | null }[] } } | null;
+      if (!response.ok || payload?.ok === false) {
+        throw new Error(payload?.error ?? "Falha na verificação.");
+      }
+      const first = payload?.checks?.results[0];
+      setNotice(first?.ok
+        ? `${text(row, "name")} respondeu (HTTP ${first.httpStatus ?? "—"}).`
+        : `${text(row, "name")} falhou: ${first?.error ?? "sem resposta."}`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na verificação.");
+    } finally { setBusySite(null); }
+  };
+  const updateSite = async (row: Row, patch: Row, success: string) => {
+    const supabase = createClient();
+    if (!supabase) { setError("Sistema não conectado neste ambiente."); return; }
+    setBusySite(String(row.id)); setError(null); setNotice(null);
+    try {
+      const { error: updateError } = await supabase
+        .from("monitored_sites").update(patch).eq("id", row.id);
+      if (updateError) throw new Error(updateError.message);
+      setNotice(success);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao atualizar o ativo.");
+    } finally { setBusySite(null); }
+  };
+
   const set = (key: string) => (
     event: { target: { value: string } },
   ) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -213,12 +278,11 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Operação" title="Solicitações e escopo"
-        help={HELP[tab]} />
-      <Tabs tabs={TABS} value={tab} label="Módulos da expansão"
-        onChange={(id) => { setTab(id); setPage(1); setSearch(""); }} />
+      <PageHeader eyebrow={SECTIONS[tab].eyebrow} title={SECTIONS[tab].title}
+        help={SECTIONS[tab].help} />
       {notice && <p className="note" role="status">{notice}</p>}
       {error && <ErrorState text={error} onRetry={() => void load()} />}
+      {tab !== "pendencias" && (
       <FilterBar>
         <SearchInput label="Buscar nesta lista" placeholder="Buscar…"
           value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
@@ -233,23 +297,25 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
         <Button variant="ghost" size="sm" disabled={rows.length < 25}
           onClick={() => setPage(page + 1)}>Próxima</Button>
       </FilterBar>
+      )}
       {loading && <LoadingState text="Carregando dados reais…" />}
 
       {!loading && tab === "pendencias" && (
         <>
           <div className="grid">
-            <StatCard label="Solicitações em análise"
-              value={String(panel.solicitacoesEmAnalise ?? 0)} />
-            <StatCard label="Aprovações vencendo"
-              value={String(panel.aprovacoesVencendo ?? 0)} />
-            <StatCard label="Pagamentos não identificados"
-              value={String(panel.pagamentosNaoIdentificados ?? 0)} />
-            <StatCard label="Incidentes abertos"
-              value={String(panel.incidentesAbertos ?? 0)} />
-            <StatCard label="Falhas de integração"
-              value={String(panel.falhasIntegracao ?? 0)} />
-            <StatCard label="Itens excedentes de escopo"
-              value={String(panel.limitesEscopo ?? 0)} />
+            {([
+              ["Solicitações em análise", panel.solicitacoesEmAnalise, "/solicitacoes"],
+              ["Aprovações vencendo", panel.aprovacoesVencendo, "/aprovacoes-formais"],
+              ["Pagamentos não identificados", panel.pagamentosNaoIdentificados, "/cakto-infinity"],
+              ["Incidentes abertos", panel.incidentesAbertos, "/monitor"],
+              ["Falhas de integração", panel.falhasIntegracao, "/google-connect"],
+              ["Itens excedentes de escopo", panel.limitesEscopo, "/escopo"],
+            ] as const).map(([label, value, href]) => (
+              <Link key={label} href={href} aria-label={`Abrir ${label}`}>
+                <StatCard label={label} value={String(value ?? 0)}
+                  hint="Abrir tela" />
+              </Link>
+            ))}
           </div>
           <section className="card">
             <h2 className="section-title">Módulos e configuração</h2>
@@ -809,15 +875,69 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
               )}
           </section>
           <section className="card">
-            <h2 className="section-title">Ativos</h2>
-            <ul className="rows">
-              {extra.map((row) => (
-                <li className="row" key={String(row.id)}>
-                  <strong>{text(row, "name")}</strong> · {text(row, "url")}{" "}
-                  <StatusBadge tone="neutral">{text(row, "asset_state")}</StatusBadge>
-                </li>
-              ))}
-            </ul>
+            <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
+            {extra.filter((r) => !r.deleted_at).length === 0
+              ? <EmptyState title="Nenhum ativo monitorado"
+                  text="Cadastre o primeiro ativo acima; a verificação é real (HTTP/SSL)." />
+              : (
+                <ul className="rows">
+                  {extra.filter((r) => !r.deleted_at).map((row) => (
+                    <li className="row" key={String(row.id)}>
+                      <span>
+                        <strong>{text(row, "name")}</strong>{" "}
+                        <StatusBadge tone={row.active === false ? "neutral"
+                          : row.last_status === "ok" ? "ok"
+                            : row.last_status === "falha" ? "danger" : "warn"}>
+                          {row.active === false ? "Pausado"
+                            : row.last_status === "ok" ? "No ar"
+                              : row.last_status === "falha" ? "Falha"
+                                : "Nunca verificado"}
+                        </StatusBadge>
+                        <br /><small>
+                          {text(row, "url")}
+                          {row.check_interval_minutes
+                            ? ` · a cada ${String(row.check_interval_minutes)} min` : ""}
+                          {row.last_http_status
+                            ? ` · HTTP ${String(row.last_http_status)}` : ""}
+                          {row.last_checked_at
+                            ? ` · última verificação: ${dateBr(row.last_checked_at)}` : ""}
+                          {row.ssl_expires_at
+                            ? ` · SSL até ${dateBr(row.ssl_expires_at)}` : ""}
+                        </small>
+                      </span>
+                      <span className="actions">
+                        <Button size="sm" variant="secondary"
+                          loading={busySite === String(row.id)}
+                          onClick={() => void checkSiteNow(row)}>
+                          Verificar agora
+                        </Button>
+                        <Button size="sm" variant="ghost"
+                          loading={busySite === String(row.id)}
+                          onClick={() => void updateSite(row,
+                            { active: row.active === false },
+                            row.active === false
+                              ? "Monitoramento retomado."
+                              : "Monitoramento pausado.")}>
+                          {row.active === false ? "Retomar" : "Pausar"}
+                        </Button>
+                        <Button size="sm" variant="danger"
+                          loading={busySite === String(row.id)}
+                          onClick={() => {
+                            if (window.confirm(
+                              `Excluir "${text(row, "name")}" do monitoramento?`)) {
+                              void updateSite(row, {
+                                deleted_at: new Date().toISOString(),
+                                active: false,
+                              }, "Ativo excluído do monitoramento.");
+                            }
+                          }}>
+                          Excluir
+                        </Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
           </section>
         </>
       )}
@@ -826,7 +946,6 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
         <>
           {pendingBanner("google_connect")}
           {pendingBanner("google_calendar")}
-          {pendingBanner("assinatura_eletronica")}
           <section className="card">
             <h2 className="section-title">Conexões</h2>
             <p className="note">
@@ -836,7 +955,7 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
             </p>
             <div className="grid">
               {["google_calendar", "google_ga4", "google_search_console",
-                "google_ads", "assinatura", "cakto"].map((provider) => (
+                "google_ads", "google_business"].map((provider) => (
                 <Button key={provider} variant="ghost" onClick={() => void run({
                   action: "conectar_integracao", provider,
                 }, "Conexão registrada.")}>

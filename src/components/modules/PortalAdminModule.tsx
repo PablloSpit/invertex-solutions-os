@@ -8,6 +8,10 @@ import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
 import { formatBRL, formatDateTimeBR } from "@/lib/domain/products";
+import {
+  PORTAL_ACCESS_ORIGIN_LABEL, PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE,
+  type PortalAccessOrigin,
+} from "@/lib/domain/portal-access";
 
 /** Administração interna do Portal do Cliente (convite e liberação). */
 
@@ -44,7 +48,8 @@ const RELEASE_SECTIONS: {
 ];
 
 export function PortalAdminModule() {
-  const [tab, setTab] = useState<"acessos" | "liberar" | "auditoria">("acessos");
+  const [tab, setTab] = useState<
+    "enviar" | "acessos" | "liberar" | "auditoria">("enviar");
   const [clientId, setClientId] = useState("");
   const url = clientId
     ? `/api/portal/admin?clientId=${encodeURIComponent(clientId)}`
@@ -54,22 +59,38 @@ export function PortalAdminModule() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [provisionalPassword, setProvisionalPassword] = useState<string | null>(null);
+  const [accessMessage, setAccessMessage] = useState<string | null>(null);
   const data = state.data;
   const clientName = useMemo(() => {
     const map = new Map(data.clients.map((c) => [String(c.id), String(c.company_name)]));
     return (id: unknown) => map.get(String(id)) ?? "Cliente";
   }, [data.clients]);
 
-  async function invite() {
+  async function sendAccess(resend: boolean) {
     await fb.run(async () => {
       const result = await apiPost("/api/portal/admin", {
-        action: "invite", clientId, email, displayName,
+        action: resend ? "resend_access" : "invite",
+        clientId, email, displayName,
       });
-      setInviteUrl(String(result.inviteUrl ?? ""));
+      setInviteUrl(result.inviteUrl ? String(result.inviteUrl) : null);
+      setProvisionalPassword(result.provisionalPassword
+        ? String(result.provisionalPassword) : null);
+      setAccessMessage(result.message ? String(result.message) : null);
       await state.reload();
+      if (result.status === "ja_ativo") {
+        return "Este cliente já tem acesso ativo. Use Reenviar acesso "
+          + "para gerar novo link e nova senha provisória.";
+      }
+      if (result.status === "convite_pendente") {
+        return "Já existe convite pendente válido para este e-mail. "
+          + "Use Reenviar acesso para gerar um novo.";
+      }
       return result.emailSent
-        ? "Convite enviado por e-mail. O link abaixo é o mesmo, de uso único, válido por 7 dias."
-        : String(result.warning ?? "Convite criado. Envie o link abaixo ao cliente.");
+        ? "Acesso gerado e e-mail com o link único enviado. "
+          + "Envie também a mensagem pronta com a senha provisória."
+        : String(result.warning
+          ?? "Acesso gerado. Envie a mensagem pronta abaixo ao cliente.");
     });
   }
 
@@ -84,7 +105,7 @@ export function PortalAdminModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Produtos" title="Portal do Cliente"
-        help="Convite por e-mail e acesso isolado por cliente." />
+        help="Acesso automático na venda/contrato e envio manual com link único e senha provisória." />
       <LoadState {...state} text="Carregando acessos do portal…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -99,6 +120,7 @@ export function PortalAdminModule() {
           </div>
 
           <Tabs label="Portal do Cliente" value={tab} onChange={setTab} tabs={[
+            { id: "enviar", label: "Enviar acesso" },
             { id: "acessos", label: "Acessos e convites" },
             { id: "liberar", label: "Liberar itens" },
             { id: "auditoria", label: "Auditoria" },
@@ -108,7 +130,15 @@ export function PortalAdminModule() {
             <div className="form-grid">
               <Field label="Cliente" hint="Um acesso externo enxerga somente este cliente">
                 <Select value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}>
+                  onChange={(e) => {
+                    setClientId(e.target.value);
+                    const selected = data.clients.find(
+                      (c) => String(c.id) === e.target.value);
+                    if (selected?.email) setEmail(String(selected.email));
+                    if (selected?.contact_name) {
+                      setDisplayName(String(selected.contact_name));
+                    }
+                  }}>
                   <option value="">Selecione…</option>
                   {data.clients.map((client) => (
                     <option key={String(client.id)} value={String(client.id)}>
@@ -117,9 +147,9 @@ export function PortalAdminModule() {
                   ))}
                 </Select>
               </Field>
-              {tab === "acessos" && (
+              {tab === "enviar" && (
                 <>
-                  <Field label="E-mail do convidado" hint="Mesmo e-mail que ele usará para entrar">
+                  <Field label="E-mail do cliente" hint="E-mail da compra; é o login do portal">
                     <TextInput type="email" value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="cliente@empresa.com.br" />
@@ -131,13 +161,25 @@ export function PortalAdminModule() {
                 </>
               )}
             </div>
-            {tab === "acessos" && (
-              <div className="actions">
-                <Button loading={fb.busy} disabled={!clientId || !email.trim()}
-                  onClick={() => void invite()}>
-                  Criar convite de 7 dias
-                </Button>
-              </div>
+            {tab === "enviar" && (
+              <>
+                <div className="actions">
+                  <Button loading={fb.busy} disabled={!clientId || !email.trim()}
+                    onClick={() => void sendAccess(false)}>
+                    Gerar e enviar acesso
+                  </Button>
+                  <Button variant="secondary" loading={fb.busy}
+                    disabled={!clientId || !email.trim()}
+                    onClick={() => void sendAccess(true)}>
+                    Reenviar acesso (novo link e senha)
+                  </Button>
+                </div>
+                <p className="note">
+                  Venda Cakto identificada e contrato gerado já criam este
+                  acesso automaticamente com o e-mail da compra. Aqui é o
+                  envio/reenvio manual. {PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE}
+                </p>
+              </>
             )}
             {inviteUrl && (
               <div className="copy-row">
@@ -149,10 +191,31 @@ export function PortalAdminModule() {
                 </Button>
               </div>
             )}
+            {provisionalPassword && (
+              <div className="copy-row">
+                <code>Senha provisória: {provisionalPassword}</code>
+                <Button variant="secondary"
+                  onClick={() => void copyText(provisionalPassword)
+                    .then(() => fb.setMessage("Senha provisória copiada."))}>
+                  Copiar senha
+                </Button>
+              </div>
+            )}
+            {accessMessage && (
+              <div className="copy-row">
+                <code>{accessMessage}</code>
+                <Button variant="secondary"
+                  onClick={() => void copyText(accessMessage)
+                    .then(() => fb.setMessage("Mensagem pronta copiada."))}>
+                  Copiar mensagem pronta
+                </Button>
+              </div>
+            )}
             <p className="note">
-              Sem cadastro público: o convite é de uso único, expira em 7 dias
-              e vincula o e-mail a um único cliente. Portal nunca cria sócio
-              nem acesso interno.
+              Sem cadastro público: o link é de uso único, expira em 7 dias
+              e vincula o e-mail a um único cliente. No primeiro acesso ele
+              cria a senha definitiva. Portal nunca cria sócio nem acesso
+              interno. A senha provisória aparece só aqui, uma vez.
             </p>
           </section>
 
@@ -172,9 +235,20 @@ export function PortalAdminModule() {
                         <td>{String(user.email)}</td>
                         <td><StatusBadge tone={user.status === "active" ? "ok" : "warn"}>
                           {STATUS_LABEL[String(user.status)] ?? String(user.status)}
-                        </StatusBadge></td>
+                        </StatusBadge>
+                        {user.must_change_password === true && (
+                          <><br /><small>Aguardando criar a senha definitiva</small></>
+                        )}</td>
                         <td>{formatDateTimeBR(String(user.last_seen_at ?? "")) || "—"}</td>
                         <td><div className="actions">
+                          <Button size="sm" variant="secondary" loading={fb.busy}
+                            onClick={() => {
+                              setClientId(String(user.client_id));
+                              setEmail(String(user.email));
+                              setTab("enviar");
+                            }}>
+                            Reenviar acesso
+                          </Button>
                           {user.status === "active" && (
                             <Button size="sm" variant="secondary" loading={fb.busy}
                               onClick={() => void act({
@@ -218,12 +292,18 @@ export function PortalAdminModule() {
                   <p className="note">Nenhum convite criado.</p>
                 ) : (
                   <DataTable caption="Convites do portal"
-                    columns={["Cliente", "E-mail", "Status", "Expira", "Ações"]}>
+                    columns={["Cliente", "E-mail", "Status", "Origem", "E-mail do link", "Expira", "Ações"]}>
                     {data.invites.map((inviteRow) => (
                       <tr key={String(inviteRow.id)}>
                         <td>{clientName(inviteRow.client_id)}</td>
                         <td>{String(inviteRow.email)}</td>
                         <td>{STATUS_LABEL[String(inviteRow.status)] ?? String(inviteRow.status)}</td>
+                        <td>{PORTAL_ACCESS_ORIGIN_LABEL[
+                          String(inviteRow.origin ?? "manual") as PortalAccessOrigin]
+                          ?? "Envio manual"}</td>
+                        <td>{inviteRow.email_status === "enviado" ? "Enviado"
+                          : inviteRow.email_status === "falhou" ? "Não saiu"
+                            : "—"}</td>
                         <td>{formatDateTimeBR(String(inviteRow.expires_at ?? ""))}</td>
                         <td>{inviteRow.status === "pending" && (
                           <Button size="sm" variant="danger" loading={fb.busy}

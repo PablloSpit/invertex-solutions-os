@@ -1,5 +1,8 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback, useEffect, useRef, useState, useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { buildTourSteps, type TourStep } from "@/lib/domain/guided-tour";
 
@@ -28,6 +31,14 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
   const [steps, setSteps] = useState<TourStep[]>([]);
   const [step, setStep] = useState(0);
   const [ring, setRing] = useState<Ring | null>(null);
+  // Portal só depois da hidratação (document não existe no servidor).
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const autoOpened = useRef(false);
+  const cardRef = useRef<HTMLElement | null>(null);
   const scrolledForStep = useRef(-1);
   const visibleRef = useRef(visibleHrefs);
   useEffect(() => {
@@ -42,17 +53,24 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
     setOpen(true);
   }, []);
 
-  // Primeira vez no Dashboard, o guia abre sozinho (uma vez por aparelho).
+  // Primeira vez no Dashboard, o guia abre sozinho (uma vez por
+  // aparelho). Vale também se a pessoa chegar ao Dashboard navegando,
+  // não só no primeiro carregamento; depois de fechar, só o botão ?.
   useEffect(() => {
     if (
-      window.location.pathname.startsWith("/dashboard") &&
+      !autoOpened.current &&
+      pathname?.startsWith("/dashboard") &&
       window.localStorage.getItem(SEEN_KEY) !== "1"
     ) {
+      autoOpened.current = true;
       openTour();
     }
-    // Só na montagem; reabrir é pelo botão ?.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pathname, openTour]);
+
+  // Foco no cartão ao abrir, para teclado/leitor de tela acharem o guia.
+  useEffect(() => {
+    if (open) cardRef.current?.focus();
+  }, [open]);
 
   const close = useCallback(() => {
     window.localStorage.setItem(SEEN_KEY, "1");
@@ -90,14 +108,27 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
       if (!el) return;
       if (scrolledForStep.current !== step) {
         scrolledForStep.current = step;
-        const y = el.getBoundingClientRect().top + window.scrollY - 96;
-        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+        // O conteúdo rola em .shell-main (rolagem própria, separada
+        // do menu lateral); fora do shell, cai para a janela.
+        const scroller = document.querySelector<HTMLElement>(".shell-main");
+        if (scroller) {
+          const y = el.getBoundingClientRect().top
+            - scroller.getBoundingClientRect().top + scroller.scrollTop - 96;
+          scroller.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+        } else {
+          const y = el.getBoundingClientRect().top + window.scrollY - 96;
+          window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+        }
       }
       const rect = el.getBoundingClientRect();
+      const width = Math.min(rect.width + 12, window.innerWidth - 12);
       setRing({
         top: Math.max(6, rect.top - 6),
-        left: Math.max(6, rect.left - 6),
-        width: Math.min(rect.width + 12, window.innerWidth - 12),
+        left: Math.min(
+          Math.max(6, rect.left - 6),
+          Math.max(6, window.innerWidth - width - 6),
+        ),
+        width,
         height: Math.min(rect.height + 12, window.innerHeight * 0.6),
       });
     };
@@ -124,18 +155,10 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, step, steps.length, close, goTo]);
 
-  return (
-    <>
-      <button type="button" className="theme-toggle" aria-label="Guia completo do sistema"
-        title="Guia completo do sistema" onClick={openTour}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-          stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M9.5 9.3A2.6 2.6 0 1 1 12 12v1.2" />
-          <circle cx="12" cy="17" r="0.6" fill="currentColor" />
-        </svg>
-      </button>
-      {open && current && (
+  // O cartão vai por portal para o <body>: dentro da topbar ele não
+  // aparecia, porque o backdrop-filter da topbar prende elementos
+  // fixed à faixa dela e a rolagem do .shell-main recorta o resto.
+  const overlay = open && current && mounted ? createPortal(
         <div
           className={current.href ? "tour-overlay" : "tour-overlay dim"}
           role="dialog" aria-modal="true" aria-label="Guia completo do sistema"
@@ -149,7 +172,7 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
               }}
             />
           )}
-          <section className="tour-card">
+          <section className="tour-card" ref={cardRef} tabIndex={-1}>
             <span className="badge">
               Passo {step + 1} de {steps.length} · {current.group}
             </span>
@@ -178,8 +201,24 @@ export function GuidedTour({ visibleHrefs }: { visibleHrefs?: string[] }) {
               )}
             </span>
           </section>
-        </div>
-      )}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <button type="button" className="theme-toggle tour-open-btn"
+        aria-label="Guia completo do sistema"
+        title="Guia completo do sistema" onClick={openTour}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+          stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9.3A2.6 2.6 0 1 1 12 12v1.2" />
+          <circle cx="12" cy="17" r="0.6" fill="currentColor" />
+        </svg>
+      </button>
+      {overlay}
     </>
   );
 }

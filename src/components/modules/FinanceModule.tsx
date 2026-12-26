@@ -7,19 +7,20 @@ import {
 import { saoPauloDay } from "@/lib/domain/dashboard";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
 import {
-  createModulesData, type ClientRow, type ContractRow, type CostRow,
-  type PaymentRow, type ProjectRow,
+  createModulesData, type BillingReminderRow, type ClientRow,
+  type ContractRow, type CostRow, type PaymentRow, type ProjectRow,
 } from "@/lib/data/modules";
+import { billingServiceLabel } from "@/lib/domain/billing-reminders";
+import Link from "next/link";
 import { brl, useModuleLoad } from "./shared";
 import { centsToAmount, summarizeBilling } from "@/lib/domain/operations";
-import {
-  CurrencySelector, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
-} from "./SalesOverview";
+import { SalesPeriodFilter, useSalesPeriod } from "./SalesOverview";
 
 interface FinanceData {
   payments: PaymentRow[]; costs: CostRow[]; contracts: ContractRow[];
   projects: ProjectRow[]; clients: ClientRow[];
   people: { id: string; fullName: string }[];
+  reminders: BillingReminderRow[];
   settings: FinanceSettingsValue;
 }
 
@@ -37,31 +38,37 @@ const dateBr = (iso: string | null) => {
 };
 
 /**
- * Financeiro derivado: nada é cadastrado à mão aqui. Vendas, recebido, a
- * receber e custos nascem do fechamento do contrato em Contratos; aqui se
- * acompanha por período (hoje, ontem, 7/15/30 dias ou por mês), vê o que
- * mais vendeu e quem vendeu, e marca parcela paga.
+ * Financeiro = tela financeira completa e distinta do Dashboard
+ * (pedido do Pabllo, 26/12/2026): recebido, a receber, parcelas,
+ * assinaturas/mensalidades, Cakto/Infinity, custos e divisão de lucro.
+ * O resumo de vendas (KPIs, gráfico, rankings, meta, mapa) fica só no
+ * Dashboard — nada daquilo se repete aqui. Nada é cadastrado à mão:
+ * os valores nascem do contrato fechado e dos webhooks.
  */
 export function FinanceModule() {
   const db = useMemo(() => createModulesData(), []);
   const nowIso = useMemo(() => new Date().toISOString(), []);
   const state = useModuleLoad<FinanceData>(async () => {
-    const [payments, costs, projects, clients, settings, contracts, people] =
-      await Promise.all([
+    const [payments, costs, projects, clients, settings, contracts, people,
+      billing] = await Promise.all([
         db.listPayments(), db.listCosts(), db.listProjects(),
         db.listClients(), db.getFinanceSettings(), db.listContracts(),
         db.listPeople(),
+        // Assinaturas: erro aqui não derruba o Financeiro inteiro.
+        db.listBillingReminders().catch(() => null),
       ]);
     return {
       data: {
         payments: payments.data, costs: costs.data, projects: projects.data,
         clients: clients.data, settings: settings.data, contracts: contracts.data,
         people: people.data.map((p) => ({ id: p.id, fullName: p.fullName })),
+        reminders: billing?.data.reminders ?? [],
       },
       configured: payments.configured, error: payments.error ?? costs.error ?? contracts.error,
     };
   }, {
     payments: [], costs: [], projects: [], clients: [], contracts: [], people: [],
+    reminders: [],
     settings: { profitSharePercent: {}, commissionPercent: null, cashReserveAmount: null, cashReservePercent: null, monthlyGoal: null },
   });
 
@@ -133,9 +140,12 @@ export function FinanceModule() {
   return (
     <div className="page dash">
       <header className="page-head">
-        <p className="eyebrow">Vendas e caixa derivados dos contratos fechados</p>
+        <p className="eyebrow">Gestão · caixa completo</p>
         <h1>Financeiro</h1>
-        <p className="lead">Vendas, recebimentos e caixa.</p>
+        <p className="lead">
+          Recebido, a receber, parcelas, assinaturas e divisão de lucro.
+          O resumo de vendas fica no Dashboard.
+        </p>
       </header>
 
       <SalesPeriodFilter state={periodState} />
@@ -163,8 +173,6 @@ export function FinanceModule() {
 
       {!state.loading && state.configured && !state.error && summary && (
         <>
-          <CurrencySelector />
-          <SalesKpis summary={summary} />
           {(() => {
             const billing = summarizeBilling({
               contracts: state.data.contracts.map((c) => ({
@@ -192,9 +200,6 @@ export function FinanceModule() {
               </section>
             );
           })()}
-          <SalesChartCard summary={summary} />
-          <SalesRankings summary={summary} />
-
           {totals.pendingFromContractsWithoutPayments > 0 && (
             <p className="dash-note">
               Além das parcelas, há {brl(totals.pendingFromContractsWithoutPayments)} de{" "}
@@ -203,11 +208,75 @@ export function FinanceModule() {
               {brl(totals.receivable)}).
             </p>
           )}
-          {state.data.settings.monthlyGoal != null && (
-            <p className="dash-note">
-              Meta mensal definida: {brl(state.data.settings.monthlyGoal)}.
-            </p>
-          )}
+          {(() => {
+            const today = saoPauloDay(nowIso) ?? nowIso.slice(0, 10);
+            const open = state.data.reminders.filter(
+              (r) => r.status === "pendente" || r.status === "cobrado");
+            const overdue = open.filter((r) => r.due_on < today);
+            const monthlyTotal = open.reduce(
+              (sum, r) => sum + (r.monthly_cents ?? 0), 0);
+            const next = [...open].sort(
+              (a, b) => a.due_on.localeCompare(b.due_on)).slice(0, 5);
+            const gatewayCount = (name: string) => state.data.payments
+              .filter((p) => (p.gateway ?? "").toLowerCase().includes(name))
+              .length;
+            return (
+              <>
+                <section className="card">
+                  <h2>Assinaturas e mensalidades ({open.length} em aberto)</h2>
+                  <p className="note">
+                    Recorrência de Otimização Google e Fideliza:{" "}
+                    {brl(centsToAmount(monthlyTotal))}/mês em aberto
+                    {overdue.length > 0
+                      ? ` · ${plural(overdue.length, "vencida", "vencidas")}` : ""}.
+                    Cobrar e baixar fica em{" "}
+                    <Link href="/cobrancas">Cobranças</Link>.
+                  </p>
+                  {next.length === 0
+                    ? <p className="note">
+                        Nenhuma mensalidade em aberto. Venda de entrada ou
+                        assinatura na Cakto agenda a cobrança de +30 dias
+                        automaticamente.
+                      </p>
+                    : (
+                      <ul className="rows">
+                        {next.map((reminder) => (
+                          <li key={reminder.id} className="row">
+                            <span>
+                              <strong>
+                                {reminder.customer_name ?? "Cliente"}
+                              </strong>
+                              <small>
+                                {" · "}{billingServiceLabel(reminder.service)}
+                                {reminder.monthly_cents != null
+                                  ? ` · ${brl(centsToAmount(reminder.monthly_cents))}/mês`
+                                  : ""}
+                                {" · vence "}{dateBr(reminder.due_on)}
+                                {reminder.due_on < today ? " (vencida)" : ""}
+                                {reminder.seller
+                                  ? ` · vendeu: ${reminder.seller}` : ""}
+                              </small>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                </section>
+
+                <section className="card">
+                  <h2>Cakto e Infinity</h2>
+                  <p className="note">
+                    Pagamentos automáticos da Cakto (por sócio, produto e
+                    não identificados) e lançamentos manuais do Infinity Pay
+                    ficam na tela própria:{" "}
+                    <Link href="/cakto-infinity">abrir Cakto e Infinity</Link>.
+                    Parcelas de contrato: {gatewayCount("cakto")} via Cakto
+                    {" · "}{gatewayCount("infinity")} via Infinity.
+                  </p>
+                </section>
+              </>
+            );
+          })()}
 
           <section className="card">
             <h2>Divisão de lucro do período</h2>

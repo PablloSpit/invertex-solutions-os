@@ -1,21 +1,20 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  RULE_META, normalizeRuleConfig, ruleMeta, validateMonitorUrl,
-  type RuleKey,
+  RULE_META, normalizeRuleConfig, ruleMeta, type RuleKey,
 } from "@/lib/domain/automations";
-import { createClient } from "@/lib/supabase/client";
 import {
   Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
-  LoadingState, PageHeader, Select, StatusBadge, TextInput, Toast,
+  LoadingState, PageHeader, StatusBadge, TextInput, Toast,
   useToast,
 } from "@/components/ui";
 
 /**
- * Tela /automacoes: regras A–I (liga/desliga, condições, simular,
- * executar com confirmação), histórico de execuções e monitoramento
- * de sites. Cadastro de site pelo cliente do navegador (RLS);
- * execução/simulação/verificação pelas rotas /api/automations.
+ * Tela /automacoes: só as regras fixas A–I (liga/desliga, condições,
+ * simular, executar com confirmação) e o histórico delas.
+ * Monitoramento de sites mora no InVertex Monitor e regras por
+ * evento em Regras de automação (26/12/2026) — nada misturado aqui.
  * Nenhuma ação externa automática: só tarefa, notificação interna e
  * oportunidade para revisão humana.
  */
@@ -31,26 +30,12 @@ interface RunRow {
   attempts: number; error_message: string | null;
   created_at: string; finished_at: string | null;
 }
-interface SiteRow {
-  id: string; name: string; url: string; client_id: string | null;
-  active: boolean; check_interval_minutes: number;
-  consecutive_failures: number; last_status: string | null;
-  last_http_status: number | null; last_checked_at: string | null;
-  ssl_expires_at: string | null;
-}
-interface CheckRow {
-  id: string; monitored_site_id: string; checked_at: string; ok: boolean;
-  http_status: number | null; response_ms: number | null;
-  ssl_valid: boolean | null; ssl_expires_at: string | null;
-  error_message: string | null;
-}
 interface Summary {
   ruleKey: RuleKey; evaluated: number; acted: number; skipped: number;
   errors: number; simulated: number; note?: string;
 }
 interface AutomationsData {
-  canEdit: boolean; rules: RuleRow[]; runs: RunRow[]; sites: SiteRow[];
-  checks: CheckRow[]; clients: { id: string; company_name: string }[];
+  canEdit: boolean; rules: RuleRow[]; runs: RunRow[];
 }
 
 const RUN_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "danger" | "neutral" | "info" }> = {
@@ -90,10 +75,6 @@ export function AutomationsModule() {
   const [summaries, setSummaries] = useState<Summary[] | null>(null);
   const [summariesDryRun, setSummariesDryRun] = useState(false);
   const [confirmRun, setConfirmRun] = useState<RuleKey | "todas" | null>(null);
-  const [siteToDelete, setSiteToDelete] = useState<SiteRow | null>(null);
-  const [siteForm, setSiteForm] = useState({
-    name: "", url: "", clientId: "", interval: "1440",
-  });
   const { toast, showToast } = useToast();
 
   const applyData = useCallback((result: AutomationsData) => {
@@ -139,16 +120,6 @@ export function AutomationsModule() {
   const rulesByKey = useMemo(() => {
     const map = new Map<RuleKey, RuleRow>();
     for (const rule of data?.rules ?? []) map.set(rule.key, rule);
-    return map;
-  }, [data]);
-
-  const checksBySite = useMemo(() => {
-    const map = new Map<string, CheckRow[]>();
-    for (const check of data?.checks ?? []) {
-      const list = map.get(check.monitored_site_id) ?? [];
-      if (list.length < 5) list.push(check);
-      map.set(check.monitored_site_id, list);
-    }
     return map;
   }, [data]);
 
@@ -203,74 +174,6 @@ export function AutomationsModule() {
     }
   }
 
-  async function createSite() {
-    const name = siteForm.name.trim();
-    const validated = validateMonitorUrl(siteForm.url);
-    if (!name) { showToast("Informe o nome do site.", "error"); return; }
-    if (!validated.ok) { showToast(validated.error, "error"); return; }
-    const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
-    setBusy("site:create");
-    try {
-      const { data: auth } = await supabase.auth.getUser();
-      const { error } = await supabase.from("monitored_sites").insert({
-        name,
-        url: validated.url.toString(),
-        client_id: siteForm.clientId || null,
-        check_interval_minutes: Number(siteForm.interval),
-        active: true,
-        created_by: auth.user?.id ?? null,
-      });
-      if (error) throw new Error(error.message);
-      setSiteForm({ name: "", url: "", clientId: "", interval: "1440" });
-      showToast("Site cadastrado para monitoramento.");
-      await reload();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao cadastrar o site.", "error");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function updateSite(site: SiteRow, patch: Record<string, unknown>, message: string) {
-    const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
-    setBusy(`site:${site.id}`);
-    try {
-      const { error } = await supabase.from("monitored_sites")
-        .update(patch).eq("id", site.id);
-      if (error) throw new Error(error.message);
-      showToast(message);
-      await reload();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao atualizar o site.", "error");
-    } finally {
-      setBusy(null);
-      setSiteToDelete(null);
-    }
-  }
-
-  async function checkSiteNow(site: SiteRow) {
-    setBusy(`check:${site.id}`);
-    try {
-      const result = await api<{
-        checks: { results: { ok: boolean; httpStatus: number | null; error: string | null }[] };
-      }>("/api/automations/run", {
-        method: "POST", body: JSON.stringify({ checkSiteId: site.id }),
-      });
-      const first = result.checks.results[0];
-      showToast(first?.ok
-        ? `${site.name} respondeu (HTTP ${first.httpStatus ?? "—"}).`
-        : `${site.name} falhou: ${first?.error ?? "sem resposta."}`,
-      first?.ok ? "ok" : "error");
-      await reload();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha na verificação.", "error");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   const canEdit = data?.canEdit ?? false;
 
   return (
@@ -278,7 +181,7 @@ export function AutomationsModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Automações"
-        help="Regras A–I e monitoramento, sem ação externa automática."
+        help="Regras fixas A–I, sem ação externa automática. Monitoramento fica no InVertex Monitor; regras por evento, em Regras de automação."
         actions={(
           <>
             <Button variant="secondary" loading={busy === "sim:todas"}
@@ -412,124 +315,19 @@ export function AutomationsModule() {
             </p>
           )}
 
-          <h2 className="section-title">Monitoramento de sites</h2>
           <section className="card">
-            <div className="form-grid">
-              <Field label="Nome do site">
-                <TextInput value={siteForm.name} disabled={!canEdit}
-                  placeholder="Ex.: Site da loja"
-                  onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })} />
-              </Field>
-              <Field label="URL (http/https)" hint="Endereço público; IP privado/local é bloqueado.">
-                <TextInput value={siteForm.url} disabled={!canEdit}
-                  placeholder="https://exemplo.com.br"
-                  onChange={(e) => setSiteForm({ ...siteForm, url: e.target.value })} />
-              </Field>
-              <Field label="Cliente (opcional)">
-                <Select value={siteForm.clientId} disabled={!canEdit}
-                  onChange={(e) => setSiteForm({ ...siteForm, clientId: e.target.value })}>
-                  <option value="">Sem cliente</option>
-                  {data.clients.map((client) => (
-                    <option key={client.id} value={client.id}>{client.company_name}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Verificar a cada">
-                <Select value={siteForm.interval} disabled={!canEdit}
-                  onChange={(e) => setSiteForm({ ...siteForm, interval: e.target.value })}>
-                  <option value="60">1 hora</option>
-                  <option value="360">6 horas</option>
-                  <option value="720">12 horas</option>
-                  <option value="1440">24 horas</option>
-                  <option value="10080">7 dias</option>
-                </Select>
-              </Field>
-              <Button disabled={!canEdit} loading={busy === "site:create"}
-                onClick={() => void createSite()}>
-                Cadastrar site
-              </Button>
-            </div>
+            <h2 className="section-title">Monitoramento de sites</h2>
+            <p className="note">
+              Sites monitorados, verificação HTTP/SSL e incidentes ficam
+              na tela própria:{" "}
+              <Link href="/monitor">abrir InVertex Monitor</Link>. Regras
+              por evento interno ficam em{" "}
+              <Link href="/regras-automacao">Regras de automação</Link>.
+            </p>
           </section>
 
-          {data.sites.length === 0 ? (
-            <EmptyState title="Nenhum site monitorado"
-              text="Cadastre o primeiro site acima. A verificação é real (HTTP/SSL) e a regra I cria o incidente após as falhas seguidas configuradas." />
-          ) : (
-            <section className="card">
-              <ul className="rows">
-                {data.sites.map((site) => {
-                  const clientName = data.clients
-                    .find((client) => client.id === site.client_id)?.company_name;
-                  const checks = checksBySite.get(site.id) ?? [];
-                  return (
-                    <li className="row" key={site.id}>
-                      <span>
-                        <strong>{site.name}</strong>{" "}
-                        <StatusBadge tone={!site.active ? "neutral"
-                          : site.last_status === "ok" ? "ok"
-                            : site.last_status === "falha" ? "danger" : "warn"}>
-                          {!site.active ? "Pausado"
-                            : site.last_status === "ok" ? "No ar"
-                              : site.last_status === "falha" ? "Falha" : "Nunca verificado"}
-                        </StatusBadge>
-                        <br />
-                        <small>
-                          {site.url}
-                          {clientName ? ` · ${clientName}` : ""}
-                          {` · a cada ${site.check_interval_minutes} min`}
-                          {` · falhas seguidas: ${site.consecutive_failures}`}
-                          {site.last_http_status ? ` · HTTP ${site.last_http_status}` : ""}
-                          {` · última verificação: ${fmtDateTime(site.last_checked_at)}`}
-                          {site.ssl_expires_at
-                            ? ` · SSL até ${fmtDateTime(site.ssl_expires_at)}` : ""}
-                        </small>
-                        {checks.length > 0 && (
-                          <details>
-                            <summary>Verificações recentes</summary>
-                            <ul className="rows">
-                              {checks.map((check) => (
-                                <li className="row" key={check.id}>
-                                  <small>
-                                    {fmtDateTime(check.checked_at)} ·{" "}
-                                    {check.ok ? "ok" : "falha"}
-                                    {check.http_status ? ` · HTTP ${check.http_status}` : ""}
-                                    {check.response_ms !== null ? ` · ${check.response_ms} ms` : ""}
-                                    {check.ssl_valid !== null
-                                      ? ` · SSL ${check.ssl_valid ? "válido" : "inválido"}` : ""}
-                                    {check.error_message ? ` · ${check.error_message}` : ""}
-                                  </small>
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </span>
-                      <span className="actions">
-                        <Button variant="secondary" size="sm" disabled={!canEdit}
-                          loading={busy === `check:${site.id}`}
-                          onClick={() => void checkSiteNow(site)}>
-                          Verificar agora
-                        </Button>
-                        <Button variant="ghost" size="sm" disabled={!canEdit}
-                          loading={busy === `site:${site.id}`}
-                          onClick={() => void updateSite(
-                            site, { active: !site.active },
-                            site.active ? "Monitoramento pausado." : "Monitoramento retomado.")}>
-                          {site.active ? "Pausar" : "Retomar"}
-                        </Button>
-                        <Button variant="danger" size="sm" disabled={!canEdit}
-                          onClick={() => setSiteToDelete(site)}>
-                          Excluir
-                        </Button>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          <h2 className="section-title">Histórico de execuções</h2>
+          <section className="card">
+          <h2 className="section-title">Histórico de execuções e simulações</h2>
           {data.runs.length === 0 ? (
             <EmptyState title="Nenhuma execução ainda"
               text="Simule uma regra para ver aqui o que ela faria, sem executar nada." />
@@ -559,6 +357,7 @@ export function AutomationsModule() {
               })}
             </DataTable>
           )}
+          </section>
         </>
       )}
 
@@ -572,19 +371,6 @@ export function AutomationsModule() {
         loading={busy?.startsWith("run:") ?? false}
         onConfirm={() => void run(false, confirmRun === "todas" ? undefined : confirmRun ?? undefined)}
         onCancel={() => setConfirmRun(null)}
-      />
-      <ConfirmDialog
-        open={siteToDelete !== null}
-        title="Excluir site monitorado?"
-        text={`"${siteToDelete?.name ?? ""}" sai do monitoramento (exclusão lógica; o histórico de verificações é preservado).`}
-        confirmLabel="Excluir"
-        danger
-        loading={busy === `site:${siteToDelete?.id}`}
-        onConfirm={() => siteToDelete && void updateSite(
-          siteToDelete,
-          { deleted_at: new Date().toISOString(), active: false },
-          "Site excluído do monitoramento.")}
-        onCancel={() => setSiteToDelete(null)}
       />
     </div>
   );

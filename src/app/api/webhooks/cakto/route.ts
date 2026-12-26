@@ -20,6 +20,7 @@ import {
   officialProductForCakto, officialProductLabel,
 } from "@/lib/domain/pricing";
 import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
+import { provisionPortalAccess } from "@/lib/server/portalAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -215,15 +216,18 @@ export async function POST(request: Request) {
     }
     // Contrato existente do cliente/lead (mais recente, não cancelado).
     let contractId: string | null = null;
+    let contractClientId: string | null = null;
     if (clientMatch.id || leadId) {
-      const contractQuery = supabase.from("contracts").select("id")
+      const contractQuery = supabase.from("contracts").select("id,client_id")
         .neq("status", "cancelado")
         .order("created_at", { ascending: false }).limit(1);
       const { data: contractRows } = clientMatch.id
         ? await contractQuery.eq("client_id", clientMatch.id)
         : await contractQuery.eq("lead_id", leadId as string);
-      contractId = ((contractRows ?? [])[0] as { id?: string } | undefined)
-        ?.id ?? null;
+      const contractRow = (contractRows ?? [])[0] as
+        { id?: string; client_id?: string | null } | undefined;
+      contractId = contractRow?.id ?? null;
+      contractClientId = contractRow?.client_id ?? null;
     }
     const identification = {
       clientId: clientMatch.id,
@@ -571,8 +575,35 @@ export async function POST(request: Request) {
         customerDocument: document,
       });
     }
+
+    // Portal do Cliente automático (26/12/2026): pagamento confirmado
+    // e cliente identificado geram o acesso com o e-mail da compra
+    // (link único + senha provisória + troca obrigatória). Renovação
+    // não reseta quem já entrou; sem cliente identificado, nada é
+    // criado (fila manual, DP-13). Fail-soft: nunca derruba o webhook.
+    let portal: string | null = null;
+    const portalClientId = identification.clientId ?? contractClientId;
+    if (stateApplied && state === "confirmado" && portalClientId) {
+      try {
+        const provisioned = await provisionPortalAccess(supabase, {
+          clientId: portalClientId,
+          email: customer.email
+            ?? (matchedClient?.email as string | null) ?? null,
+          displayName: customer.name
+            ?? (matchedClient?.contact_name as string | null) ?? null,
+          origin: "cakto",
+          contractId,
+          request,
+        });
+        portal = provisioned.status === "criado"
+          ? `acesso gerado${provisioned.emailSent ? " e e-mail enviado" : " (e-mail não saiu)"}`
+          : provisioned.reason;
+      } catch {
+        portal = "falha ao gerar acesso ao portal";
+      }
+    }
     results.push({
-      externalId, estado: state, categoria: classification.category,
+      externalId, estado: state, portal, categoria: classification.category,
       lembrete,
       moeda: order.currency, identificacao: identification.action,
       cliente: identification.clientId, lead: leadId, contrato: contractId,

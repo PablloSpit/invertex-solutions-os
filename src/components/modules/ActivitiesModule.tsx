@@ -6,7 +6,7 @@ import {
 } from "@/lib/domain/activities";
 import { MODULE_LABELS, type PermissionModule } from "@/lib/domain/permissions";
 import {
-  Button, DateInputBR, EmptyState, ErrorState, FilterBar, LoadingState,
+  Button, DateInputBR, EmptyState, ErrorState, Field, FilterBar, LoadingState,
   PageHeader, SearchInput, StatusBadge,
 } from "@/components/ui";
 
@@ -88,10 +88,27 @@ export function ActivitiesModule() {
         <SearchInput label="Filtrar por ação" placeholder="Ação (ex.: excluir, aprovar)"
           value={actionFilter}
           onChange={(event) => setActionFilter(event.target.value)} />
-        <DateInputBR aria-label="De (dd/mm/aaaa)" value={from}
-          onValueChange={setFrom} />
-        <DateInputBR aria-label="Até (dd/mm/aaaa)" value={to}
-          onValueChange={setTo} />
+        <Field label="De (dd/mm/aaaa)">
+          <DateInputBR aria-label="De (dd/mm/aaaa)" value={from}
+            onValueChange={setFrom} />
+        </Field>
+        <Field label="Até (dd/mm/aaaa)">
+          <DateInputBR aria-label="Até (dd/mm/aaaa)" value={to}
+            onValueChange={setTo} />
+        </Field>
+        {([["Hoje", 0], ["7 dias", 6], ["30 dias", 29]] as const).map(
+          ([label, back]) => (
+            <Button key={label} variant="ghost" size="sm" onClick={() => {
+              const day = (offset: number) => {
+                const date = new Date();
+                date.setDate(date.getDate() - offset);
+                return date.toISOString().slice(0, 10);
+              };
+              setFrom(day(back)); setTo(day(0));
+            }}>
+              {label}
+            </Button>
+          ))}
         {(moduleFilter || actionFilter || from || to) && (
           <Button variant="ghost" size="sm" onClick={() => {
             setModuleFilter(""); setActionFilter(""); setFrom(""); setTo("");
@@ -101,6 +118,18 @@ export function ActivitiesModule() {
         )}
       </FilterBar>
 
+      {from && to && from > to && (
+        <p className="alert alert-error" role="alert">
+          Data inicial depois da final: ajuste o período de/até.
+        </p>
+      )}
+      {!loading && !error && items.length > 0 && (
+        <p className="note">
+          {items.length} registro(s)
+          {from || to
+            ? ` · período ${from || "…"} até ${to || "hoje"}` : " · todo o período"}.
+        </p>
+      )}
       {loading && <LoadingState text="Carregando atividades reais…" />}
       {!loading && error && <ErrorState text={error} onRetry={() => void load()} />}
       {!loading && !error && items.length === 0 && (

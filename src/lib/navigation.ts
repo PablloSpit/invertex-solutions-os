@@ -45,10 +45,12 @@ export type NavIcon =
   | "nfc-qr"
   | "reviews"
   | "sites-dominios"
+  | "pendencias"
   | "solicitacoes"
   | "escopo"
   | "aprovacoes-formais"
   | "orcamentos"
+  | "cakto-infinity"
   | "monitor"
   | "google-connect"
   | "regras-automacao";
@@ -66,7 +68,7 @@ export type NavItem = {
  * página vazia — módulo que não existe fica fora do menu.
  */
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "dashboard", hint: "Vendas e caixa", group: "Visão geral", module: "dashboard" },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard", hint: "Resumo de vendas", group: "Visão geral", module: "dashboard" },
   { href: "/buscar", label: "Buscar", icon: "buscar", hint: "Fontes e fila", group: "Prospecção", module: "buscar" },
   { href: "/nfc-buscar", label: "NFC Buscar", icon: "nfc-buscar", hint: "Plaquinha de avaliação", group: "Prospecção", module: "buscar" },
   { href: "/otimizacao-buscar", label: "Otimização Buscar", icon: "otimizacao-buscar", hint: "Perfil do Google", group: "Prospecção", module: "buscar" },
@@ -76,7 +78,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/notificacoes", label: "Notificações", icon: "notificacoes", hint: "Avisos do sistema", group: "Visão geral", module: "notificacoes" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Prospecção", module: "leads" },
   { href: "/clientes", label: "Clientes", icon: "clientes", hint: "Carteira única", group: "Comercial", module: "clientes" },
-  { href: "/propostas", label: "Propostas", icon: "propostas", hint: "Orçamentos", group: "Comercial", module: "propostas" },
+  { href: "/propostas", label: "Propostas", icon: "propostas", hint: "Propostas comerciais", group: "Comercial", module: "propostas" },
   { href: "/contratos", label: "Contratos", icon: "contratos", hint: "Markdown", group: "Comercial", module: "contratos" },
   { href: "/links", label: "Links de pagamento", icon: "links", hint: "Copiar e mandar", group: "Comercial", module: "propostas" },
   { href: "/cobrancas", label: "Cobranças", icon: "cobrancas", hint: "Mensalidade +30 dias", group: "Comercial", module: "financeiro" },
@@ -92,20 +94,22 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/documentos", label: "Documentos e Cofre", icon: "documentos", hint: "Arquivos e acessos", group: "Produtos", module: "documentos" },
   { href: "/nfc-qr", label: "NFC e QR Dinâmico", icon: "nfc-qr", hint: "Placas e destinos", group: "Produtos", module: "produtos" },
   { href: "/reviews", label: "Reviews Google", icon: "reviews", hint: "Avaliações autorizadas", group: "Produtos", module: "produtos" },
-  { href: "/sites-dominios", label: "Sites e Domínios", icon: "sites-dominios", hint: "Monitoramento e vencimento", group: "Produtos", module: "produtos" },
+  { href: "/sites-dominios", label: "Sites e Domínios", icon: "sites-dominios", hint: "Domínios e vencimentos", group: "Produtos", module: "produtos" },
+  { href: "/pendencias", label: "Pendências", icon: "pendencias", hint: "O que espera decisão", group: "Operação", module: "solicitacoes" },
   { href: "/solicitacoes", label: "Solicitações", icon: "solicitacoes", hint: "Pedidos e alterações", group: "Operação", module: "solicitacoes" },
   { href: "/escopo", label: "Escopo contratado", icon: "escopo", hint: "Consumo e saldo", group: "Operação", module: "escopo" },
   { href: "/aprovacoes-formais", label: "Aprovações formais", icon: "aprovacoes-formais", hint: "Link e evidência", group: "Operação", module: "solicitacoes" },
   { href: "/orcamentos", label: "Orçamentos", icon: "orcamentos", hint: "Catálogo e cálculo", group: "Comercial", module: "orcamentos" },
+  { href: "/cakto-infinity", label: "Cakto e Infinity", icon: "cakto-infinity", hint: "Pagamentos e conciliação", group: "Comercial", module: "financeiro" },
   { href: "/monitor", label: "InVertex Monitor", icon: "monitor", hint: "Incidentes e SSL", group: "Produtos", module: "monitor" },
-  { href: "/google-connect", label: "Google Connect", icon: "google-connect", hint: "Métricas somente leitura", group: "Inteligência", module: "google_connect" },
-  { href: "/regras-automacao", label: "Regras de automação", icon: "regras-automacao", hint: "Gatilho e ações", group: "Inteligência", module: "automacoes" },
-  { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa e metas", group: "Gestão", module: "financeiro" },
+  { href: "/google-connect", label: "Google Connect", icon: "google-connect", hint: "Conexões Google", group: "Inteligência", module: "google_connect" },
+  { href: "/regras-automacao", label: "Regras de automação", icon: "regras-automacao", hint: "Regras por evento", group: "Inteligência", module: "automacoes" },
+  { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa, parcelas e assinaturas", group: "Gestão", module: "financeiro" },
   { href: "/estoque", label: "Estoque", icon: "estoque", hint: "NFC e produtos", group: "Gestão", module: "estoque" },
   { href: "/radar", label: "Radar", icon: "radar", hint: "Oportunidades explicáveis", group: "Inteligência", module: "radar" },
   { href: "/checkup", label: "Check-up", icon: "checkup", hint: "Diagnóstico e score", group: "Inteligência", module: "checkup" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", hint: "Dados e exportação", group: "Inteligência", module: "relatorios" },
-  { href: "/automacoes", label: "Automações", icon: "automacoes", hint: "Regras e histórico", group: "Inteligência", module: "automacoes" },
+  { href: "/automacoes", label: "Automações", icon: "automacoes", hint: "Regras fixas A–I", group: "Inteligência", module: "automacoes" },
   { href: "/intelligence", label: "Intelligence", icon: "intelligence", hint: "Consulta aos dados", group: "Inteligência", module: "intelligence" },
   { href: "/diagnosticos/novo", label: "Novo diagnóstico", icon: "diagnostico-novo", hint: "Diagnóstico Digital", group: "Inteligência", module: "diagnostico" },
   { href: "/diagnosticos", label: "Diagnósticos salvos", icon: "diagnosticos", hint: "Histórico e status", group: "Inteligência", module: "diagnostico" },

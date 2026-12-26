@@ -14,6 +14,7 @@ export function NotificationsModule() {
   const [items, setItems] = useState<CenterNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -57,7 +58,7 @@ export function NotificationsModule() {
   }
 
   return (
-    <div className="page">
+    <div className="page" style={{ maxWidth: 860 }}>
       <PageHeader eyebrow="Visão geral" title="Notificações"
         help="Lote pronto, resposta de lead, follow-up e venda."
         actions={unread > 0 ? (
@@ -68,14 +69,30 @@ export function NotificationsModule() {
 
       {loading && <LoadingState text="Carregando notificações…" />}
       {!loading && error && <ErrorState text={error} onRetry={() => void load()} />}
+      {!loading && !error && items.length > 0 && (
+        <div className="actions" role="group" aria-label="Filtrar notificações">
+          <Button size="sm" variant={onlyUnread ? "secondary" : "primary"}
+            aria-pressed={!onlyUnread} onClick={() => setOnlyUnread(false)}>
+            Todas ({items.length})
+          </Button>
+          <Button size="sm" variant={onlyUnread ? "primary" : "secondary"}
+            aria-pressed={onlyUnread} onClick={() => setOnlyUnread(true)}>
+            Não lidas ({unread})
+          </Button>
+        </div>
+      )}
       {!loading && !error && items.length === 0 && (
         <EmptyState title="Nenhuma notificação"
           text="Sem lote aguardando, resposta ou follow-up vencido agora." />
       )}
+      {!loading && !error && onlyUnread && unread === 0 && items.length > 0 && (
+        <EmptyState title="Nada não lido"
+          text="Todas as notificações já foram abertas." />
+      )}
       {!loading && !error && items.length > 0 && (
         <section className="card compact-card">
           <ul className="rows">
-            {items.map((item) => (
+            {items.filter((item) => !onlyUnread || !item.readAt).map((item) => (
               <li key={item.id}
                 className={item.readAt ? "notif-row" : "notif-row unread"}>
                 <div className="notif-main">
