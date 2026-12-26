@@ -8,6 +8,7 @@
  * Reusa a fila da Muse e o lote aguardando aprovação manual.
  */
 import type { NfcWebsiteFilter } from "./nfc-search.ts";
+import { countryByName, internationalFilters } from "./countries.ts";
 
 export const OTIMIZACAO_REVIEW_PRESETS = [10, 20, 30, 50, 100] as const;
 
@@ -106,7 +107,11 @@ export function buildOtimizacaoTaskFilters(
     excluir_ja_existentes: true,
     consultar_chaves_antes_de_devolver: true,
     aprovacao_manual: true,
-    alcance: "Brasil inteiro (venda também viajando, sem restrição de cidade)",
+    alcance: input.country.trim() === "Brasil"
+      ? "Brasil inteiro (venda também viajando, sem restrição de cidade)"
+      : `${input.country.trim()}${input.state?.trim() ? `, ${input.state.trim()}` : ""} (internacional)`,
+    ...(countryByName(input.country)
+      ? internationalFilters(countryByName(input.country)!, input.state) : {}),
     regra:
       `Google Maps: ${input.niche.trim()} em ${input.city.trim()}` +
       `${input.neighborhood?.trim() ? `, bairro ${input.neighborhood.trim()}` : ""}, ` +

@@ -4,6 +4,7 @@ import {
 import { buildLeadProfile } from "./lead-profile.ts";
 import { SEARCH_SOURCES, VALE_DO_PARAIBA_CITIES } from "./search.ts";
 import type { Lead, SearchSource } from "./types.ts";
+import { countryByCode, internationalFilters, isBrazil } from "./countries.ts";
 
 /**
  * Criar lista (estilo Atlas, decisão de Pabllo em 22/12/2026): nicho +
@@ -57,6 +58,10 @@ export interface LeadListInput {
   sources: SearchSource[];
   quantityPerSource: number;
   quality: LeadListQualityKey[];
+  /** País da prospecção (ISO); ausente/BR = Brasil, regras atuais. */
+  countryCode?: string;
+  /** Região/estado do país (texto livre fora dos principais). */
+  region?: string;
 }
 
 /** Cidades conhecidas além da tabela do mapa (só nome/UF, sem coordenada). */
@@ -176,6 +181,10 @@ export function leadListMapPlace(
 export function leadListName(input: LeadListInput): string {
   const custom = input.name?.trim();
   if (custom) return custom;
+  const country = countryByCode(input.countryCode);
+  if (!isBrazil(country)) {
+    return `${input.niche.trim()} · ${input.city.trim()}${input.region?.trim() ? `, ${input.region.trim()}` : ""} · ${country.name}`;
+  }
   const uf = normalizeUf(input.state);
   return `${input.niche.trim()} · ${input.city.trim()}${uf ? `/${uf}` : ""}`;
 }
@@ -183,8 +192,12 @@ export function leadListName(input: LeadListInput): string {
 export function validateLeadList(input: LeadListInput): string | null {
   if (!input.niche.trim()) return "Informe o nicho da lista.";
   if (!input.city.trim()) return "Informe a cidade da lista.";
-  if (!normalizeUf(input.state)) {
+  const country = countryByCode(input.countryCode);
+  if (isBrazil(country) && !normalizeUf(input.state)) {
     return "Escolha o estado (UF) da cidade — vale qualquer cidade do Brasil.";
+  }
+  if (!isBrazil(country) && !input.region?.trim()) {
+    return `Informe a região/estado em ${country.name} (lista ou texto livre).`;
   }
   const validSources = new Set(SEARCH_SOURCES.map((s) => s.id));
   if (!input.sources.length
@@ -209,14 +222,18 @@ export function validateLeadList(input: LeadListInput): string | null {
  * quem cair fora; o lote volta aguardando aprovação manual.
  */
 export function buildLeadListFilters(input: LeadListInput) {
-  const uf = normalizeUf(input.state) ?? input.state.trim().toUpperCase();
+  const country = countryByCode(input.countryCode);
+  const uf = isBrazil(country)
+    ? (normalizeUf(input.state) ?? input.state.trim().toUpperCase())
+    : (input.region?.trim() ?? "");
   const quality = Object.fromEntries(
     LEAD_LIST_QUALITY_FILTERS.map((f) => [f.key, input.quality.includes(f.key)]),
   );
   return {
     criar_lista: true,
     lista_nome: leadListName(input),
-    abrangencia: "brasil_inteiro",
+    abrangencia: isBrazil(country) ? "brasil_inteiro" : "internacional",
+    ...internationalFilters(country, isBrazil(country) ? uf : input.region),
     nicho: input.niche.trim(),
     cidade: input.city.trim(),
     uf,

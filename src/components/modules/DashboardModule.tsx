@@ -15,7 +15,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { Accordion, brl } from "./shared";
 import {
-  SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
+  CurrencySelector, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
 } from "./SalesOverview";
 import { summarizeOtimizacao } from "@/lib/domain/otimizacao-google";
 import {
@@ -257,6 +257,7 @@ export function DashboardModule() {
             </section>
           )}
 
+          <CurrencySelector />
           <SalesKpis summary={summary} />
           <SalesChartCard summary={summary} />
           <SalesRankings summary={summary} />

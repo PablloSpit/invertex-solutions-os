@@ -12,6 +12,7 @@ import {
 } from "@/lib/data/search";
 import { createClient } from "@/lib/supabase/client";
 import { LeadMessagePreview, StarRatingFilter, STATUS_LABELS } from "./shared";
+import { COUNTRIES, countryByCode, countryByName, regionsFor } from "@/lib/domain/countries";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 
@@ -212,17 +213,24 @@ export function OtimizacaoSearchModule() {
             <input value={form.niche} onChange={(e) => patch({ niche: e.target.value })} placeholder="Ex.: restaurante" />
           </label>
           <label className="field">País
-            <input value={form.country} onChange={(e) => patch({ country: e.target.value })} placeholder="Ex.: Brasil" />
+            <select value={countryByName(form.country)?.code ?? "BR"}
+              onChange={(e) => patch({ country: countryByCode(e.target.value).name, state: "" })}>
+              {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+            </select>
           </label>
-          <label className="field">Estado (UF)
+          <label className="field">Estado/região
             <input
-              value={form.state ?? ""} onChange={(e) => patch({ state: e.target.value.toUpperCase() })}
-              placeholder="Ex.: SP" list="otim-ufs" maxLength={2}
+              value={form.state ?? ""} onChange={(e) => patch({ state: e.target.value })}
+              placeholder="Ex.: SP, Texas, Andaluzia" list="otim-ufs"
             />
-            <datalist id="otim-ufs">{UFS.map((uf) => <option key={uf} value={uf} />)}</datalist>
+            <datalist id="otim-ufs">
+              {(regionsFor(countryByName(form.country) ?? countryByCode("BR")).length
+                ? regionsFor(countryByName(form.country) ?? countryByCode("BR")) : UFS)
+                .map((uf) => <option key={uf} value={uf} />)}
+            </datalist>
           </label>
           <label className="field">Cidade
-            <input value={form.city} onChange={(e) => patch({ city: e.target.value })} placeholder="Qualquer cidade do Brasil" />
+            <input value={form.city} onChange={(e) => patch({ city: e.target.value })} placeholder="Cidade no país selecionado" />
           </label>
           <label className="field">Bairro (opcional)
             <input value={form.neighborhood ?? ""} onChange={(e) => patch({ neighborhood: e.target.value })} placeholder="Ex.: Centro" />

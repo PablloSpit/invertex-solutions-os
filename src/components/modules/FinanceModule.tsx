@@ -13,7 +13,7 @@ import {
 import { brl, useModuleLoad } from "./shared";
 import { centsToAmount, summarizeBilling } from "@/lib/domain/operations";
 import {
-  SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
+  CurrencySelector, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
 } from "./SalesOverview";
 
 interface FinanceData {
@@ -163,6 +163,7 @@ export function FinanceModule() {
 
       {!state.loading && state.configured && !state.error && summary && (
         <>
+          <CurrencySelector />
           <SalesKpis summary={summary} />
           {(() => {
             const billing = summarizeBilling({

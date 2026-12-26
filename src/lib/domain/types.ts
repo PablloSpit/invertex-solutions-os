@@ -16,6 +16,9 @@ export interface Lead {
   source: SearchSource | "manual" | "planilha";
   city?: string;
   state?: string;
+  /** País do lead (nome pt); ausente = Brasil (padrão histórico). */
+  country?: string;
+  countryCode?: string;
   address?: string;
   phone?: string;
   email?: string;

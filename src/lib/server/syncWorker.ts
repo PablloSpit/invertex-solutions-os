@@ -191,6 +191,10 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
     decisionMakerName: profile.decisionMaker?.name ?? null,
     decisionMakerRole: profile.decisionMaker?.role ?? null,
     listName: typeof listFilters.lista_nome === "string" ? listFilters.lista_nome : null,
+    country: typeof lead.other_links?.pais === "string" ? lead.other_links.pais
+      : typeof listFilters.pais === "string" ? listFilters.pais : "Brasil",
+    language: typeof listFilters.idioma_abordagem === "string" ? listFilters.idioma_abordagem : "pt",
+    currency: typeof listFilters.moeda === "string" ? listFilters.moeda : "BRL",
   };
 }
 

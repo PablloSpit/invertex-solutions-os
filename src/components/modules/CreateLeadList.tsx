@@ -13,6 +13,12 @@ import type { SearchSource } from "@/lib/domain/types";
 import type { PendingLead } from "@/lib/data/search";
 import { SOURCE_LABELS } from "./shared";
 import { downloadCsv } from "@/lib/client/downloadCsv";
+import {
+  COUNTRIES, LANGUAGE_NAMES, countryByCode, isBrazil, messageLanguageFor, regionsFor,
+} from "@/lib/domain/countries";
+import {
+  WORLD_MAP_VIEWBOX, WORLD_OUTLINE_PATHS, WORLD_PLACES, projectWorld,
+} from "@/lib/domain/world-map";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 /** Estados pequenos: área de toque do mapa renderizada por último (por cima). */
@@ -43,6 +49,15 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
     "sem_site", "contato_direto",
   ]);
   const [cityOpen, setCityOpen] = useState(false);
+  const [countryCode, setCountryCode] = useState("BR");
+  const [region, setRegion] = useState("");
+  const country = countryByCode(countryCode);
+  const brazil = isBrazil(country);
+  const regions = regionsFor(country);
+  const countryPlace = brazil ? undefined
+    : WORLD_PLACES.find((x) => x.country === country.name);
+  const countryPin = countryPlace
+    ? projectWorld(countryPlace.lat, countryPlace.lng) : null;
 
   const suggestions = useMemo(
     () => (cityOpen ? searchBrazilCities(city) : []), [city, cityOpen]);
@@ -72,13 +87,20 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
           </span>
           <div>
             <h2 id="criar-lista-titulo">Criar nova lista</h2>
-            <p className="note">Nicho e região juntos: preencha o nicho e toque no estado do mapa (ou digite a cidade). Nota mínima {LEAD_LIST_MIN_SCORE}, melhor nota primeiro.</p>
+            <p className="note">País, nicho e região juntos: Brasil mantém o mapa por estados; outro país busca lá fora e a mensagem/site saem no idioma do país. Nota mínima {LEAD_LIST_MIN_SCORE}, melhor nota primeiro.</p>
           </div>
         </div>
 
         <div className="lead-list-grid">
           <div className="lead-list-form">
             <div className="form-grid">
+              <label className="field">País da prospecção
+                <select value={countryCode} onChange={(e) => { setCountryCode(e.target.value); setRegion(""); }}>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>{c.name} ({c.code}) · {c.currency}</option>
+                  ))}
+                </select>
+              </label>
               <label className="field">Nicho
                 <input
                   value={niche} onChange={(e) => setNiche(e.target.value)}
@@ -104,7 +126,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                     onChange={(e) => { setCity(e.target.value); setCityOpen(true); }}
                     onFocus={() => setCityOpen(true)}
                     onBlur={() => setTimeout(() => setCityOpen(false), 150)}
-                    placeholder="Cidade de qualquer lugar do Brasil"
+                    placeholder={brazil ? "Cidade de qualquer lugar do Brasil" : `Cidade em ${country.name}`}
                     role="combobox" aria-expanded={suggestions.length > 0}
                     aria-controls="lead-list-cidades" autoComplete="off"
                   />
@@ -127,11 +149,21 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   )}
                 </span>
               </label>
+              {brazil ? (
               <label className="field lead-list-uf-field">Estado
                 <select value={state} onChange={(e) => setState(e.target.value)}>
                   {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
                 </select>
               </label>
+              ) : (
+              <label className="field lead-list-uf-field">Região/estado
+                <input value={region} onChange={(e) => setRegion(e.target.value)}
+                  placeholder="Região do país" list="lead-list-regioes" />
+                <datalist id="lead-list-regioes">
+                  {regions.map((r) => <option key={r} value={r} />)}
+                </datalist>
+              </label>
+              )}
               <label className="field lead-list-qty-field">Por fonte (1–30)
                 <input
                   type="number" min={1} max={30} value={quantity}
@@ -140,7 +172,9 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
               </label>
             </div>
             <p className="note">
-              Brasil inteiro: escolha na sugestão ou digite qualquer cidade com a UF.
+              {brazil
+                ? "Brasil inteiro: escolha na sugestão ou digite qualquer cidade com a UF."
+                : `${country.name}: busca nas fontes públicas de lá; mensagem e site em ${LANGUAGE_NAMES[messageLanguageFor(country)] ?? messageLanguageFor(country)}, moeda ${country.currency}. Região da lista ou texto livre.`}
             </p>
 
             <fieldset className="field lead-list-fieldset">
@@ -186,6 +220,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                 onClick={() => onCreate({
                   name, niche, city, state, sources,
                   quantityPerSource: quantity, quality,
+                  countryCode, region: brazil ? state : region,
                 })}
               >
                 {busy ? "Criando lista…" : "Criar lista"}
@@ -193,6 +228,29 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
             </div>
           </div>
 
+          {!brazil ? (
+          <figure className="lead-list-map" aria-label={`Mapa-múndi, ${country.name} selecionado`}>
+            <svg viewBox={WORLD_MAP_VIEWBOX} role="img"
+              aria-label={`Mapa-múndi com ${country.name} marcado`}>
+              {WORLD_OUTLINE_PATHS.map((d, i) => (
+                <path key={i} d={d} className="lead-list-state" />
+              ))}
+              {countryPin && (
+                <g className="lead-list-map-pin">
+                  <circle cx={countryPin.x} cy={countryPin.y} r="13" />
+                  <circle cx={countryPin.x} cy={countryPin.y} r="5" className="lead-list-map-pin-dot" />
+                  <text x={countryPin.x} y={Math.max(14, countryPin.y - 18)} textAnchor="middle">
+                    {country.name}
+                  </text>
+                </g>
+              )}
+            </svg>
+            <figcaption>
+              País selecionado: <strong>{country.name}</strong>
+              {region ? ` · ${region}` : ""} · mensagem/site em {LANGUAGE_NAMES[messageLanguageFor(country)] ?? messageLanguageFor(country)}.
+            </figcaption>
+          </figure>
+          ) : (
           <figure className="lead-list-map" aria-label="Mapa do Brasil por estados">
             <svg viewBox={BRAZIL_MAP_VIEWBOX} role="group"
               aria-label={`Mapa do Brasil por estados. ${state} selecionado.`}>
@@ -254,6 +312,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
               {place ? ` · ${place.city}/${place.uf} marcado.` : "."}
             </figcaption>
           </figure>
+          )}
         </div>
       </section>
 

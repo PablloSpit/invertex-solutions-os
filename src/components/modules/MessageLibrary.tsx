@@ -6,6 +6,10 @@ import {
 } from "@/lib/domain/message-library";
 import { whatsappMessageLink } from "@/lib/domain/messages";
 import type { Lead } from "@/lib/domain/types";
+import {
+  SALES_SCRIPTS, SCRIPT_STAGE_LABELS, renderScript, type ScriptStage,
+} from "@/lib/domain/scripts";
+import { LANGUAGE_NAMES, MESSAGE_LANGUAGES, type MessageLanguage } from "@/lib/domain/countries";
 
 const CUSTOM_KEY = "invertex-biblioteca-mensagens";
 
@@ -31,6 +35,10 @@ export function MessageLibrary({ leads, senderName }: {
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ title: "", niche: "", text: "" });
+  const [scriptLang, setScriptLang] = useState<MessageLanguage>("en");
+  const [scriptStage, setScriptStage] = useState<ScriptStage>("abertura");
+  const [translated, setTranslated] = useState<Record<string, boolean>>({});
+  const [previewLink, setPreviewLink] = useState("");
 
   const templates = useMemo(
     () => messageLibraryForNiche(niche, custom), [niche, custom]);
@@ -124,6 +132,69 @@ export function MessageLibrary({ leads, senderName }: {
                 {template.custom && (
                   <button type="button" className="btn btn-ghost btn-danger"
                     onClick={() => removeCustom(template.id)}>Excluir modelo</button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <h3>Scripts de venda por idioma</h3>
+      <p className="note">
+        Abertura curta com link do preview, dúvidas, objeções, follow-up e
+        fechamento. Botão Traduzir mostra o mesmo script em português.
+      </p>
+      <div className="form-grid">
+        <label className="field">Idioma do script
+          <select value={scriptLang} onChange={(e) => setScriptLang(e.target.value as MessageLanguage)}>
+            {MESSAGE_LANGUAGES.map((l) => (
+              <option key={l} value={l}>{LANGUAGE_NAMES[l] ?? l} ({l})</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">Etapa
+          <select value={scriptStage} onChange={(e) => setScriptStage(e.target.value as ScriptStage)}>
+            {(Object.keys(SCRIPT_STAGE_LABELS) as ScriptStage[]).map((stage) => (
+              <option key={stage} value={stage}>{SCRIPT_STAGE_LABELS[stage]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">Link do preview do site
+          <input value={previewLink} onChange={(e) => setPreviewLink(e.target.value)}
+            placeholder="https://.../preview/nome-do-comercio" />
+        </label>
+      </div>
+      <ul className="message-library-list">
+        {SALES_SCRIPTS[scriptLang].filter((x) => x.stage === scriptStage).map((script) => {
+          const showPt = Boolean(translated[script.id]);
+          const text = renderScript(script, {
+            empresa: lead?.companyName ?? "sua empresa",
+            cidade: lead?.city ?? null,
+            link: previewLink || null,
+          }, senderName, showPt);
+          const wa = lead ? whatsappMessageLink(lead.phone, text) : null;
+          return (
+            <li key={script.id} className="message-library-item">
+              <div className="card-head">
+                <strong>{script.title}</strong>
+                <span className="badge badge-neutral">
+                  {SCRIPT_STAGE_LABELS[script.stage]} · {showPt ? "português" : scriptLang}
+                </span>
+              </div>
+              <pre className="markdown-preview">{text}</pre>
+              <span className="actions">
+                <button type="button" className="btn btn-ghost"
+                  onClick={() => setTranslated((c) => ({ ...c, [script.id]: !showPt }))}>
+                  {showPt ? "Ver no idioma" : "Traduzir"}
+                </button>
+                <button type="button" className="btn btn-ghost"
+                  onClick={() => void navigator.clipboard.writeText(text)}>
+                  Copiar script
+                </button>
+                {wa && (
+                  <a className="btn btn-secondary" href={wa} target="_blank" rel="noreferrer">
+                    Abrir WhatsApp com o script
+                  </a>
                 )}
               </span>
             </li>
