@@ -10,6 +10,10 @@ export type IntegrationStatus =
   | "ativo com divergência conhecida"
   | "preparado, sem conexão"
   | "manual, sem API"
+  | "ativo (Pabllo) · Matheus a conectar"
+  | "ativo (varredura local)"
+  | "preparado, aguardando contratação"
+  | "preparado, aguardando cadastro da chave"
   | "pendente de configuração";
 
 export interface IntegrationCard {
@@ -113,23 +117,23 @@ export const INTEGRATIONS: IntegrationCard[] = [
     id: "cakto", name: "Cakto (pagamento por cartão)",
     provider: "Cakto",
     purpose: "Link de pagamento por cartão do contrato, com taxa repassada ao cliente.",
-    data: "Só o link colado manualmente no contrato e o cálculo da taxa; sem API conectada.",
-    scopes: "Conta Cakto dos sócios fora do sistema; Pix vai direto ao banco e presencial é Infinity Pay.",
-    owner: "Sócios",
-    status: "manual, sem API",
-    lastSync: "Não há sincronização: baixa do pagamento é registrada no Financeiro.",
-    reconnect: "Gerar o link na Cakto e colar no contrato.",
+    data: "Produtos e links por sócio; webhook identifica a venda (CPF/CNPJ, e-mail ou nome) e alimenta Financeiro, Cobranças e planilha.",
+    scopes: "Conta do Pabllo conectada (webhook com todos os eventos); a do Matheus entra pelo pacote dele. Mensalidade após 30 dias é lembrete em Cobranças (a Cakto não oferece o adiamento).",
+    owner: "Cada sócio, a sua conta",
+    status: "ativo (Pabllo) · Matheus a conectar",
+    lastSync: "Webhook registrado no sistema a cada evento da Cakto.",
+    reconnect: "Conferir o webhook na Cakto e o secret na Vercel; links em Configurações → Meus links de pagamento.",
   },
   {
     id: "assinatura", name: "Assinatura eletrônica com provedor",
-    provider: "A definir pelos sócios",
+    provider: "Preparado para provedor (comparação em docs/ASSINATURA-COMPARACAO-FORNECEDORES.md)",
     purpose: "Assinatura com validade jurídica externa do contrato.",
-    data: "Hoje existe aceite interno por link com registro — não é assinatura validada por provedor.",
-    scopes: "Depende de contratar provedor e guardar a credencial no servidor.",
+    data: "Aceite interno por link com evidência já funciona; adaptador, estados e webhook do provedor estão prontos e desligados.",
+    scopes: "Falta só contratar o provedor escolhido e guardar a credencial no servidor (decisão dos sócios, 26/12/2026: pode preparar).",
     owner: "Sócios",
-    status: "pendente de configuração",
+    status: "preparado, aguardando contratação",
     lastSync: "Nunca sincronizou: provedor não contratado.",
-    reconnect: "Contratar provedor, cadastrar a chave na Vercel e ligar a integração.",
+    reconnect: "Contratar provedor, cadastrar a chave na Vercel e ligar a chave assinatura_eletronica.",
   },
   {
     id: "envio-proposta", name: "Envio de proposta por e-mail/WhatsApp",
@@ -192,11 +196,11 @@ export const INTEGRATIONS: IntegrationCard[] = [
     provider: "AES-256-GCM no servidor",
     purpose: "Guardar segredo de cliente cifrado, só sócios revelam.",
     data: "Segredo cifrado no banco; chave de criptografia fora do banco e do GitHub.",
-    scopes: "Depende de gerar e guardar a VAULT_ENCRYPTION_KEY fora do sistema; perder a chave torna o cofre ilegível.",
+    scopes: "Geração preparada sem expor o valor (scripts/generate-vault-key.mjs); perder a chave torna o cofre ilegível — guardar cópia fora do sistema.",
     owner: "Sócios",
-    status: "pendente de configuração",
-    lastSync: "Inoperante sem a chave: a tela avisa e não simula.",
-    reconnect: "Gerar a chave, guardar em local seguro dos sócios e cadastrar na Vercel.",
+    status: "preparado, aguardando cadastro da chave",
+    lastSync: "Inoperante sem a chave na Vercel: a tela avisa e não simula.",
+    reconnect: "Gerar a chave em arquivo privado, cadastrar VAULT_ENCRYPTION_KEY na Vercel e guardar cópia segura.",
   },
   {
     id: "reviews", name: "Google Reviews (Business Profile)",
@@ -224,13 +228,13 @@ export const INTEGRATIONS: IntegrationCard[] = [
   },
   {
     id: "antivirus", name: "Antivírus de upload",
-    provider: "A definir pelos sócios",
+    provider: "Varredura local gratuita no servidor",
     purpose: "Varredura de arquivo enviado em Documentos.",
-    data: "Hoje a validação real é tipo, tamanho e assinatura do arquivo — sem varredura simulada.",
-    scopes: "Depende de serviço de varredura contratado.",
+    data: "Bloqueia EICAR, executável disfarçado, script e documento com macro, além de tipo, tamanho e assinatura do formato.",
+    scopes: "Sem custo e sem conta externa; antivírus de provedor (base completa) é opcional e não é simulado.",
     owner: "Sócios",
-    status: "pendente de configuração",
-    lastSync: "Nenhum arquivo foi varrido por antivírus.",
-    reconnect: "Contratar o serviço e ligar na finalização do upload.",
+    status: "ativo (varredura local)",
+    lastSync: "Roda no fechamento de cada upload; arquivo recusado é removido e a versão fica rejeitada.",
+    reconnect: "Nada a conectar; provedor externo só se os sócios contratarem.",
   },
 ];

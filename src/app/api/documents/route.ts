@@ -72,7 +72,7 @@ export async function GET() {
     contracts: contracts.data ?? [], vaultItems: vaultItems.data ?? [],
     vaultAllowed, vaultConfigured: vaultConfigured(),
     bucket: DOCUMENT_BUCKET, maxBytes: DOCUMENT_MAX_BYTES,
-    antivirus: "Não configurado: validação é de tipo, tamanho e assinatura do arquivo; nenhuma varredura é simulada.",
+    antivirus: "Varredura local gratuita ativa no fechamento do upload (EICAR, executável disfarçado e macro bloqueados), além de tipo, tamanho e assinatura. Antivírus de provedor é opcional.",
   });
 }
 

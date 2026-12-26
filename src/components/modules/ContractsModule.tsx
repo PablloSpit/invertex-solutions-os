@@ -517,23 +517,9 @@ export function ContractsModule() {
                       </small>
                     </span>
                     <span className="actions">
-                      <button type="button" className="btn btn-ghost" disabled={busy}
-                        onClick={() => void (async () => {
-                          const response = await fetch(
-                            `/api/contracts/${contract.id}/signature-link`,
-                            { method: "POST" });
-                          const body = await response.json().catch(() => ({})) as {
-                            ok?: boolean; url?: string; error?: string;
-                          };
-                          if (body.ok && body.url) {
-                            await navigator.clipboard.writeText(body.url).catch(() => undefined);
-                            window.prompt("Link de assinatura (copiado):", body.url);
-                          } else {
-                            window.alert(body.error ?? "Falha ao gerar link de assinatura.");
-                          }
-                        })()}>
-                        Link de assinatura
-                      </button>
+                      <a className="btn btn-ghost" href="/assinatura-contratos">
+                        Assinatura de contratos
+                      </a>
                       {contract.markdown && (
                         <button type="button" className="btn btn-ghost"
                           onClick={() => setOpenMarkdown(openMarkdown === contract.id ? null : contract.id)}>
@@ -564,9 +550,10 @@ export function ContractsModule() {
 
           <Accordion title="Faturamento e renovação">
             <p className="note">
-              Assinatura eletrônica com provedor jurídico: pendente de
-              configuração. O link de assinatura atual é aceite interno,
-              não assinatura validada.
+              A assinatura do cliente fica na aba Assinatura de contratos
+              (link único de 15 minutos). Assinatura eletrônica com
+              provedor jurídico segue pendente de contratação; o link
+              atual é registro simples de aceite.
             </p>
             {state.data.contracts
               .map((contract) => ({

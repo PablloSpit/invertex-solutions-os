@@ -90,6 +90,16 @@ export interface ContractRow {
   status: string; created_by: string | null; sold_by: string | null;
   created_at: string; updated_at: string;
 }
+/** Link único de assinatura de contrato (15 minutos, morre ao assinar). */
+export interface ContractSignatureRow {
+  id: string; contract_id: string;
+  signer_name: string | null; signed_at: string | null;
+  accepted_contract_at: string | null;
+  accepted_privacy_at: string | null;
+  privacy_version: string | null;
+  revoked_at: string | null;
+  expires_at: string; created_at: string;
+}
 export interface ProjectRow {
   id: string; client_id: string | null; lead_id: string | null; contract_id: string | null;
   name: string; product: string | null; niche: string | null; status: string;
@@ -224,6 +234,9 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       "id,lead_id,company_name,email,phone,city,state,status,created_at"),
     listContracts: () => list<ContractRow>("contracts",
       "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status"),
+    listContractSignatures: () => list<ContractSignatureRow>(
+      "contract_signatures",
+      "id,contract_id,signer_name,signed_at,accepted_contract_at,accepted_privacy_at,privacy_version,revoked_at,expires_at,created_at"),
     listProjects: () => list<ProjectRow>("projects",
       "id,client_id,lead_id,contract_id,name,product,niche,status,reference_repo,reference_license,production_url,preview_url,created_by_person,sold_by,served_by,delivered_at,created_at,updated_at"),
     listPayments: () => list<PaymentRow>("payments",

@@ -40,7 +40,9 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/propostas":
     "Propostas e orçamentos enviados, com status de cada negociação.",
   "/contratos":
-    "Gere o contrato, mande o link de assinatura e registre o pagamento (Pix, Cakto ou Infinity Pay). Contrato fechado vira venda no Dashboard.",
+    "Gere o contrato e registre o pagamento (Pix, Cakto ou Infinity Pay). Contrato fechado vira venda no Dashboard; a assinatura fica na aba seguinte.",
+  "/assinatura-contratos":
+    "Assinatura de contratos: gere o link único de 15 minutos e mande para o cliente. Ele lê as cláusulas, desenha a assinatura, marca os aceites, finaliza e baixa o contrato assinado em PDF. O link expira sem assinar e morre depois de assinar.",
   "/links":
     "Os links de pagamento da sua Cakto, por produto e valor: um toque copia e você manda para o cliente. Cada sócio vê só os próprios links.",
   "/cobrancas":

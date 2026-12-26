@@ -533,7 +533,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Aprovações</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhuma aprovação"
-                  text="Crie o rascunho acima; o envio aguarda validade e textos (DP-05/DP-06)." />
+                  text="Crie o rascunho acima e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
               : (
                 <DataTable caption="Aprovações formais"
                   columns={["Título", "Versão", "Valor", "Estado", "Criada", "Ação"]}>

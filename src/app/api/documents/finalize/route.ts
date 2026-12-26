@@ -6,6 +6,7 @@ import { sha256Hex } from "@/lib/server/products";
 import {
   DOCUMENT_BUCKET, fileSignatureMatches, validateDocumentFile,
 } from "@/lib/domain/products";
+import { scanFileBytes } from "@/lib/domain/security";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,8 +14,9 @@ export const dynamic = "force-dynamic";
 /**
  * Fecha o upload: confere objeto real no bucket privado (tamanho,
  * assinatura do formato e SHA-256) antes de marcar a versão como pronta.
- * Arquivo inválido é removido e a versão fica rejeitada. Sem antivírus
- * do provedor configurado, nenhuma varredura é afirmada.
+ * Arquivo inválido é removido e a versão fica rejeitada. Varredura
+ * local gratuita (EICAR, executável disfarçado, macro) roda aqui;
+ * antivírus de provedor continua opcional, sem simulação.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -74,13 +76,15 @@ export async function POST(request: Request) {
   });
   const signatureOk = fileSignatureMatches(
     validation.extension ?? "", [...bytes.subarray(0, 16)]);
-  if (!validation.ok || !signatureOk || bytes.length !== Number(version.size_bytes)) {
+  const scan = scanFileBytes(String(version.original_name ?? ""), bytes);
+  if (!validation.ok || !signatureOk || !scan.ok
+    || bytes.length !== Number(version.size_bytes)) {
     await admin.storage.from(DOCUMENT_BUCKET).remove([version.storage_path]);
     await admin.from("document_versions")
       .update({ status: "rejeitado" }).eq("id", version.id);
     return NextResponse.json({
       ok: false,
-      error: validation.error
+      error: scan.reason ?? validation.error
         ?? "Arquivo recusado: conteúdo não confere com o tipo declarado ou tamanho divergiu.",
     }, { status: 400 });
   }

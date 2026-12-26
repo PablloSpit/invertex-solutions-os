@@ -5,7 +5,11 @@ import { createSignatureLink } from "@/lib/server/contractSignature";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Gera link de assinatura simples do contrato (sessão obrigatória). */
+/**
+ * Gera o link único de assinatura do contrato (sessão obrigatória):
+ * vale 15 minutos, expira sem assinar, morre após assinar e gerar um
+ * novo revoga o anterior.
+ */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -18,5 +22,10 @@ export async function POST(
     return NextResponse.json({ ok: false, error: result.error }, { status: 500 });
   }
   const origin = new URL(request.url).origin;
-  return NextResponse.json({ ok: true, url: `${origin}/assinar/${result.token}` });
+  return NextResponse.json({
+    ok: true,
+    url: `${origin}/assinar/${result.token}`,
+    expiresAt: result.expiresAt,
+    ttlMinutes: result.ttlMinutes,
+  });
 }

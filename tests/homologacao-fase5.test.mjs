@@ -42,9 +42,12 @@ test("Fase 5: ficha de integrações com status verdadeiro", async () => {
   assert.equal(byId.wallet.status, "ativo");
   assert.equal(byId.sheets.status, "ativo com divergência conhecida");
   assert.equal(byId.agentes.status, "preparado, sem conexão");
-  assert.equal(byId.cakto.status, "manual, sem API");
-  for (const id of ["assinatura", "envio-proposta", "calendar", "whatsapp",
-    "ads", "ia", "cofre", "reviews", "apple-wallet", "antivirus"]) {
+  assert.equal(byId.cakto.status, "ativo (Pabllo) · Matheus a conectar");
+  assert.equal(byId.antivirus.status, "ativo (varredura local)");
+  assert.equal(byId.assinatura.status, "preparado, aguardando contratação");
+  assert.equal(byId.cofre.status, "preparado, aguardando cadastro da chave");
+  for (const id of ["envio-proposta", "calendar", "whatsapp",
+    "ads", "ia", "reviews", "apple-wallet"]) {
     assert.equal(byId[id].status, "pendente de configuração", id);
   }
   for (const item of INTEGRATIONS) {

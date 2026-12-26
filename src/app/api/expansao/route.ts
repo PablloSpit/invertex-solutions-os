@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  approvalOutcome, calculateQuote, canTransitionRequest, clientQuoteView,
+  APPROVAL_DEFAULT_ACCEPTANCE_TEXT, APPROVAL_DEFAULT_PRIVACY_TEXT,
+  approvalOutcome, approvalValidityDays, calculateQuote, canTransitionRequest, clientQuoteView,
   infinityCanRelease, infinityDuplicateWarning, normalizeDocument,
   quoteViewLeaksSecret, releaseDecision, scopeBalance, suggestClassification,
   validateDocument, type QuoteItemInput, type RequestState,
@@ -758,7 +759,7 @@ const ACTIONS: Record<string, {
         (rulesRow as { rules?: { ordem_aprovada?: boolean } } | null)
           ?.rules?.ordem_aprovada);
       if (!approved) {
-        return bad("Aguardando configuração: ordem de cálculo ainda não aprovada pelos sócios (DP-09). Orçamento não emitido.", 422);
+        return bad("Ordem de cálculo ainda não registrada: aprove em Orçamentos (sócio) ou aplique a migration 052. Orçamento não emitido.", 422);
       }
       const { data: quote } = await ctx.supabase.from("quotes")
         .select("*").eq("id", quoteId).maybeSingle();
@@ -822,8 +823,10 @@ const ACTIONS: Record<string, {
           content_hash: contentHash(snapshot),
           value_cents: num(ctx.body, "value_cents"),
           deadline: str(ctx.body, "deadline"),
-          acceptance_text: str(ctx.body, "acceptance_text"),
-          privacy_text: str(ctx.body, "privacy_text"),
+          acceptance_text: str(ctx.body, "acceptance_text")
+            ?? APPROVAL_DEFAULT_ACCEPTANCE_TEXT,
+          privacy_text: str(ctx.body, "privacy_text")
+            ?? APPROVAL_DEFAULT_PRIVACY_TEXT,
           approver_rule: ctx.body.approver_rule === "todos" ? "todos" : "um",
           state: "rascunho", created_by: ctx.profile.id,
         }).select("*").maybeSingle();
@@ -850,7 +853,7 @@ const ACTIONS: Record<string, {
         String(approval.id), { titulo: title });
       return NextResponse.json({
         ok: true, item: approval, links,
-        aviso: "Envio bloqueado até validade e textos definidos (DP-05/DP-06).",
+        aviso: "Pronto para enviar: validade padrão de 7 dias e textos padrão de aceite/privacidade (trocáveis na criação).",
       });
     },
   },
@@ -869,13 +872,12 @@ const ACTIONS: Record<string, {
         .select("*").eq("id", approvalId).maybeSingle();
       if (!approval) return bad("Aprovação não encontrada.", 404);
       const row = approval as Record<string, unknown>;
-      if (!row.acceptance_text || !row.privacy_text) {
-        return bad("Textos de aceite e privacidade não definidos (DP-06): envio bloqueado.", 422);
-      }
-      const validityDays = num(ctx.body, "validity_days");
-      if (!validityDays || validityDays < 1) {
-        return bad("Validade do link não definida (DP-05): envio bloqueado.", 422);
-      }
+      // Padrão seguro (26/12/2026): texto que falta cai no padrão e a
+      // validade padrão é 7 dias (máx. 30). Rascunho antigo sem texto
+      // também envia, com o padrão registrado na evidência.
+      const acceptanceText = (row.acceptance_text as string | null)
+        || APPROVAL_DEFAULT_ACCEPTANCE_TEXT;
+      const validityDays = approvalValidityDays(num(ctx.body, "validity_days"));
       const expiresAt = new Date(
         Date.now() + validityDays * 24 * 3600 * 1000).toISOString();
       const { data: links } = await ctx.supabase
@@ -887,7 +889,7 @@ const ACTIONS: Record<string, {
         await ctx.supabase.from("client_approval_links").update({
           token_hash: tokenHash, state: "enviada", expires_at: expiresAt,
           sent_at: new Date().toISOString(),
-          acceptance_text_shown: row.acceptance_text,
+          acceptance_text_shown: acceptanceText,
           updated_at: new Date().toISOString(),
         }).eq("id", link.id);
         await enqueueJob(ctx.supabase, {
