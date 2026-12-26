@@ -5,6 +5,7 @@ import { createModulesData } from "@/lib/data/modules";
 import { DEFAULT_PRICING } from "@/lib/domain/pricing";
 import {
   PAYMENT_LINK_CATEGORIES, buildPaymentLinks, filterPaymentLinks,
+  groupPaymentLinks,
   type PaymentLinkCategory, type PaymentLinkItem,
 } from "@/lib/domain/payment-links";
 import { ModuleState, useModuleLoad } from "./shared";
@@ -35,6 +36,7 @@ export function PaymentLinksModule() {
   });
 
   const [category, setCategory] = useState<PaymentLinkCategory>("todos");
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,54 +93,79 @@ export function PaymentLinksModule() {
                 key={cat.id} type="button"
                 className={`btn ${category === cat.id ? "btn-secondary" : "btn-ghost"}`}
                 aria-pressed={category === cat.id}
-                onClick={() => setCategory(cat.id)}
+                onClick={() => { setCategory(cat.id); setExpandedKey(null); }}
               >
                 {cat.label}
               </button>
             ))}
           </div>
 
-          <div className="paylink-grid">
-            {visible.map((item) => (
-              <section className="card compact-card paylink-card" key={item.key}>
-                <div className="paylink-head">
-                  <h2>{item.label}</h2>
-                  <span className="badge">{item.priceLabel}</span>
-                </div>
-                <p className="note">{item.detail}</p>
-                {item.url ? (
-                  <>
-                    <p className="paylink-url">{item.url}</p>
-                    <span className="actions">
+          {(category === "todos"
+            ? groupPaymentLinks(visible)
+            : [{ id: category, label: "", items: visible }]
+          ).map((group) => (
+            <section key={group.id} aria-label={group.label || undefined}>
+              {group.label && (
+                <h2 className="paylink-group-title">{group.label}</h2>
+              )}
+              <div className="paylink-grid">
+                {group.items.map((item) => {
+                  const expanded = expandedKey === item.key;
+                  return (
+                    <section className="card paylink-card" key={item.key}>
                       <button
-                        type="button"
-                        className={`btn ${copiedKey === item.key ? "btn-secondary" : "btn-primary"}`}
-                        onClick={() => void copy(item)}
+                        type="button" className="paylink-toggle"
+                        aria-expanded={expanded}
+                        aria-controls={`paylink-${item.key}`}
+                        onClick={() => setExpandedKey(expanded ? null : item.key)}
                       >
-                        {copiedKey === item.key ? "Copiado ✓" : "Copiar link"}
+                        <span className="paylink-name">{item.label}</span>
+                        <span className="badge">{item.priceLabel}</span>
+                        <span
+                          className={`paylink-chevron${expanded ? " is-open" : ""}`}
+                          aria-hidden="true"
+                        >
+                          ▾
+                        </span>
                       </button>
-                      <a className="btn btn-ghost" href={item.url}
-                        target="_blank" rel="noreferrer">
-                        Abrir
-                      </a>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <p className="note">
-                      Link ainda não cadastrado. Cole o checkout desta oferta
-                      em Configurações para ele aparecer aqui.
-                    </p>
-                    <span className="actions">
-                      <Link className="btn btn-ghost" href="/configuracoes">
-                        Cadastrar em Configurações
-                      </Link>
-                    </span>
-                  </>
-                )}
-              </section>
-            ))}
-          </div>
+                      {expanded && (
+                        <div id={`paylink-${item.key}`} className="paylink-body">
+                          {item.url ? (
+                            <span className="actions">
+                              <button
+                                type="button"
+                                className={`btn ${copiedKey === item.key ? "btn-secondary" : "btn-primary"}`}
+                                onClick={() => void copy(item)}
+                              >
+                                {copiedKey === item.key ? "Copiado ✓" : "Copiar link"}
+                              </button>
+                              <a className="btn btn-ghost" href={item.url}
+                                target="_blank" rel="noreferrer">
+                                Abrir
+                              </a>
+                            </span>
+                          ) : (
+                            <>
+                              <p className="note">
+                                Link ainda não cadastrado. Cole o checkout
+                                desta oferta em Configurações para ele
+                                aparecer aqui.
+                              </p>
+                              <span className="actions">
+                                <Link className="btn btn-ghost" href="/configuracoes">
+                                  Cadastrar em Configurações
+                                </Link>
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
           {visible.length === 0 && (
             <p className="note">Nenhuma oferta nesta categoria.</p>
           )}

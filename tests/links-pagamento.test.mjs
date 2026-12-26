@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   KNOWN_PAYMENT_LINKS, PAYMENT_LINK_CATEGORIES, PAYMENT_LINK_KEYS,
-  buildPaymentLinks, filterPaymentLinks, normalizeCheckoutUrl,
+  buildPaymentLinks, filterPaymentLinks, groupPaymentLinks,
+  normalizeCheckoutUrl,
   parsePaymentLinks, validatePaymentLinks,
 } from "../src/lib/domain/payment-links.ts";
 import { DEFAULT_PRICING } from "../src/lib/domain/pricing.ts";
@@ -53,11 +54,24 @@ test("filtros por categoria, com entrada/assinatura cruzando produto", () => {
   const items = buildPaymentLinks();
   assert.deepEqual(
     PAYMENT_LINK_CATEGORIES.map((c) => c.label),
-    ["Todos", "Sites", "Otimização Google", "Fideliza", "Placas NFC",
+    ["Todos", "Sites em real", "Sites internacionais",
+      "Otimização Google", "Fideliza", "Placas NFC",
       "Entradas", "Assinaturas"],
   );
   assert.equal(filterPaymentLinks(items, "todos").length, 25);
-  assert.equal(filterPaymentLinks(items, "sites").length, 19);
+  // Real e internacional separados, sem misturar moeda.
+  const brl = filterPaymentLinks(items, "sites-brl");
+  const usd = filterPaymentLinks(items, "sites-usd");
+  assert.equal(brl.length, 9);
+  assert.equal(usd.length, 10);
+  assert.ok(brl.every((i) => i.currency === "BRL"));
+  assert.ok(usd.every((i) => i.currency === "USD"));
+  // Visão Todos agrupa sem duplicar oferta.
+  const groups = groupPaymentLinks(items);
+  assert.deepEqual(groups.map((g) => g.label),
+    ["Sites em real", "Sites internacionais", "Otimização Google",
+      "Fideliza", "Placas NFC"]);
+  assert.equal(groups.reduce((n, g) => n + g.items.length, 0), 25);
   assert.equal(filterPaymentLinks(items, "otimizacao").length, 2);
   assert.equal(filterPaymentLinks(items, "fideliza").length, 2);
   assert.equal(filterPaymentLinks(items, "placas").length, 2);

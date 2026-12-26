@@ -1589,11 +1589,15 @@ html[data-theme="dark"] .lead-list-state-leader{stroke:#8fa8c8}
 
 /* Links de pagamento (26/12/2026): filtro por categoria + copiar */
 .paylink-filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
-.paylink-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:0 16px;align-items:start}
-.paylink-card{margin:8px 0}
-.paylink-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.paylink-head h2{margin:0;font-size:17px}
-.paylink-url{overflow-wrap:anywhere;font-size:13.5px;color:var(--muted)}
+.paylink-group-title{margin:18px 0 8px;font-size:16px}
+.paylink-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:10px;align-items:start;margin-top:10px}
+.paylink-card{margin:0;padding:0;overflow:hidden}
+.paylink-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.paylink-name{flex:1;min-width:0;font-weight:650;font-size:15px}
+.paylink-chevron{color:var(--muted);transition:transform .15s ease}
+.paylink-chevron.is-open{transform:rotate(180deg)}
+.paylink-body{padding:0 14px 12px}
+.paylink-body .note{margin:0 0 10px}
 @media (max-width:640px){
   .paylink-filters .btn{flex:1 1 auto}
   .paylink-card .actions .btn{flex:1 1 auto}
