@@ -6,6 +6,9 @@
  * Assinatura só nome de quem chama; envio manual.
  */
 import type { MessageLanguage } from "./countries.ts";
+import { DEFAULT_PRICING, pricingScriptLines } from "./pricing.ts";
+
+const PRECO = pricingScriptLines(DEFAULT_PRICING);
 
 export type ScriptStage = "abertura" | "duvidas" | "objecoes" | "followup" | "fechamento";
 export const SCRIPT_STAGE_LABELS: Record<ScriptStage, string> = {
@@ -44,6 +47,15 @@ export const SALES_SCRIPTS: Record<MessageLanguage, SalesScript[]> = {
     S("followup", "2 dias sem retorno",
       "Oi, {empresa}! Conseguiu ver a prévia? {link} Se quiser, ajusto cor e textos do jeito de vocês antes de publicar.",
       "Oi, {empresa}! Conseguiu ver a prévia? {link} Se quiser, ajusto cor e textos do jeito de vocês antes de publicar."),
+    S("duvidas", "Preço — Otimização Google",
+      `${PRECO.otimizacao} Você acompanha as avaliações e o perfil sempre atualizado, sem precisar mexer.`,
+      `${PRECO.otimizacao} Você acompanha as avaliações e o perfil sempre atualizado, sem precisar mexer.`),
+    S("duvidas", "Preço — Fideliza e placa NFC",
+      `${PRECO.fideliza} O cliente encosta o celular na plaquinha e o cartão de fidelidade cai direto na carteira do Google. ${PRECO.placaNfc}`,
+      `${PRECO.fideliza} O cliente encosta o celular na plaquinha e o cartão de fidelidade cai direto na carteira do Google. ${PRECO.placaNfc}`),
+    S("objecoes", "Mensalidade pesa",
+      `A mensalidade se paga com um cliente a mais no mês: ${PRECO.otimizacao} Se não fizer sentido, cancela sem multa.`,
+      `A mensalidade se paga com um cliente a mais no mês: ${PRECO.otimizacao} Se não fizer sentido, cancela sem multa.`),
     S("fechamento", "Fechar hoje",
       "Fechando hoje, eu publico com o domínio de vocês e já deixo o link inteligente funcionando. Posso gerar o contrato para você aprovar?",
       "Fechando hoje, eu publico com o domínio de vocês e já deixo o link inteligente funcionando. Posso gerar o contrato para você aprovar?"),

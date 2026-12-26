@@ -127,6 +127,7 @@ export const CONTRACTS_SHEET_HEADERS = [
   "Forma de pagamento", "Gateway", "Link de pagamento", "Parcelas",
   "Domínio (anos)", "Domínio (valor)", "Domínio adicional cliente",
   "Vencimento", "Prazo de entrega", "Status", "Quem vendeu", "País", "Idioma", "Moeda",
+  "Produto oficial", "Entrada (assinatura)", "Mensalidade",
 ];
 
 export interface ContractSheetState {
@@ -151,6 +152,9 @@ export interface ContractSheetState {
   status: string;
   soldByName?: string | null;
   createdAt?: string | null;
+  officialProduct?: string | null;
+  setupAmount?: number | null;
+  monthlyAmount?: number | null;
 }
 
 export function contractSheetSpec(state: ContractSheetState): SheetTabSpec {
@@ -182,6 +186,9 @@ export function contractSheetSpec(state: ContractSheetState): SheetTabSpec {
         "Prazo de entrega": text(state.deadline),
         "Status": state.status,
         "Quem vendeu": text(state.soldByName),
+        "Produto oficial": text(state.officialProduct),
+        "Entrada (assinatura)": sheetMoney(state.setupAmount),
+        "Mensalidade": sheetMoney(state.monthlyAmount),
       },
     }],
   };
@@ -192,6 +199,7 @@ export const PAYMENTS_SHEET_HEADERS = [
   "ID do pagamento", "ID do contrato", "Empresa", "Parcela", "Valor",
   "Taxa operadora", "Valor líquido", "Forma de pagamento", "Gateway",
   "Link de pagamento", "Status", "Vencimento", "Pago em", "Origem",
+  "Produto oficial", "Tipo (entrada/mensalidade)", "Moeda",
 ];
 
 export interface PaymentSheetState {
@@ -210,6 +218,9 @@ export interface PaymentSheetState {
   dueDate?: string | null;
   paidAt?: string | null;
   origin: string;
+  officialProduct?: string | null;
+  chargeKind?: string | null;
+  currency?: string | null;
 }
 
 export function paymentsSheetSpec(payments: PaymentSheetState[]): SheetTabSpec {
@@ -235,6 +246,53 @@ export function paymentsSheetSpec(payments: PaymentSheetState[]): SheetTabSpec {
         "Vencimento": dateOnly(payment.dueDate),
         "Pago em": dateOnly(payment.paidAt),
         "Origem": payment.origin,
+        "Produto oficial": text(payment.officialProduct),
+        "Tipo (entrada/mensalidade)": text(payment.chargeKind),
+        "Moeda": text(payment.currency ?? "BRL"),
+      },
+    })),
+  };
+}
+
+/* ------------------------- assinaturas Cakto ------------------------- */
+
+export const SUBSCRIPTIONS_SHEET_TAB = "Assinaturas";
+export const SUBSCRIPTIONS_SHEET_HEADERS = [
+  "ID da assinatura", "Empresa", "Produto oficial", "Entrada", "Mensalidade",
+  "Moeda", "Estado", "Último evento", "Atualizado em",
+];
+
+export interface SubscriptionSheetState {
+  id: string;
+  companyName: string;
+  officialProduct?: string | null;
+  setupAmount?: number | null;
+  monthlyAmount?: number | null;
+  currency?: string | null;
+  state: string;
+  lastEvent?: string | null;
+  updatedAt?: string | null;
+}
+
+/** Assinaturas (Otimização/Fideliza) → aba Assinaturas, upsert por ID. */
+export function subscriptionsSheetSpec(
+  subscriptions: SubscriptionSheetState[],
+): SheetTabSpec {
+  return {
+    tab: SUBSCRIPTIONS_SHEET_TAB,
+    headers: SUBSCRIPTIONS_SHEET_HEADERS,
+    rows: subscriptions.map((sub) => ({
+      keyHeaders: ["ID da assinatura"],
+      values: {
+        "ID da assinatura": sub.id,
+        "Empresa": sub.companyName,
+        "Produto oficial": text(sub.officialProduct),
+        "Entrada": sheetMoney(sub.setupAmount),
+        "Mensalidade": sheetMoney(sub.monthlyAmount),
+        "Moeda": text(sub.currency ?? "BRL"),
+        "Estado": sub.state,
+        "Último evento": text(sub.lastEvent),
+        "Atualizado em": dateOnly(sub.updatedAt),
       },
     })),
   };

@@ -88,3 +88,45 @@ Financeiro, sem lançamento manual e sem apagar histórico.
   (migration 046); sem vínculo identificado, `aguardando_vinculo` e
   nenhum serviço é mexido. Criar os produtos de assinatura na Cakto
   depende da permissão da conta; o sistema já está pronto.
+
+## Produtos e preços oficiais interligados (26/12/2026, tarde)
+
+Fonte única no código: `src/lib/domain/pricing.ts`. Tabela decidida por
+Pabllo: Otimização Google entrada R$ 297 + R$ 117/mês; Fideliza
+entrada/instalação com plaquinha NFC R$ 297 + R$ 97/mês; placa NFC
+avulsa R$ 85, duas por R$ 150; site BRL (ofertas R$ 97–997) e site USD
+(US$ 197–1.997) já existentes. Link inteligente e placas em quantidade:
+preço variável, fora da tabela fixa.
+
+Como cada ponta lê a mesma tabela:
+
+- **Cakto**: produtos no padrão "INVERTEX SOLUTIONS | <produto>" com a
+  logo oficial. Webhook reconhece o produto por ID (conhecido dos sites;
+  novos nas variáveis `CAKTO_PRODUCT_OTIMIZACAO_ID`,
+  `CAKTO_PRODUCT_FIDELIZA_ID`, `CAKTO_PRODUCT_PLACA_NFC_ID`,
+  `CAKTO_PRODUCT_SITE_BRL_ID`, `CAKTO_PRODUCT_SITE_USD_ID` da Vercel) ou
+  pelo nome do produto no evento; os dois sites têm o mesmo nome e a
+  moeda do evento desempata. Sem match, `official_product` fica vazio.
+- **Supabase** (migration 047): `expansion_payments.official_product` +
+  `product_name`; `cakto_subscriptions.setup_cents/monthly_cents`;
+  calculadora semeada (`service_catalog`/`service_prices`: entrada e
+  mensalidade de Otimização/Fideliza, placa NFC) só inserindo o que
+  falta; `settings.pricing` nasce com o padrão oficial.
+- **Configurações**: card "Produtos e preços oficiais" lista a tabela e
+  edita entrada/mensalidade/placa (ADM Master). Scripts em português
+  citam os valores oficiais.
+- **Financeiro**: aba "Cakto e Infinity" lista os pagamentos Cakto por
+  produto oficial reconhecido, na moeda original; alerta de
+  recusado/chargeback nomeia o produto.
+- **Planilhas**: Contratos Fechados ganha Produto oficial / Entrada
+  (assinatura) / Mensalidade; Pagamentos ganha Produto oficial / Tipo
+  (entrada/mensalidade) / Moeda; aba nova Assinaturas (financeiro) com
+  entrada, mensalidade, moeda e estado, alimentada pelo webhook via
+  fila de sincronização. Cabeçalho novo entra no fim da aba existente,
+  sem apagar nem sobrescrever nada.
+
+Ordem para ligar de vez: aplicar migration 047 → merge/deploy → criar
+os três produtos novos na Cakto (logo + nome padrão) e incluí-los no
+webhook "InVertex Solutions" → guardar os IDs nas variáveis da Vercel e
+redeploy → compra de teste conferindo produto reconhecido no Financeiro
+e a linha na aba Assinaturas.
