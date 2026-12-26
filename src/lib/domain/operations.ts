@@ -366,6 +366,105 @@ export function groupTasksByDay<T extends { dueAt: string | null }>(
     .map(([day, grouped]) => ({ day, tasks: grouped }));
 }
 
+
+export interface AgendaTaskLike {
+  status: string;
+  dueAt: string | null;
+  priority?: string | null;
+  completedAt?: string | null;
+}
+
+export interface AgendaBuckets<T extends AgendaTaskLike> {
+  todayKey: string;
+  overdue: T[];
+  today: T[];
+  nextSevenDays: T[];
+  later: T[];
+  noDue: T[];
+  completedToday: T[];
+  closed: T[];
+  days: { day: string; tasks: T[] }[];
+}
+
+const AGENDA_PRIORITY_ORDER: Record<string, number> = {
+  critica: 0, alta: 1, normal: 2, baixa: 3,
+};
+
+/** Soma dias a uma chave YYYY-MM-DD sem depender do fuso do aparelho. */
+export function addAgendaDays(dayKey: string, amount: number): string {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + amount, 12));
+  return date.toISOString().slice(0, 10);
+}
+
+function sortAgendaTasks<T extends AgendaTaskLike>(tasks: T[]): T[] {
+  return [...tasks].sort((a, b) => {
+    const dueA = a.dueAt ? Date.parse(a.dueAt) : Number.POSITIVE_INFINITY;
+    const dueB = b.dueAt ? Date.parse(b.dueAt) : Number.POSITIVE_INFINITY;
+    if (dueA !== dueB) return dueA - dueB;
+    return (AGENDA_PRIORITY_ORDER[a.priority ?? "normal"] ?? 2)
+      - (AGENDA_PRIORITY_ORDER[b.priority ?? "normal"] ?? 2);
+  });
+}
+
+/**
+ * Organização da Agenda e Tarefas no dia de America/Sao_Paulo.
+ * Vencida é tarefa aberta de dia anterior; tarefa de hoje com horário
+ * já passado continua em Hoje (a tela sinaliza o atraso), para o dia
+ * não sumir da agenda. Concluída hoje entra no progresso do dia.
+ */
+export function agendaBuckets<T extends AgendaTaskLike>(
+  tasks: T[], nowIso: string, dayCount = 7,
+): AgendaBuckets<T> {
+  const todayKey = saoPauloDayKey(nowIso);
+  const nextLimit = addAgendaDays(todayKey, 7);
+  const overdue: T[] = [];
+  const today: T[] = [];
+  const nextSevenDays: T[] = [];
+  const later: T[] = [];
+  const noDue: T[] = [];
+  const completedToday: T[] = [];
+  const closed: T[] = [];
+
+  for (const task of tasks) {
+    if (task.status === "concluida" || task.status === "cancelada") {
+      closed.push(task);
+      if (task.status === "concluida" && task.completedAt
+        && saoPauloDayKey(task.completedAt) === todayKey) {
+        completedToday.push(task);
+      }
+      continue;
+    }
+    if (!task.dueAt) { noDue.push(task); continue; }
+    const day = saoPauloDayKey(task.dueAt);
+    if (day < todayKey) overdue.push(task);
+    else if (day === todayKey) today.push(task);
+    else if (day <= nextLimit) nextSevenDays.push(task);
+    else later.push(task);
+  }
+
+  const openByDay = groupTasksByDay(tasks.filter((task) =>
+    task.status !== "concluida" && task.status !== "cancelada" && task.dueAt));
+  const byDay = new Map(openByDay.map((group) => [group.day, group.tasks]));
+  const safeDayCount = Math.min(31, Math.max(1, Math.trunc(dayCount) || 7));
+  const days = Array.from({ length: safeDayCount }, (_, index) => {
+    const day = addAgendaDays(todayKey, index);
+    return { day, tasks: sortAgendaTasks(byDay.get(day) ?? []) };
+  });
+
+  return {
+    todayKey,
+    overdue: sortAgendaTasks(overdue),
+    today: sortAgendaTasks(today),
+    nextSevenDays: sortAgendaTasks(nextSevenDays),
+    later: sortAgendaTasks(later),
+    noDue: sortAgendaTasks(noDue),
+    completedToday: sortAgendaTasks(completedToday),
+    closed: sortAgendaTasks(closed),
+    days,
+  };
+}
+
 /* ------------------------------------------------------------- onboarding */
 
 export const ONBOARDING_SERVICE_TYPES = [

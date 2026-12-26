@@ -16,6 +16,8 @@ import {
 } from "@/lib/server/expansion";
 import { hasModulePermission } from "@/lib/server/permissions";
 import { jsonError, requireModule } from "@/lib/server/routeGuard";
+import { adminClient } from "@/lib/server/accessGuard";
+import { provisionPortalAccess } from "@/lib/server/portalAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1116,7 +1118,29 @@ const ACTIONS: Record<string, {
       if (error) return jsonError(error, "Não foi possível vincular.", 500);
       await audit(ctx, "cakto.vincular_manual", "cakto_unidentified",
         queueId, { cliente: clientId });
-      return NextResponse.json({ ok: true });
+      // Pagamento identificado manualmente: gera o acesso ao Portal
+      // do Cliente com o e-mail da compra (fail-soft, idempotente).
+      let portal: string | null = null;
+      const admin = adminClient();
+      if (admin) {
+        const { data: queueRow } = await admin.from("cakto_unidentified")
+          .select("customer_email,customer_name").eq("id", queueId)
+          .maybeSingle();
+        try {
+          const provisioned = await provisionPortalAccess(admin, {
+            clientId,
+            email: (queueRow?.customer_email as string | null) ?? null,
+            displayName: (queueRow?.customer_name as string | null) ?? null,
+            invitedBy: ctx.profile.id,
+            origin: "cakto",
+          });
+          portal = provisioned.status === "criado"
+            ? "acesso ao portal gerado" : provisioned.reason;
+        } catch {
+          portal = "falha ao gerar acesso ao portal";
+        }
+      }
+      return NextResponse.json({ ok: true, portal });
     },
   },
 

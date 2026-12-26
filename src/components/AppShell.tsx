@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { NAV_GROUPS, activeNavHref, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -302,6 +302,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />
     </>
   ),
+  pendencias: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
   solicitacoes: (
     <>
       <path d="M5 4h14v12H9l-4 4z" />
@@ -324,6 +330,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
     <>
       <rect x="5" y="3" width="14" height="18" rx="2" />
       <path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01" />
+    </>
+  ),
+  "cakto-infinity": (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <path d="M3 10h18M7 15h4" />
     </>
   ),
   monitor: (
@@ -364,10 +376,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => new Set());
+  // Grupos fechados por padrão (pedido do Pabllo): cada grupo só abre
+  // quando ele clica no título do grupo. A preferência salva neste
+  // aparelho (grupos que ele abriu) é aplicada logo após a pintura.
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(
+    () => new Set(NAV_GROUPS.map((group) => group.label)));
   const [role, setRole] = useState<AppRole | null>(null);
   const [overrides, setOverrides] = useState<RolePermissionRow[] | undefined>(undefined);
   const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const menuPrefsLoaded = useRef(false);
+
+  // Preferências do menu (grupos fechados e menu recolhido) ficam
+  // salvas neste aparelho; carrega depois da primeira pintura para
+  // não divergir do HTML do servidor.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        const closed = window.localStorage.getItem("invertex-menu-grupos-fechados");
+        if (closed) setClosedGroups(new Set(JSON.parse(closed) as string[]));
+        if (window.localStorage.getItem("invertex-menu-recolhido") === "1") {
+          setSidebarCollapsed(true);
+        }
+      } catch { /* aparelho sem armazenamento: segue o padrão */ }
+      menuPrefsLoaded.current = true;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    if (!menuPrefsLoaded.current) return;
+    try {
+      window.localStorage.setItem(
+        "invertex-menu-grupos-fechados", JSON.stringify([...closedGroups]));
+      window.localStorage.setItem(
+        "invertex-menu-recolhido", sidebarCollapsed ? "1" : "0");
+    } catch { /* sem armazenamento: preferência só nesta sessão */ }
+  }, [closedGroups, sidebarCollapsed]);
+
+  // O conteúdo rola em .shell-main (rolagem própria, separada do
+  // menu): ao trocar de tela, volta ao topo como numa página nova.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
+
+  // Item ativo sempre visível na rolagem própria do menu, sem mexer
+  // na rolagem do conteúdo.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>(".nav-item.active");
+    if (!nav || !active || active.offsetParent === null) return;
+    const navRect = nav.getBoundingClientRect();
+    const itemRect = active.getBoundingClientRect();
+    if (itemRect.top < navRect.top || itemRect.bottom > navRect.bottom) {
+      active.scrollIntoView({ block: "center" });
+    }
+  }, [pathname, menuOpen, closedGroups]);
   const today = new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", year: "numeric",
   }).format(new Date());
@@ -464,16 +528,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Módulos do sistema">
+        <nav className="sidebar-nav" aria-label="Módulos do sistema" ref={navRef}>
           {visibleGroups.map((group) => {
             const hasActive = group.items.some((item) => isActive(item.href));
-            const closed = closedGroups.has(group.label) && !hasActive;
+            // Fechado por padrão, inclusive o grupo da tela atual
+            // (destacado no título): só abre no clique do Pabllo.
+            const closed = closedGroups.has(group.label);
             return (
-              <div className={closed ? "nav-group closed" : "nav-group"} key={group.label}>
+              <div className={[
+                "nav-group", closed ? "closed" : "", hasActive ? "has-active" : "",
+              ].filter(Boolean).join(" ")} key={group.label}>
                 <button type="button" className="nav-group-toggle"
                   aria-expanded={!closed}
                   onClick={() => toggleGroup(group.label)}>
                   <span>{group.label}</span>
+                  <span className="nav-group-count" aria-hidden="true">
+                    {group.items.length}
+                  </span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
                     aria-hidden="true" focusable="false">
@@ -533,7 +604,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="shell-main">
+      <div className="shell-main" ref={mainRef}>
         <header className="topbar">
           <button type="button" className="menu-button" aria-label="Abrir menu"
             aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>

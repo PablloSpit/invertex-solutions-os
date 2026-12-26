@@ -20,7 +20,8 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
 }) {
   const portal = variant === "portal";
   const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState<"google" | "email" | null>(null);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState<"google" | "email" | "senha" | null>(null);
   const [message, setMessage] = useState<string | null>(
     hasError
       ? "Não foi possível concluir o acesso. Confira se seu e-mail foi convidado e tente de novo."
@@ -77,6 +78,24 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
     }
   }
 
+  async function withPassword(event: React.FormEvent) {
+    event.preventDefault();
+    const supabase = createClient();
+    if (!supabase || !email.trim() || !password) return;
+    setBusy("senha"); setMessage(null); setIsError(false);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(), password,
+    });
+    if (error) {
+      setBusy(null); setIsError(true);
+      setMessage("E-mail ou senha não conferem. Use a senha provisória enviada pela InVertex ou peça o link de acesso.");
+      return;
+    }
+    // Sessão criada; o portal confere o vínculo e, no primeiro acesso,
+    // obriga criar a senha definitiva antes de abrir.
+    window.location.assign(next);
+  }
+
   return (
     <main className="login-shell">
       <section className="login-brand" aria-hidden="true">
@@ -109,6 +128,27 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
 
         <div className="login-divider" role="separator"><span>ou</span></div>
 
+        {portal && (
+          <form onSubmit={withPassword} noValidate>
+            <label htmlFor="portal-email">E-mail da compra</label>
+            <input id="portal-email" name="portal-email" type="email"
+              autoComplete="email" inputMode="email"
+              placeholder="voce@empresa.com.br" value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={!isSupabaseConfigured || busy !== null} required />
+            <label htmlFor="portal-password">Senha provisória ou sua senha</label>
+            <input id="portal-password" name="portal-password" type="password"
+              autoComplete="current-password" value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={!isSupabaseConfigured || busy !== null} required />
+            <button className="btn btn-primary" type="submit"
+              disabled={!isSupabaseConfigured || busy !== null
+                || !email.trim() || !password}>
+              {busy === "senha" ? "Entrando…" : "Entrar no portal"}
+            </button>
+          </form>
+        )}
+
         <form onSubmit={withEmail} noValidate>
           <label htmlFor="email">E-mail autorizado</label>
           <input id="email" name="email" type="email" autoComplete="email" inputMode="email"
@@ -131,9 +171,9 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
           {portal
             ? "Não há cadastro público. O portal mostra somente os dados da sua empresa liberados pela InVertex Solutions."
             : "Não há cadastro público. Uma conta Google ou e-mail desconhecido não ganha acesso automaticamente: é preciso convite de um ADM Master."}
-          {" "}Perdeu o acesso? Não há senha para recuperar: entre com o Google
-          ou peça o link de acesso no e-mail convidado. Se trocou de e-mail,
-          um ADM Master precisa convidar o novo endereço.
+          {" "}{portal
+            ? "Primeiro acesso: use a senha provisória enviada pela InVertex; você cria a sua senha definitiva ao entrar. Perdeu a provisória? Peça o link de acesso no e-mail ou um reenvio à InVertex."
+            : "Perdeu o acesso? Não há senha para recuperar: entre com o Google ou peça o link de acesso no e-mail convidado. Se trocou de e-mail, um ADM Master precisa convidar o novo endereço."}
         </p>
       </section>
     </main>

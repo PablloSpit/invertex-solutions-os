@@ -1,12 +1,7 @@
 import { NextResponse } from "next/server";
-import { createClient as createPublicClient } from "@supabase/supabase-js";
-import { supabasePublicKey, supabaseUrl } from "@/lib/supabase/config";
 import { adminClient } from "@/lib/server/accessGuard";
 import { requireModule, jsonError } from "@/lib/server/routeGuard";
-import {
-  appBaseUrl, randomToken, sha256Hex,
-} from "@/lib/server/products";
-import { PORTAL_INVITE_DAYS } from "@/lib/domain/products";
+import { provisionPortalAccess } from "@/lib/server/portalAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,17 +34,32 @@ export async function GET(request: Request) {
     ref.from("clients").select("id,company_name,contact_name,email,status")
       .is("deleted_at", null).order("company_name").limit(500),
     supabase.from("client_portal_users")
-      .select("id,client_id,email,display_name,status,invited_at,accepted_at,last_seen_at")
+      .select("id,client_id,email,display_name,status,invited_at,accepted_at,last_seen_at,must_change_password,password_changed_at")
       .order("created_at", { ascending: false }).limit(300),
     supabase.from("client_portal_invites")
-      .select("id,client_id,email,display_name,status,expires_at,created_at,accepted_at,revoked_at")
+      .select("id,client_id,email,display_name,status,expires_at,created_at,accepted_at,revoked_at,origin,contract_id,email_status,email_sent_at")
       .order("created_at", { ascending: false }).limit(300),
     supabase.from("portal_access_logs")
       .select("id,client_id,action,entity,entity_id,created_at")
       .order("created_at", { ascending: false }).limit(100),
   ]);
-  const firstError = users.error ?? invites.error;
-  if (firstError) return jsonError(firstError, "Falha ao carregar o portal.", 500);
+  // Migration 051 pendente: relê sem as colunas novas, sem quebrar a tela.
+  let usersData = users.data;
+  let invitesData = invites.data;
+  if (users.error || invites.error) {
+    const [legacyUsers, legacyInvites] = await Promise.all([
+      supabase.from("client_portal_users")
+        .select("id,client_id,email,display_name,status,invited_at,accepted_at,last_seen_at")
+        .order("created_at", { ascending: false }).limit(300),
+      supabase.from("client_portal_invites")
+        .select("id,client_id,email,display_name,status,expires_at,created_at,accepted_at,revoked_at")
+        .order("created_at", { ascending: false }).limit(300),
+    ]);
+    const firstError = legacyUsers.error ?? legacyInvites.error;
+    if (firstError) return jsonError(firstError, "Falha ao carregar o portal.", 500);
+    usersData = legacyUsers.data as typeof usersData;
+    invitesData = legacyInvites.data as typeof invitesData;
+  }
 
   let releasable: Record<string, unknown[]> = {};
   if (clientId) {
@@ -86,8 +96,8 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     ok: true,
-    clients: clients.data ?? [], users: users.data ?? [],
-    invites: invites.data ?? [], logs: logs.data ?? [], releasable,
+    clients: clients.data ?? [], users: usersData ?? [],
+    invites: invitesData ?? [], logs: logs.data ?? [], releasable,
   });
 }
 
@@ -95,103 +105,37 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
 
-  if (action === "invite") {
-    const guard = await requireModule("portal", "create", "convidar cliente");
+  if (action === "invite" || action === "resend_access") {
+    const guard = await requireModule("portal", "create", "enviar acesso ao portal");
     if (!guard.ok) return guard.response;
     const admin = adminClient();
     if (!admin) {
       return NextResponse.json({
         ok: false,
-        error: "Pendente de configuração: SUPABASE_SERVICE_ROLE_KEY é necessária para guardar o hash do convite com segurança.",
+        error: "Pendente de configuração: SUPABASE_SERVICE_ROLE_KEY é necessária para gerar o acesso com segurança.",
       }, { status: 503 });
     }
     const clientId = String(body.clientId ?? "");
     const email = String(body.email ?? "").trim().toLowerCase();
-    const displayName = String(body.displayName ?? "").trim() || null;
     if (!clientId || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       return NextResponse.json(
         { ok: false, error: "Selecione o cliente e informe um e-mail válido." },
         { status: 400 });
     }
-    const { data: client } = await admin.from("clients")
-      .select("id,company_name").eq("id", clientId)
-      .is("deleted_at", null).maybeSingle();
-    if (!client) {
-      return NextResponse.json(
-        { ok: false, error: "Cliente não encontrado." }, { status: 404 });
-    }
-    const { data: existingUser } = await admin.from("client_portal_users")
-      .select("id,client_id,status").ilike("email", email).maybeSingle();
-    if (existingUser?.status === "active"
-      && existingUser.client_id !== clientId) {
-      return NextResponse.json({
-        ok: false,
-        error: "Este e-mail já está vinculado a outro cliente no portal.",
-      }, { status: 409 });
-    }
-
-    // Convite pendente anterior para o mesmo e-mail é revogado: só um
-    // token válido por vez.
-    await admin.from("client_portal_invites")
-      .update({
-        status: "revoked", revoked_by: guard.profile.id,
-        revoked_at: new Date().toISOString(),
-      })
-      .ilike("email", email).eq("status", "pending");
-
-    const expiresAt = new Date(
-      Date.now() + PORTAL_INVITE_DAYS * 86_400_000).toISOString();
-    const { data: invite, error: inviteError } = await admin
-      .from("client_portal_invites")
-      .insert({
-        client_id: clientId, email, display_name: displayName,
-        expires_at: expiresAt, invited_by: guard.profile.id,
-      })
-      .select("id,client_id,email,display_name,status,expires_at,created_at")
-      .single();
-    if (inviteError || !invite) {
-      return jsonError(inviteError, "Não foi possível criar o convite.", 500);
-    }
-    const token = randomToken();
-    const { error: tokenError } = await admin
-      .from("client_portal_invite_tokens")
-      .insert({ invite_id: invite.id, token_hash: sha256Hex(token) });
-    if (tokenError) {
-      await admin.from("client_portal_invites")
-        .update({ status: "revoked", revoked_at: new Date().toISOString() })
-        .eq("id", invite.id);
-      return jsonError(tokenError, "Não foi possível proteger o convite.", 500);
-    }
-
-    const inviteUrl = `${appBaseUrl(request)}/portal/convite/${token}`;
-    let emailSent = false;
-    let warning: string | null = null;
-    const invited = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo: inviteUrl,
-      data: { portal_client_id: clientId },
+    const result = await provisionPortalAccess(admin, {
+      clientId,
+      email,
+      displayName: String(body.displayName ?? "").trim() || null,
+      invitedBy: guard.profile.id,
+      origin: "manual",
+      // Reenvio explícito gera novo link + nova senha provisória;
+      // convite comum respeita acesso ativo/convite pendente.
+      force: action === "resend_access",
+      request,
     });
-    if (!invited.error) {
-      emailSent = true;
-    } else {
-      // Conta já existente: link mágico para o mesmo convite, sem criar
-      // acesso interno e sem expor se a conta existe para terceiros.
-      const publicClient = createPublicClient(supabaseUrl, supabasePublicKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const otp = await publicClient.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: false, emailRedirectTo: inviteUrl },
-      });
-      emailSent = !otp.error;
-      if (!emailSent) {
-        warning = "Convite criado, mas o e-mail não saiu agora. Envie o link copiável abaixo pelo canal combinado com o cliente.";
-      }
-    }
-
-    return NextResponse.json({
-      ok: true, invite, inviteUrl, emailSent, warning,
-      note: "O link é de uso único e expira em 7 dias. Ele não aparece de novo.",
-    });
+    return NextResponse.json(
+      { ok: result.status !== "recusado", ...result },
+      { status: result.status === "recusado" ? 400 : 200 });
   }
 
   const guard = await requireModule("portal", "edit", "administrar o portal");

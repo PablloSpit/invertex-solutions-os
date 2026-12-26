@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  canTransitionProposal, clientHealth, findClientDuplicates,
+  addAgendaDays, agendaBuckets, canTransitionProposal, clientHealth,
+  findClientDuplicates,
   groupTasksByDay, isSlaBreached, isTaskOverdue, mergeTimeline,
   onboardingProgress, proposalEffectiveStatus, proposalTotals,
   renewalAlert, slaDueAt, splitInstallmentsCents, summarizeBilling,
@@ -161,6 +162,44 @@ test("tarefas, SLA, renovação e linha do tempo", () => {
     { id: "b", at: "2026-12-22", kind: "x", title: "B" },
   ]);
   assert.deepEqual(timeline.map((e) => e.id), ["b", "a"]);
+});
+
+test("agenda separa vencidas, hoje, próximos dias e concluídas de hoje", () => {
+  const now = "2026-12-26T15:00:00-03:00";
+  const tasks = [
+    { id: "vencida", status: "pendente", priority: "normal",
+      dueAt: "2026-12-25T12:00:00-03:00" },
+    { id: "hoje-cedo", status: "pendente", priority: "baixa",
+      dueAt: "2026-12-26T08:00:00-03:00" },
+    { id: "hoje", status: "em_andamento", priority: "critica",
+      dueAt: "2026-12-26T18:00:00-03:00" },
+    { id: "amanha", status: "pendente", priority: "alta",
+      dueAt: "2026-12-27T09:00:00-03:00" },
+    { id: "sete-dias", status: "aguardando", priority: "normal",
+      dueAt: "2027-01-02T09:00:00-03:00" },
+    { id: "depois", status: "pendente", priority: "normal",
+      dueAt: "2027-01-03T09:00:00-03:00" },
+    { id: "sem-prazo", status: "pendente", priority: "alta", dueAt: null },
+    { id: "feita-hoje", status: "concluida", priority: "normal",
+      dueAt: "2026-12-26T10:00:00-03:00",
+      completedAt: "2026-12-26T11:00:00-03:00" },
+    { id: "cancelada", status: "cancelada", priority: "normal",
+      dueAt: "2026-12-26T10:00:00-03:00" },
+  ];
+  const agenda = agendaBuckets(tasks, now);
+  assert.equal(agenda.todayKey, "2026-12-26");
+  assert.deepEqual(agenda.overdue.map((t) => t.id), ["vencida"]);
+  assert.deepEqual(agenda.today.map((t) => t.id), ["hoje-cedo", "hoje"]);
+  assert.deepEqual(agenda.nextSevenDays.map((t) => t.id),
+    ["amanha", "sete-dias"]);
+  assert.deepEqual(agenda.later.map((t) => t.id), ["depois"]);
+  assert.deepEqual(agenda.noDue.map((t) => t.id), ["sem-prazo"]);
+  assert.deepEqual(agenda.completedToday.map((t) => t.id), ["feita-hoje"]);
+  assert.equal(agenda.days.length, 7);
+  assert.equal(agenda.days[0].day, "2026-12-26");
+  assert.equal(agenda.days[6].day, "2027-01-01");
+  assert.deepEqual(agenda.days[1].tasks.map((t) => t.id), ["amanha"]);
+  assert.equal(addAgendaDays("2026-12-31", 1), "2027-01-01");
 });
 
 test("permissão negada nos módulos novos e sócios com acesso total", () => {

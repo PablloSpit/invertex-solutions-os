@@ -7,6 +7,7 @@ import {
   PageHeader, SearchInput, Select, StatusBadge, TextInput, Textarea,
   Toast, useToast,
 } from "@/components/ui";
+import { Accordion } from "./shared";
 
 /**
  * Tela /conhecimento: procedimentos internos com busca (título, corpo
@@ -198,7 +199,7 @@ export function KnowledgeModule() {
       <PageHeader
         eyebrow="Inteligência"
         title="Base de conhecimento"
-        help="Procedimentos internos pesquisáveis, com versão a cada edição."
+        help="Procedimentos internos da equipe: busque, leia e edite com versão. Não é conteúdo do cliente."
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
 
@@ -228,11 +229,12 @@ export function KnowledgeModule() {
             </Select>
           </div>
 
-          <h2 className="section-title">
-            {editing ? `Editar artigo (versão ${editing.version} → ${editing.version + 1})`
+          <Accordion key={editing?.id ?? "novo-artigo"}
+            title={editing
+              ? `Editar artigo (versão ${editing.version} → ${editing.version + 1})`
               : "Novo artigo"}
-          </h2>
-          <section className="card">
+            hint="Procedimento interno pesquisável, com versão a cada edição"
+            defaultOpen={Boolean(editing)}>
             <div className="form-grid">
               <Field label="Título"
                 hint={editing
@@ -275,7 +277,7 @@ export function KnowledgeModule() {
                 </Button>
               )}
             </div>
-          </section>
+          </Accordion>
 
           {loading && <LoadingState />}
           {!loading && loadError && (

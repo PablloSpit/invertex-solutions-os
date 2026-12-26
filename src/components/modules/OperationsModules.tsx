@@ -12,7 +12,8 @@ import {
   type TicketMessageRow, type TicketRow,
 } from "@/lib/data/operations";
 import {
-  groupTasksByDay, isSlaBreached, isTaskOverdue, onboardingProgress,
+  addAgendaDays, agendaBuckets, groupTasksByDay, isSlaBreached,
+  isTaskOverdue, onboardingProgress, saoPauloDayKey,
   DELIVERABLE_STATUS_LABELS, ONBOARDING_SERVICE_LABELS,
   OPPORTUNITY_KIND_LABELS, OPPORTUNITY_STATUS_LABELS, PRIORITIES,
   PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS,
@@ -20,6 +21,7 @@ import {
   TICKET_STATUS_LABELS,
 } from "@/lib/domain/operations";
 import { Accordion, brl, ModuleState, useModuleLoad } from "./shared";
+import { ScrollableTabRow } from "@/components/ui";
 
 const dateBr = (iso: string | null) => {
   if (!iso) return "—";
@@ -263,6 +265,27 @@ export function OnboardingModule() {
 
 /* ---------------------------------------------------------------- tarefas */
 
+type AgendaView = "agenda" | "semana" | "mes" | "todas";
+
+const agendaDayLabel = (dayKey: string, todayKey: string) => {
+  if (dayKey === todayKey) return "Hoje";
+  if (dayKey === addAgendaDays(todayKey, 1)) return "Amanhã";
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+  }).format(new Date(`${dayKey}T12:00:00Z`));
+};
+
+const agendaWeekdayShort = (dayKey: string) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    weekday: "short", timeZone: "UTC",
+  }).format(new Date(`${dayKey}T12:00:00Z`)).replace(".", "");
+
+const agendaTime = (iso: string | null) => iso
+  ? new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo",
+  }).format(new Date(iso))
+  : "Sem prazo";
+
 export function TasksModule() {
   const db = useMemo(() => createModulesData(), []);
   const ops = useMemo(() => createOperationsData(), []);
@@ -290,9 +313,12 @@ export function TasksModule() {
     people: [],
   });
 
-  const [view, setView] = useState<"lista" | "dia" | "semana" | "mes">("lista");
+  const [view, setView] = useState<AgendaView>("agenda");
   const [statusFilter, setStatusFilter] = useState("abertas");
   const [assigneeFilter, setAssigneeFilter] = useState("");
+  const [query, setQuery] = useState("");
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "", description: "", priority: "normal", assignee: "",
     clientId: "", projectId: "", parentId: "", due: "",
@@ -304,31 +330,52 @@ export function TasksModule() {
   const data = state.data;
   const now = new Date().toISOString();
   const personName = (id: string | null) =>
-    id ? data.people.find((p) => p.id === id)?.fullName ?? "—" : "—";
+    id ? data.people.find((p) => p.id === id)?.fullName ?? "—" : "Sem responsável";
   const clientName = (id: string | null) =>
     id ? data.clients.find((c) => c.id === id)?.company_name ?? "" : "";
   const projectName = (id: string | null) =>
     id ? data.projects.find((p) => p.id === id)?.name ?? "" : "";
 
-  const visible = data.tasks.filter((task) => {
-    if (statusFilter === "abertas"
-      && ["concluida", "cancelada"].includes(task.status)) return false;
-    if (statusFilter !== "todas" && statusFilter !== "abertas"
-      && task.status !== statusFilter) return false;
+  const normalizedQuery = query.trim().toLocaleLowerCase("pt-BR");
+  const scopedTasks = data.tasks.filter((task) => {
     if (assigneeFilter && task.assignee_person_id !== assigneeFilter) {
       return false;
     }
-    if (view !== "lista" && task.due_at) {
-      const due = new Date(task.due_at).getTime();
-      const start = new Date(); start.setHours(0, 0, 0, 0);
-      const days = view === "dia" ? 1 : view === "semana" ? 7 : 31;
-      if (due < start.getTime()
-        || due >= start.getTime() + days * 86_400_000) return false;
-    }
-    return true;
+    if (!normalizedQuery) return true;
+    return [
+      task.title, task.description ?? "", personName(task.assignee_person_id),
+      clientName(task.client_id), projectName(task.project_id),
+    ].join(" ").toLocaleLowerCase("pt-BR").includes(normalizedQuery);
   });
-  const overdueCount = data.tasks.filter((t) =>
-    isTaskOverdue(t.status, t.due_at, now)).length;
+  const agenda = agendaBuckets(
+    scopedTasks.map((task) => ({
+      ...task, dueAt: task.due_at, completedAt: task.completed_at,
+    })), now);
+  const todayKey = agenda.todayKey;
+  const activeDay = selectedDay ?? todayKey;
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+  const dayTotal = agenda.today.length + agenda.completedToday.length;
+  const dayProgress = dayTotal === 0
+    ? 0 : Math.round((agenda.completedToday.length / dayTotal) * 100);
+
+  const matchesStatus = (task: TaskRow) => {
+    if (statusFilter === "abertas") {
+      return !["concluida", "cancelada"].includes(task.status);
+    }
+    return statusFilter === "todas" || task.status === statusFilter;
+  };
+  const visibleTasks = scopedTasks.filter(matchesStatus);
+  const visibleAgenda = agendaBuckets(
+    visibleTasks.map((task) => ({
+      ...task, dueAt: task.due_at, completedAt: task.completed_at,
+    })), now);
+  const selectedDayTasks = visibleTasks
+    .filter((task) => task.due_at
+      && saoPauloDayKey(task.due_at) === activeDay)
+    .sort((a, b) => Date.parse(a.due_at ?? "") - Date.parse(b.due_at ?? ""));
 
   async function create() {
     if (!form.title.trim()) { fb.setError("Informe o título da tarefa."); return; }
@@ -350,129 +397,293 @@ export function TasksModule() {
   }
 
   async function setStatus(task: TaskRow, status: string) {
-    fb.setBusy(true);
+    fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.setTaskStatus(task.id, status);
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage(`Tarefa ${TASK_STATUS_LABELS[status] ?? status}.`);
+      fb.setMessage(status === "concluida"
+        ? `“${task.title}” concluída.`
+        : `Tarefa ${TASK_STATUS_LABELS[status] ?? status}.`);
       state.reload();
     }
   }
 
-  const renderTask = (task: TaskRow) => {
+  const renderTask = (task: TaskRow, compact = false) => {
     const overdue = isTaskOverdue(task.status, task.due_at, now);
+    const done = task.status === "concluida";
+    const cancelled = task.status === "cancelada";
     const subtasks = data.tasks.filter((t) => t.parent_task_id === task.id);
     const comments = data.comments.filter((c) => c.task_id === task.id);
     const attachments = data.attachments.filter((a) => a.task_id === task.id);
+    const expanded = expandedTaskId === task.id;
+    const meta = [
+      personName(task.assignee_person_id),
+      clientName(task.client_id), projectName(task.project_id),
+      subtasks.length > 0 ? `${subtasks.length} subtarefa(s)` : "",
+    ].filter(Boolean);
+
     return (
-      <li key={task.id} className="row">
-        <span>
-          <strong>{task.parent_task_id ? "↳ " : ""}{task.title}</strong>
-          <small>
-            {" · "}{TASK_STATUS_LABELS[task.status] ?? task.status}
-            {" · "}{PRIORITY_LABELS[task.priority] ?? task.priority}
-            {" · "}{personName(task.assignee_person_id)}
-            {task.due_at ? ` · prazo ${dateBr(task.due_at)}` : ""}
-            {overdue ? " · ATRASADA" : ""}
-            {clientName(task.client_id) ? ` · ${clientName(task.client_id)}` : ""}
-            {projectName(task.project_id) ? ` · ${projectName(task.project_id)}` : ""}
-            {subtasks.length > 0 ? ` · ${subtasks.length} subtarefa(s)` : ""}
-          </small>
-          {comments.map((comment) => (
-            <small key={comment.id} className="note">
-              <br />{dateBr(comment.created_at)} — {comment.body}
-            </small>
-          ))}
-          {attachments.map((attachment) => (
-            <small key={attachment.id}>
-              <br /><a href={attachment.url} target="_blank" rel="noreferrer">
-                {attachment.name}
-              </a>
-            </small>
-          ))}
-          <span className="actions">
-            <input aria-label={`Comentário em ${task.title}`}
-              placeholder="Comentário"
-              value={commentDraft[task.id] ?? ""}
-              onChange={(e) => setCommentDraft({
-                ...commentDraft, [task.id]: e.target.value,
-              })} />
-            <button type="button" className="btn btn-ghost" disabled={fb.busy}
-              onClick={async () => {
-                const body = (commentDraft[task.id] ?? "").trim();
-                if (!body) return;
-                const result = await ops.addTaskComment(task.id, body);
-                if (result.error) fb.setError(result.error);
-                else { setCommentDraft({ ...commentDraft, [task.id]: "" }); state.reload(); }
-              }}>
-              Comentar
+      <li key={task.id}
+        className={`agenda-task${overdue ? " is-overdue" : ""}`
+          + `${done ? " is-done" : ""}${cancelled ? " is-cancelled" : ""}`
+          + `${task.parent_task_id ? " is-subtask" : ""}`}>
+        <button type="button" className="agenda-check"
+          disabled={fb.busy || cancelled}
+          aria-label={done
+            ? `Reabrir tarefa ${task.title}`
+            : `Concluir tarefa ${task.title}`}
+          title={done ? "Reabrir" : "Concluir com um toque"}
+          onClick={() => void setStatus(task, done ? "pendente" : "concluida")}>
+          <span aria-hidden="true">{done ? "✓" : ""}</span>
+        </button>
+        <div className="agenda-task-main">
+          <div className="agenda-task-top">
+            <span className="agenda-time">{agendaTime(task.due_at)}</span>
+            <strong>{task.parent_task_id ? "↳ " : ""}{task.title}</strong>
+          </div>
+          {!compact && (
+            <div className="agenda-task-meta">
+              <span className={`agenda-priority is-${task.priority}`}>
+                <i aria-hidden="true" />
+                {PRIORITY_LABELS[task.priority] ?? task.priority}
+              </span>
+              <span>{TASK_STATUS_LABELS[task.status] ?? task.status}</span>
+              {meta.map((item, index) => <span key={`${item}-${index}`}>{item}</span>)}
+              {overdue && <span className="agenda-overdue-label">Atrasada</span>}
+            </div>
+          )}
+          {compact && meta.length > 0 && (
+            <small className="agenda-task-compact-meta">{meta[0]}</small>
+          )}
+          {!compact && expanded && (
+            <div className="agenda-task-details">
+              {task.description && <p>{task.description}</p>}
+              {task.due_at && (
+                <p className="note">
+                  Prazo: {dateBr(task.due_at)} às {agendaTime(task.due_at)}
+                </p>
+              )}
+              {comments.map((comment) => (
+                <p key={comment.id} className="agenda-comment">
+                  <small>{dateBr(comment.created_at)}</small> {comment.body}
+                </p>
+              ))}
+              {attachments.map((attachment) => (
+                <p key={attachment.id}>
+                  <a href={attachment.url} target="_blank" rel="noreferrer">
+                    {attachment.name}
+                  </a>
+                </p>
+              ))}
+              <div className="agenda-detail-actions">
+                <label className="field">Status
+                  <select aria-label={`Status de ${task.title}`}
+                    value={task.status} disabled={fb.busy}
+                    onChange={(e) => void setStatus(task, e.target.value)}>
+                    {TASK_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {TASK_STATUS_LABELS[status]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">Comentário
+                  <input aria-label={`Comentário em ${task.title}`}
+                    placeholder="Escreva um comentário"
+                    value={commentDraft[task.id] ?? ""}
+                    onChange={(e) => setCommentDraft({
+                      ...commentDraft, [task.id]: e.target.value,
+                    })} />
+                </label>
+                <button type="button" className="btn btn-ghost"
+                  disabled={fb.busy}
+                  onClick={async () => {
+                    const body = (commentDraft[task.id] ?? "").trim();
+                    if (!body) return;
+                    const result = await ops.addTaskComment(task.id, body);
+                    if (result.error) fb.setError(result.error);
+                    else {
+                      setCommentDraft({ ...commentDraft, [task.id]: "" });
+                      state.reload();
+                    }
+                  }}>
+                  Comentar
+                </button>
+                <label className="field">Anexo por link
+                  <input aria-label={`Anexo (link) em ${task.title}`}
+                    placeholder="https://…"
+                    value={attachmentDraft[task.id] ?? ""}
+                    onChange={(e) => setAttachmentDraft({
+                      ...attachmentDraft, [task.id]: e.target.value,
+                    })} />
+                </label>
+                <button type="button" className="btn btn-ghost"
+                  disabled={fb.busy}
+                  onClick={async () => {
+                    const url = (attachmentDraft[task.id] ?? "").trim();
+                    if (!url.startsWith("https://")) {
+                      fb.setError("Anexo precisa ser link https válido.");
+                      return;
+                    }
+                    const result = await ops.addTaskAttachment(
+                      task.id, "Anexo", url);
+                    if (result.error) fb.setError(result.error);
+                    else {
+                      setAttachmentDraft({ ...attachmentDraft, [task.id]: "" });
+                      state.reload();
+                    }
+                  }}>
+                  Anexar link
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        {!compact && (
+          <div className="agenda-task-actions">
+            {!done && !cancelled && (
+              <button type="button" className="btn btn-primary btn-sm"
+                disabled={fb.busy}
+                onClick={() => void setStatus(task, "concluida")}>
+                Concluir
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm"
+              aria-expanded={expanded}
+              onClick={() => setExpandedTaskId(expanded ? null : task.id)}>
+              {expanded ? "Fechar" : "Detalhes"}
             </button>
-            <input aria-label={`Anexo (link) em ${task.title}`}
-              placeholder="Link do anexo (https://…)"
-              value={attachmentDraft[task.id] ?? ""}
-              onChange={(e) => setAttachmentDraft({
-                ...attachmentDraft, [task.id]: e.target.value,
-              })} />
-            <button type="button" className="btn btn-ghost" disabled={fb.busy}
-              onClick={async () => {
-                const url = (attachmentDraft[task.id] ?? "").trim();
-                if (!url.startsWith("https://")) {
-                  fb.setError("Anexo precisa ser link https válido."); return;
-                }
-                const result = await ops.addTaskAttachment(
-                  task.id, "Anexo", url);
-                if (result.error) fb.setError(result.error);
-                else {
-                  setAttachmentDraft({ ...attachmentDraft, [task.id]: "" });
-                  state.reload();
-                }
-              }}>
-              Anexar link
-            </button>
-          </span>
-        </span>
-        <span className="actions">
-          {overdue && <span className="badge badge-danger">Atrasada</span>}
-          <select aria-label={`Status de ${task.title}`} value={task.status}
-            disabled={fb.busy}
-            onChange={(e) => void setStatus(task, e.target.value)}>
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {TASK_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </span>
+          </div>
+        )}
       </li>
     );
   };
 
+  const renderSection = (
+    title: string, tasks: TaskRow[], emptyText: string,
+    tone = "",
+  ) => (
+    <section className={`agenda-section${tone ? ` is-${tone}` : ""}`}
+      aria-label={title}>
+      <div className="agenda-section-head">
+        <h2>{title}</h2>
+        <span className="badge">{tasks.length}</span>
+      </div>
+      {tasks.length > 0
+        ? <ul className="agenda-task-list">{tasks.map((task) => renderTask(task))}</ul>
+        : <p className="agenda-empty">{emptyText}</p>}
+    </section>
+  );
+
+  const nextGroups = groupTasksByDay(
+    [...visibleAgenda.nextSevenDays, ...visibleAgenda.later]
+      .map((task) => ({ ...task, dueAt: task.due_at })));
+
+  const [monthYear, monthNumber] = todayKey.split("-").map(Number);
+  const firstMonthDay = `${todayKey.slice(0, 8)}01`;
+  const monthDays = new Date(Date.UTC(monthYear, monthNumber, 0)).getUTCDate();
+  const monthStartOffset =
+    (new Date(`${firstMonthDay}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const monthCells = [
+    ...Array.from({ length: monthStartOffset }, () => null),
+    ...Array.from({ length: monthDays }, (_, index) =>
+      addAgendaDays(firstMonthDay, index)),
+  ];
+  const monthLabel = new Intl.DateTimeFormat("pt-BR", {
+    month: "long", year: "numeric", timeZone: "UTC",
+  }).format(new Date(`${firstMonthDay}T12:00:00Z`));
+
+  const summary = [
+    {
+      label: "Vencidas", value: agenda.overdue.length,
+      hint: agenda.overdue.length ? "resolver primeiro" : "nada atrasado",
+      tone: "danger",
+      action: () => { setView("agenda"); setStatusFilter("abertas"); },
+    },
+    {
+      label: "Hoje", value: agenda.today.length,
+      hint: dayTotal
+        ? `${agenda.completedToday.length} de ${dayTotal} concluídas`
+        : "nenhuma tarefa para hoje",
+      tone: "today",
+      action: () => {
+        setView("agenda"); setStatusFilter("abertas"); setSelectedDay(todayKey);
+      },
+    },
+    {
+      label: "Próximos 7 dias", value: agenda.nextSevenDays.length,
+      hint: "de amanhã em diante", tone: "next",
+      action: () => { setView("semana"); setStatusFilter("abertas"); },
+    },
+    {
+      label: "Sem prazo", value: agenda.noDue.length,
+      hint: agenda.noDue.length ? "definir uma data" : "tudo com prazo",
+      tone: "neutral",
+      action: () => { setView("agenda"); setStatusFilter("abertas"); },
+    },
+  ];
+
   return (
-    <div className="page">
-      <header className="page-head">
-        <p className="eyebrow">Agenda sem duplicar tarefa e compromisso</p>
-        <h1>Agenda e Tarefas</h1>
-        <p className="lead">
-          {overdueCount > 0
-            ? `${overdueCount} tarefa(s) atrasada(s).`
-            : "Prazos, responsáveis e prioridades."}
-        </p>
+    <div className="page agenda-page">
+      <header className="page-head agenda-head">
+        <div>
+          <p className="eyebrow">Operação · {todayLabel}</p>
+          <h1>Agenda e Tarefas</h1>
+          <p className="lead">
+            {agenda.overdue.length > 0
+              ? `${agenda.overdue.length} vencida(s) pedem atenção. `
+              : "Nada vencido. "}
+            {agenda.today.length > 0
+              ? `${agenda.today.length} tarefa(s) para hoje.`
+              : "O dia está livre por enquanto."}
+          </p>
+        </div>
+        <div className="agenda-day-progress" aria-label="Progresso de hoje">
+          <strong>{dayProgress}%</strong>
+          <span>do dia concluído</span>
+          <div className="agenda-progress-bar" role="progressbar"
+            aria-valuenow={dayProgress} aria-valuemin={0} aria-valuemax={100}>
+            <span style={{ width: `${dayProgress}%` }} />
+          </div>
+        </div>
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
       {!state.loading && state.configured && !state.error && (
         <>
-          <section className="card">
-            <div className="form-grid">
-              <label className="field">Visão
-                <select value={view}
-                  onChange={(e) => setView(e.target.value as typeof view)}>
-                  <option value="lista">Lista</option>
-                  <option value="dia">Hoje</option>
-                  <option value="semana">Semana</option>
-                  <option value="mes">Mês</option>
-                </select></label>
+          <section className="agenda-summary" aria-label="Resumo da agenda">
+            {summary.map((item) => (
+              <button key={item.label} type="button"
+                className={`agenda-summary-card is-${item.tone}`}
+                onClick={item.action}>
+                <span>{item.label}</span>
+                <strong>{item.value}</strong>
+                <small>{item.hint}</small>
+              </button>
+            ))}
+          </section>
+
+          <section className="card agenda-toolbar" aria-label="Filtros da agenda">
+            <div className="tabs agenda-view-tabs" role="tablist"
+              aria-label="Visão da agenda">
+              {([
+                ["agenda", "Agenda"], ["semana", "Semana"],
+                ["mes", "Mês"], ["todas", "Todas"],
+              ] as [AgendaView, string][]).map(([value, label]) => (
+                <button key={value} type="button" role="tab"
+                  aria-selected={view === value}
+                  className={`tab${view === value ? " active" : ""}`}
+                  onClick={() => setView(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="agenda-filters">
+              <label className="field">Buscar
+                <input value={query} placeholder="Tarefa, cliente ou projeto"
+                  onChange={(e) => setQuery(e.target.value)} />
+              </label>
               <label className="field">Status
                 <select value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}>
@@ -493,28 +704,208 @@ export function TasksModule() {
                   ))}
                 </select></label>
             </div>
-            <p className="note">
-              Google Calendar: pendente de configuração (OAuth não
-              conectado). Nada é sincronizado ainda.
+            <p className="note agenda-calendar-note">
+              Google Calendar ainda não está conectado; esta agenda usa
+              somente as tarefas reais do sistema.
             </p>
-            {visible.length === 0 ? (
-              <p className="note">Nenhuma tarefa neste recorte.</p>
-            ) : view === "lista" ? (
-              <ul className="rows">{visible.map(renderTask)}</ul>
-            ) : (
-              groupTasksByDay(visible.map((t) => ({ ...t, dueAt: t.due_at })))
-                .map((group) => (
-                  <div key={group.day}>
-                    <h3>{group.day === "sem-prazo" ? "Sem prazo" : dateBr(group.day)}</h3>
-                    <ul className="rows">
-                      {group.tasks.map((t) => renderTask(t as TaskRow))}
-                    </ul>
-                  </div>
-                ))
-            )}
           </section>
 
-          <Accordion title="Nova tarefa" defaultOpen>
+          {view === "agenda" && (
+            <div className="agenda-layout">
+              <div className="agenda-main">
+                {visibleAgenda.overdue.length > 0 && renderSection(
+                  "Vencidas", visibleAgenda.overdue,
+                  "Nenhuma tarefa vencida.", "danger")}
+                {renderSection(
+                  "Hoje", visibleAgenda.today,
+                  "Nenhuma tarefa aberta para hoje.", "today")}
+                <section className="agenda-section" aria-label="Próximos dias">
+                  <div className="agenda-section-head">
+                    <h2>Próximos dias</h2>
+                    <span className="badge">
+                      {visibleAgenda.nextSevenDays.length
+                        + visibleAgenda.later.length}
+                    </span>
+                  </div>
+                  {nextGroups.length === 0
+                    ? <p className="agenda-empty">Nada agendado depois de hoje.</p>
+                    : nextGroups.map((group) => (
+                      <div key={group.day} className="agenda-day-group">
+                        <h3>
+                          {agendaDayLabel(group.day, todayKey)}
+                          <small>{dateBr(group.day)}</small>
+                        </h3>
+                        <ul className="agenda-task-list">
+                          {group.tasks.map((task) => renderTask(task))}
+                        </ul>
+                      </div>
+                    ))}
+                </section>
+                {visibleAgenda.noDue.length > 0 && renderSection(
+                  "Sem prazo", visibleAgenda.noDue,
+                  "Toda tarefa aberta tem prazo.", "neutral")}
+                {(statusFilter === "todas" || statusFilter === "concluida"
+                  || statusFilter === "cancelada")
+                  && visibleAgenda.closed.length > 0 && renderSection(
+                    "Concluídas e canceladas", visibleAgenda.closed,
+                    "Nenhuma tarefa encerrada.", "closed")}
+              </div>
+
+              <aside className="card agenda-week-card"
+                aria-label="Calendário dos próximos sete dias">
+                <div className="card-head">
+                  <div>
+                    <h2>Próximos 7 dias</h2>
+                    <p className="card-sub">Toque em um dia para ver a lista.</p>
+                  </div>
+                </div>
+                <div className="agenda-mini-days">
+                  {agenda.days.map((day) => (
+                    <button key={day.day} type="button"
+                      className={`agenda-mini-day${day.day === activeDay ? " is-selected" : ""}`
+                        + `${day.day === todayKey ? " is-today" : ""}`}
+                      aria-pressed={day.day === activeDay}
+                      onClick={() => setSelectedDay(day.day)}>
+                      <small>{agendaWeekdayShort(day.day)}</small>
+                      <strong>{Number(day.day.slice(8, 10))}</strong>
+                      <span>{day.tasks.length || "—"}</span>
+                    </button>
+                  ))}
+                </div>
+                <h3 className="agenda-selected-title">
+                  {agendaDayLabel(activeDay, todayKey)}
+                  <small>{dateBr(activeDay)}</small>
+                </h3>
+                {selectedDayTasks.length > 0
+                  ? (
+                    <ul className="agenda-task-list is-compact">
+                      {selectedDayTasks.map((task) => renderTask(task, true))}
+                    </ul>
+                  )
+                  : <p className="agenda-empty">Nenhuma tarefa neste dia.</p>}
+              </aside>
+            </div>
+          )}
+
+          {view === "semana" && (
+            <section className="card agenda-calendar-card"
+              aria-label="Agenda da semana">
+              <div className="card-head">
+                <div>
+                  <h2>Semana</h2>
+                  <p className="card-sub">Hoje e os próximos seis dias.</p>
+                </div>
+                {agenda.overdue.length > 0 && (
+                  <span className="badge badge-danger">
+                    {agenda.overdue.length} vencida(s)
+                  </span>
+                )}
+              </div>
+              <div className="agenda-week-grid">
+                {agenda.days.map((day) => {
+                  const dayTasks = visibleTasks.filter((task) => task.due_at
+                    && saoPauloDayKey(task.due_at) === day.day);
+                  return (
+                    <article key={day.day}
+                      className={`agenda-week-day${day.day === todayKey ? " is-today" : ""}`}>
+                      <header>
+                        <small>{agendaWeekdayShort(day.day)}</small>
+                        <strong>{Number(day.day.slice(8, 10))}</strong>
+                        <span>{dayTasks.length} tarefa(s)</span>
+                      </header>
+                      {dayTasks.length > 0
+                        ? (
+                          <ul className="agenda-task-list is-compact">
+                            {dayTasks.map((task) => renderTask(task, true))}
+                          </ul>
+                        )
+                        : <p className="agenda-empty">Livre</p>}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {view === "mes" && (
+            <div className="agenda-layout">
+              <section className="card agenda-calendar-card"
+                aria-label={`Calendário de ${monthLabel}`}>
+                <div className="card-head">
+                  <div>
+                    <h2>{monthLabel}</h2>
+                    <p className="card-sub">Toque em um dia para abrir a lista.</p>
+                  </div>
+                </div>
+                <div className="agenda-month-weekdays" aria-hidden="true">
+                  {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+                    .map((day) => <span key={day}>{day}</span>)}
+                </div>
+                <div className="agenda-month-grid">
+                  {monthCells.map((day, index) => {
+                    if (!day) {
+                      return <span key={`blank-${index}`}
+                        className="agenda-month-blank" aria-hidden="true" />;
+                    }
+                    const dayTasks = visibleTasks.filter((task) => task.due_at
+                      && saoPauloDayKey(task.due_at) === day);
+                    return (
+                      <button key={day} type="button"
+                        className={`agenda-month-day${day === todayKey ? " is-today" : ""}`
+                          + `${day === activeDay ? " is-selected" : ""}`}
+                        aria-pressed={day === activeDay}
+                        aria-label={`${dateBr(day)}: ${dayTasks.length} tarefa(s)`}
+                        onClick={() => setSelectedDay(day)}>
+                        <strong>{Number(day.slice(8, 10))}</strong>
+                        {dayTasks.length > 0 && (
+                          <>
+                            <span className="agenda-month-count">
+                              {dayTasks.length}
+                            </span>
+                            <small>{dayTasks[0].title}</small>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              <aside className="card agenda-week-card"
+                aria-label="Tarefas do dia selecionado">
+                <h2>{agendaDayLabel(activeDay, todayKey)}</h2>
+                <p className="card-sub">{dateBr(activeDay)}</p>
+                {selectedDayTasks.length > 0
+                  ? (
+                    <ul className="agenda-task-list">
+                      {selectedDayTasks.map((task) => renderTask(task))}
+                    </ul>
+                  )
+                  : <p className="agenda-empty">Nenhuma tarefa neste dia.</p>}
+              </aside>
+            </div>
+          )}
+
+          {view === "todas" && (
+            <section className="agenda-section" aria-label="Todas as tarefas">
+              <div className="agenda-section-head">
+                <h2>Todas as tarefas</h2>
+                <span className="badge">{visibleTasks.length}</span>
+              </div>
+              {visibleTasks.length > 0
+                ? (
+                  <ul className="agenda-task-list">
+                    {[...visibleTasks]
+                      .sort((a, b) => Date.parse(a.due_at ?? "9999-12-31")
+                        - Date.parse(b.due_at ?? "9999-12-31"))
+                      .map((task) => renderTask(task))}
+                  </ul>
+                )
+                : <p className="agenda-empty">Nenhuma tarefa neste recorte.</p>}
+            </section>
+          )}
+
+          <Accordion title="Nova tarefa"
+            hint="Título, responsável, cliente, projeto e prazo">
             <div className="form-grid">
               <label className="field">Título
                 <input value={form.title}
@@ -937,7 +1328,7 @@ export function SupportModule() {
       <Feedback fb={fb} />
       {!state.loading && state.configured && !state.error && (
         <>
-          <div className="tabs" role="tablist" aria-label="Atendimento">
+          <ScrollableTabRow label="Atendimento" activeKey={tab}>
             <button type="button" role="tab" aria-selected={tab === "chamados"}
               className={tab === "chamados" ? "tab active" : "tab"}
               onClick={() => setTab("chamados")}>
@@ -950,7 +1341,7 @@ export function SupportModule() {
               Renovações e oportunidades
               <span className="tab-count">{data.opportunities.length}</span>
             </button>
-          </div>
+          </ScrollableTabRow>
 
           {tab === "chamados" && (
             <>

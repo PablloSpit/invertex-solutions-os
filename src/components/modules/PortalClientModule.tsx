@@ -148,6 +148,9 @@ export function PortalClientModule() {
   const router = useRouter();
   const fb = useFeedback();
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<
@@ -169,11 +172,16 @@ export function PortalClientModule() {
     try {
       const response = await fetch("/api/portal/dashboard");
       const payload = await response.json().catch(() => ({})) as {
-        ok?: boolean; error?: string; dashboard?: Dashboard;
+        ok?: boolean; error?: string; code?: string; dashboard?: Dashboard;
       };
+      if (payload.code === "must_change_password") {
+        setMustChangePassword(true);
+        return;
+      }
       if (!response.ok || !payload.dashboard) {
         throw new Error(payload.error ?? "Acesso ao portal não autorizado.");
       }
+      setMustChangePassword(false);
       setDashboard(payload.dashboard);
       const client = payload.dashboard.client ?? {};
       setProfile({
@@ -232,7 +240,43 @@ export function PortalClientModule() {
       <LoadState loading={loading} error={error} reload={load}
         text="Carregando seu portal…" />
       <Feedback fb={fb} />
-      {!loading && !error && dashboard && (
+      {!loading && !error && mustChangePassword && (
+        <section className="card">
+          <p className="eyebrow">Primeiro acesso</p>
+          <h1>Crie sua senha definitiva</h1>
+          <p className="lead">
+            Você entrou com a senha provisória. Para abrir o portal, crie
+            agora a sua senha (pelo menos 8 caracteres, com letras e
+            números). Ela fica salva na sua conta e a provisória deixa
+            de valer.
+          </p>
+          <Field label="Nova senha" hint="Não use a senha provisória">
+            <TextInput type="password" autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)} />
+          </Field>
+          <Field label="Confirmar nova senha" hint="Repita a senha">
+            <TextInput type="password" autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)} />
+          </Field>
+          <div className="actions">
+            <Button loading={fb.busy}
+              disabled={newPassword.length < 8 || !confirmPassword}
+              onClick={() => void fb.run(async () => {
+                await apiPost("/api/portal/password", {
+                  password: newPassword, confirmation: confirmPassword,
+                });
+                setNewPassword(""); setConfirmPassword("");
+                await load();
+                return "Senha criada. Bem-vindo ao seu portal.";
+              })}>
+              Criar senha e entrar
+            </Button>
+          </div>
+        </section>
+      )}
+      {!loading && !error && !mustChangePassword && dashboard && (
         <>
           <header className="page-head">
             <p className="eyebrow">Portal do Cliente</p>

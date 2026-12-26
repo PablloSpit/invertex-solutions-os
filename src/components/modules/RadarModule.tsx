@@ -8,6 +8,7 @@ import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatusBadge, TextInput,
 } from "@/components/ui";
+import { Accordion } from "./shared";
 
 interface ClassifiedLead {
   lead: RadarLeadInput;
@@ -136,42 +137,6 @@ export function RadarModule() {
       {saved && <p className="alert alert-ok" role="status">Regras salvas e classificação recalculada.</p>}
 
       <section className="card">
-        <h2 className="section-title">Regras de pontuação</h2>
-        {loading && rules.length === 0
-          ? <LoadingState text="Carregando regras do Radar…" />
-          : (
-            <>
-              <DataTable caption="Regras do Radar"
-                columns={["Regra", "Descrição", "Pontos", "Ativa"]}>
-                {rules.map((rule, index) => (
-                  <tr key={rule.key}>
-                    <td>{rule.label}</td>
-                    <td>{rule.description}</td>
-                    <td>
-                      <TextInput type="number" min={-100} max={100} step={1}
-                        aria-label={`Pontos de ${rule.label}`} value={rule.points}
-                        onChange={(e) => setRules((current) => current.map(
-                          (item, i) => i === index
-                            ? { ...item, points: Number(e.target.value) } : item))} />
-                    </td>
-                    <td>
-                      <input type="checkbox" checked={rule.enabled}
-                        aria-label={`Ativar ${rule.label}`}
-                        onChange={(e) => setRules((current) => current.map(
-                          (item, i) => i === index
-                            ? { ...item, enabled: e.target.checked } : item))} />
-                    </td>
-                  </tr>
-                ))}
-              </DataTable>
-              <div className="actions">
-                <Button onClick={saveRules} loading={saving}>Salvar regras</Button>
-              </div>
-            </>
-          )}
-      </section>
-
-      <section className="card">
         <h2 className="section-title">Filtros</h2>
         <div className="form-grid">
           <Field label="Status">
@@ -248,6 +213,42 @@ export function RadarModule() {
               </DataTable>
             )}
       </section>
+
+      <Accordion title="Regras de pontuação"
+        hint="Pontos de cada sinal; abra só para ajustar">
+        {loading && rules.length === 0
+          ? <LoadingState text="Carregando regras do Radar…" />
+          : (
+            <>
+              <DataTable caption="Regras do Radar"
+                columns={["Regra", "Descrição", "Pontos", "Ativa"]}>
+                {rules.map((rule, index) => (
+                  <tr key={rule.key}>
+                    <td>{rule.label}</td>
+                    <td>{rule.description}</td>
+                    <td>
+                      <TextInput type="number" min={-100} max={100} step={1}
+                        aria-label={`Pontos de ${rule.label}`} value={rule.points}
+                        onChange={(e) => setRules((current) => current.map(
+                          (item, i) => i === index
+                            ? { ...item, points: Number(e.target.value) } : item))} />
+                    </td>
+                    <td>
+                      <input type="checkbox" checked={rule.enabled}
+                        aria-label={`Ativar ${rule.label}`}
+                        onChange={(e) => setRules((current) => current.map(
+                          (item, i) => i === index
+                            ? { ...item, enabled: e.target.checked } : item))} />
+                    </td>
+                  </tr>
+                ))}
+              </DataTable>
+              <div className="actions">
+                <Button onClick={saveRules} loading={saving}>Salvar regras</Button>
+              </div>
+            </>
+          )}
+      </Accordion>
 
       <div className="grid">
         <section className="card">

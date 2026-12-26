@@ -8,7 +8,7 @@ import {
   Button, ConfirmDialog, EmptyState, Field, PageHeader, SearchInput,
   Select, StatusBadge, TextInput, Textarea, Toast, useToast,
 } from "@/components/ui";
-import { ModuleState, brl, useModuleLoad } from "./shared";
+import { Accordion, ModuleState, brl, useModuleLoad } from "./shared";
 
 /**
  * Tela /marketing (mínimo honesto da Fase 3): campanhas manuais e
@@ -271,30 +271,25 @@ export function MarketingModule() {
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
       <ModuleState {...state} />
 
-      <div className="grid">
-        {[
-          {
-            title: "Google Ads",
-            text: "Pendente de configuração: conectar a conta via OAuth para importar campanhas e métricas reais.",
-          },
-          {
-            title: "Meta Ads",
-            text: "Pendente de configuração: conectar a conta via OAuth para importar campanhas e métricas reais.",
-          },
-          {
-            title: "Creative AI (generativa)",
-            text: "Pendente de configuração: nenhum provedor conectado. Nada é gerado nem publicado por aqui.",
-          },
-        ].map((card) => (
-          <section className="card" key={card.title}>
-            <div className="card-head">
-              <h3>{card.title}</h3>
-              <StatusBadge tone="warn">Pendente de configuração</StatusBadge>
-            </div>
-            <p className="note">{card.text} Sem métrica simulada.</p>
-          </section>
-        ))}
-      </div>
+      <section className="card compact-card">
+        <h2>Ads e Creative AI: pendente de configuração</h2>
+        <ul className="rows compact-rows">
+          {[
+            ["Google Ads", "Falta conectar a conta via OAuth para importar campanhas e métricas reais."],
+            ["Meta Ads", "Falta conectar a conta via OAuth para importar campanhas e métricas reais."],
+            ["Creative AI (generativa)", "Falta conectar um provedor. Nada é gerado nem publicado por aqui."],
+          ].map(([title, text]) => (
+            <li className="row" key={title}>
+              <span><strong>{title}</strong><small>{text} Sem métrica simulada.</small></span>
+              <StatusBadge tone="warn">Pendente</StatusBadge>
+            </li>
+          ))}
+        </ul>
+        <p className="note">
+          Enquanto isso, campanha manual e biblioteca de criativos abaixo
+          funcionam com métrica manual rotulada.
+        </p>
+      </section>
 
       <div className="filter-bar" role="search">
         <SearchInput label="Buscar campanha ou criativo" placeholder="Buscar…"
@@ -308,10 +303,10 @@ export function MarketingModule() {
         </Select>
       </div>
 
-      <h2 className="section-title">
-        {editingCampaign ? "Editar campanha manual" : "Nova campanha manual"}
-      </h2>
-      <section className="card">
+      <Accordion key={editingCampaign ?? "nova-campanha"}
+        title={editingCampaign ? "Editar campanha manual" : "Nova campanha manual"}
+        hint="Registro manual, métrica rotulada"
+        defaultOpen={Boolean(editingCampaign)}>
         <div className="form-grid">
           <Field label="Nome">
             <TextInput value={campaignForm.name}
@@ -381,7 +376,7 @@ export function MarketingModule() {
             </Button>
           )}
         </div>
-      </section>
+      </Accordion>
 
       <h2 className="section-title">Campanhas</h2>
       {campaigns.length === 0 && !state.loading ? (
@@ -434,10 +429,11 @@ export function MarketingModule() {
         </section>
       )}
 
-      <h2 className="section-title">
-        {editingCreative ? "Editar criativo" : "Biblioteca de criativos"}
-      </h2>
-      <section className="card">
+      <h2 className="section-title">Biblioteca de criativos</h2>
+      <Accordion key={editingCreative ?? "novo-criativo"}
+        title={editingCreative ? "Editar criativo" : "Adicionar criativo"}
+        hint="Arte, vídeo ou texto com URL, tags e direitos de uso"
+        defaultOpen={Boolean(editingCreative)}>
         <div className="form-grid">
           <Field label="Título">
             <TextInput value={creativeForm.title}
@@ -499,7 +495,7 @@ export function MarketingModule() {
             </Button>
           )}
         </div>
-      </section>
+      </Accordion>
 
       {creatives.length === 0 && !state.loading ? (
         <EmptyState title="Nenhum criativo na biblioteca"

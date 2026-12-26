@@ -17,6 +17,7 @@ import {
   createFidelizaData, type FidelizaData, type MemberRow,
 } from "@/lib/data/comercioFideliza";
 import { Accordion, ModuleState, useModuleLoad } from "./shared";
+import { ScrollableTabRow } from "@/components/ui";
 
 const EMPTY: FidelizaData = {
   merchants: [], locations: [], programs: [], members: [], transactions: [],
@@ -28,6 +29,19 @@ const TABS = [
   "Visão geral", "Programa", "Cartão", "Clientes", "Operações",
   "Equipe", "Página pública", "Carteiras", "Auditoria",
 ] as const;
+
+// Sem comércio cadastrado cada aba mostra seu estado vazio (não tela morta).
+const TAB_EMPTY_DESCRIPTIONS: Record<(typeof TABS)[number], string> = {
+  "Visão geral": "Aqui aparecem o programa, os membros e as unidades do comércio selecionado.",
+  "Programa": "Aqui você cria o programa de fidelidade: como o cliente ganha ponto e qual é a recompensa.",
+  "Cartão": "Aqui você personaliza o cartão da Carteira do Google: logo, cor e faixa.",
+  "Clientes": "Aqui aparecem os clientes inscritos no programa, com saldo de pontos de cada um.",
+  "Operações": "Aqui o caixa adiciona pontos e resgata recompensa lendo o QR do cliente.",
+  "Equipe": "Aqui você gerencia quem da equipe do comércio pode operar o caixa.",
+  "Página pública": "Aqui fica o link e o QR de inscrição que o cliente usa para entrar no programa.",
+  "Carteiras": "Aqui você acompanha a sincronização dos cartões com a Carteira do Google.",
+  "Auditoria": "Aqui fica o histórico de alterações e operações do comércio.",
+};
 
 const TX_LABELS: Record<string, string> = {
   earn: "Pontos adicionados", redeem: "Recompensa resgatada",
@@ -97,6 +111,16 @@ export function ComercioFidelizaModule() {
   }
 
   // --- novo comércio
+  const [showNewMerchant, setShowNewMerchant] = useState(false);
+  const newNameRef = useRef<HTMLInputElement>(null);
+  function openNewMerchant() {
+    setShowNewMerchant(true);
+    window.setTimeout(() => {
+      document.getElementById("fideliza-novo-comercio")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      newNameRef.current?.focus();
+    }, 60);
+  }
   const [newName, setNewName] = useState("");
   const [newLegal, setNewLegal] = useState("");
   const [newSlug, setNewSlug] = useState("");
@@ -113,7 +137,10 @@ export function ComercioFidelizaModule() {
       }),
       `Comércio ${newName.trim()} criado${newIsTest ? " (teste fictício)" : ""}.`,
     );
-    if (ok) { setNewName(""); setNewLegal(""); setNewSlug(""); }
+    if (ok) {
+      setNewName(""); setNewLegal(""); setNewSlug("");
+      setShowNewMerchant(false); setTab("Visão geral");
+    }
   }
 
   // --- unidade
@@ -436,10 +463,18 @@ export function ComercioFidelizaModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <p className="eyebrow">Fidelidade digital para comércios locais</p>
-        <h1>Comércio Fideliza <span className="badge badge-warn">Teste</span></h1>
-        <p className="lead">Cartões de fidelidade digitais para Google Wallet.</p>
+      <header className="page-head page-head-row">
+        <div>
+          <p className="eyebrow">Fidelidade digital para comércios locais</p>
+          <h1>Comércio Fideliza <span className="badge badge-warn">Teste</span></h1>
+          <p className="lead">Cartões de fidelidade digitais para Google Wallet.</p>
+        </div>
+        {isSuper && (
+          <button type="button" className="btn btn-secondary"
+            aria-expanded={showNewMerchant} onClick={openNewMerchant}>
+            Adicionar novo comércio
+          </button>
+        )}
       </header>
 
       <ModuleState {...state} />
@@ -450,7 +485,7 @@ export function ComercioFidelizaModule() {
         <>
 
           <div className="fid-tabs-top">
-            <div className="tabs" role="tablist" aria-label="Área do comércio">
+            <ScrollableTabRow label="Área do comércio" activeKey={tab}>
               {TABS.filter((t) => t !== "Auditoria" || canConfigure).map((t) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t}
                   className={tab === t ? "tab active" : "tab"}
@@ -458,7 +493,7 @@ export function ComercioFidelizaModule() {
                   {t}
                 </button>
               ))}
-            </div>
+            </ScrollableTabRow>
             <p className="fid-tabs-help">Escolha a área do comércio selecionado abaixo.</p>
           </div>
 
@@ -485,11 +520,15 @@ export function ComercioFidelizaModule() {
             </article>
           </section>
 
-          {isSuper && (
-            <Accordion title="Novo comércio" hint="Escolha Teste (fictício) ou Real (cliente).">
+          {isSuper && showNewMerchant && (
+            <section className="card" id="fideliza-novo-comercio"
+              aria-label="Adicionar novo comércio">
+              <h2>Adicionar novo comércio</h2>
+              <p className="note">Escolha Teste (fictício) ou Real (cliente).</p>
               <div className="form-grid">
                 <label className="field">Nome público
-                  <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                  <input ref={newNameRef} value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
                     placeholder="Ex.: Padaria Teste" /></label>
                 <label className="field">Razão social (opcional)
                   <input value={newLegal} onChange={(e) => setNewLegal(e.target.value)} /></label>
@@ -510,18 +549,36 @@ export function ComercioFidelizaModule() {
                   </label>
                 </fieldset>
               </div>
-              <button type="button" className="btn btn-secondary" disabled={busy}
-                onClick={() => void createMerchant()}>
-                Criar comércio
-              </button>
-            </Accordion>
+              <span className="actions">
+                <button type="button" className="btn btn-secondary" disabled={busy}
+                  onClick={() => void createMerchant()}>
+                  Criar comércio
+                </button>
+                <button type="button" className="btn btn-ghost" disabled={busy}
+                  onClick={() => setShowNewMerchant(false)}>
+                  Fechar
+                </button>
+              </span>
+            </section>
           )}
 
           {data.merchants.length === 0 ? (
-            <section className="empty-state">
+            <section className="empty-state" aria-live="polite">
               <div className="empty-line" aria-hidden="true" />
-              <h2>Nenhum comércio cadastrado ainda</h2>
-              <p>Cadastre o primeiro comércio de teste acima. Nenhum número é inventado.</p>
+              <h2>{tab}: nenhum comércio cadastrado ainda</h2>
+              <p>{TAB_EMPTY_DESCRIPTIONS[tab]}</p>
+              <p>
+                Esta área libera depois do primeiro cadastro. Escolha Teste
+                (fictício, só para testar) ou Real (cliente). Nenhum número é inventado.
+              </p>
+              {isSuper ? (
+                <button type="button" className="btn btn-secondary"
+                  onClick={openNewMerchant}>
+                  Adicionar novo comércio
+                </button>
+              ) : (
+                <p className="note">Só o ADM Master cadastra um novo comércio.</p>
+              )}
             </section>
           ) : merchant && (
             <>

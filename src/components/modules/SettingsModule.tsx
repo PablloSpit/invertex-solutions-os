@@ -277,13 +277,14 @@ export function SettingsModule() {
             <ul className="rows compact-rows">
               {OFFICIAL_PRODUCTS.map((product) => (
                 <li className="row" key={product.id}>
-                  <span>{product.name}
-                    <small> · {product.caktoName}</small>
-                  </span>
-                  <span className="badge">
-                    {product.kind === "assinatura"
-                      ? `${formatPriceCents(product.setupCents ?? 0)} + ${formatPriceCents(product.monthlyCents ?? 0)}/mês`
-                      : product.offersCents.map((c) => formatPriceCents(c, product.currency)).join(" · ")}
+                  <span>
+                    <strong>{product.name}</strong>
+                    <small>{product.caktoName}</small>
+                    <small>
+                      {product.kind === "assinatura"
+                        ? `${formatPriceCents(product.setupCents ?? 0)} de entrada + ${formatPriceCents(product.monthlyCents ?? 0)}/mês`
+                        : `Ofertas: ${product.offersCents.map((c) => formatPriceCents(c, product.currency)).join(" · ")}`}
+                    </small>
                   </span>
                 </li>
               ))}

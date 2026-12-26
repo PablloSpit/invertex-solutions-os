@@ -283,9 +283,12 @@ test("Dashboard e Financeiro: filtro de período, sem contagem de leads", () => 
       new URL("../src/lib/domain/sales-dashboard.ts", import.meta.url), "utf8");
   for (const source of [dashboard, finance]) {
     assert.match(source, /SalesPeriodFilter/);
-    assert.match(source, /SalesKpis/);
-    assert.match(source, /SalesRankings/);
   }
+  // Resumo (KPIs/rankings) só no Dashboard; Financeiro é a tela
+  // financeira completa, sem repetir o Dashboard (26/12/2026).
+  assert.match(dashboard, /SalesKpis/);
+  assert.match(dashboard, /SalesRankings/);
+  assert.doesNotMatch(finance, /SalesKpis|SalesRankings|SalesChartCard/);
   // Lead é do Leads/CRM: Dashboard não conta lead, funil nem origem.
   for (const forbidden of [
     "Leads no total", "Não chamados", "Origens dos leads", "Funil",

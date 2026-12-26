@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AI_PROVIDER_STATUS, INTELLIGENCE_QUESTIONS,
@@ -8,7 +9,7 @@ import {
   addDays, formatDateBR, formatDateTimeBR, saoPauloDay,
 } from "@/lib/domain/reports";
 import {
-  Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
+  Button, DataTable, DateInputBR, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatusBadge, TextInput,
 } from "@/components/ui";
 
@@ -110,22 +111,27 @@ export function IntelligenceModule() {
       <PageHeader eyebrow="Inteligência" title="InVertex Intelligence"
         help="Perguntas sobre dados reais, com fonte e limitações." />
 
-      <p className="alert alert-warn" role="status">
-        <strong>IA generativa: {AI_PROVIDER_STATUS}.</strong>
-        <span>
-          Sem provedor configurado pelos sócios, nenhuma resposta é gerada
-          por IA: o cálculo é estruturado, no servidor, sobre os registros.
-          Nenhuma ação externa é executada por esta tela.
-        </span>
-      </p>
+      <section className="card compact-card" aria-label="Configuração da IA">
+        <h2>IA generativa: {AI_PROVIDER_STATUS}</h2>
+        <p className="note">
+          O que funciona hoje: perguntas fechadas calculadas no servidor
+          sobre os registros reais, com fonte e limitações — sem IA.
+          O que falta para IA generativa: os sócios escolherem um provedor
+          e conectarem a credencial dele (chave nunca vai no chat nem no
+          código). Registro da conexão em{" "}
+          <Link href="/usuarios">Usuários · Conexões IA</Link>. Enquanto
+          isso, nenhuma resposta é simulada e nenhuma ação externa é
+          executada por esta tela.
+        </p>
+      </section>
 
       <section className="card" aria-label="Perguntas">
         <div className="card-head">
           <h2>Escolha a pergunta</h2>
         </div>
-        <div className="grid">
+        <div className="actions" role="group" aria-label="Perguntas disponíveis">
           {INTELLIGENCE_QUESTIONS.map((item) => (
-            <Button key={item.key}
+            <Button key={item.key} size="sm"
               variant={item.key === questionKey ? "primary" : "secondary"}
               aria-pressed={item.key === questionKey}
               onClick={() => selectQuestion(item.key)}>
@@ -146,13 +152,13 @@ export function IntelligenceModule() {
           )}
           {question.filters.includes("period") && (
             <>
-              <Field label="De">
-                <TextInput type="date" value={from} max={to}
-                  onChange={(event) => setFrom(event.target.value)} />
+              <Field label="De (dd/mm/aaaa)">
+                <DateInputBR aria-label="De (dd/mm/aaaa)" value={from}
+                  onValueChange={(iso) => { if (iso) setFrom(iso); }} />
               </Field>
-              <Field label="Até">
-                <TextInput type="date" value={to} min={from}
-                  onChange={(event) => setTo(event.target.value)} />
+              <Field label="Até (dd/mm/aaaa)">
+                <DateInputBR aria-label="Até (dd/mm/aaaa)" value={to}
+                  onValueChange={(iso) => { if (iso) setTo(iso); }} />
               </Field>
               <Field label="Atalho de período">
                 <Select aria-label="Atalho de período" defaultValue=""

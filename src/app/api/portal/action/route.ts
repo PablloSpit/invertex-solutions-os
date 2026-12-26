@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/server/accessGuard";
 import { DOCUMENT_BUCKET } from "@/lib/domain/products";
+import { portalMustChangePassword } from "@/lib/domain/portal-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,14 @@ export async function POST(request: Request) {
   if (!auth.user) {
     return NextResponse.json(
       { ok: false, error: "Sessão expirada." }, { status: 401 });
+  }
+  // Senha provisória ainda ativa: nenhuma ação antes de criar a
+  // senha definitiva em /api/portal/password.
+  if (portalMustChangePassword(auth.user.user_metadata)) {
+    return NextResponse.json({
+      ok: false, code: "must_change_password",
+      error: "Crie sua senha definitiva para usar o portal.",
+    }, { status: 403 });
   }
   const body = await request.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");

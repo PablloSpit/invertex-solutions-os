@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { portalMustChangePassword } from "@/lib/domain/portal-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,23 @@ export async function GET() {
   if (!auth.user) {
     return NextResponse.json(
       { ok: false, error: "Sessão expirada." }, { status: 401 });
+  }
+  // Primeiro acesso com senha provisória: portal só abre depois de
+  // criar a senha definitiva (flag no metadata e/ou coluna da 051).
+  let mustChange = portalMustChangePassword(auth.user.user_metadata);
+  if (!mustChange) {
+    const { data: portalUser } = await supabase
+      .from("client_portal_users")
+      .select("must_change_password")
+      .eq("auth_user_id", auth.user.id).maybeSingle();
+    mustChange = portalUser?.must_change_password === true;
+  }
+  if (mustChange) {
+    return NextResponse.json({
+      ok: false,
+      code: "must_change_password",
+      error: "Crie sua senha definitiva para abrir o portal.",
+    }, { status: 403 });
   }
   const { data, error } = await supabase.rpc("portal_dashboard");
   if (error) {

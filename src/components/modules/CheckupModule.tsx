@@ -8,6 +8,7 @@ import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatCard, StatusBadge, TextInput,
 } from "@/components/ui";
+import { Accordion } from "./shared";
 
 interface CheckupRun {
   id: string;
@@ -215,9 +216,12 @@ export function CheckupModule() {
                   <td>{item.earned}/{item.weight}</td>
                   <td>
                     {item.detail}
-                    <br /><small>Método: {item.method}</small>
-                    <br /><small>Fonte: {item.source} · {formatDate(item.checkedAt)}</small>
-                    <br /><small>Limitação: {item.limitation}</small>
+                    <details>
+                      <summary><small>Método, fonte e limites</small></summary>
+                      <small>Método: {item.method}</small>
+                      <br /><small>Fonte: {item.source} · {formatDate(item.checkedAt)}</small>
+                      <br /><small>Limitação: {item.limitation}</small>
+                    </details>
                   </td>
                 </tr>
               ))}
@@ -241,22 +245,6 @@ export function CheckupModule() {
           </div>
         </>
       )}
-
-      <section className="card">
-        <h2 className="section-title">Metodologia e pesos (método {CHECKUP_METHOD_VERSION})</h2>
-        <p className="note">
-          Score = pontos obtidos ÷ peso avaliado × 100. Item não avaliado sai do
-          denominador; peso avaliado abaixo de 50 gera &quot;dados insuficientes&quot;,
-          sem nota inventada.
-        </p>
-        <DataTable caption="Pesos do score" columns={["Verificação", "Peso", "Método"]}>
-          {CHECKUP_WEIGHTS.map((item) => (
-            <tr key={item.key}>
-              <td>{item.label}</td><td>{item.weight}</td><td>{item.method}</td>
-            </tr>
-          ))}
-        </DataTable>
-      </section>
 
       <section className="card">
         <h2 className="section-title">Histórico de snapshots</h2>
@@ -284,6 +272,21 @@ export function CheckupModule() {
           </DataTable>
         )}
       </section>
+      <Accordion title={`Metodologia e pesos (método ${CHECKUP_METHOD_VERSION})`}
+        hint="Como o score é calculado; abra só para conferir">
+        <p className="note">
+          Score = pontos obtidos ÷ peso avaliado × 100. Item não avaliado sai do
+          denominador; peso avaliado abaixo de 50 gera &quot;dados insuficientes&quot;,
+          sem nota inventada.
+        </p>
+        <DataTable caption="Pesos do score" columns={["Verificação", "Peso", "Método"]}>
+          {CHECKUP_WEIGHTS.map((item) => (
+            <tr key={item.key}>
+              <td>{item.label}</td><td>{item.weight}</td><td>{item.method}</td>
+            </tr>
+          ))}
+        </DataTable>
+      </Accordion>
     </div>
   );
 }

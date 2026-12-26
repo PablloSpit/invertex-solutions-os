@@ -526,6 +526,34 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         }
       }
 
+      // Portal do Cliente automático (26/12/2026): contrato gerado já
+      // cria o acesso com o e-mail do lead/cliente (link único + senha
+      // provisória + troca obrigatória). Idempotente no servidor e
+      // fail-soft: falha aqui não desfaz a venda, só vira aviso.
+      try {
+        const portalResponse = await fetch("/api/portal/provision", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            clientId, contractId: contract.id,
+            email: input.lead.email, displayName: input.lead.companyName,
+            origin: "contrato",
+          }),
+        });
+        const portalPayload = await portalResponse.json().catch(() => ({})) as {
+          status?: string; reason?: string; emailSent?: boolean;
+        };
+        if (portalPayload.status === "criado") {
+          warnings.push(portalPayload.emailSent
+            ? "Acesso ao Portal do Cliente gerado e e-mail com o link enviado ao cliente."
+            : "Acesso ao Portal do Cliente gerado; o e-mail não saiu agora — reenvie na aba Portal do Cliente > Enviar acesso.");
+        } else if (portalPayload.status === "recusado" && portalPayload.reason) {
+          warnings.push(`Portal do Cliente: ${portalPayload.reason}`);
+        }
+      } catch {
+        warnings.push("Contrato gravado, mas gerar o acesso ao Portal do Cliente falhou; envie manualmente na aba Portal do Cliente.");
+      }
+
       // Venda fechada: avisa celular/computador dizendo quem vendeu.
       // O servidor relê o contrato e deduplica; falha aqui não desfaz a venda.
       fireNotificationEvent({ type: "venda", contractId: contract.id });

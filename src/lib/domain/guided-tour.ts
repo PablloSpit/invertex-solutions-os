@@ -62,7 +62,7 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/comercio-fideliza":
     "Fidelidade digital do comércio: cartão na carteira do celular do cliente, pontos, resgate e inscrição por QR ou NFC.",
   "/portal-clientes":
-    "Acessos e liberações do Portal do Cliente: o que cada cliente pode ver e acompanhar.",
+    "Portal do Cliente: acesso automático na venda/contrato, aba Enviar acesso para enviar ou reenviar o link com senha provisória, e liberações do que cada cliente pode ver.",
   "/documentos":
     "Documentos e cofre: arquivos e acessos importantes guardados num lugar só.",
   "/nfc-qr":
@@ -70,7 +70,9 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/reviews":
     "Avaliações do Google dos clientes, só as autorizadas, para acompanhar e responder.",
   "/sites-dominios":
-    "Sites e domínios sob cuidado: monitoramento e aviso antes do vencimento.",
+    "Sites e domínios sob cuidado, com aviso antes do vencimento. Incidentes ficam no InVertex Monitor.",
+  "/pendencias":
+    "Pendências: só o que espera decisão, pagamento, conferência ou tratamento, num lugar só.",
   "/solicitacoes":
     "Pedidos e alterações que o cliente solicita depois da entrega, organizados por cliente.",
   "/escopo":
@@ -79,14 +81,16 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Aprovação formal por link, com evidência registrada de quem aprovou e quando.",
   "/orcamentos":
     "Calculadora de orçamentos com o catálogo e os preços oficiais, para montar o valor sem conta de cabeça.",
+  "/cakto-infinity":
+    "Cakto e Infinity: pagamentos da Cakto automáticos e Infinity Pay manual, separados e conciliados.",
   "/monitor":
     "InVertex Monitor: incidentes e certificado SSL dos sites monitorados, com alerta quando algo cai.",
   "/google-connect":
-    "Métricas do Google do cliente em modo somente leitura, quando a conta estiver conectada.",
+    "Google Connect: conexões Google somente leitura (Agenda, Analytics, Search Console, Ads e Perfil da Empresa).",
   "/regras-automacao":
     "Regras de automação: gatilho e ações que você configura e ativa. Nada roda sem você ligar.",
   "/financeiro":
-    "Caixa e metas, com as vendas da Cakto separadas por sócio e o total dos dois. É daqui que as planilhas são alimentadas.",
+    "Financeiro completo: recebido, a receber, parcelas, assinaturas, custos e divisão de lucro. O resumo de vendas fica no Dashboard.",
   "/estoque":
     "Estoque de placas NFC e produtos, com baixa automática quando a venda acontece.",
   "/radar":
@@ -96,7 +100,7 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/relatorios":
     "Relatórios dos dados do sistema, com exportação para conferir fora da tela.",
   "/automacoes":
-    "Automações do sistema e o histórico do que cada uma executou.",
+    "Regras fixas A–I do sistema, com simulação e histórico. Monitoramento fica no InVertex Monitor.",
   "/intelligence":
     "Intelligence: consulta aos dados do sistema e ao Diagnóstico Digital para decidir com número, não com achismo.",
   "/diagnosticos/novo":
