@@ -68,6 +68,8 @@ export function mapLeadRow(row: LeadRow): Lead {
       ? (row.source as SearchSource | "manual" | "planilha")
       : "planilha",
     city: row.city ?? undefined,
+    country: typeof row.other_links?.pais === "string" ? row.other_links.pais : undefined,
+    countryCode: typeof row.other_links?.pais_codigo === "string" ? row.other_links.pais_codigo : undefined,
     state: row.state ?? undefined,
     address: row.address ?? undefined,
     phone: row.phone ?? undefined,

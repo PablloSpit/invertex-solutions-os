@@ -11,6 +11,8 @@
  * bloquear, o preview é apagado (trigger na migration 041).
  */
 
+import { countryByCode, countryByName, LANGUAGE_NAMES, messageLanguageFor } from "./countries.ts";
+
 export const MAX_GENERATION_BATCH = 10;
 
 export type GenerationMode = "demonstrativo" | "final";
@@ -67,6 +69,8 @@ export interface GenerationCandidate {
   instagramUrl?: string | null;
   source?: string | null;
   refusalCount?: number | null;
+  country?: string | null;
+  countryCode?: string | null;
 }
 
 const DEMO_ALLOWED_STATUSES = [
@@ -151,7 +155,8 @@ export interface GenerationBrief {
   mode: GenerationMode;
   business: {
     name: string; niche: string | null; city: string | null;
-    state: string | null; phone: string | null; email: string | null;
+    state: string | null; country: string | null; language: string;
+    phone: string | null; email: string | null;
     instagramUrl: string | null; address?: string | null; pain?: string | null;
     notes?: string | null;
   };
@@ -172,6 +177,9 @@ export function buildGenerationBrief(input: {
   previousVersion?: number;
 }): GenerationBrief {
   const c = input.candidate;
+  const country = c.countryCode ? countryByCode(c.countryCode)
+    : countryByName(c.country) ?? countryByCode("BR");
+  const language = messageLanguageFor(country);
   return {
     mode: input.mode,
     business: {
@@ -179,6 +187,8 @@ export function buildGenerationBrief(input: {
       niche: c.niche?.trim() || null,
       city: c.city?.trim() || null,
       state: c.state?.trim() || null,
+      country: country.name,
+      language,
       phone: c.phone?.trim() || null,
       email: c.email?.trim() || null,
       instagramUrl: c.instagramUrl?.trim() || null,
@@ -195,7 +205,7 @@ export function buildGenerationBrief(input: {
       `Aplicar e conferir os 9 detalhes profissionais: ${SITE_NINE_DETAILS.join("; ")}.`,
       "Usar somente os dados reais deste briefing. Serviço, preço, avaliação, depoimento ou foto que não esteja aqui não existe: não inventar.",
       "Botão de WhatsApp somente se houver telefone real no briefing, com o número exato. Contato exibido é só o real.",
-      "Devolver um único HTML autocontido (CSS/JS embutidos, sem dependência externa obrigatória), responsivo mobile e desktop, em pt-BR.",
+      `Devolver um único HTML autocontido (CSS/JS embutidos, sem dependência externa obrigatória), responsivo mobile e desktop, no idioma do país do comércio (${LANGUAGE_NAMES[language] ?? language}, lang="${language}"), moeda ${country.currency} se houver preço real.`,
       "Antes de devolver, conferir: sem overflow, âncoras abaixo da navbar, foco visível, contraste, reduced-motion.",
     ],
     feedback: input.feedback?.trim() || null,
@@ -256,8 +266,28 @@ export function buildPreviewMessage(input: {
   mode: GenerationMode;
   previewUrl: string;
   senderName: string;
+  country?: string | null;
+  countryCode?: string | null;
 }): string {
   const sender = input.senderName.trim().split(/\s+/)[0] || "Pablo";
+  const country = input.countryCode ? countryByCode(input.countryCode)
+    : countryByName(input.country);
+  const lang = country ? messageLanguageFor(country) : "pt";
+  if (lang === "en") {
+    return input.mode === "final"
+      ? `Hi ${input.companyName}! Your website is ready: ${input.previewUrl}\n\nTake a look and tell me what you'd like adjusted.\n\n${sender}`
+      : `Hi ${input.companyName}! I noticed you don't have a website yet and built a preview of how yours could look: ${input.previewUrl}\n\nIt's just a demo, no commitment. If you like it, I can put it live with your domain. Want the details?\n\n${sender}`;
+  }
+  if (lang === "es") {
+    return input.mode === "final"
+      ? `¡Hola, ${input.companyName}! Su sitio web está listo: ${input.previewUrl}\n\nÉchenle un vistazo y díganme qué quieren ajustar.\n\n${sender}`
+      : `¡Hola, ${input.companyName}! Vi que todavía no tienen sitio web y preparé una vista previa de cómo quedaría el suyo: ${input.previewUrl}\n\nEs solo una demostración, sin compromiso. Si les gusta, lo dejo en línea con su dominio. ¿Quieren los detalles?\n\n${sender}`;
+  }
+  if (lang !== "pt") {
+    return input.mode === "final"
+      ? `Hi ${input.companyName}! Your website is ready: ${input.previewUrl}\n\n${sender}`
+      : `Hi ${input.companyName}! I built a preview of your future website: ${input.previewUrl}\n\nIt's just a demo, no commitment. Want the details?\n\n${sender}`;
+  }
   const city = input.city?.trim() ? ` aqui em ${input.city.trim()}` : "";
   if (input.mode === "final") {
     return `Olá, ${input.companyName}! O site de vocês ficou pronto: ${input.previewUrl}\n\n`

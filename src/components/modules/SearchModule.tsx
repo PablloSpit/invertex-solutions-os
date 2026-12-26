@@ -39,6 +39,7 @@ import {
 } from "@/lib/domain/lead-list";
 import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import { CreateLeadList } from "./CreateLeadList";
+import { COUNTRIES, countryByCode, countryByName, internationalFilters, regionsFor } from "@/lib/domain/countries";
 import { Accordion, SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
@@ -138,9 +139,11 @@ export function SearchModule() {
     setBusy(`create-${source}`);
     setError(null);
     setMessage(null);
+    const country = countryByName(form.country) ?? countryByCode("BR");
     const result = await createSearch(client, {
       sources: [{ source, quantity: form.quantity }],
-      niche: form.niche, country: form.country, state: form.state, city: form.city,
+      niche: form.niche, country: country.name, state: form.state, city: form.city,
+      extraFilters: internationalFilters(country, form.state),
     });
     setBusy(null);
     if (result.error) { setError(result.error); return; }
@@ -161,8 +164,9 @@ export function SearchModule() {
       sources: input.sources.map((source) => ({
         source, quantity: input.quantityPerSource,
       })),
-      niche: input.niche, country: "Brasil",
-      state: input.state, city: input.city,
+      niche: input.niche, country: countryByCode(input.countryCode).name,
+      state: input.countryCode && input.countryCode !== "BR" ? (input.region ?? "") : input.state,
+      city: input.city,
       extraFilters: buildLeadListFilters(input),
     });
     setBusy(null);
@@ -358,14 +362,21 @@ export function SearchModule() {
         <input value={values.niche} onChange={(e) => patch({ niche: e.target.value })} placeholder="Ex.: barbearia" />
       </label>
       <label className="field">País
-        <input value={values.country} onChange={(e) => patch({ country: e.target.value })} placeholder="Ex.: Brasil" />
+        <select value={countryByName(values.country)?.code ?? "BR"}
+          onChange={(e) => patch({ country: countryByCode(e.target.value).name, state: "" })}>
+          {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+        </select>
       </label>
-      <label className="field">Estado (UF)
+      <label className="field">Estado/região
         <input
-          value={values.state} onChange={(e) => patch({ state: e.target.value.toUpperCase() })}
-          placeholder="Ex.: SP" list={`${idPrefix}-ufs`} maxLength={2}
+          value={values.state} onChange={(e) => patch({ state: e.target.value })}
+          placeholder="Ex.: SP, Texas, Andaluzia" list={`${idPrefix}-ufs`}
         />
-        <datalist id={`${idPrefix}-ufs`}>{UFS.map((uf) => <option key={uf} value={uf} />)}</datalist>
+        <datalist id={`${idPrefix}-ufs`}>
+          {(regionsFor(countryByName(values.country) ?? countryByCode("BR")).length
+            ? regionsFor(countryByName(values.country) ?? countryByCode("BR")) : UFS)
+            .map((uf) => <option key={uf} value={uf} />)}
+        </datalist>
       </label>
       <label className="field">Cidade
         <input value={values.city} onChange={(e) => patch({ city: e.target.value })} placeholder="Ex.: São José dos Campos" />

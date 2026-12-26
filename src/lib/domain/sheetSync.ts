@@ -33,6 +33,9 @@ export interface SheetLeadState {
   decisionMakerName?: string | null;
   decisionMakerRole?: string | null;
   listName?: string | null;
+  country?: string | null;
+  language?: string | null;
+  currency?: string | null;
 }
 
 /** Aba de destino por status; null = não entra na CRM (aguardando aprovação). */
@@ -152,14 +155,17 @@ const HEADER_ALIASES: Record<string, string[]> = {
   decisionMakerName: ["decisor", "nome do decisor"],
   decisionMakerRole: ["cargo do decisor", "cargo"],
   listName: ["lista", "nome da lista"],
+  country: ["pais", "country"],
+  language: ["idioma", "lingua", "language"],
+  currency: ["moeda", "currency"],
 };
 
 /** Colunas novas garantidas no fim do cabeçalho, sem apagar/sobrescrever. */
-export const CRM_EXTRA_HEADERS = ["Nota", "Decisor", "Cargo do decisor", "Lista"] as const;
+export const CRM_EXTRA_HEADERS = ["Nota", "Decisor", "Cargo do decisor", "Lista", "País", "Idioma", "Moeda"] as const;
 
 export function missingExtraHeaders(headers: string[]): string[] {
   const columns = resolveColumns(headers);
-  const fields = ["score", "decisionMakerName", "decisionMakerRole", "listName"];
+  const fields = ["score", "decisionMakerName", "decisionMakerRole", "listName", "country", "language", "currency"];
   return CRM_EXTRA_HEADERS.filter((_, i) => columns[fields[i]] === undefined);
 }
 
@@ -261,6 +267,9 @@ export function buildCellUpdates(state: SheetLeadState, headers: string[]): Cell
   if (state.decisionMakerName) values.decisionMakerName = state.decisionMakerName;
   if (state.decisionMakerRole) values.decisionMakerRole = state.decisionMakerRole;
   if (state.listName) values.listName = state.listName;
+  if (state.country) values.country = state.country;
+  if (state.language) values.language = state.language;
+  if (state.currency) values.currency = state.currency;
   if (state.calledByName) values.calledByName = state.calledByName;
   if (state.prospectedByName) values.prospectedByName = state.prospectedByName;
   if (["respondeu", "interessado", "em_negociacao", "fechado"].includes(state.status)) {
@@ -305,6 +314,9 @@ export function buildNewRow(state: SheetLeadState, headers: string[]): string[] 
     decisionMakerName: state.decisionMakerName ?? "",
     decisionMakerRole: state.decisionMakerRole ?? "",
     listName: state.listName ?? "",
+    country: state.country ?? "Brasil",
+    language: state.language ?? "pt",
+    currency: state.currency ?? "BRL",
   };
   for (const [field, value] of Object.entries(values)) {
     const column = columns[field];

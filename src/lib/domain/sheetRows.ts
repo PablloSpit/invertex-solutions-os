@@ -126,7 +126,7 @@ export const CONTRACTS_SHEET_HEADERS = [
   "Produtos adicionais", "Valor total", "Valor cobrado", "Taxa operadora",
   "Forma de pagamento", "Gateway", "Link de pagamento", "Parcelas",
   "Domínio (anos)", "Domínio (valor)", "Domínio adicional cliente",
-  "Vencimento", "Prazo de entrega", "Status", "Quem vendeu",
+  "Vencimento", "Prazo de entrega", "Status", "Quem vendeu", "País", "Idioma", "Moeda",
 ];
 
 export interface ContractSheetState {

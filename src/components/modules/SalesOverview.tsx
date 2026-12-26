@@ -1,12 +1,70 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   SALES_PERIODS, availableSalesMonths, monthLabel, resolveSalesPeriod,
   summarizeSales, type SaleContractLike, type SaleCostLike, type SalePaymentLike,
   type SalesDayBucket, type SalesPeriodKey, type SalesRankingEntry, type SalesSummary,
 } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
-import { brl } from "./shared";
+import {
+  DISPLAY_CURRENCIES, currencyByCode, formatMoney, rateLabel,
+} from "@/lib/domain/currency";
+
+const CURRENCY_KEY = "invertex-moeda-exibicao";
+interface CurrencyState { code: string; rates: Record<string, number> }
+function loadCurrency(): CurrencyState {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(CURRENCY_KEY) ?? "null");
+    if (raw && typeof raw.code === "string") return { code: raw.code, rates: raw.rates ?? {} };
+  } catch { /* aparelho sem storage */ }
+  return { code: "BRL", rates: {} };
+}
+/** Moeda de exibição compartilhada Dashboard/Financeiro (taxa registrada). */
+export function useDisplayCurrency() {
+  const [state, setState] = useState<CurrencyState>(
+    () => (typeof window === "undefined" ? { code: "BRL", rates: {} } : loadCurrency()));
+  useEffect(() => {
+    const onChange = () => setState(loadCurrency());
+    window.addEventListener("invertex-currency", onChange);
+    return () => window.removeEventListener("invertex-currency", onChange);
+  }, []);
+  const currency = currencyByCode(state.code);
+  const rate = state.rates[currency.code] ?? currency.defaultRateBrl;
+  const save = (next: CurrencyState) => {
+    setState(next);
+    try { window.localStorage.setItem(CURRENCY_KEY, JSON.stringify(next)); } catch { /* ok */ }
+    window.dispatchEvent(new Event("invertex-currency"));
+  };
+  return {
+    currency, rate,
+    money: (v: number | null | undefined) => formatMoney(v, currency, rate),
+    setCode: (code: string) => save({ ...state, code }),
+    setRate: (value: number) => save({
+      ...state, rates: { ...state.rates, [currency.code]: value },
+    }),
+  };
+}
+export function CurrencySelector() {
+  const { currency, rate, setCode, setRate } = useDisplayCurrency();
+  return (
+    <div className="form-grid" aria-label="Moeda de exibição">
+      <label className="field">Moeda de exibição
+        <select value={currency.code} onChange={(e) => setCode(e.target.value)}>
+          {DISPLAY_CURRENCIES.map((c) => (
+            <option key={c.code} value={c.code}>{c.label} ({c.code})</option>
+          ))}
+        </select>
+      </label>
+      {currency.code !== "BRL" && (
+        <label className="field">Taxa registrada (1 {currency.code} = R$)
+          <input type="number" min={0.0001} step="any" value={rate}
+            onChange={(e) => setRate(Number(e.target.value))} />
+        </label>
+      )}
+      <p className="note">{rateLabel(currency, rate)}</p>
+    </div>
+  );
+}
 
 /**
  * Visão de vendas/caixa compartilhada pelo Dashboard e pelo Financeiro:
@@ -82,11 +140,12 @@ const deltaText = (delta: number | null) => delta === null
   : `${delta > 0 ? "+" : ""}${pct(delta)} vs. período anterior`;
 
 export function SalesKpis({ summary }: { summary: SalesSummary }) {
+  const { money } = useDisplayCurrency();
   const topProduct = summary.byProduct[0];
   const kpis = [
     {
       label: "Valor de vendas",
-      value: brl(summary.salesAmount),
+      value: money(summary.salesAmount),
       detail: `${summary.salesCount} venda(s) no período · ${deltaText(summary.salesAmountDeltaPercent)}`,
     },
     {
@@ -98,29 +157,29 @@ export function SalesKpis({ summary }: { summary: SalesSummary }) {
     },
     {
       label: "Ticket médio",
-      value: summary.ticketAverage != null ? brl(summary.ticketAverage) : "—",
+      value: summary.ticketAverage != null ? money(summary.ticketAverage) : "—",
       detail: summary.ticketAverage != null
         ? "valor de vendas ÷ quantidade de vendas"
         : "aparece na primeira venda do período",
     },
     {
       label: "Recebido no período",
-      value: brl(summary.received),
+      value: money(summary.received),
       detail: `${summary.receivedCount} parcela(s) paga(s) · ${deltaText(summary.receivedDeltaPercent)}`
-        + (summary.fees > 0 ? ` · taxas ${brl(summary.fees)}` : ""),
+        + (summary.fees > 0 ? ` · taxas ${money(summary.fees)}` : ""),
     },
     {
       label: "A receber (em aberto)",
-      value: brl(summary.receivableOpen),
+      value: money(summary.receivableOpen),
       detail: `${summary.receivableOpenCount} parcela(s) em aberto`
         + (summary.overdueOpen > 0
-          ? ` · ${brl(summary.overdueOpen)} vencido (${summary.overdueOpenCount})`
+          ? ` · ${money(summary.overdueOpen)} vencido (${summary.overdueOpenCount})`
           : " · nada vencido"),
     },
     {
       label: "Saldo do período",
-      value: brl(summary.balance),
-      detail: `recebido − custos (${brl(summary.costs)})`
+      value: money(summary.balance),
+      detail: `recebido − custos (${money(summary.costs)})`
         + (topProduct ? ` · mais vendido: ${topProduct.label}` : ""),
     },
   ];
@@ -137,12 +196,11 @@ export function SalesKpis({ summary }: { summary: SalesSummary }) {
   );
 }
 
-const compactBrl = (value: number) => value >= 1000
-  ? `R$ ${String(Math.round(value / 100) / 10).replace(".", ",")} mil`
-  : brl(value);
+const compactMoney = (value: number, money: (v: number) => string) => money(value);
 
 /** Barras = valor de vendas do dia; linha = recebido do dia. */
 function SalesChart({ series }: { series: SalesDayBucket[] }) {
+  const { money } = useDisplayCurrency();
   const width = 720; const height = 250;
   const padL = 58; const padR = 14; const padT = 16; const padB = 34;
   const innerW = width - padL - padR;
@@ -165,13 +223,13 @@ function SalesChart({ series }: { series: SalesDayBucket[] }) {
           <line x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)}
             stroke="rgba(10,22,40,.09)" strokeDasharray="3 5" />
           <text x={padL - 8} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="#5B6B82">
-            {compactBrl(tick)}
+            {compactMoney(tick, money)}
           </text>
         </g>
       ))}
       {series.map((day, i) => (
         <g key={day.day}>
-          <title>{`${day.label}: ${day.sales} venda(s), ${brl(day.salesAmount)} vendido, ${brl(day.received)} recebido`}</title>
+          <title>{`${day.label}: ${day.sales} venda(s), ${money(day.salesAmount)} vendido, ${money(day.received)} recebido`}</title>
           {day.salesAmount > 0 && (
             <rect x={x(i) - barW / 2} y={y(day.salesAmount)} width={barW}
               height={Math.max(3, padT + innerH - y(day.salesAmount))} rx={4} fill="#0057FF" />
@@ -196,6 +254,7 @@ function SalesChart({ series }: { series: SalesDayBucket[] }) {
 }
 
 export function SalesChartCard({ summary }: { summary: SalesSummary }) {
+  const { money } = useDisplayCurrency();
   const hasMovement = summary.series.some((d) => d.salesAmount > 0 || d.received > 0);
   return (
     <section className="dash-card" aria-label="Vendas e recebido no período">
@@ -218,7 +277,7 @@ export function SalesChartCard({ summary }: { summary: SalesSummary }) {
       )}
       {summary.receivedUndatedCount > 0 && (
         <p className="dash-note">
-          {brl(summary.receivedUndated)} recebido sem data de baixa registrada
+          {money(summary.receivedUndated)} recebido sem data de baixa registrada
           ({summary.receivedUndatedCount} parcela(s)) não entra em nenhum
           período, para não chutar a data.
         </p>
@@ -230,6 +289,7 @@ export function SalesChartCard({ summary }: { summary: SalesSummary }) {
 function RankingRows({ entries, quantityLabel }: {
   entries: SalesRankingEntry[]; quantityLabel: (entry: SalesRankingEntry) => string;
 }) {
+  const { money } = useDisplayCurrency();
   const max = Math.max(1, ...entries.map((e) => e.amount));
   return (
     <ul className="dash-rows">
@@ -238,7 +298,7 @@ function RankingRows({ entries, quantityLabel }: {
           style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
           <span style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <span>{entry.label} <small>· {quantityLabel(entry)}</small></span>
-            <strong>{brl(entry.amount)} <small>({pct(entry.sharePercent)})</small></strong>
+            <strong>{money(entry.amount)} <small>({pct(entry.sharePercent)})</small></strong>
           </span>
           <span className="dash-bar-track" aria-hidden="true">
             <span className="dash-bar" style={{ width: `${(entry.amount / max) * 100}%` }} />
@@ -253,6 +313,7 @@ const initials = (name: string) => name.trim().split(/\s+/)
   .slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
 
 export function SalesRankings({ summary }: { summary: SalesSummary }) {
+  const { money } = useDisplayCurrency();
   const methodEntries = summary.byMethod.map((entry) => ({
     ...entry,
     label: entry.key === "nao_informado"
@@ -304,7 +365,7 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
                     </small>
                   </span>
                 </span>
-                <strong>{brl(seller.amount)}</strong>
+                <strong>{money(seller.amount)}</strong>
               </li>
             ))}
           </ul>
@@ -331,7 +392,7 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
               {receivedMethodEntries.map((entry) => (
                 <li key={entry.key} className="dash-row">
                   <span>{entry.label} <small>· {entry.quantity} parcela(s)</small></span>
-                  <span className="dash-amount-pos">{brl(entry.amount)}</span>
+                  <span className="dash-amount-pos">{money(entry.amount)}</span>
                 </li>
               ))}
             </ul>
@@ -349,27 +410,27 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
         <ul className="dash-rows">
           <li className="dash-row">
             <span>Recebido no período</span>
-            <span className="dash-amount-pos">{brl(summary.received)}</span>
+            <span className="dash-amount-pos">{money(summary.received)}</span>
           </li>
           <li className="dash-row">
             <span>A receber em aberto</span>
-            <strong>{brl(summary.receivableOpen)}</strong>
+            <strong>{money(summary.receivableOpen)}</strong>
           </li>
           <li className="dash-row">
             <span>Vencido em aberto</span>
-            <strong>{brl(summary.overdueOpen)}</strong>
+            <strong>{money(summary.overdueOpen)}</strong>
           </li>
           <li className="dash-row">
             <span>Vencendo no período (em aberto)</span>
-            <strong>{brl(summary.dueInPeriod)}</strong>
+            <strong>{money(summary.dueInPeriod)}</strong>
           </li>
           <li className="dash-row">
             <span>Custos do período</span>
-            <strong>{brl(summary.costs)}</strong>
+            <strong>{money(summary.costs)}</strong>
           </li>
           <li className="dash-row">
             <span>Saldo do período</span>
-            <strong>{brl(summary.balance)}</strong>
+            <strong>{money(summary.balance)}</strong>
           </li>
         </ul>
       </section>

@@ -152,9 +152,9 @@ import { buildProposalHtml } from "../src/lib/domain/proposal.ts";
 
 test("sync CRM: colunas novas e divergência site x planilha", () => {
   assert.deepEqual(missingExtraHeaders(["Nome da Empresa", "Status"]),
-    ["Nota", "Decisor", "Cargo do decisor", "Lista"]);
+    ["Nota", "Decisor", "Cargo do decisor", "Lista", "País", "Idioma", "Moeda"]);
   assert.deepEqual(missingExtraHeaders(
-    ["Nota", "Decisor", "Cargo do decisor", "Lista"]), []);
+    ["Nota", "Decisor", "Cargo do decisor", "Lista", "País", "Idioma", "Moeda"]), []);
   const state = {
     externalLeadId: "L-1", companyName: "Barbearia Central", status: "frio",
     attempts: 0, score: 55, decisionMakerName: "Carlos",
@@ -226,7 +226,7 @@ test("mapa da busca: 27 estados separados e selecionáveis", () => {
   const ufs = BRAZIL_STATE_SHAPES.map((s) => s.uf);
   assert.equal(new Set(ufs).size, 27);
   for (const shape of BRAZIL_STATE_SHAPES) {
-    assert.match(shape.path, /^M[\d.,]+( L[\d.,]+)+ Z$/);
+    assert.match(shape.path, /^M[\d.,]+(L[\d.,]+)+Z/);
     assert.ok(shape.name.length > 1);
   }
 });
