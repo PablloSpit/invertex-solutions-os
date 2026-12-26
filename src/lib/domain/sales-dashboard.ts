@@ -13,7 +13,11 @@ import { roundMoney } from "./types.ts";
  * agora, não uma soma do período.
  */
 
-export type SalesPeriodKey = "hoje" | "ontem" | "7d" | "15d" | "30d" | "mes";
+export type SalesPeriodKey =
+  "hoje" | "ontem" | "7d" | "15d" | "30d" | "mes" | "ano";
+
+/** Primeiro ano oferecido no filtro "Por ano" (pedido do Pabllo). */
+export const FIRST_SALES_YEAR = 2026;
 
 export const SALES_PERIODS: { key: SalesPeriodKey; label: string }[] = [
   { key: "hoje", label: "Hoje" },
@@ -22,6 +26,7 @@ export const SALES_PERIODS: { key: SalesPeriodKey; label: string }[] = [
   { key: "15d", label: "15 dias" },
   { key: "30d", label: "Últimos 30 dias" },
   { key: "mes", label: "Por mês" },
+  { key: "ano", label: "Por ano" },
 ];
 
 export interface SalesPeriodRange {
@@ -36,6 +41,8 @@ export interface SalesPeriodRange {
   previousEndDay: string;
   /** Mês escolhido (AAAA-MM) quando key = "mes"; senão null. */
   month: string | null;
+  /** Ano escolhido quando key = "ano"; senão null. */
+  year: number | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -63,13 +70,42 @@ function lastDayOfMonth(month: string): string {
 /**
  * Recorte do período. "7 dias" = hoje e os 6 dias anteriores (SP);
  * "por mês" = mês escolhido inteiro (mês corrente vai até hoje, para o
- * gráfico não desenhar dias futuros vazios como se fossem resultado).
+ * gráfico não desenhar dias futuros vazios como se fossem resultado);
+ * "por ano" = ano escolhido de janeiro até hoje no ano corrente (em
+ * janeiro só janeiro; em fevereiro, janeiro e fevereiro; e assim por
+ * diante) e janeiro a dezembro inteiro em ano já fechado.
  */
 export function resolveSalesPeriod(
   key: SalesPeriodKey, nowIso: string, month?: string | null,
+  year?: number | null,
 ): SalesPeriodRange | null {
   const today = saoPauloDay(nowIso);
   if (!today) return null;
+  const currentYear = Number(today.slice(0, 4));
+
+  if (key === "ano") {
+    const chosen = year != null && Number.isInteger(year)
+      && year >= FIRST_SALES_YEAR && year <= currentYear
+      ? year : currentYear;
+    const startDay = `${chosen}-01-01`;
+    // Ano corrente para em hoje; ano fechado vai até 31/12.
+    const endDay = chosen === currentYear ? today : `${chosen}-12-31`;
+    const endMonthName = MONTH_NAMES[Number(endDay.slice(5, 7)) - 1];
+    const monthsLabel = endDay.slice(5, 7) === "01"
+      ? "janeiro" : `janeiro a ${endMonthName}`;
+    // Comparação justa: mesmo trecho do ano anterior.
+    const prevEndDay = `${chosen - 1}-${endDay.slice(5)}`;
+    return {
+      key, month: null, year: chosen, startDay, endDay,
+      previousStartDay: `${chosen - 1}-01-01`,
+      // 29/02 em ano bissexto não existe no anterior: volta p/ 28/02.
+      previousEndDay: prevEndDay.endsWith("-02-29")
+        && lastDayOfMonth(`${chosen - 1}-02`).endsWith("-28")
+        ? `${chosen - 1}-02-28` : prevEndDay,
+      label: `Ano de ${chosen} · ${monthsLabel} · `
+        + `${shortDay(startDay)} a ${shortDay(endDay)}`,
+    };
+  }
 
   if (key === "mes") {
     const chosen = month && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
@@ -83,14 +119,14 @@ export function resolveSalesPeriod(
     const span = Math.round((dayToMs(endDay) - dayToMs(startDay)) / DAY_MS);
     const prevEnd = addDays(prevStart, span);
     return {
-      key, month: chosen, startDay, endDay,
+      key, month: chosen, year: null, startDay, endDay,
       previousStartDay: prevStart,
       previousEndDay: prevEnd > lastDayOfMonth(prevMonth) ? lastDayOfMonth(prevMonth) : prevEnd,
       label: `${monthLabel(chosen)} · ${shortDay(startDay)} a ${shortDay(endDay)}`,
     };
   }
 
-  const spanByKey: Record<Exclude<SalesPeriodKey, "mes">, number> = {
+  const spanByKey: Record<Exclude<SalesPeriodKey, "mes" | "ano">, number> = {
     hoje: 1, ontem: 1, "7d": 7, "15d": 15, "30d": 30,
   };
   const span = spanByKey[key];
@@ -100,7 +136,7 @@ export function resolveSalesPeriod(
     : key === "ontem" ? `Ontem · ${shortDay(endDay)}`
     : `${key === "30d" ? "Últimos 30 dias" : `${span} dias`} · ${shortDay(startDay)} a ${shortDay(endDay)}`;
   return {
-    key, month: null, startDay, endDay,
+    key, month: null, year: null, startDay, endDay,
     previousStartDay: addDays(startDay, -span),
     previousEndDay: addDays(startDay, -1),
     label,
@@ -351,18 +387,39 @@ export function summarizeSales(input: {
       range.startDay, range.endDay))
     .reduce((sum, cost) => sum + (Number(cost.amount) || 0), 0));
 
-  // Série diária do recorte: barras de venda + recebido do dia.
+  // Série do recorte: barras de venda + recebido. Diária nos recortes
+  // curtos; no "por ano", um balde por mês (janeiro até o mês atual no
+  // ano corrente, janeiro a dezembro no ano fechado), mesmo sem venda.
+  const MONTH_SHORT = [
+    "jan", "fev", "mar", "abr", "mai", "jun",
+    "jul", "ago", "set", "out", "nov", "dez",
+  ];
   const series: SalesDayBucket[] = [];
   const byDay = new Map<string, SalesDayBucket>();
-  for (let day = range.startDay; day <= range.endDay; day = addDays(day, 1)) {
-    const bucket: SalesDayBucket = {
-      day, label: shortDay(day), sales: 0, salesAmount: 0, received: 0,
-    };
-    series.push(bucket);
-    byDay.set(day, bucket);
+  if (range.key === "ano") {
+    const endMonth = Number(range.endDay.slice(5, 7));
+    for (let m = 1; m <= endMonth; m += 1) {
+      const month = `${range.startDay.slice(0, 4)}-${String(m).padStart(2, "0")}`;
+      const bucket: SalesDayBucket = {
+        day: `${month}-01`, label: MONTH_SHORT[m - 1],
+        sales: 0, salesAmount: 0, received: 0,
+      };
+      series.push(bucket);
+      byDay.set(month, bucket);
+    }
+  } else {
+    for (let day = range.startDay; day <= range.endDay; day = addDays(day, 1)) {
+      const bucket: SalesDayBucket = {
+        day, label: shortDay(day), sales: 0, salesAmount: 0, received: 0,
+      };
+      series.push(bucket);
+      byDay.set(day, bucket);
+    }
   }
+  const bucketKey = (day: string | null) =>
+    day === null ? "" : range.key === "ano" ? day.slice(0, 7) : day;
   for (const contract of periodSales) {
-    const bucket = byDay.get(saoPauloDay(contract.created_at) ?? "");
+    const bucket = byDay.get(bucketKey(saoPauloDay(contract.created_at)));
     if (bucket) {
       bucket.sales += 1;
       bucket.salesAmount = roundMoney(
@@ -371,7 +428,7 @@ export function summarizeSales(input: {
   }
   for (const payment of input.payments) {
     if (!isPaid(payment) || !payment.paid_at) continue;
-    const bucket = byDay.get(saoPauloDay(payment.paid_at) ?? "");
+    const bucket = byDay.get(bucketKey(saoPauloDay(payment.paid_at)));
     if (bucket) {
       const net = payment.net_amount != null
         ? Number(payment.net_amount)
@@ -434,4 +491,19 @@ export function availableSalesMonths(input: {
     if (day) months.add(day.slice(0, 7));
   }
   return [...months].sort().reverse();
+}
+
+/**
+ * Anos do filtro "Por ano": de 2026 até o ano corrente, recentes
+ * primeiro — mesmo sem venda ainda, para o ano todo já ficar visível.
+ */
+export function availableSalesYears(nowIso: string): number[] {
+  const today = saoPauloDay(nowIso);
+  const currentYear = today ? Number(today.slice(0, 4)) : FIRST_SALES_YEAR;
+  const years: number[] = [];
+  for (let year = Math.max(currentYear, FIRST_SALES_YEAR);
+    year >= FIRST_SALES_YEAR; year -= 1) {
+    years.push(year);
+  }
+  return years;
 }
