@@ -19,8 +19,8 @@ export type TourStep = {
 export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/dashboard":
     "Vendas e caixa num lugar só: valor vendido, ticket médio, recebido e a receber, quem mais vendeu e o que mais vendeu. Troque o período e a moeda no topo.",
-  "/leads?aba=hoje":
-    "Comece o dia aqui: follow-ups vencidos, quem precisa de retorno hoje e a meta de contatos por fonte.",
+  "/hoje":
+    "Comece o dia aqui: resumo do dia com meta de contatos, follow-ups vencidos e de hoje e quem aguarda retorno. A gestão do lead fica em Leads e CRM.",
   "/notificacoes":
     "Todos os avisos do sistema: lote pronto para aprovar, cliente respondeu, cobrança vencendo, venda nova e estoque acabando.",
   "/buscar":

@@ -1,0 +1,361 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  agendaToday, cityHeatMap, countContactsTodayBySource,
+  DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, dailyGoalProgress,
+  followUpCalendar, weeklyReport,
+} from "@/lib/domain/leads";
+import {
+  BRAZIL_MAP_VIEWBOX, BRAZIL_OUTLINE_PATH, locateCity, projectBrazil,
+} from "@/lib/domain/brazil-map";
+import { useLeads } from "@/lib/data/useLeads";
+import { createClient } from "@/lib/supabase/client";
+import type { Lead } from "@/lib/domain/types";
+import { SOURCE_LABELS, StatusBadge } from "./shared";
+
+const dateBR = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+  }) : null;
+
+/**
+ * Hoje (tela própria, separada do Leads e CRM): resumo do dia —
+ * meta de contatos, follow-ups vencidos/de hoje, aguardando retorno,
+ * calendário, semana e conferência com a planilha. A gestão do lead
+ * (ficha, ações, pipeline) fica no Leads e CRM; daqui só se abre o
+ * lead lá. Antes isto era uma aba interna do Leads, e os dois itens
+ * do menu abriam praticamente a mesma tela (apontado pelo Pabllo).
+ */
+export function TodayModule() {
+  const { leads, loading, configured, error, reload } = useLeads();
+  const [dailyGoal, setDailyGoal] = useState(() => {
+    if (typeof window === "undefined") return DAILY_GOAL_PER_SOURCE_DEFAULT;
+    const saved = Number(window.localStorage.getItem("invertex-meta-diaria-por-fonte"));
+    return Number.isInteger(saved) && saved > 0 ? saved : DAILY_GOAL_PER_SOURCE_DEFAULT;
+  });
+  const [divergence, setDivergence] = useState<{
+    state: "idle" | "loading" | "ok" | "error";
+    text: string;
+    items: { companyName: string; detail: string }[];
+  }>({ state: "idle", text: "", items: [] });
+
+  useEffect(() => {
+    // Rede de segurança do cron das 07h ao começar o dia: o servidor
+    // confere follow-ups vencidos e pergunta "cliente X respondeu?"
+    // (deduplicado por dia no servidor; falha não bloqueia a tela).
+    void fetch("/api/notifications/event", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "followups" }), keepalive: true,
+    }).catch(() => undefined);
+  }, []);
+
+  const agenda = useMemo(() => agendaToday(leads), [leads]);
+  const calendar = useMemo(() => followUpCalendar(leads), [leads]);
+  const weekly = useMemo(() => weeklyReport(leads), [leads]);
+  const heatMap = useMemo(() => cityHeatMap(leads), [leads]);
+  const contactsBySource = useMemo(
+    () => countContactsTodayBySource(leads), [leads]);
+  const dailyGoalTotal = dailyGoal * DAILY_GOAL_SOURCES.length;
+  const contactsTotalGoal = DAILY_GOAL_SOURCES.reduce(
+    (sum, source) => sum + (contactsBySource[source] ?? 0), 0);
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+
+  const saveDailyGoal = (value: number) => {
+    const goal = Math.max(1, Math.min(200, Math.floor(value) || 1));
+    setDailyGoal(goal);
+    window.localStorage.setItem("invertex-meta-diaria-por-fonte", String(goal));
+    // Cérebro é a planilha: meta grava em settings e entra na fila de
+    // sincronização (aba Metas e Listas da CRM), sem apagar nada.
+    void (async () => {
+      const supabase = createClient();
+      if (!supabase) return;
+      await supabase.from("settings").upsert(
+        { key: "daily_goal", value: { per_source: goal }, is_secret: false },
+        { onConflict: "key" });
+      await supabase.rpc("enqueue_sheet_sync", {
+        p_entity: "settings", p_entity_id: "daily_goal",
+        p_destination: "crm",
+        p_payload: { per_source: goal, event_type: "daily_goal" },
+        p_idempotency_key: `settings:daily_goal:${goal}:${Date.now()}`,
+      });
+      void fetch("/api/sync/kick", { method: "POST", keepalive: true })
+        .catch(() => undefined);
+    })();
+  };
+
+  const checkDivergence = async () => {
+    setDivergence({ state: "loading", text: "Conferindo site x planilha…", items: [] });
+    try {
+      const response = await fetch("/api/sync/check", { method: "POST" });
+      const body = await response.json() as {
+        ok: boolean; checked?: number; error?: string;
+        divergences?: { companyName: string; detail: string }[];
+      };
+      if (!body.ok) {
+        setDivergence({ state: "error",
+          text: body.error ?? "Conferência indisponível (ponte da planilha não configurada).",
+          items: [] });
+        return;
+      }
+      const items = body.divergences ?? [];
+      setDivergence({ state: "ok", items,
+        text: items.length === 0
+          ? `Sem divergência: ${body.checked ?? 0} lead(s) conferidos, site e planilha batem.`
+          : `${items.length} divergência(s) em ${body.checked ?? 0} lead(s) conferidos.` });
+    } catch {
+      setDivergence({ state: "error", text: "Falha ao conferir site x planilha.", items: [] });
+    }
+  };
+
+  // Linha enxuta do dia: quem é, quando vence e o caminho para agir no
+  // CRM (ficha/ações não duplicam aqui).
+  const renderDayLead = (lead: Lead, action: "resposta" | "ficha") => (
+    <li key={lead.id} className="row">
+      <span>
+        <strong>{lead.companyName}</strong>
+        <small>
+          {" "}· {SOURCE_LABELS[lead.source] ?? lead.source}
+          {lead.city ? ` · ${lead.city}${lead.state ? `/${lead.state}` : ""}` : ""}
+          {lead.phone ? ` · ${lead.phone}` : ""}
+          {dateBR(lead.nextContactAt)
+            ? ` · retorno em ${dateBR(lead.nextContactAt)}` : ""}
+        </small>
+      </span>
+      <span className="actions">
+        <StatusBadge status={lead.status} />
+        <Link className="btn btn-secondary"
+          href={`/leads?lead=${lead.id}&acao=${action}`}>
+          Abrir no CRM
+        </Link>
+      </span>
+    </li>
+  );
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <p className="eyebrow">Visão geral · {todayLabel}</p>
+        <h1>Hoje</h1>
+        <p className="lead">
+          Resumo do dia: meta de contatos, follow-ups e quem precisa de
+          retorno. A gestão dos leads fica em Leads e CRM.
+        </p>
+      </header>
+
+      {loading && <p className="loading-note" role="status">Carregando o dia…</p>}
+
+      {!loading && !configured && (
+        <section className="empty-state">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Sistema não conectado neste ambiente</h2>
+          <p>Nenhum dado do dia é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+        </section>
+      )}
+
+      {!loading && configured && error && (
+        <section className="empty-state" role="alert">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Não foi possível ler os dados do dia</h2>
+          <p>{error}</p>
+          <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
+        </section>
+      )}
+
+      {!loading && configured && !error && (
+        <>
+          <section className="grid stats-grid" aria-label="Resumo do dia">
+            <article className="card metric-card"><p className="metric-label">Follow-ups vencidos</p><p className="metric-value">{agenda.overdue.length}</p><p className="metric-hint">retorno atrasado</p></article>
+            <article className="card metric-card"><p className="metric-label">Vencem hoje</p><p className="metric-value">{agenda.dueToday.length}</p><p className="metric-hint">para chamar hoje</p></article>
+            <article className="card metric-card"><p className="metric-label">Aguardando retorno</p><p className="metric-value">{agenda.awaiting.length}</p><p className="metric-hint">retorno nos próximos dias</p></article>
+            <article className="card metric-card"><p className="metric-label">Meta de contatos</p><p className="metric-value">{contactsTotalGoal}/{dailyGoalTotal}</p><p className="metric-hint">contatos feitos hoje</p></article>
+          </section>
+
+          <span className="actions">
+            <Link className="btn btn-primary" href="/leads?aba=fila">Minha fila no CRM</Link>
+            <Link className="btn btn-secondary" href="/leads?aba=puxar">Puxar leads</Link>
+            <Link className="btn btn-ghost" href="/buscar">Buscar leads novos</Link>
+          </span>
+
+          <section className="card daily-goal" aria-label="Meta diária de contatos por fonte">
+            <div className="card-head">
+              <h2>Meta de hoje</h2>
+              <span className="badge">
+                Total {contactsTotalGoal} de {dailyGoalTotal} contatos
+              </span>
+            </div>
+            <div className="daily-goal-bar" role="progressbar"
+              aria-valuenow={dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}
+              aria-valuemin={0} aria-valuemax={100}
+              aria-label={`Progresso total da meta diária: ${contactsTotalGoal} de ${dailyGoalTotal}`}>
+              <span style={{ width: `${dailyGoalProgress(contactsTotalGoal, dailyGoalTotal)}%` }} />
+            </div>
+            <ul className="daily-goal-sources">
+              {DAILY_GOAL_SOURCES.map((source) => {
+                const done = contactsBySource[source] ?? 0;
+                return (
+                  <li key={source}>
+                    <span className="daily-goal-source-head">
+                      <strong>{SOURCE_LABELS[source] ?? source}</strong>
+                      <span>{done}/{dailyGoal}</span>
+                    </span>
+                    <span className="daily-goal-bar daily-goal-bar-sm" role="progressbar"
+                      aria-valuenow={dailyGoalProgress(done, dailyGoal)}
+                      aria-valuemin={0} aria-valuemax={100}
+                      aria-label={`Meta ${SOURCE_LABELS[source] ?? source}: ${done} de ${dailyGoal}`}>
+                      <span style={{ width: `${dailyGoalProgress(done, dailyGoal)}%` }} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <label className="field daily-goal-field">Meta por fonte/rede social
+              <input type="number" min={1} max={200} value={dailyGoal}
+                onChange={(e) => saveDailyGoal(e.target.valueAsNumber)} />
+            </label>
+            <p className="note">
+              {contactsTotalGoal >= dailyGoalTotal
+                ? "Meta total batida hoje."
+                : `Faltam ${dailyGoalTotal - contactsTotalGoal} contato(s) no total de hoje.`}
+            </p>
+          </section>
+
+          <section className="card" aria-label="Follow-ups do dia">
+            <div className="card-head">
+              <h2>Follow-ups</h2>
+              <span className="badge">
+                {agenda.overdue.length + agenda.dueToday.length} para hoje
+              </span>
+            </div>
+            <h3>Vencidos ({agenda.overdue.length})</h3>
+            {agenda.overdue.length > 0
+              ? <ul className="rows">{agenda.overdue.map((lead) => renderDayLead(lead, "resposta"))}</ul>
+              : <p className="note">Nenhum follow-up vencido.</p>}
+            <h3>De hoje ({agenda.dueToday.length})</h3>
+            {agenda.dueToday.length > 0
+              ? <ul className="rows">{agenda.dueToday.map((lead) => renderDayLead(lead, "resposta"))}</ul>
+              : <p className="note">Nenhum follow-up vence hoje.</p>}
+            <h3>Aguardando retorno ({agenda.awaiting.length})</h3>
+            {agenda.awaiting.length > 0
+              ? <ul className="rows">{agenda.awaiting.map((lead) => renderDayLead(lead, "ficha"))}</ul>
+              : <p className="note">Ninguém aguardando retorno.</p>}
+          </section>
+
+          <section className="card" aria-label="Calendário de follow-ups">
+            <div className="card-head"><h2>Calendário de follow-ups</h2></div>
+            {calendar.length === 0
+              ? <p className="note">Nenhum follow-up agendado nos próximos 14 dias.</p>
+              : calendar.map((day) => (
+                <div key={day.date}>
+                  <p className="note">
+                    <strong>{day.label}</strong> · {day.leads.length} follow-up(s)
+                  </p>
+                  <ul className="rows">
+                    {day.leads.map((lead) => renderDayLead(lead, "ficha"))}
+                  </ul>
+                </div>
+              ))}
+          </section>
+
+          <section className="card" aria-label="Semana e cidades">
+            <div className="card-head"><h2>Relatório da semana</h2></div>
+            <p className="note">
+              {weekly.newLeads} lead(s) novo(s) · {weekly.contacts} contato(s) ·{" "}
+              {weekly.replies} resposta(s) · {weekly.interested} interessado(s) ·{" "}
+              {weekly.sales} venda(s) nos últimos 7 dias.
+            </p>
+            <h3>Funil de conversão por fonte</h3>
+            <ul className="rows">
+              {weekly.funnel.map((entry) => (
+                <li key={entry.source} className="row">
+                  <span>
+                    <strong>{SOURCE_LABELS[entry.source] ?? entry.source}</strong>
+                    <small>
+                      {" "}· {entry.total} lead(s) → {entry.contacted} chamado(s) →{" "}
+                      {entry.replied} respondeu → {entry.interested} interessado →{" "}
+                      {entry.sales} venda(s)
+                    </small>
+                  </span>
+                  <span className="badge">
+                    {entry.replyRate}% responde · {entry.saleRate}% fecha
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <h3>Mapa de calor por cidade</h3>
+            {heatMap.length === 0
+              ? <p className="note">Sem cidade registrada nos leads ainda.</p>
+              : (
+                <>
+                <svg className="heat-map-svg" viewBox={BRAZIL_MAP_VIEWBOX}
+                  role="img" aria-label="Mapa de calor do Brasil por cidade e estado">
+                  <path d={BRAZIL_OUTLINE_PATH} className="heat-map-country" />
+                  {heatMap.map((entry) => {
+                    const place = locateCity(entry.city, entry.state);
+                    if (!place) return null;
+                    const point = projectBrazil(place.lat, place.lng);
+                    return (
+                      <circle key={`${entry.city}/${entry.state}`}
+                        cx={point.x} cy={point.y}
+                        r={4 + entry.heat / 9}
+                        fill={`rgba(255,${Math.max(40, 170 - entry.heat)},40,0.72)`}
+                        stroke="#b91c1c" strokeWidth="1">
+                        <title>
+                          {entry.city}/{entry.state}: {entry.total} lead(s),{" "}
+                          {entry.replies} resposta(s), {entry.sales} venda(s)
+                        </title>
+                      </circle>
+                    );
+                  })}
+                </svg>
+                <p className="note">
+                  Ponto maior e mais vermelho = mais leads, respostas e vendas
+                  na cidade. Cidade fora da tabela de coordenadas aparece na
+                  lista abaixo, sem ponto inventado.
+                </p>
+                <ul className="heat-map">
+                  {heatMap.slice(0, 24).map((entry) => (
+                    <li key={`${entry.city}/${entry.state}`}
+                      style={{ background: `rgba(0,87,255,${0.08 + entry.heat / 160})` }}>
+                      <strong>{entry.city}{entry.state ? `/${entry.state}` : ""}</strong>
+                      <small>
+                        {entry.total} lead(s) · {entry.replies} resposta(s) ·{" "}
+                        {entry.sales} venda(s)
+                      </small>
+                      <span className="badge">{entry.heat}%</span>
+                    </li>
+                  ))}
+                </ul>
+                </>
+              )}
+            <h3>Conferência site x planilha</h3>
+            <p className="note">
+              {divergence.text ||
+                "Compara existência, aba, status, nota e decisor com a planilha CRM."}
+            </p>
+            {divergence.items.length > 0 && (
+              <ul className="rows">
+                {divergence.items.slice(0, 30).map((item, index) => (
+                  <li key={index} className="row">
+                    <span><strong>{item.companyName}</strong>
+                      <small> · {item.detail}</small></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <span className="actions">
+              <button type="button" className="btn btn-secondary"
+                disabled={divergence.state === "loading"}
+                onClick={() => void checkDivergence()}>
+                {divergence.state === "loading" ? "Conferindo…" : "Conferir agora"}
+              </button>
+            </span>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

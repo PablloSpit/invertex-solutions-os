@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  availableSalesMonths, resolveSalesPeriod, summarizeSales,
+  availableSalesMonths, availableSalesYears, resolveSalesPeriod, summarizeSales,
 } from "../src/lib/domain/sales-dashboard.ts";
 
 // 21/12/2026 15h em São Paulo.
@@ -58,6 +58,84 @@ test("períodos: hoje, ontem, 7/15/30 dias e por mês, pelo dia em SP", () => {
   assert.equal(
     resolveSalesPeriod("hoje", "2026-12-22T01:00:00.000Z").startDay, "2026-12-21");
   assert.equal(resolveSalesPeriod("hoje", "data-invalida"), null);
+});
+
+test("por ano: corrente vai de janeiro a hoje; fechado, janeiro a dezembro", () => {
+  // Dezembro de 2026: ano corrente de 01/01 até hoje, janeiro a dezembro.
+  const anoAtual = resolveSalesPeriod("ano", NOW, null, 2026);
+  assert.deepEqual([anoAtual.startDay, anoAtual.endDay, anoAtual.year],
+    ["2026-01-01", "2026-12-21", 2026]);
+  assert.deepEqual(
+    [anoAtual.previousStartDay, anoAtual.previousEndDay],
+    ["2025-01-01", "2025-12-21"]);
+  assert.match(anoAtual.label, /Ano de 2026 · janeiro a dezembro/);
+
+  // Virando janeiro de 2027: 2026 fechado mostra o ano todo e
+  // 2027 mostra só janeiro, porque só chegou a janeiro.
+  const jan2027 = "2027-01-15T18:00:00.000Z";
+  const fechado = resolveSalesPeriod("ano", jan2027, null, 2026);
+  assert.deepEqual([fechado.startDay, fechado.endDay],
+    ["2026-01-01", "2026-12-31"]);
+  const soJaneiro = resolveSalesPeriod("ano", jan2027, null, 2027);
+  assert.deepEqual([soJaneiro.startDay, soJaneiro.endDay],
+    ["2027-01-01", "2027-01-15"]);
+  assert.match(soJaneiro.label, /Ano de 2027 · janeiro ·/);
+
+  // Fevereiro: janeiro e fevereiro. Março: janeiro a março.
+  const fev = resolveSalesPeriod("ano", "2027-02-10T18:00:00.000Z", null, 2027);
+  assert.equal(fev.endDay, "2027-02-10");
+  assert.match(fev.label, /janeiro a fevereiro/);
+  const mar = resolveSalesPeriod("ano", "2027-03-10T18:00:00.000Z", null, 2027);
+  assert.match(mar.label, /janeiro a março/);
+
+  // Sem ano escolhido ou ano fora da faixa: cai no ano corrente.
+  assert.equal(resolveSalesPeriod("ano", NOW).year, 2026);
+  assert.equal(resolveSalesPeriod("ano", NOW, null, 2030).year, 2026);
+  assert.equal(resolveSalesPeriod("ano", NOW, null, 2020).year, 2026);
+
+  // Anos oferecidos: de 2026 até o corrente, recentes primeiro,
+  // mesmo sem venda nenhuma ainda.
+  assert.deepEqual(availableSalesYears(NOW), [2026]);
+  assert.deepEqual(availableSalesYears(jan2027), [2027, 2026]);
+  assert.deepEqual(
+    availableSalesYears("2029-06-01T18:00:00.000Z"), [2029, 2028, 2027, 2026]);
+});
+
+test("por ano: série mensal de janeiro ao mês atual, mesmo sem venda", () => {
+  const summary = summarizeSales({
+    contracts: [
+      contract({ id: "jan", total_amount: 100, created_at: "2026-01-10T15:00:00.000Z" }),
+      contract({ id: "dez", total_amount: 1000 }),
+      contract({ id: "ano-passado", total_amount: 999,
+        created_at: "2025-06-10T15:00:00.000Z" }),
+    ],
+    payments: [payment({ paid_at: "2026-03-05T16:00:00.000Z" })],
+    costs: [], people,
+    range: resolveSalesPeriod("ano", NOW, null, 2026), nowIso: NOW,
+  });
+  assert.equal(summary.salesCount, 2);
+  assert.equal(summary.salesAmount, 1100);
+  // 12 baldes mensais em dezembro, com os meses vazios presentes.
+  assert.deepEqual(summary.series.map((b) => b.label),
+    ["jan", "fev", "mar", "abr", "mai", "jun",
+     "jul", "ago", "set", "out", "nov", "dez"]);
+  assert.equal(summary.series[0].salesAmount, 100);
+  assert.equal(summary.series[2].received, 1000);
+  assert.equal(summary.series[11].salesAmount, 1000);
+
+  // Em janeiro do ano seguinte, o ano novo tem só o balde de janeiro
+  // e o ano fechado continua com os 12 meses.
+  const jan2027 = "2027-01-15T18:00:00.000Z";
+  const novo = summarizeSales({
+    contracts: [], payments: [], costs: [], people,
+    range: resolveSalesPeriod("ano", jan2027, null, 2027), nowIso: jan2027,
+  });
+  assert.deepEqual(novo.series.map((b) => b.label), ["jan"]);
+  const fechado = summarizeSales({
+    contracts: [], payments: [], costs: [], people,
+    range: resolveSalesPeriod("ano", jan2027, null, 2026), nowIso: jan2027,
+  });
+  assert.equal(fechado.series.length, 12);
 });
 
 test("vendas do período: valor, quantidade, ticket e comparação", () => {
@@ -218,6 +296,7 @@ test("Dashboard e Financeiro: filtro de período, sem contagem de leads", () => 
   }
   for (const label of [
     "Hoje", "Ontem", "7 dias", "15 dias", "Últimos 30 dias", "Por mês",
+    "Por ano", "Ano das vendas",
     "Valor de vendas", "Quantidade de vendas", "Ticket médio",
     "O que mais vendeu", "Quem vendeu", "Métodos de pagamento",
     "Recebido no período", "A receber (em aberto)",

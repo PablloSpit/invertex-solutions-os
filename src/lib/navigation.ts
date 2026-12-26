@@ -2,6 +2,7 @@ import type { PermissionModule } from "./domain/permissions.ts";
 
 export type NavIcon =
   | "dashboard"
+  | "hoje"
   | "buscar"
   | "nfc-buscar"
   | "otimizacao-buscar"
@@ -71,7 +72,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/otimizacao-buscar", label: "Otimização Buscar", icon: "otimizacao-buscar", hint: "Perfil do Google", group: "Prospecção", module: "buscar" },
   { href: "/proximo-lead", label: "Próximo Lead", icon: "proximo-lead", hint: "Rota presencial", group: "Prospecção", module: "buscar" },
   { href: "/espiao-ticket", label: "Espião Ticket", icon: "espiao-ticket", hint: "Ofertas validadas", group: "Prospecção", module: "espiao_ticket" },
-  { href: "/leads?aba=hoje", label: "Hoje", icon: "leads", hint: "Agenda e follow-ups", group: "Visão geral", module: "leads" },
+  { href: "/hoje", label: "Hoje", icon: "hoje", hint: "Resumo do dia e follow-ups", group: "Visão geral", module: "leads" },
   { href: "/notificacoes", label: "Notificações", icon: "notificacoes", hint: "Avisos do sistema", group: "Visão geral", module: "notificacoes" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Prospecção", module: "leads" },
   { href: "/clientes", label: "Clientes", icon: "clientes", hint: "Carteira única", group: "Comercial", module: "clientes" },

@@ -27,6 +27,14 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
     </>
   ),
+  hoje: (
+    <>
+      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <circle cx="12" cy="15.5" r="2.6" />
+      <path d="M12 13.8v1.7l1.2.8" />
+    </>
+  ),
   buscar: (
     <>
       <circle cx="10.5" cy="10.5" r="6.5" />

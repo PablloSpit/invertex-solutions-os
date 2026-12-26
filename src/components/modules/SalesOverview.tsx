@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {
-  SALES_PERIODS, availableSalesMonths, monthLabel, resolveSalesPeriod,
+  SALES_PERIODS, availableSalesMonths, availableSalesYears, monthLabel,
+  resolveSalesPeriod,
   summarizeSales, type SaleContractLike, type SaleCostLike, type SalePaymentLike,
   type SalesDayBucket, type SalesPeriodKey, type SalesRankingEntry, type SalesSummary,
 } from "@/lib/domain/sales-dashboard";
@@ -207,15 +208,19 @@ export interface SalesDataInput {
 export function useSalesPeriod(input: SalesDataInput) {
   const [period, setPeriod] = useState<SalesPeriodKey>("30d");
   const [month, setMonth] = useState<string | null>(null);
+  const [year, setYear] = useState<number | null>(null);
   const months = useMemo(
     () => availableSalesMonths({
       contracts: input.contracts, payments: input.payments, nowIso: input.nowIso,
     }),
     [input.contracts, input.payments, input.nowIso],
   );
+  const years = useMemo(
+    () => availableSalesYears(input.nowIso), [input.nowIso]);
   const range = useMemo(
-    () => resolveSalesPeriod(period, input.nowIso, month ?? months[0] ?? null),
-    [period, input.nowIso, month, months],
+    () => resolveSalesPeriod(
+      period, input.nowIso, month ?? months[0] ?? null, year ?? years[0] ?? null),
+    [period, input.nowIso, month, months, year, years],
   );
   const summary = useMemo(
     () => (range ? summarizeSales({ ...input, range }) : null),
@@ -223,13 +228,18 @@ export function useSalesPeriod(input: SalesDataInput) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [range, input.contracts, input.payments, input.costs, input.people, input.nowIso],
   );
-  return { period, setPeriod, month, setMonth, months, range, summary };
+  return {
+    period, setPeriod, month, setMonth, months,
+    year, setYear, years, range, summary,
+  };
 }
 
 export type SalesPeriodState = ReturnType<typeof useSalesPeriod>;
 
 export function SalesPeriodFilter({ state }: { state: SalesPeriodState }) {
-  const { period, setPeriod, month, setMonth, months, range } = state;
+  const {
+    period, setPeriod, month, setMonth, months, year, setYear, years, range,
+  } = state;
   return (
     <div className="sales-period">
       <div className="dash-seg sales-period-seg" role="group" aria-label="Período das vendas">
@@ -248,6 +258,18 @@ export function SalesPeriodFilter({ state }: { state: SalesPeriodState }) {
             aria-label="Mês das vendas">
             {months.map((value) => (
               <option key={value} value={value}>{monthLabel(value)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {period === "ano" && (
+        <label className="sales-period-month">
+          <span>Ano</span>
+          <select value={year ?? years[0] ?? ""}
+            onChange={(event) => setYear(Number(event.target.value))}
+            aria-label="Ano das vendas">
+            {years.map((value) => (
+              <option key={value} value={value}>{value}</option>
             ))}
           </select>
         </label>
@@ -321,7 +343,7 @@ export function SalesKpis({ summary }: { summary: SalesSummary }) {
 
 const compactMoney = (value: number, money: (v: number) => string) => money(value);
 
-/** Barras = valor de vendas do dia; linha = recebido do dia. */
+/** Barras = valor de vendas; linha = recebido (por dia, ou por mês no ano). */
 function SalesChart({ series }: { series: SalesDayBucket[] }) {
   const { money } = useDisplayCurrency();
   const width = 720; const height = 250;
@@ -340,7 +362,7 @@ function SalesChart({ series }: { series: SalesDayBucket[] }) {
   const ticks = [0, max / 2, max];
   return (
     <svg className="dash-chart" viewBox={`0 0 ${width} ${height}`} role="img"
-      aria-label="Gráfico do período: valor de vendas e recebido por dia">
+      aria-label="Gráfico do período: valor de vendas e recebido">
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)}
