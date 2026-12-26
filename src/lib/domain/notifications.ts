@@ -12,7 +12,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade";
 
 export interface PushPayload {
   type: PushEventType;
@@ -133,6 +133,41 @@ export function caktoPaymentAlertPayload(input: {
   };
 }
 
+/**
+ * Lembrete de cobrança de mensalidade (26/12/2026): avisa o dono da
+ * venda no celular e no desktop/notebook (push existente). Tocar abre
+ * Cobranças, onde o botão abre o WhatsApp com a mensagem pronta.
+ * Em modo conferência (Cakto cobra sozinha), o texto não pede cobrança.
+ */
+export function billingDuePayload(input: {
+  reminderId: string;
+  customerName?: string | null;
+  serviceLabel: string;
+  monthlyCents?: number | null;
+  dueOn: string;
+  timing: "amanha" | "hoje" | "vencido";
+  kind: "cobranca" | "conferencia";
+}): PushPayload {
+  const customer = clean(input.customerName, "Cliente");
+  const value = input.monthlyCents != null
+    ? brl(input.monthlyCents / 100) : null;
+  const detail = [input.serviceLabel, value ? `${value}/mês` : null]
+    .filter(Boolean).join(" · ");
+  const when = input.timing === "amanha" ? "vence amanhã"
+    : input.timing === "hoje" ? "vence hoje" : "está vencida";
+  return {
+    type: "cobranca_mensalidade",
+    title: input.kind === "conferencia"
+      ? `Conferir mensalidade — ${customer}`
+      : `Cobrar mensalidade — ${customer}`,
+    body: input.kind === "conferencia"
+      ? `${detail} ${when} (${input.dueOn.split("-").reverse().join("/")}). A Cakto cobra sozinha: só confira se caiu.`
+      : `${detail} ${when} (${input.dueOn.split("-").reverse().join("/")}). Toque para abrir a cobrança com a mensagem pronta.`,
+    url: "/cobrancas",
+    tag: `cobranca:${input.reminderId}`,
+  };
+}
+
 /** Chave de deduplicação do evento (uma notificação por fato, sem repetir). */
 export function pushEventKey(payload: PushPayload, discriminator = ""): string {
   return discriminator ? `${payload.tag}:${discriminator}` : payload.tag;
@@ -191,9 +226,9 @@ export function deviceLabelFromUserAgent(userAgent: string | null | undefined): 
   if (/iphone/i.test(ua)) return "iPhone";
   if (/ipad/i.test(ua)) return "iPad";
   if (/android/i.test(ua)) return "Celular Android";
-  if (/macintosh|mac os/i.test(ua)) return "Mac";
-  if (/windows/i.test(ua)) return "Windows";
-  if (/linux/i.test(ua)) return "Linux";
+  if (/macintosh|mac os/i.test(ua)) return "Mac (desktop/notebook)";
+  if (/windows/i.test(ua)) return "Windows (desktop/notebook)";
+  if (/linux/i.test(ua)) return "Linux (desktop/notebook)";
   return "Este aparelho";
 }
 

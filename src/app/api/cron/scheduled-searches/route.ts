@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { materializeScheduledSearches } from "@/lib/server/scheduledSearches";
-import { notifyDueFollowUps } from "@/lib/server/pushNotifications";
+import { notifyDueBillingReminders, notifyDueFollowUps } from "@/lib/server/pushNotifications";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function authorized(request: Request): boolean {
@@ -18,7 +18,10 @@ async function handle(request: Request) {
   // Mesmo cron diário (07h SP): pergunta "cliente X respondeu?" dos
   // follow-ups vencidos. Falha de push não derruba a busca programada.
   const followUps = await notifyDueFollowUps().catch(() => null);
-  return NextResponse.json({ ...result, followUps }, { status: result.status });
+  // Mesmo cron: mensalidade vencendo amanhã/hoje/vencida avisa o dono
+  // no celular e no desktop (push existente, 1x por dia por lembrete).
+  const cobrancas = await notifyDueBillingReminders().catch(() => null);
+  return NextResponse.json({ ...result, followUps, cobrancas }, { status: result.status });
 }
 export async function GET(request: Request) { return handle(request); }
 export async function POST(request: Request) { return handle(request); }

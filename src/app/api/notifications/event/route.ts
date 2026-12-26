@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { notifyDueFollowUps, notifyLeadStatus, notifySale } from "@/lib/server/pushNotifications";
+import { notifyDueBillingReminders, notifyDueFollowUps, notifyLeadStatus, notifySale } from "@/lib/server/pushNotifications";
 import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
 
 export const runtime = "nodejs";
@@ -48,6 +48,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Sem permissão." }, { status: 403 });
     }
     const result = await notifyLeadStatus(body.leadId, body.status);
+    return NextResponse.json({ ok: true, ...result });
+  }
+  if (body.type === "cobrancas") {
+    if (!await hasModulePermission(supabase, profile, "financeiro", "view")) {
+      return NextResponse.json({ ok: false, error: "Sem permissão." }, { status: 403 });
+    }
+    const result = await notifyDueBillingReminders();
     return NextResponse.json({ ok: true, ...result });
   }
   if (body.type === "followups") {

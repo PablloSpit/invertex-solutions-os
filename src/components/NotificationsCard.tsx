@@ -21,6 +21,9 @@ export function NotificationsCard() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState<boolean>(() => isSaleSoundOn());
+  const [isDesktop] = useState<boolean>(() =>
+    typeof navigator !== "undefined"
+    && !/iphone|ipad|ipod|android/i.test(navigator.userAgent));
 
   const reload = useCallback(async () => {
     try {
@@ -53,7 +56,7 @@ export function NotificationsCard() {
         setMessage("Notificações desativadas neste aparelho.");
       } else {
         await enablePushNotifications();
-        setMessage("Notificações ativadas neste aparelho. Você será avisado de busca pronta, venda fechada e lead que respondeu ou ficou interessado.");
+        setMessage("Notificações ativadas neste aparelho. Você será avisado de busca pronta, venda fechada, lead que respondeu e cobrança de mensalidade vencendo.");
       }
       await reload();
     } catch (err) {
@@ -75,9 +78,10 @@ export function NotificationsCard() {
     <section className="card compact-card">
       <h2>Notificações</h2>
       <p className="note">
-        Avisos no celular e no computador: busca pronta para aprovação,
-        venda fechada (dizendo quem vendeu) e lead que respondeu ou ficou
-        interessado. Ative em cada aparelho que você usa.
+        Avisos no celular e no computador/notebook: busca pronta para
+        aprovação, venda fechada (dizendo quem vendeu), lead que respondeu
+        e cobrança de mensalidade vencendo. Ative em cada aparelho que
+        você usa — inclusive neste computador, se estiver nele agora.
       </p>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
@@ -120,7 +124,11 @@ export function NotificationsCard() {
           disabled={busy || Boolean(supportReason) || (status !== null && !status.configured && !active)}
           onClick={() => void toggleNotifications()}
         >
-          {busy ? "Aguarde…" : active ? "Desativar notificações" : "Ativar notificações"}
+          {busy ? "Aguarde…" : active
+            ? "Desativar notificações"
+            : isDesktop
+              ? "Ativar notificações neste computador"
+              : "Ativar notificações neste celular"}
         </button>
         <button type="button" className="btn btn-ghost" onClick={toggleSound}>
           {soundOn ? "Desligar som de venda" : "Ligar som de venda"}

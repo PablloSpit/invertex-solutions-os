@@ -45,6 +45,62 @@ export function agentProviderLabel(value: unknown): string {
   return AGENT_PROVIDERS.find((p) => p.id === value)?.label ?? "Muse";
 }
 
+/**
+ * Registro das Conexões IA (26/12/2026): Pabllo pagou o Claude Code e
+ * vai conectar depois, definindo as funções Muse x Claude Code. A tela
+ * fica pronta para registrar função/status de cada IA em
+ * settings.ai_connections — registrar não conecta nada: conexão de
+ * verdade continua sendo chave do dono + comando MCP abaixo.
+ */
+export const AI_CONNECTION_STATUSES = [
+  { id: "preparado", label: "Preparado — não conectado" },
+  { id: "assinatura_paga", label: "Assinatura paga — aguardando conectar" },
+  { id: "conectado", label: "Conectado" },
+  { id: "pausado", label: "Pausado" },
+] as const;
+export type AiConnectionStatus =
+  (typeof AI_CONNECTION_STATUSES)[number]["id"];
+
+export interface AiConnectionRecord {
+  role: string;
+  status: AiConnectionStatus;
+  note: string;
+}
+
+/** Mapa de funções aprovado como base em 25/12/2026 (editável na tela). */
+export const DEFAULT_AI_CONNECTIONS: Record<string, AiConnectionRecord> = {
+  muse: { role: "Orquestra e confere", status: "conectado", note: "" },
+  claude_code: {
+    role: "Implementa (código)", status: "assinatura_paga",
+    note: "Assinatura paga em 26/12/2026; conectar depois.",
+  },
+  codex: { role: "Revisa", status: "preparado", note: "" },
+};
+
+export function parseAiConnections(
+  value: unknown,
+): Record<string, AiConnectionRecord> {
+  const raw = (value && typeof value === "object"
+    ? value : {}) as Record<string, unknown>;
+  const result: Record<string, AiConnectionRecord> = {};
+  for (const provider of AGENT_PROVIDERS) {
+    if (provider.id === "outra") continue;
+    const fallback = DEFAULT_AI_CONNECTIONS[provider.id]
+      ?? { role: "", status: "preparado" as const, note: "" };
+    const entry = (raw[provider.id] && typeof raw[provider.id] === "object"
+      ? raw[provider.id] : {}) as Record<string, unknown>;
+    result[provider.id] = {
+      role: typeof entry.role === "string" && entry.role.trim()
+        ? entry.role.trim().slice(0, 120) : fallback.role,
+      status: AI_CONNECTION_STATUSES.some((s) => s.id === entry.status)
+        ? entry.status as AiConnectionStatus : fallback.status,
+      note: typeof entry.note === "string"
+        ? entry.note.trim().slice(0, 240) : fallback.note,
+    };
+  }
+  return result;
+}
+
 /** Escopos mínimos da chave. Padrão seguro: ler + trabalhar na própria fila. */
 export const AGENT_SCOPES = [
   { id: "tasks:read", label: "Ler tarefas da fila" },

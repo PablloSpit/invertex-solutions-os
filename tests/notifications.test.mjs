@@ -56,8 +56,8 @@ test("validação da assinatura do aparelho", () => {
 test("rótulo do aparelho e preferência do som de venda", () => {
   assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (iPhone)"), "iPhone");
   assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (Linux; Android 14)"), "Celular Android");
-  assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X)"), "Mac");
-  assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (Windows NT 10.0)"), "Windows");
+  assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X)"), "Mac (desktop/notebook)");
+  assert.equal(deviceLabelFromUserAgent("Mozilla/5.0 (Windows NT 10.0)"), "Windows (desktop/notebook)");
   assert.equal(saleSoundEnabled(null), true);
   assert.equal(saleSoundEnabled("on"), true);
   assert.equal(saleSoundEnabled("off"), false);

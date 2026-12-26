@@ -188,3 +188,27 @@ Como o sistema sabe de quem é a venda:
 6. Compra de teste (ou reenvio de evento pelo painel dele) e conferir
    no Financeiro: pagamento com Sócio = Matheus, total por sócio
    somando, e a linha na aba Assinaturas da planilha com o sócio.
+
+## Lembrete de cobrança da mensalidade (26/12/2026, migration 050)
+
+Enquanto a Cakto não confirmar mensalidade cobrada só após 30 dias,
+venda de entrada/instalação ou assinatura confirmada no webhook cria
+lembrete em `billing_reminders` para 30 dias depois, recorrente a
+cada 30 dias, ligado a cliente/lead/contrato/assinatura e ao dono da
+venda. Renovação confirmada baixa o lembrete vencido e agenda o
+próximo; cancelamento cancela os futuros. Cadastro manual na tela
+**Cobranças** (`/cobrancas`) faz o mesmo. O botão abre o WhatsApp do
+cliente com a mensagem pronta já com o link da mensalidade do dono
+(aba Links por pessoa); marcar cobrado/pago agenda o próximo ciclo.
+
+Push (celular PWA e desktop/notebook, mesma assinatura existente):
+cron diário das 07h (SP) e abertura da tela Cobranças avisam o dono
+quando a mensalidade vence amanhã, hoje ou está vencida — no máximo
+1x por dia por lembrete, tocando abre `/cobrancas`. Ativar em
+Configurações → Notificações em cada aparelho, inclusive no
+computador ("Ativar notificações neste computador").
+
+Se a Cakto liberar a cobrança automática após 30 dias, ligar o
+interruptor na tela Cobranças (`settings.billing_reminders.
+cakto_charges_after_30_days`): o lembrete e o push viram só
+conferência, sem cobrar de novo.

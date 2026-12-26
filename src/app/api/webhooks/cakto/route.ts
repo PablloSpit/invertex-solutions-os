@@ -19,6 +19,7 @@ import { notifyAdminMasters } from "@/lib/server/pushNotifications";
 import {
   officialProductForCakto, officialProductLabel,
 } from "@/lib/domain/pricing";
+import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
       document, email: customer.email, name: customer.name,
     };
     const clientQuery = supabase.from("clients")
-      .select("id,lead_id,company_name,legal_name,contact_name,document,document_normalized,email")
+      .select("id,lead_id,company_name,legal_name,contact_name,document,document_normalized,email,phone")
       .limit(20);
     const { data: clientRows } = document
       ? await clientQuery.eq("document_normalized", normalizeDocument(document))
@@ -536,8 +537,43 @@ export async function POST(request: Request) {
           `cakto_subscription:${scopedExternalId}:${event}`,
       }).then(() => undefined, () => undefined);
     }
+    // Lembrete de cobrança da mensalidade (migration 050): entrada/
+    // assinatura confirmada agenda +30 dias; renovação baixa o vencido
+    // e agenda o próximo; cancelamento cancela os futuros. Fail-soft.
+    let lembrete: string | null = null;
+    if (service && stateApplied
+      && (state === "confirmado" || subscriptionAction === "cancelar")) {
+      const productNameNorm = (order.productName ?? "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const originKind = /entrada|instala/.test(productNameNorm)
+        ? "entrada" as const
+        : /renew|renova/.test(`${event} ${order.status ?? ""}`.toLowerCase())
+          ? "renovacao" as const : "assinatura" as const;
+      lembrete = await syncBillingReminderFromCakto(supabase, {
+        service,
+        action: subscriptionAction === "cancelar" ? "cancelado" : "confirmado",
+        originKind,
+        paidAt: order.paidAt,
+        clientId: identification.clientId, leadId, contractId,
+        subscriptionExternalId: order.subscriptionExternalId
+          ? (seller === "matheus"
+            ? `matheus:${order.subscriptionExternalId}`
+            : order.subscriptionExternalId)
+          : null,
+        seller, sellerProfileId,
+        customerName: customer.name
+          ?? (matchedClient?.contact_name as string | null)
+          ?? (matchedClient?.company_name as string | null) ?? null,
+        customerPhone: customer.phone
+          ?? (matchedClient?.phone as string | null) ?? null,
+        customerEmail: customer.email
+          ?? (matchedClient?.email as string | null) ?? null,
+        customerDocument: document,
+      });
+    }
     results.push({
       externalId, estado: state, categoria: classification.category,
+      lembrete,
       moeda: order.currency, identificacao: identification.action,
       cliente: identification.clientId, lead: leadId, contrato: contractId,
       socio: seller, socioNome: caktoSellerLabel(seller),
