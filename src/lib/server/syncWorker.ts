@@ -5,6 +5,7 @@ import {
   buildNewRow,
   compareLeadWithSheet,
   missingExtraHeaders,
+  normalizeHeader,
   columnLetter,
   findLeadRow,
   tabForStatus,
@@ -14,7 +15,7 @@ import {
 import { retryDelaySeconds } from "@/lib/domain/sync";
 import {
   contractSheetSpec, monthlyChargePayments, otimizacaoSheetSpecs,
-  paymentsSheetSpec, planTabUpserts,
+  paymentsSheetSpec, planTabUpserts, subscriptionsSheetSpec,
   type OtimizacaoSheetState, type PaymentSheetState, type SheetTabSpec,
 } from "@/lib/domain/sheetRows";
 import { OTIMIZACAO_CHECKLIST } from "@/lib/domain/otimizacao-google";
@@ -22,6 +23,9 @@ import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import {
   resolveSheetsTransport, type SheetsTransport, type SpreadsheetKey,
 } from "./googleSheets";
+import {
+  OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
+} from "@/lib/domain/pricing";
 
 /**
  * Worker sistema → planilhas cérebro (CRM, mestre da Otimização Google e
@@ -310,6 +314,23 @@ async function syncSpecs(
   if (withRows.length === 0) return;
   const tabs = await sheets.readTabs(withRows.map((spec) => spec.tab), spreadsheet);
   for (const spec of withRows) {
+    // Cabeçalho esperado que ainda não existe na aba (ex.: Produto
+    // oficial, Entrada, Mensalidade) entra no FIM, sem apagar nem
+    // sobrescrever coluna existente.
+    const existing = tabs.get(spec.tab) ?? [];
+    const currentHeaders = existing[0] ?? [];
+    if (currentHeaders.some((h) => h.trim())) {
+      const have = new Set(currentHeaders.map(normalizeHeader));
+      const missing = spec.headers.filter((h) => !have.has(normalizeHeader(h)));
+      if (missing.length > 0) {
+        await sheets.updateCells(missing.map((header, i) => ({
+          range: `'${spec.tab}'!${columnLetter(currentHeaders.length + i)}1`,
+          values: [[header]],
+        })), spreadsheet);
+        existing[0] = [...currentHeaders, ...missing];
+        tabs.set(spec.tab, existing);
+      }
+    }
     const plan = planTabUpserts(tabs.get(spec.tab) ?? [], spec);
     const updates = plan.updates.map((update) => ({
       range: `'${spec.tab}'!${columnLetter(update.column)}${update.rowIndex + 1}`,
@@ -419,6 +440,34 @@ async function syncContract(db: SupabaseClient, sheets: SheetsTransport, job: Sy
       paymentsSheetSpec(paymentRows.map((row) => paymentState(row, companyName))),
     ]);
   }
+}
+
+/** Assinatura Cakto → aba Assinaturas (planilha financeira). */
+async function syncCaktoSubscription(
+  db: SupabaseClient, sheets: SheetsTransport, job: SyncJobRow,
+): Promise<void> {
+  const externalId = typeof job.payload?.external_id === "string"
+    ? job.payload.external_id : job.entity_id;
+  const { data: sub, error } = await db.from("cakto_subscriptions")
+    .select("*").eq("external_id", externalId).maybeSingle();
+  if (error) throw new Error(`Assinatura do job ilegível: ${error.message}`);
+  if (!sub) throw new Error("Assinatura do job não existe mais no banco; job para revisão manual.");
+  const companyName = await companyNameFor(db, sub.client_id, sub.lead_id);
+  const product = OFFICIAL_PRODUCTS.find(
+    (p) => p.id === (sub.service as OfficialProductId)) ?? null;
+  await syncSpecs(sheets, "financeiro", [subscriptionsSheetSpec([{
+    id: String(sub.external_id),
+    companyName,
+    officialProduct: officialProductLabel(product),
+    setupAmount: sub.setup_cents == null
+      ? (product?.setupCents ?? 0) / 100 : Number(sub.setup_cents) / 100,
+    monthlyAmount: sub.monthly_cents == null
+      ? (product?.monthlyCents ?? 0) / 100 : Number(sub.monthly_cents) / 100,
+    currency: sub.currency ?? "BRL",
+    state: String(sub.state ?? ""),
+    lastEvent: sub.last_event ?? null,
+    updatedAt: sub.updated_at ?? null,
+  }])]);
 }
 
 /** Pagamento → Pagamentos (planilha financeira). */
@@ -665,6 +714,8 @@ export async function processSyncQueue(limit = MAX_JOBS_PER_RUN): Promise<SyncPr
         await syncContract(db, sheets, job);
       } else if (job.entity === "payment") {
         await syncPayment(db, sheets, job);
+      } else if (job.entity === "cakto_subscription") {
+        await syncCaktoSubscription(db, sheets, job);
       } else if (job.entity === "otimizacao_google") {
         await syncOtimizacao(db, sheets, job);
       } else if (job.entity === "settings" || job.entity === "lead_list") {

@@ -14,6 +14,10 @@ import { ROLE_LABELS } from "@/lib/domain/roles";
 import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
 import { INTEGRATIONS } from "@/lib/domain/integrations";
+import {
+  DEFAULT_PRICING, OFFICIAL_PRODUCTS, formatPriceCents,
+  type PricingSettings,
+} from "@/lib/domain/pricing";
 
 const emptySettings: FinanceSettingsValue = {
   profitSharePercent: {}, commissionPercent: null,
@@ -46,14 +50,17 @@ const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
 export function SettingsModule() {
   const db = useMemo(() => createModulesData(), []);
   const state = useModuleLoad(async () => {
-    const [settings, profile] = await Promise.all([
-      db.getFinanceSettings(), db.currentProfile(),
+    const [settings, pricing, profile] = await Promise.all([
+      db.getFinanceSettings(), db.getPricingSettings(), db.currentProfile(),
     ]);
     return {
-      data: { settings: settings.data, role: profile?.role ?? null },
+      data: {
+        settings: settings.data, pricing: pricing.data,
+        role: profile?.role ?? null,
+      },
       configured: settings.configured, error: settings.error,
     };
-  }, { settings: emptySettings, role: null as string | null });
+  }, { settings: emptySettings, pricing: DEFAULT_PRICING, role: null as string | null });
 
   const [draft, setDraft] = useState<Record<FieldKey, string> | null>(null);
   const [fieldErrors, setFieldErrors] = useState<
@@ -97,6 +104,32 @@ export function SettingsModule() {
     setFieldErrors((current) => ({ ...current, [key]: undefined, profitTotal: undefined }));
   };
   const isMaster = state.data.role === "admin_master";
+  const [pricingDraft, setPricingDraft] = useState<Record<string, string> | null>(null);
+  const pricingValues: Record<keyof PricingSettings, string> = pricingDraft as Record<keyof PricingSettings, string> ?? {
+    otimizacaoSetupCents: toInput(state.data.pricing.otimizacaoSetupCents / 100),
+    otimizacaoMonthlyCents: toInput(state.data.pricing.otimizacaoMonthlyCents / 100),
+    fidelizaSetupCents: toInput(state.data.pricing.fidelizaSetupCents / 100),
+    fidelizaMonthlyCents: toInput(state.data.pricing.fidelizaMonthlyCents / 100),
+    placaNfcCents: toInput(state.data.pricing.placaNfcCents / 100),
+    placaNfcPairCents: toInput(state.data.pricing.placaNfcPairCents / 100),
+  };
+  async function savePricing() {
+    const cents = (v: string) => Math.round((fromInput(v) ?? 0) * 100);
+    setBusy(true); setError(null); setMessage(null);
+    const result = await db.savePricingSettings({
+      otimizacaoSetupCents: cents(pricingValues.otimizacaoSetupCents),
+      otimizacaoMonthlyCents: cents(pricingValues.otimizacaoMonthlyCents),
+      fidelizaSetupCents: cents(pricingValues.fidelizaSetupCents),
+      fidelizaMonthlyCents: cents(pricingValues.fidelizaMonthlyCents),
+      placaNfcCents: cents(pricingValues.placaNfcCents),
+      placaNfcPairCents: cents(pricingValues.placaNfcPairCents),
+    });
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setPricingDraft(null);
+    setMessage("Preços oficiais gravados.");
+    state.reload();
+  }
 
   async function save() {
     const value: FinanceSettingsValue = {
@@ -199,6 +232,53 @@ export function SettingsModule() {
               Reserva de caixa e meta são valores em R$ (ex.: reserva 500, meta 1000),
               não percentuais. Percentuais de lucro precisam somar 100% para a divisão calcular.
             </p>
+          </section>
+
+
+          <section className="card compact-card">
+            <h2>Produtos e preços oficiais</h2>
+            <p className="note">
+              Padrão de 26/12/2026, editável aqui. Vale para Scripts,
+              calculadora e reconhecimento das vendas da Cakto.
+            </p>
+            <ul className="rows compact-rows">
+              {OFFICIAL_PRODUCTS.map((product) => (
+                <li className="row" key={product.id}>
+                  <span>{product.name}
+                    <small> · {product.caktoName}</small>
+                  </span>
+                  <span className="badge">
+                    {product.kind === "assinatura"
+                      ? `${formatPriceCents(product.setupCents ?? 0)} + ${formatPriceCents(product.monthlyCents ?? 0)}/mês`
+                      : product.offersCents.map((c) => formatPriceCents(c, product.currency)).join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="form-grid">
+              {([
+                ["otimizacaoSetupCents", "Otimização — entrada (R$)"],
+                ["otimizacaoMonthlyCents", "Otimização — mensalidade (R$)"],
+                ["fidelizaSetupCents", "Fideliza — entrada/instalação (R$)"],
+                ["fidelizaMonthlyCents", "Fideliza — mensalidade (R$)"],
+                ["placaNfcCents", "Placa NFC — 1 unidade (R$)"],
+                ["placaNfcPairCents", "Placa NFC — 2 unidades (R$)"],
+              ] as [keyof PricingSettings, string][]).map(([key, label]) => (
+                <label key={key} className="field">{label}
+                  <input inputMode="decimal" value={pricingValues[key]}
+                    disabled={!isMaster}
+                    onChange={(e) => setPricingDraft({ ...pricingValues, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            {isMaster ? (
+              <button type="button" className="btn btn-secondary" disabled={busy}
+                onClick={() => void savePricing()}>
+                {busy ? "Gravando…" : "Gravar preços"}
+              </button>
+            ) : (
+              <p className="note">Somente ADM Master altera estes valores.</p>
+            )}
           </section>
 
           <NotificationsCard />

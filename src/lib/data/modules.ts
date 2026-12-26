@@ -17,6 +17,9 @@ import {
 import type { PlannedPayment } from "@/lib/domain/finance";
 import { contractStockSale } from "@/lib/domain/inventory";
 import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
+import {
+  parsePricingSettings, type PricingSettings,
+} from "@/lib/domain/pricing";
 
 /**
  * Camada de dados dos módulos Contratos, Studio, Projetos, Financeiro,
@@ -645,6 +648,27 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       const profile = await currentProfile();
       const { error } = await client.from("settings").upsert({
         key: "finance", value, is_secret: false, updated_by: profile?.id ?? null,
+      }, { onConflict: "key" });
+      if (error) return { data: null, configured: true, error: error.message };
+      return { data: null, configured: true };
+    },
+
+    // Preços oficiais editáveis (settings.pricing); ausente = padrão
+    // de 26/12/2026 (Otimização 297+117, Fideliza 297+97, placa 85/150).
+    getPricingSettings: async (): Promise<ModuleResult<PricingSettings>> => {
+      const empty = parsePricingSettings(null);
+      if (!client) return { data: empty, configured: false };
+      const { data, error } = await client.from("settings")
+        .select("value").eq("key", "pricing").maybeSingle();
+      if (error) return { data: empty, configured: true, error: error.message };
+      return { data: parsePricingSettings(data?.value), configured: true };
+    },
+
+    savePricingSettings: async (value: PricingSettings): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const profile = await currentProfile();
+      const { error } = await client.from("settings").upsert({
+        key: "pricing", value, is_secret: false, updated_by: profile?.id ?? null,
       }, { onConflict: "key" });
       if (error) return { data: null, configured: true, error: error.message };
       return { data: null, configured: true };

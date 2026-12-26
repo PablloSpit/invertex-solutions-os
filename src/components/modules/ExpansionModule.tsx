@@ -5,6 +5,9 @@ import {
 } from "@/lib/domain/expansion";
 import { formatCaktoAmount } from "@/lib/domain/cakto";
 import {
+  OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
+} from "@/lib/domain/pricing";
+import {
   Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
   LoadingState, PageHeader, SearchInput, Select, StatCard, StatusBadge,
   Tabs, TextInput, Textarea,
@@ -109,6 +112,7 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
   const [panel, setPanel] = useState<Row>({});
   const [rows, setRows] = useState<Row[]>([]);
   const [extra, setExtra] = useState<Row[]>([]);
+  const [caktoPayments, setCaktoPayments] = useState<Row[]>([]);
   const [form, setForm] = useState<Row>({});
 
   const resourceByTab: Record<TabId, string> = {
@@ -146,6 +150,11 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
           .catch(() => ({ items: [] }));
         setExtra((extraList.items as Row[]) ?? []);
       } else setExtra([]);
+      if (tab === "financeiro") {
+        const payments = await list("pagamentos", "&por_pagina=25")
+          .catch(() => ({ items: [] }));
+        setCaktoPayments((payments.items as Row[]) ?? []);
+      } else setCaktoPayments([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar.");
     } finally {
@@ -653,6 +662,31 @@ export function ExpansionModule({ initialTab = "pendencias" }: {
                           approve: true,
                         }, "Lançamento conferido.")}>Conferir</Button>
                       </td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+          </section>
+
+          <section className="card">
+            <h2 className="section-title">Pagamentos Cakto por produto</h2>
+            {caktoPayments.length === 0
+              ? <EmptyState title="Nenhum pagamento Cakto ainda"
+                  text="Site, Otimização, Fideliza e placa NFC caem aqui pelo webhook, já reconhecidos pelo produto." />
+              : (
+                <DataTable caption="Pagamentos Cakto"
+                  columns={["Produto", "Valor", "Estado", "Quando"]}>
+                  {caktoPayments.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{officialProductLabel(
+                        OFFICIAL_PRODUCTS.find(
+                          (p) => p.id === row.official_product as OfficialProductId,
+                        ) ?? null,
+                        typeof row.product_name === "string" ? row.product_name : null)}
+                      </td>
+                      <td>{centsCurrency(row.gross_cents, row.currency)}</td>
+                      <td>{text(row, "state")}</td>
+                      <td>{dateBr(row.paid_at ?? row.created_at)}</td>
                     </tr>
                   ))}
                 </DataTable>

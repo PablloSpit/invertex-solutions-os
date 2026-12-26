@@ -15,6 +15,9 @@ import {
 } from "@/lib/server/expansion";
 import { getExchangeQuote } from "@/lib/server/exchangeRates";
 import { notifyAdminMasters } from "@/lib/server/pushNotifications";
+import {
+  officialProductForCakto, officialProductLabel,
+} from "@/lib/domain/pricing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -164,6 +167,18 @@ export async function POST(request: Request) {
         : leadId ? `Lead ligado (${leadMatchReason}) Cliente em conciliação.`
           : clientMatch.reason,
     };
+    const officialProduct = officialProductForCakto({
+      productExternalId: order.productExternalId,
+      productName: order.productName,
+      currency: order.currency,
+      configured: {
+        site_brl: process.env.CAKTO_PRODUCT_SITE_BRL_ID,
+        site_usd: process.env.CAKTO_PRODUCT_SITE_USD_ID,
+        otimizacao_google: process.env.CAKTO_PRODUCT_OTIMIZACAO_ID,
+        fideliza: process.env.CAKTO_PRODUCT_FIDELIZA_ID,
+        placa_nfc: process.env.CAKTO_PRODUCT_PLACA_NFC_ID,
+      },
+    });
     const classification = classifyCaktoEvent(event, order.status);
     const state = classification.state;
     const grossCents = order.grossCents;
@@ -184,6 +199,11 @@ export async function POST(request: Request) {
       exchange_quoted_at: quote?.quotedAt ?? null,
       product_external_id: order.productExternalId,
       offer_external_id: order.offerExternalId,
+      // Produto oficial (site BRL/USD, Otimização, Fideliza, placa NFC)
+      // por ID configurado/conhecido ou nome; Financeiro/Dashboard e
+      // planilhas leem daqui. Sem match, null — nada presumido.
+      official_product: officialProduct?.id ?? null,
+      product_name: order.productName,
     };
     let paymentId: string | null = null;
     let stateApplied = false;
@@ -210,7 +230,7 @@ export async function POST(request: Request) {
           .select("id").maybeSingle();
         let payment = insertedPayment.data;
         if (insertedPayment.error
-          && /currency|_brl_cents|exchange_|lead_id|column/.test(
+          && /currency|_brl_cents|exchange_|lead_id|official_product|product_name|column/.test(
             insertedPayment.error.message)) {
           // Migrations 045/046 ainda não aplicadas: não perde o pagamento.
           const { lead_id: _lead, ...legacyBase } = base;
@@ -311,6 +331,8 @@ export async function POST(request: Request) {
         payload: {
           externalId, moeda: order.currency, valorCentavos: grossCents,
           valorBrlCentavos: money.gross_brl_cents,
+          produto: officialProduct?.id ?? null,
+          produtoNome: officialProductLabel(officialProduct, order.productName),
         },
       });
       const alert = caktoAlertForState(state, classification.category);
@@ -318,7 +340,8 @@ export async function POST(request: Request) {
         // Uma vez por evento (chave única no log de push/notificações).
         await notifyAdminMasters(caktoPaymentAlertPayload({
           externalId, title: alert.title,
-          amountLabel: formatCaktoAmount(grossCents, order.currency),
+          amountLabel: `${officialProductLabel(officialProduct, order.productName)} · `
+            + formatCaktoAmount(grossCents, order.currency),
         }), `cakto:${event}:${externalId}`).catch(() => undefined);
       }
     }
@@ -395,11 +418,31 @@ export async function POST(request: Request) {
         contract_id: contractId, merchant_id: merchantId,
         otimizacao_project_id: projectId,
         currency: order.currency, amount_cents: grossCents,
+        // Entrada/mensalidade oficiais do produto (migration 047);
+        // upsert sem as colunas ainda aplicadas falha em silêncio e o
+        // próximo evento regrava — serviço já foi ligado acima.
+        setup_cents: officialProduct?.setupCents ?? null,
+        monthly_cents: officialProduct?.monthlyCents ?? null,
         state: linked ? subState : "aguardando_vinculo",
         last_event: event, last_event_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }, { onConflict: "external_id" }).then(
         () => undefined, () => undefined);
+      // Planilha financeira: aba Assinaturas reflete entrada/mensalidade/
+      // estado (worker cria aba e cabeçalhos novos no fim, sem apagar).
+      await supabase.rpc("enqueue_sheet_sync", {
+        p_entity: "cakto_subscription",
+        p_entity_id: order.subscriptionExternalId
+          ?? `produto:${order.productExternalId ?? service}:`
+            + `${identification.clientId ?? leadId ?? externalId}`,
+        p_destination: "financeiro",
+        p_payload: {
+          external_id: order.subscriptionExternalId
+            ?? `produto:${order.productExternalId ?? service}:`
+              + `${identification.clientId ?? leadId ?? externalId}`,
+        },
+        p_idempotency_key: `cakto_subscription:${externalId}:${event}`,
+      }).then(() => undefined, () => undefined);
     }
     results.push({
       externalId, estado: state, categoria: classification.category,
