@@ -302,6 +302,26 @@ export function approvalLinkUsable(input: {
   return { usable: true, reason: "Link válido; resposta exige confirmação explícita." };
 }
 
+/**
+ * Padrão seguro aprovado pelo Pabllo em 26/12/2026 (DP-05/DP-06):
+ * link válido por 7 dias (máx. 30) e textos padrão de aceite e
+ * privacidade. Sócio pode trocar o texto na criação; sem texto,
+ * vale o padrão — envio não fica mais bloqueado.
+ */
+export const APPROVAL_DEFAULT_VALIDITY_DAYS = 7;
+export const APPROVAL_MAX_VALIDITY_DAYS = 30;
+export const APPROVAL_DEFAULT_ACCEPTANCE_TEXT =
+  "Ao aprovar, confirmo que li o conteúdo apresentado (escopo, valores e prazos) e autorizo a InVertex Solutions a seguir com o que foi aprovado. Pedidos fora do aprovado serão tratados como nova solicitação.";
+export const APPROVAL_DEFAULT_PRIVACY_TEXT =
+  "Seus dados (nome, e-mail, resposta, data/hora e IP) são registrados apenas como evidência desta aprovação, conforme a LGPD, e não são compartilhados com terceiros para outro fim.";
+
+export function approvalValidityDays(requested: number | null | undefined): number {
+  if (!requested || !Number.isFinite(requested) || requested < 1) {
+    return APPROVAL_DEFAULT_VALIDITY_DAYS;
+  }
+  return Math.min(Math.floor(requested), APPROVAL_MAX_VALIDITY_DAYS);
+}
+
 /** Regra de vários aprovadores definida no envio: um ou todos. */
 export function approvalOutcome(
   rule: "um" | "todos", responses: ApprovalState[], totalApprovers: number,
@@ -333,7 +353,7 @@ export const QUOTE_STATES = [
   "aprovado", "recusado", "expirado", "substituido", "cancelado",
 ] as const;
 
-/** Ordem de cálculo versionada (proposta técnica; DP-09 confirma). */
+/** Ordem de cálculo versionada, aprovada pelos sócios em 26/12/2026 (DP-09). */
 export const CALC_ORDER_VERSION = "calc-v1";
 export const CALC_ORDER = [
   "preco_itens_x_quantidade", "multiplicadores_complexidade", "adicionais",

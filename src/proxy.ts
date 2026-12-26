@@ -4,6 +4,7 @@ import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supa
 import { extractClientIp, isAuthorizedProfile } from "@/lib/domain/access-guard";
 import { recordUnauthorizedAttempt } from "@/lib/server/accessGuard";
 import { accessAreaForPath } from "@/lib/domain/products";
+import { rateLimitRetryAfter, rateRuleFor } from "@/lib/domain/security";
 
 const PUBLIC_PATHS = [
   "/login", "/acesso-negado", "/auth/callback",
@@ -27,6 +28,19 @@ const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt", "/api/mcp",
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Limite de requisições por IP nas APIs (login e rotas públicas mais
+  // apertados). Webhook/cron/ponte têm segredo próprio e ficam fora.
+  const rule = rateRuleFor(pathname, request.method);
+  if (rule) {
+    const retry = rateLimitRetryAfter(
+      `${extractClientIp(request.headers)}:${pathname.split("/").slice(0, 4).join("/")}`,
+      rule);
+    if (retry > 0) {
+      return NextResponse.json(
+        { ok: false, error: "Muitas tentativas. Aguarde e tente de novo." },
+        { status: 429, headers: { "Retry-After": String(retry) } });
+    }
+  }
   if (!isSupabaseConfigured) return NextResponse.next();
   if (pathname.startsWith("/assinar/") || pathname.startsWith("/api/sign/")
     || pathname.startsWith("/aprovacao/")
