@@ -156,3 +156,105 @@ test("cliente Apps Script: planilha mestre/financeiro, ensureTab e appendRows", 
   assert.deepEqual(calls[0].body.headers, ["ID do cliente", "Empresa"]);
   assert.deepEqual(calls[2].body.rows, [["CL-0001", "Etapa 1"]]);
 });
+
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { GoogleSheetsClient } from "../src/lib/server/googleSheets.ts";
+import { headersToAdd } from "../src/lib/domain/sheetSync.ts";
+
+/** Aba falsa com o mínimo da API do Apps Script usado pelo Code.gs. */
+function runCodeGs(rows, maxColumns) {
+  const grid = rows.map((row) => [...row]);
+  let columns = maxColumns;
+  const sheet = {
+    getLastColumn: () => grid.reduce((max, row) => row.reduce(
+      (m, cell, i) => (cell === "" ? m : Math.max(m, i + 1)), max), 0),
+    getLastRow: () => grid.length,
+    getMaxColumns: () => columns,
+    insertColumnsAfter: (_after, count) => { columns += count; },
+    getRange: (row, column, height, width) => {
+      if (column + width - 1 > columns) throw new Error("fora da grade");
+      return {
+        getDisplayValues: () => Array.from({ length: height }, (_, r) =>
+          Array.from({ length: width }, (_, c) => grid[row - 1 + r]?.[column - 1 + c] ?? "")),
+        setValues: (values) => values.forEach((line, r) => line.forEach((cell, c) => {
+          (grid[row - 1 + r] ??= [])[column - 1 + c] = cell;
+        })),
+      };
+    },
+  };
+  const context = vm.createContext({
+    SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => "id-ficticio" }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ContentService: {
+      MimeType: { JSON: "json" },
+      createTextOutput: (text) => ({ setMimeType: () => text }),
+    },
+  });
+  const source = readFileSync(
+    new URL("../spreadsheet/apps-script/Code.gs", import.meta.url), "utf8")
+    .replace("PREENCHER_NA_IMPLANTACAO_COM_VALOR_ALEATORIO_FORTE", FAKE_SECRET);
+  vm.runInContext(source, context);
+  const post = (body) => JSON.parse(context.doPost({
+    postData: { contents: JSON.stringify({ secret: FAKE_SECRET, ...body }) },
+  }));
+  return { grid, post };
+}
+
+test("Code.gs: addHeaders acrescenta no fim e preserva o que existe", () => {
+  // Terceira coluna tem dado sem título: não pode ganhar título novo.
+  const { grid, post } = runCodeGs([["ID do Lead", "Status", ""], ["L-1", "Frio", "solto"]], 3);
+  const first = post({ action: "addHeaders", tab: "Leads Frios", headers: ["status", "Nota", "Decisor"] });
+  assert.equal(first.ok, true, first.error);
+  assert.deepEqual(first.result.headers, ["ID do Lead", "Status", "", "Nota", "Decisor"]);
+  assert.deepEqual(grid[1], ["L-1", "Frio", "solto"]);
+  // Repetir não duplica coluna.
+  const again = post({ action: "addHeaders", tab: "Leads Frios", headers: ["Nota", "Decisor"] });
+  assert.equal(again.result.added, 0);
+  assert.deepEqual(grid[0], ["ID do Lead", "Status", "", "Nota", "Decisor"]);
+});
+
+test("Code.gs: updateCells continua recusando a linha 1", () => {
+  const { grid, post } = runCodeGs([["ID do Lead"], ["L-1"]], 5);
+  const refused = post({
+    action: "updateCells", updates: [{ range: "'Leads Frios'!A1", values: [["x"]] }],
+  });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /cabeçalho/);
+  assert.equal(grid[0][0], "ID do Lead");
+});
+
+test("cliente Apps Script: addHeaders devolve o cabeçalho e acusa versão antiga", async () => {
+  const { calls, fetchFn } = fakeFetch(() => jsonResponse({
+    ok: true, result: { headers: ["ID do Lead", "Nota"], added: 1 },
+  }));
+  const client = new AppsScriptSheetsClient({ url: FAKE_URL, secret: FAKE_SECRET }, fetchFn);
+  assert.deepEqual(await client.addHeaders("Leads Frios", ["Nota"]), ["ID do Lead", "Nota"]);
+  assert.equal(calls[0].body.action, "addHeaders");
+
+  const old = new AppsScriptSheetsClient(
+    { url: FAKE_URL, secret: FAKE_SECRET }, async () => jsonResponse({ ok: true, result: {} }));
+  await assert.rejects(() => old.addHeaders("Leads Frios", ["Nota"]), /versão implantada/);
+});
+
+test("Sheets API: addHeaders amplia a grade e escreve depois do último dado", async () => {
+  const client = new GoogleSheetsClient({ client_email: "x", private_key: "y" }, { crm: "id" });
+  const sent = [];
+  client.readTabs = async () => new Map([["Leads Frios", [["ID do Lead"], ["L-1", "solto"]]]]);
+  client.request = async (path, init) => {
+    if (init) sent.push(JSON.parse(init.body));
+    return { sheets: [{ properties: {
+      sheetId: 7, title: "Leads Frios", gridProperties: { columnCount: 2 } } }] };
+  };
+  assert.deepEqual(await client.addHeaders("Leads Frios", ["Nota"]), ["ID do Lead", "", "Nota"]);
+  assert.equal(sent[0].requests[0].appendDimension.length, 1);
+  assert.deepEqual(sent[1].data, [{ range: "'Leads Frios'!C1", values: [["Nota"]] }]);
+});
+
+test("worker não edita a linha 1 por updateCells", () => {
+  assert.deepEqual(headersToAdd(["País", ""], ["pais", "Nota", "Nota"]), ["Nota"]);
+  const worker = readFileSync(new URL("../src/lib/server/syncWorker.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(worker, /\}1`/);
+  assert.equal(worker.match(/sheets\.addHeaders\(/g).length, 2);
+});
