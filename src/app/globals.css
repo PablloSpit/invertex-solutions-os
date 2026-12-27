@@ -2013,3 +2013,15 @@ html[data-theme="dark"] .wa-float-day{background:#182229;color:#8696a0}
 html[data-theme="dark"] .wa-float-edit{background:#2a3942;border-color:#374045;color:#e9edef}
 html[data-theme="dark"] .wa-fab-badge{border-color:#111b21}
 @media (min-width:861px){html[data-theme="dark"] .wa-float-full .wa-float-pane-list{border-right-color:#222d34}}
+.wa-float-connect{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px 24px;text-align:center;background:#f0f2f5;color:#41525d;overflow:auto}
+.wa-float-connect strong{font-size:24px;font-weight:600;color:#111b21}
+.wa-float-connect p{margin:0;font-size:14.5px;line-height:1.45;max-width:320px}
+.wa-float-connect-note{font-size:13px;color:#667781}
+.wa-float-qr{width:248px;max-width:78vw;background:#fff;padding:12px;border-radius:16px;border:1px solid #d1d7db;line-height:0}
+.wa-float-qr svg{width:100%;height:auto}
+.wa-float-connect-btn{border:0;border-radius:999px;background:#00a884;color:#fff;font:inherit;font-size:15px;font-weight:600;padding:13px 24px;cursor:pointer;min-height:48px}
+.wa-float-connect-btn:hover{background:#008069}
+.wa-float-connect-btn:disabled{opacity:.6;cursor:wait}
+.wa-float-connect-btn:focus-visible{outline:3px solid #0057FF;outline-offset:2px}
+html[data-theme="dark"] .wa-float-connect{background:#222e35;color:#aebac1}
+html[data-theme="dark"] .wa-float-connect strong{color:#e9edef}

@@ -278,3 +278,14 @@ test("migration 059: painel completo aditivo, sem apagar", () => {
   assert.match(sql, /whatsapp_messages_external_idx/);
   assert.doesNotMatch(sql, /drop table|delete from/i);
 });
+
+test("flutuante: desconectado conecta via QR, conectado mostra conversas", () => {
+  const src = readFileSync(new URL(
+    "../src/components/WhatsappFloating.tsx", import.meta.url), "utf8");
+  assert.match(src, /WhatsApp IA/);
+  assert.match(src, /Conectar WhatsApp via QR Code/);
+  assert.match(src, /requestConnection\(\)/);
+  assert.match(src, /whatsappQrValido/);
+  assert.match(src, /qrSvg\(qrCode/);
+  assert.match(src, /!connected \? \(/);
+});
