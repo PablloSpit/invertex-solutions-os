@@ -8,8 +8,8 @@
 import { createClient } from "@supabase/supabase-js";
 import qrcode from "qrcode-terminal";
 import {
-  classifyIncoming, decideAction, hourlyLimitReached, humanDelayMs,
-  phoneFromJid, shouldHandleJid,
+  bridgeDelayMs, classifyIncoming, decideAction, hourlyLimitReached,
+  humanDelayMs, phoneFromJid, shouldHandleJid,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -22,10 +22,14 @@ const env = process.env;
  * Ponte com a aba (27/12/2026): WHATSAPP_BRIDGE_URL aponta para
  * /api/whatsapp-auto/worker e WHATSAPP_AGENT_KEY_FILE para o arquivo
  * local com a chave de agente do dono (fora do GitHub, nunca no log).
- * Posta QR, conectado, desconectado e mensagem recebida. Sem envio:
- * resposta continua piloto sugerida na aba.
+ * Posta QR, conectado, desconectado e mensagem recebida; no modo
+ * ponte (sem WHATSAPP_LOCAL_TEST=1) também busca as aprovadas do
+ * dono a cada 15s, envia pelo socket e confirma com "enviada".
+ * Sem ponte ou sem chave legível, nada é buscado nem enviado.
+ * Emergência bloqueia a aprovação na aba; o que a API devolver
+ * como aprovada é o que sai, sem decisão nova aqui.
  */
-function bridgePoster(log) {
+function bridgeClient(log) {
   const url = env.WHATSAPP_BRIDGE_URL;
   const keyFile = env.WHATSAPP_AGENT_KEY_FILE;
   if (!url || !keyFile) return null;
@@ -35,26 +39,104 @@ function bridgePoster(log) {
     log("Ponte sem chave legível no arquivo indicado; só log local.");
     return null;
   }
-  return async (event) => {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify(event),
-      });
-      log(`Ponte ${event.type}: HTTP ${res.status}`);
-    } catch (e) {
-      log(`Ponte ${event.type} falhou: ${e.message}`);
-    }
+  const headers = { authorization: `Bearer ${key}` };
+  return {
+    /** Posta evento; true só com HTTP ok (confirmação de envio usa). */
+    async post(event) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(event),
+        });
+        log(`Ponte ${event.type}: HTTP ${res.status}`);
+        return res.ok;
+      } catch (e) {
+        log(`Ponte ${event.type} falhou: ${e.message}`);
+        return false;
+      }
+    },
+    /** Aprovadas aguardando envio; erro de rede/HTTP vira fila vazia. */
+    async approved() {
+      try {
+        const res = await fetch(url, { method: "GET", headers });
+        if (!res.ok) {
+          log(`Ponte aprovadas: HTTP ${res.status}`);
+          return [];
+        }
+        const data = await res.json().catch(() => null);
+        return Array.isArray(data?.messages) ? data.messages : [];
+      } catch (e) {
+        log(`Ponte aprovadas falhou: ${e.message}`);
+        return [];
+      }
+    },
   };
 }
 
-/** Teste local seguro: sem banco, sem envio, só QR + log local.
- * Com a ponte configurada, os mesmos eventos vão para a aba. */
-async function localTestMain() {
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Fila da ponte: envia aprovadas pelo socket conectado, uma por
+ * vez, com atraso curto humano, e confirma "enviada" na API.
+ * Id já enviado aguardando confirmação nunca é reenviado — só a
+ * confirmação é repetida no ciclo seguinte. Falha de envio não
+ * marca nada e tenta de novo após 60s, sem martelar o número.
+ */
+async function drainBridgeApproved(shared, bridge, log) {
+  if (shared.draining || !shared.connected || !shared.sock) return;
+  shared.draining = true;
+  try {
+    for (const messageId of [...shared.awaitingConfirm]) {
+      const ok = await bridge.post({ type: "enviada", messageId });
+      if (ok) shared.awaitingConfirm.delete(messageId);
+    }
+    const approved = await bridge.approved();
+    for (const msg of approved) {
+      if (!shared.connected || !shared.sock) break;
+      const id = typeof msg?.id === "string" ? msg.id : "";
+      const telefone = typeof msg?.telefone === "string"
+        ? msg.telefone.replace(/\D/g, "") : "";
+      const corpo = typeof msg?.corpo === "string" ? msg.corpo.trim() : "";
+      if (!id || telefone.length < 8 || telefone.length > 15 || !corpo) {
+        log("Ponte aprovada inválida ignorada (id/telefone/corpo).");
+        continue;
+      }
+      if (shared.awaitingConfirm.has(id)) continue;
+      if (Date.now() - (shared.failedAt.get(id) ?? 0) < 60000) continue;
+      await sleepMs(bridgeDelayMs());
+      if (!shared.connected || !shared.sock) break;
+      try {
+        await shared.sock.sendMessage(`${telefone}@s.whatsapp.net`,
+          { text: corpo });
+      } catch (e) {
+        shared.failedAt.set(id, Date.now());
+        log(`Envio aprovado falhou id=${id}: ${e.message}`);
+        continue;
+      }
+      shared.failedAt.delete(id);
+      shared.awaitingConfirm.add(id);
+      log(`APROVADA ENVIADA id=${id} telefone=${telefone}`);
+      const ok = await bridge.post({ type: "enviada", messageId: id });
+      if (ok) shared.awaitingConfirm.delete(id);
+    }
+  } finally {
+    shared.draining = false;
+  }
+}
+
+/**
+ * Ponte e teste local, sem banco direto. Modo ponte (ponte + chave,
+ * sem WHATSAPP_LOCAL_TEST=1): eventos para a aba e aprovadas saem
+ * pelo socket a cada 15s. WHATSAPP_LOCAL_TEST=1: sem envio nunca,
+ * mesmo com a ponte configurada — só QR, status, recebidas e log.
+ * `shared` sobrevive à reconexão: um timer só, socket atual e ids
+ * já enviados aguardando confirmação não duplicam.
+ */
+async function localTestMain(shared = {
+  sock: null, connected: false, draining: false, timer: null,
+  awaitingConfirm: new Set(), failedAt: new Map(),
+}) {
   const logPath = env.WHATSAPP_LOCAL_LOG
     || join(homedir(), "workspace", "whatsapp-auto-local.log");
   const qrPath = env.WHATSAPP_QR_PNG
@@ -64,7 +146,9 @@ async function localTestMain() {
     appendFileSync(logPath, `${stamp} ${line}\n`);
     console.log(line);
   };
-  const postBridge = bridgePoster(log);
+  const bridge = bridgeClient(log);
+  const postBridge = bridge ? bridge.post : null;
+  const bridgeMode = Boolean(bridge) && env.WHATSAPP_LOCAL_TEST !== "1";
   const baileys = await import("@whiskeysockets/baileys");
   const QRCode = (await import("qrcode")).default;
   const sessionDir = env.WHATSAPP_SESSION_DIR
@@ -91,20 +175,28 @@ async function localTestMain() {
       }
     }
     if (connection === "open") {
+      shared.sock = sock;
+      shared.connected = true;
       const phone = phoneFromJid(sock.user?.id) || "?";
-      log(`CONECTADO numero=${phone} modo=local-test sem-envio`);
+      log(`CONECTADO numero=${phone} modo=${bridgeMode ? "ponte" : "local-test sem-envio"}`);
       if (postBridge && phone !== "?") {
         await postBridge({ type: "conectado", phone });
       }
+      if (bridgeMode) {
+        void drainBridgeApproved(shared, bridge, log)
+          .catch((e) => log(`Ponte aprovadas erro: ${e.message}`));
+      }
     }
     if (connection === "close") {
+      if (shared.sock === sock) shared.connected = false;
       const code = lastDisconnect?.error?.output?.statusCode;
       log(`DESCONECTADO codigo=${code ?? "?"}`);
       if (postBridge && code !== baileys.DisconnectReason.restartRequired) {
         await postBridge({ type: "desconectado" });
       }
       if (code !== baileys.DisconnectReason.loggedOut) {
-        setTimeout(() => localTestMain().catch((e) => log(`ERRO ${e.message}`)), 5000);
+        setTimeout(() => localTestMain(shared)
+          .catch((e) => log(`ERRO ${e.message}`)), 5000);
       } else {
         log("Sessao encerrada no aparelho. Apague a pasta de sessao e escaneie de novo.");
       }
@@ -133,9 +225,17 @@ async function localTestMain() {
       }
     }
   });
-  log(postBridge
-    ? "Worker ponte iniciado: QR/status/mensagens para a aba, sem envio."
-    : "Worker local-test iniciado: sem banco, sem envio de mensagens.");
+  if (bridgeMode && !shared.timer) {
+    shared.timer = setInterval(() => {
+      void drainBridgeApproved(shared, bridge, log)
+        .catch((e) => log(`Ponte aprovadas erro: ${e.message}`));
+    }, 15000);
+  }
+  log(bridgeMode
+    ? "Worker ponte iniciado: QR/status/mensagens para a aba; aprovadas enviadas a cada 15s."
+    : postBridge
+      ? "Worker local-test iniciado: eventos para a aba, sem envio de mensagens."
+      : "Worker local-test iniciado: sem banco, sem envio de mensagens.");
 }
 
 if (env.WHATSAPP_LOCAL_TEST === "1"
@@ -310,7 +410,7 @@ async function handleIncoming(sock, msg) {
     .map((r) => ({ role: r.direction === "recebida" ? "user" : "assistant",
       content: r.body }));
   const reply = await generateReply({
-    tone: cfg.tone, conversation, history,
+    tone: cfg.tone, conversation, history, scripts: cfg.scripts,
   }).catch(() => null);
   if (!reply) return;
   if (action === "sugerir") {

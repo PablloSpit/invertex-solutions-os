@@ -10,32 +10,105 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/whatsapp-auto/worker — ponte do worker do WhatsApp Auto.
+ * /api/whatsapp-auto/worker — ponte do worker do WhatsApp Auto.
  * Autenticada pela chave de agente do dono (mesma validação de
  * /api/agent/*, escopo tasks:work): sem chave, 401; dono da sessão e
  * das conversas é sempre o dono da chave, nunca campo do corpo.
- * Eventos: qr, conectado, desconectado, mensagem recebida.
- * Nada aqui envia mensagem: resposta da IA continua piloto sugerida
- * na aba, aprovada pelo dono antes de sair (etapa posterior).
+ * POST eventos: qr, conectado, desconectado, mensagem recebida e
+ * enviada (confirmação de mensagem aprovada que o worker mandou).
+ * GET: mensagens aprovadas do dono aguardando envio pelo worker.
+ * Nada aqui envia mensagem: quem envia é o worker, e só o que o
+ * dono aprovou na aba (piloto). Emergência bloqueia a aprovação na
+ * aba; o que já está aprovado e volta no GET sai pelo worker.
  */
-export async function POST(request: Request) {
+
+type WorkerAuth = Extract<
+  Awaited<ReturnType<typeof authenticateAgent>>, { ok: true }>;
+
+async function authenticateWorker(
+  request: Request,
+): Promise<{ auth: WorkerAuth } | { response: NextResponse }> {
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
-    return NextResponse.json(
-      { ok: false, error: auth.error }, { status: auth.status });
+    return {
+      response: NextResponse.json(
+        { ok: false, error: auth.error }, { status: auth.status }),
+    };
   }
   const scopeError = requireAgentScope(auth.agent, "tasks:work");
   if (scopeError) {
-    return NextResponse.json(
-      { ok: false, error: scopeError.error }, { status: scopeError.status });
+    return {
+      response: NextResponse.json(
+        { ok: false, error: scopeError.error },
+        { status: scopeError.status }),
+    };
   }
+  return { auth };
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Evento "enviada" validado na rota (o domain segue só com os
+ * eventos de entrada): id da mensagem aprovada, nada além disso —
+ * dono e status são conferidos na gravação, nunca vêm do corpo.
+ */
+function parseSentEvent(
+  body: unknown,
+): { messageId: string } | { error: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Record<string, unknown>;
+  if (raw.type !== "enviada") return null;
+  if (typeof raw.messageId !== "string" || !UUID_RE.test(raw.messageId)) {
+    return { error: "messageId inválido." };
+  }
+  return { messageId: raw.messageId };
+}
+
+/** GET — aprovadas do dono da chave aguardando envio (fila do piloto). */
+export async function GET(request: Request) {
+  const checked = await authenticateWorker(request);
+  if ("response" in checked) return checked.response;
+  const db = checked.auth.client;
+  const owner = checked.auth.agent.profileId;
+  const { data: approved, error } = await db.from("whatsapp_messages")
+    .select("id,body,conversation_id")
+    .eq("owner_profile_id", owner).eq("status", "aprovada")
+    .eq("direction", "enviada").not("body", "is", null)
+    .order("created_at", { ascending: true }).limit(5);
+  if (error) {
+    return NextResponse.json(
+      { ok: false, error: "Não deu para ler a fila aprovada agora." },
+      { status: 500 });
+  }
+  const rows = (approved ?? []).filter(
+    (m) => typeof m.body === "string" && m.body.trim());
+  if (!rows.length) return NextResponse.json({ ok: true, messages: [] });
+  const { data: conversations, error: convError } = await db
+    .from("whatsapp_conversations")
+    .select("id,contact_phone").eq("owner_profile_id", owner)
+    .in("id", rows.map((m) => m.conversation_id));
+  if (convError) {
+    return NextResponse.json(
+      { ok: false, error: "Não deu para ler a fila aprovada agora." },
+      { status: 500 });
+  }
+  const phoneByConversation = new Map(
+    (conversations ?? []).map((c) => [c.id as string, c.contact_phone as string]));
+  const messages = rows.flatMap((m) => {
+    const telefone = phoneByConversation.get(m.conversation_id as string);
+    return telefone ? [{ id: m.id as string, telefone, corpo: m.body as string }] : [];
+  });
+  return NextResponse.json({ ok: true, messages });
+}
+
+export async function POST(request: Request) {
+  const checked = await authenticateWorker(request);
+  if ("response" in checked) return checked.response;
+  const auth = checked.auth;
   const body = await request.json().catch(() => null);
   const now = new Date().toISOString();
-  const { event, error } = parseWhatsappWorkerEvent(body, now);
-  if (!event) {
-    return NextResponse.json(
-      { ok: false, error: error ?? "Evento inválido." }, { status: 400 });
-  }
   const db = auth.client;
   const owner = auth.agent.profileId;
 
@@ -52,6 +125,47 @@ export async function POST(request: Request) {
       owner_profile_id: owner, conversation_id: conversationId ?? null,
       action, detail,
     }).then(() => undefined, () => undefined);
+  }
+
+  // Confirmação de envio: só marca enviada a aprovada do próprio
+  // dono. Id de outro dono ou fora de "aprovada" não encontra linha
+  // (404 sem revelar de quem é) e nada muda.
+  const sent = parseSentEvent(body);
+  if (sent) {
+    if ("error" in sent) {
+      return NextResponse.json(
+        { ok: false, error: sent.error }, { status: 400 });
+    }
+    const { data: updated, error: err } = await db
+      .from("whatsapp_messages")
+      .update({ status: "enviada" })
+      .eq("id", sent.messageId).eq("owner_profile_id", owner)
+      .eq("status", "aprovada").eq("direction", "enviada")
+      .select("id,conversation_id").maybeSingle();
+    if (err) {
+      return NextResponse.json(
+        { ok: false, error: "Não deu para confirmar o envio agora." },
+        { status: 500 });
+    }
+    if (!updated) {
+      return NextResponse.json(
+        { ok: false, error: "Mensagem aprovada não encontrada." },
+        { status: 404 });
+    }
+    await db.from("whatsapp_conversations").update({
+      waiting_owner: false, waiting_client: true,
+      last_message_at: now, updated_at: now,
+    }).eq("id", updated.conversation_id).eq("owner_profile_id", owner);
+    await audit("enviada", "Mensagem aprovada enviada pelo worker.",
+      updated.conversation_id as string);
+    return NextResponse.json(
+      { ok: true, status: "enviada", messageId: sent.messageId });
+  }
+
+  const { event, error } = parseWhatsappWorkerEvent(body, now);
+  if (!event) {
+    return NextResponse.json(
+      { ok: false, error: error ?? "Evento inválido." }, { status: 400 });
   }
 
   if (event.type === "qr") {

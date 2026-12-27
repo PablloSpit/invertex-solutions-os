@@ -465,8 +465,6 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06
 .dash-btn:active{transform:scale(.985)}
 .dash-btn-primary{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 10px 24px rgba(10,22,40,.22)}
 .dash-btn-primary:hover{background:var(--blue);border-color:var(--blue);color:#fff}
-/* ".dash a" pintava o texto do botão principal de azul sobre azul-marinho */
-.dash a.dash-btn-primary{color:#fff}
 .dash-grid{display:grid;gap:16px;margin:16px 0}
 .dash-kpis{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
 .dash-cols-2{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}
@@ -1208,25 +1206,6 @@ html[data-theme="dark"] .login-card{background:#101f38;border-color:#22385c}
 html[data-theme="dark"] .google-g{color:#0A1628}
 html[data-theme="dark"] a{color:#6ea8ff}
 html[data-theme="dark"] .card-link,html[data-theme="dark"] .dash-kpi{color:#f4f8ff}
-/* Contraste no escuro (27/12/2026): --navy vira branco neste tema, então
-   fundo --navy com texto branco e fundo claro fixo precisam de cor própria. */
-html[data-theme="dark"] .toast-ok{background:#0057FF;color:#fff}
-html[data-theme="dark"] .dash-btn:not(.dash-btn-primary){background:#16283f;border-color:#33507e;color:#fff}
-html[data-theme="dark"] .dash-btn:not(.dash-btn-primary):hover{background:#1c3353;border-color:#6ea8ff}
-html[data-theme="dark"] .dash{--d-muted:#b3c4db;--d-line:#22385c}
-html[data-theme="dark"] .sales-period-label{color:#b3c4db}
-html[data-theme="dark"] .copy-row code{background:#0d1b31;color:#dbe7fb}
-html[data-theme="dark"] .notif-prompt p{color:#c7d6ee}
-html[data-theme="dark"] .lead-list-map{background:#0d1b31}
-html[data-theme="dark"] .lead-list-map-shape{fill:#1d3357}
-html[data-theme="dark"] .star-filter,html[data-theme="dark"] .sales-period-month select{background-color:#0d1b31;border-color:#33507e;color:#fff}
-html[data-theme="dark"] .dash-avatar,html[data-theme="dark"] .topbar-avatar,
-html[data-theme="dark"] .user-avatar,html[data-theme="dark"] .account-avatar,
-html[data-theme="dark"] .sidebar-avatar{background:linear-gradient(135deg,#0057FF,#0A1628)}
-html[data-theme="dark"] .fid-pass-logo-fallback{color:#0A1628}
-html[data-theme="dark"] .fid-brand-thumb-hero{background:#0A1628}
-html[data-theme="dark"] input:-webkit-autofill{-webkit-text-fill-color:#fff;caret-color:#fff;
-  -webkit-box-shadow:0 0 0 60px #0d1b31 inset}
 
 /* Celular: texto compacto, sem transbordar (pedido 23/12) */
 @media (max-width:640px){
@@ -1437,7 +1416,7 @@ html[data-theme="dark"] .ai-connection{background:#10203a}
 .toast-ok{background:var(--navy);color:#fff}
 .toast-error{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border)}
 /* menu: grupos recolhíveis + sidebar recolhida no desktop */
-.nav-group-toggle{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:transparent;border:0;cursor:pointer;font-family:inherit;margin:0;padding:2px 10px 8px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.nav-group-toggle{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;background:transparent;border:0;cursor:pointer;font-family:inherit;margin:0;padding:2px 10px 8px;font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#7f96b8}
 .nav-group-toggle svg{width:14px;height:14px;flex:none;transition:transform .18s}
 .nav-group.closed .nav-group-toggle svg{transform:rotate(-90deg)}
 .nav-group.closed .nav-list{display:none}
@@ -1882,3 +1861,31 @@ html[data-theme="dark"] .agenda-task-details>p{color:#dbe7fb}
 .sign-page .check-card{margin:12px 0}
 .sign-page .btn-primary{margin-top:14px}
 .sign-page .markdown-preview{max-height:520px}
+
+/* WhatsApp Auto: visualização em tempo real estilo WhatsApp */
+.wa-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;margin-top:12px}
+.wa-list{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow:auto}
+.wa-item{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;cursor:pointer;color:var(--text)}
+.wa-item-active{border-color:#0057FF;background:rgba(0,87,255,.06)}
+.wa-item-top{display:flex;justify-content:space-between;gap:8px}
+.wa-item-last{display:block;color:var(--muted,#5B6B82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa-item-meta{display:block;font-size:12px;color:#5B6B82}
+.wa-chat{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wa-chat-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wa-bubbles{display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;padding:12px;background:rgba(10,22,40,.04);border-radius:16px}
+.wa-bubble{max-width:78%;padding:9px 12px;border-radius:14px;background:#fff;border:1px solid var(--border)}
+.wa-bubble p{margin:0;white-space:pre-wrap}
+.wa-bubble small{color:#5B6B82}
+.wa-in{align-self:flex-start}
+.wa-out{align-self:flex-end;background:#dbeafe}
+.wa-suggested{border-style:dashed;border-color:#0057FF}
+.wa-suggest-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.wa-reply{display:flex;gap:8px;flex-wrap:wrap}
+.wa-reply input{flex:1;min-width:180px}
+@media (max-width:760px){
+  .wa-layout{grid-template-columns:minmax(0,1fr)}
+  .wa-layout .wa-chat{display:none}
+  .wa-layout.wa-open .wa-list{display:none}
+  .wa-layout.wa-open .wa-chat{display:flex}
+  .wa-bubble{max-width:92%}
+}
