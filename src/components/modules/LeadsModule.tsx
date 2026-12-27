@@ -20,6 +20,7 @@ import { isNfcLead, nfcReviewInfo, whatsappLink } from "@/lib/domain/nfc-search"
 import { isOtimizacaoLead } from "@/lib/domain/otimizacao-search";
 import type { Lead } from "@/lib/domain/types";
 import { buildLeadProfile } from "@/lib/domain/lead-profile";
+import { ScrollableTabRow } from "@/components/ui";
 import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 import { LeadProfileCard } from "./LeadProfileCard";
 import { MessageLibrary } from "./MessageLibrary";
@@ -474,7 +475,7 @@ export function LeadsModule() {
       </header>
 
       {!loading && configured && (
-          <div className="tabs" role="tablist" aria-label="Leads">
+          <ScrollableTabRow label="Leads" activeKey={tab}>
             {([
               ["fila", "Minha fila", myQueue.length],
               ["foco", "Modo foco", myQueue.length],
@@ -493,7 +494,7 @@ export function LeadsModule() {
                 className={`tab${tab === id ? " active" : ""}`} onClick={() => setTab(id)}>
                 {label} <span className="tab-count">{count}</span></button>
             ))}
-          </div>
+          </ScrollableTabRow>
       )}
 
       {deepLeadId && (() => {

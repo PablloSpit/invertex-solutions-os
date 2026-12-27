@@ -40,6 +40,7 @@ import {
 import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import { CreateLeadList } from "./CreateLeadList";
 import { COUNTRIES, countryByCode, countryByName, internationalFilters, regionsFor } from "@/lib/domain/countries";
+import { ScrollableTabRow } from "@/components/ui";
 import { Accordion, SOURCE_LABELS, STATUS_LABELS } from "./shared";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
@@ -727,10 +728,8 @@ export function SearchModule() {
         );
       })}
 
-      <div
-        role="tablist" aria-label="Fontes de busca"
-        style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 6, WebkitOverflowScrolling: "touch" }}
-      >
+      <ScrollableTabRow label="Fontes de busca" activeKey={tab}
+        className="tabs-scroll-plain" rowClassName="tab-row-plain">
         <button
           type="button" role="tab" aria-selected={tab === "criar_lista"}
           className={`btn ${tab === "criar_lista" ? "btn-secondary" : "btn-ghost"}`}
@@ -758,7 +757,7 @@ export function SearchModule() {
         >
           Programar
         </button>
-      </div>
+      </ScrollableTabRow>
 
       {tab === "criar_lista" ? (
         <CreateLeadList
