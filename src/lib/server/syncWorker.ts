@@ -221,11 +221,7 @@ async function syncLeadToSheet(sheets: SheetsTransport, state: SheetLeadState): 
   if (targetHeaders0.length > 0) {
     const missing = missingExtraHeaders(targetHeaders0);
     if (missing.length > 0) {
-      await sheets.updateCells(missing.map((header, i) => ({
-        range: `'${targetTab}'!${columnLetter(targetHeaders0.length + i)}1`,
-        values: [[header]],
-      })));
-      targetValues[0] = [...targetHeaders0, ...missing];
+      targetValues[0] = await sheets.addHeaders(targetTab, missing);
       tabs.set(targetTab, targetValues);
     }
   }
@@ -324,11 +320,7 @@ async function syncSpecs(
       const have = new Set(currentHeaders.map(normalizeHeader));
       const missing = spec.headers.filter((h) => !have.has(normalizeHeader(h)));
       if (missing.length > 0) {
-        await sheets.updateCells(missing.map((header, i) => ({
-          range: `'${spec.tab}'!${columnLetter(currentHeaders.length + i)}1`,
-          values: [[header]],
-        })), spreadsheet);
-        existing[0] = [...currentHeaders, ...missing];
+        existing[0] = await sheets.addHeaders(spec.tab, missing, spreadsheet);
         tabs.set(spec.tab, existing);
       }
     }
