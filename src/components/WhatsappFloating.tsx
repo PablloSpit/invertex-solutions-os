@@ -1,53 +1,238 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
 import {
-  createWhatsappAutoData, type WhatsappAutoData,
-  type WhatsappConversationRow,
+  useCallback, useEffect, useMemo, useRef, useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
+  type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
-import { EMPTY_WHATSAPP_AUTO } from "@/lib/data/whatsappAuto";
+import {
+  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, type WhatsappTag,
+} from "@/lib/domain/whatsapp-auto";
 
 /**
- * Botão flutuante lateral do WhatsApp Auto: bolinha com o ícone
- * real do WhatsApp; clicar abre as conversas individuais em tempo
- * real por cima da tela atual, com assumir e responder ali.
- * Grupos nunca aparecem (filtro na leitura dos dados).
+ * Botão flutuante do WhatsApp, presente em todo o sistema (inclusive
+ * na aba WhatsApp Auto). Arrastável com mouse e toque (posição salva
+ * no aparelho); clique sem arrastar abre/fecha o painel lateral
+ * estilo WhatsApp Web, que também expande para tela cheia e minimiza
+ * de volta ao botão. Grupos nunca aparecem (filtro na leitura).
  */
+
+type Mode = "closed" | "panel" | "full";
+type TagFilter = WhatsappTag | "todas";
+
+const FAB_SIZE = 58;
+const POS_KEY = "invertex-wa-fab-pos";
+const TZ = "America/Sao_Paulo";
+
+const clamp = (v: number, min: number, max: number) =>
+  Math.min(Math.max(v, min), Math.max(min, max));
+
+function clampPos(x: number, y: number) {
+  return {
+    x: clamp(x, 8, window.innerWidth - FAB_SIZE - 8),
+    y: clamp(y, 8, window.innerHeight - FAB_SIZE - 8),
+  };
+}
+
+/** Telefone legível: +55 (DD) 9XXXX-XXXX; outro país mantém o +. */
+function formatPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return raw;
+  const br = digits.startsWith("55") && digits.length >= 12
+    ? digits.slice(2) : digits;
+  if (br.length === 11) {
+    return `+55 (${br.slice(0, 2)}) ${br.slice(2, 7)}-${br.slice(7)}`;
+  }
+  if (br.length === 10) {
+    return `+55 (${br.slice(0, 2)}) ${br.slice(2, 6)}-${br.slice(6)}`;
+  }
+  return digits.startsWith("55") ? `+${digits}` : raw;
+}
+
+const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
+
+/** Hoje: hora; ontem: "Ontem"; semana: dia da semana; senão data. */
+function listWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const today = dayKey(new Date());
+  const key = dayKey(d);
+  if (key === today) {
+    return d.toLocaleTimeString("pt-BR", {
+      hour: "2-digit", minute: "2-digit", timeZone: TZ,
+    });
+  }
+  const yesterday = dayKey(new Date(Date.now() - 86_400_000));
+  if (key === yesterday) return "Ontem";
+  if (Date.now() - d.getTime() < 7 * 86_400_000) {
+    return d.toLocaleDateString("pt-BR", { weekday: "short", timeZone: TZ })
+      .replace(".", "");
+  }
+  return d.toLocaleDateString("pt-BR", { timeZone: TZ });
+}
+
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  if (dayKey(d) === dayKey(new Date())) return "Hoje";
+  if (dayKey(d) === dayKey(new Date(Date.now() - 86_400_000))) return "Ontem";
+  return d.toLocaleDateString("pt-BR", { timeZone: TZ });
+}
+
+const KIND_LABEL: Record<string, string> = {
+  audio: "Áudio", imagem: "Imagem", documento: "Documento",
+};
+
+function AiWorking() {
+  return (
+    <span className="wa-float-ai" role="status">
+      IA trabalhando
+      <span className="wa-float-dots" aria-hidden="true">
+        <i /><i /><i />
+      </span>
+    </span>
+  );
+}
+
 export function WhatsappFloating() {
-  const pathname = usePathname();
   const db = useMemo(() => createWhatsappAutoData(), []);
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<Mode>("closed");
   const [data, setData] = useState<WhatsappAutoData>(EMPTY_WHATSAPP_AUTO);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileChat, setMobileChat] = useState(false);
+  const [search, setSearch] = useState("");
+  const [tagFilter, setTagFilter] = useState<TagFilter>("todas");
   const [reply, setReply] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const [dragging, setDragging] = useState(false);
 
+  const dragRef = useRef<{
+    pointerId: number; startX: number; startY: number;
+    origX: number; origY: number; moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const bubblesRef = useRef<HTMLDivElement | null>(null);
+  const nearBottomRef = useRef(true);
+  const lastSelectedRef = useRef<string | null>(null);
+
+  const load = useCallback(() => {
+    void db.load().then((r) => {
+      if (!r.error) setData(r.data);
+    }).catch(() => undefined);
+  }, [db]);
+
+  // Atualização automática: 4s aberto, 20s fechado; recarrega ao abrir
+  // (o efeito roda de novo a cada troca de modo e chama load()).
   useEffect(() => {
-    let alive = true;
-    const load = () => {
-      void db.load().then((r) => {
-        if (alive && !r.error) setData(r.data);
-      }).catch(() => undefined);
-    };
     load();
     const timer = setInterval(() => {
       if (!document.hidden) load();
-    }, open ? 4000 : 20000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [db, open]);
+    }, mode === "closed" ? 20000 : 4000);
+    return () => clearInterval(timer);
+  }, [load, mode]);
 
-  if (pathname === "/whatsapp-auto") return null;
+  // Posição salva no aparelho; sem ela, canto inferior direito.
+  useEffect(() => {
+    const init = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      let saved: { x: number; y: number } | null = null;
+      try {
+        const raw = window.localStorage.getItem(POS_KEY);
+        const parsed = raw ? JSON.parse(raw) as { x?: unknown; y?: unknown }
+          : null;
+        if (parsed && typeof parsed.x === "number"
+          && typeof parsed.y === "number") {
+          saved = { x: parsed.x, y: parsed.y };
+        }
+      } catch { saved = null; }
+      setPos(saved
+        ? clampPos(saved.x, saved.y)
+        : clampPos(window.innerWidth - FAB_SIZE - 14,
+          window.innerHeight - FAB_SIZE - 84));
+    };
+    init();
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      setPos((p) => (p ? clampPos(p.x, p.y) : p));
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode === "closed") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMode(mode === "full" ? "panel" : "closed");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode]);
+
   const conversations = data.conversations.filter((c) => !c.is_group);
   const unread = conversations.reduce(
     (sum, c) => sum + (c.unread_count || 0), 0);
+  // Conversa com resposta sugerida pendente = IA trabalhando nela.
+  const aiWorkingIds = useMemo(() => new Set(
+    data.messages.filter((m) => m.status === "sugerida")
+      .map((m) => m.conversation_id)), [data.messages]);
+
+  const name = (c: WhatsappConversationRow) =>
+    c.company_name || c.contact_name || formatPhone(c.contact_phone);
+  const isLeadOrClient = (c: WhatsappConversationRow) =>
+    Boolean(c.lead_id || c.client_id);
+
+  // Mesmo mapeamento da aba (etiquetas), ampliado para etapa e
+  // temperatura; conversa pessoal sem lead/cliente só em "Todas".
+  const matchesFilter = (c: WhatsappConversationRow) => {
+    if (tagFilter === "todas") return true;
+    if (!isLeadOrClient(c)) return false;
+    if (c.tags.includes(tagFilter)) return true;
+    if (tagFilter === "quente") return c.temperature >= 8;
+    if (tagFilter === "fechado") return c.stage === "fechado" || c.resolved;
+    return c.stage === tagFilter;
+  };
+
+  const visible = conversations.filter((c) => {
+    if (!matchesFilter(c)) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const qDigits = q.replace(/\D/g, "");
+    if (qDigits && c.contact_phone.replace(/\D/g, "").includes(qDigits)) {
+      return true;
+    }
+    return [c.contact_name, c.company_name, c.contact_phone,
+      formatPhone(c.contact_phone), c.city, c.last_message_preview]
+      .some((v) => v?.toLowerCase().includes(q));
+  });
+
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
   const messages = selected
     ? data.messages.filter((m) => m.conversation_id === selected.id)
     : [];
-  const name = (c: WhatsappConversationRow) =>
-    c.company_name || c.contact_name || c.contact_phone;
+
+  // Rola para o fim ao abrir a conversa ou chegar mensagem nova,
+  // sem arrancar quem está lendo o histórico mais acima.
+  useEffect(() => {
+    const el = bubblesRef.current;
+    if (!el || mode === "closed") return;
+    const changed = lastSelectedRef.current !== selectedId;
+    lastSelectedRef.current = selectedId;
+    if (changed || nearBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      nearBottomRef.current = true;
+    }
+  }, [selectedId, messages.length, mode, mobileChat]);
 
   async function act(action: () => Promise<{ error?: string }>) {
     setBusy(true); setError(null);
@@ -59,139 +244,395 @@ export function WhatsappFloating() {
     return true;
   }
 
+  function toggleFromFab() {
+    setMode((m) => (m === "closed" ? "panel" : "closed"));
+  }
+
+  function closeAll() {
+    setMode("closed");
+    setSelectedId(null);
+    setMobileChat(false);
+    setSearch("");
+    setTagFilter("todas");
+    setReply("");
+    setError(null);
+  }
+
+  // Arrastar (mouse e toque) com Pointer Events; movimento menor que
+  // 6px é clique e abre/fecha, maior é arrasto e só move o botão.
+  function onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (dragRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      origX: rect.left, origY: rect.top, moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    setDragging(true);
+    setPos(clampPos(drag.origX + dx, drag.origY + dy));
+  }
+  function endPointer(e: ReactPointerEvent<HTMLButtonElement>,
+    cancelled: boolean) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    // O clique que o navegador dispara depois do pointerup é ignorado:
+    // quem decide abrir/fechar é este fim de gesto (ou o teclado).
+    suppressClickRef.current = true;
+    if (drag.moved) {
+      setPos((p) => {
+        if (p) {
+          try {
+            window.localStorage.setItem(POS_KEY, JSON.stringify(p));
+          } catch { /* sem armazenamento: posição vale só na sessão */ }
+        }
+        return p;
+      });
+    } else if (!cancelled) {
+      toggleFromFab();
+    }
+  }
+
+  // Painel ancorado perto do botão, sempre dentro da tela.
+  const panelStyle = (() => {
+    if (mode !== "panel" || !pos || viewport.w === 0) return undefined;
+    const w = Math.min(420, viewport.w - 16);
+    const h = Math.min(640, viewport.h - 16);
+    const left = clamp(pos.x + FAB_SIZE - w, 8, viewport.w - w - 8);
+    const above = pos.y - h - 10;
+    const below = pos.y + FAB_SIZE + 10;
+    const top = above >= 8 ? above
+      : below + h <= viewport.h - 8 ? below
+        : clamp(above, 8, viewport.h - h - 8);
+    return { left, top, width: w, height: h };
+  })();
+
+  const avatar = (c: WhatsappConversationRow) => (
+    <span className="wa-avatar" aria-hidden="true">
+      {c.avatar_url
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={c.avatar_url} alt="" />
+        : name(c).trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+
   return (
     <>
-      <button type="button" className="wa-fab"
-        aria-label="Abrir conversas do WhatsApp"
-        onClick={() => setOpen(!open)}>
-        {/* Ícone real da marca, PNG sem fundo em public/brand. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/whatsapp.png" alt="" width={34} height={34} />
-        {unread > 0 && <span className="wa-fab-badge">{unread}</span>}
-      </button>
-      {open && (
-        <section className="wa-float" aria-label="Conversas do WhatsApp">
+      {mode !== "full" && (
+        <button type="button"
+          className={`wa-fab${dragging ? " wa-fab-dragging" : ""}`}
+          style={pos ? {
+            left: pos.x, top: pos.y, right: "auto", bottom: "auto",
+          } : undefined}
+          aria-label={mode === "closed"
+            ? "Abrir conversas do WhatsApp"
+            : "Minimizar conversas do WhatsApp"}
+          aria-expanded={mode !== "closed"}
+          aria-haspopup="dialog"
+          title="WhatsApp — clique para abrir, arraste para mover"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(e) => endPointer(e, false)}
+          onPointerCancel={(e) => endPointer(e, true)}
+          onClick={() => {
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
+            toggleFromFab();
+          }}>
+          {/* Ícone real da marca, PNG sem fundo em public/brand. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/whatsapp.png" alt="" width={36} height={36}
+            draggable={false} />
+          {unread > 0 && (
+            <span className="wa-fab-badge" aria-label={`${unread} não lidas`}>
+              {unread > 99 ? "99+" : unread}
+            </span>
+          )}
+        </button>
+      )}
+
+      {mode !== "closed" && (
+        <section
+          className={`wa-float${mode === "full" ? " wa-float-full" : ""}${
+            mobileChat && selected ? " wa-float-show-chat" : ""}`}
+          style={panelStyle}
+          role="dialog" aria-label="Conversas do WhatsApp">
           <header className="wa-float-head">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/whatsapp.png" alt="" width={26} height={26} />
             <strong>WhatsApp</strong>
             <span>{data.session?.status === "conectado"
               ? "conectado" : "aguardando conexão"}</span>
-            <button type="button" aria-label="Fechar conversas"
-              onClick={() => setOpen(false)}>×</button>
+            <button type="button" className="wa-float-icon-btn"
+              aria-label={mode === "full"
+                ? "Sair da tela cheia" : "Expandir para tela cheia"}
+              title={mode === "full" ? "Sair da tela cheia" : "Tela cheia"}
+              onClick={() => setMode(mode === "full" ? "panel" : "full")}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                fill="none" stroke="currentColor" strokeWidth="2.2"
+                strokeLinecap="round" strokeLinejoin="round">
+                {mode === "full" ? (
+                  <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                ) : (
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                )}
+              </svg>
+            </button>
+            <button type="button" className="wa-float-icon-btn"
+              aria-label="Minimizar conversas" title="Minimizar"
+              onClick={() => setMode("closed")}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                fill="none" stroke="currentColor" strokeWidth="2.2"
+                strokeLinecap="round">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+            <button type="button" className="wa-float-icon-btn"
+              aria-label="Fechar conversas" title="Fechar"
+              onClick={closeAll}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+                fill="none" stroke="currentColor" strokeWidth="2.2"
+                strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
           </header>
+
           {error && <p className="wa-float-error" role="alert">{error}</p>}
-          {!selected ? (
-            <div className="wa-float-list">
-              {conversations.length === 0 && (
-                <p className="note">Nenhuma conversa individual ainda.</p>
-              )}
-              {conversations.map((c) => (
-                <button key={c.id} type="button" className="wa-item"
-                  onClick={() => setSelectedId(c.id)}>
-                  <span className="wa-avatar" aria-hidden="true">
-                    {c.avatar_url
-                      // eslint-disable-next-line @next/next/no-img-element
-                      ? <img src={c.avatar_url} alt="" />
-                      : name(c).trim().charAt(0).toUpperCase() || "?"}
-                  </span>
-                  <span className="wa-item-main">
-                    <span className="wa-item-top">
-                      <strong>{name(c)}</strong>
-                      <small>{c.last_message_at
-                        ? new Date(c.last_message_at).toLocaleTimeString(
-                          "pt-BR", { hour: "2-digit", minute: "2-digit",
-                            timeZone: "America/Sao_Paulo" }) : ""}</small>
-                    </span>
-                    <span className="wa-item-last">
-                      {c.last_message_preview ?? ""}
-                    </span>
-                    {c.unread_count > 0 && (
-                      <span className="wa-unread">{c.unread_count}</span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="wa-float-chat">
-              <div className="wa-chat-head">
-                <button type="button" className="btn btn-ghost btn-sm"
-                  onClick={() => setSelectedId(null)}>Voltar</button>
-                <span className="wa-avatar" aria-hidden="true">
-                  {selected.avatar_url
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={selected.avatar_url} alt="" />
-                    : name(selected).trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <strong>{name(selected)}</strong>
-                <button type="button" className="btn btn-secondary btn-sm"
-                  disabled={busy}
-                  onClick={() => void act(() => db.updateConversation(
-                    selected.id,
-                    { human_takeover: !selected.human_takeover }))}>
-                  {selected.human_takeover
-                    ? "Devolver ao automático" : "Assumir conversa"}
-                </button>
+
+          <div className="wa-float-body">
+            <div className="wa-float-pane-list">
+              <div className="wa-float-tools">
+                <input type="search" className="wa-float-search"
+                  value={search} placeholder="Buscar nome, número ou mensagem"
+                  aria-label="Buscar conversa"
+                  onChange={(e) => setSearch(e.target.value)} />
+                <div className="wa-float-chips" role="group"
+                  aria-label="Filtrar conversas">
+                  <button type="button"
+                    className={`wa-float-chip${
+                      tagFilter === "todas" ? " wa-float-chip-active" : ""}`}
+                    aria-pressed={tagFilter === "todas"}
+                    onClick={() => setTagFilter("todas")}>Todas</button>
+                  {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
+                    .map((tag) => (
+                      <button key={tag} type="button"
+                        className={`wa-float-chip${
+                          tagFilter === tag ? " wa-float-chip-active" : ""}`}
+                        aria-pressed={tagFilter === tag}
+                        onClick={() => setTagFilter(tag)}>
+                        {WHATSAPP_TAG_LABELS[tag]}
+                      </button>
+                    ))}
+                </div>
               </div>
-              <div className="wa-bubbles wa-float-bubbles">
-                {messages.map((m) => (
-                  <div key={m.id} className={`wa-bubble ${
-                    m.direction === "recebida" ? "wa-in" : "wa-out"}${
-                    m.status === "sugerida" ? " wa-suggested" : ""}`}>
-                    <p>{m.body ?? m.transcription ?? `[${m.kind}]`}</p>
-                    <small>
-                      {new Date(m.sent_at ?? m.created_at)
-                        .toLocaleTimeString("pt-BR", {
-                          hour: "2-digit", minute: "2-digit",
-                          timeZone: "America/Sao_Paulo" })}
-                      {m.direction === "enviada" && (
-                        <span className={m.read_at
-                          ? "wa-ticks wa-ticks-read" : "wa-ticks"}>
-                          {m.read_at || m.delivered_at ? " ✓✓" : " ✓"}
+
+              <div className="wa-float-list">
+                {visible.length === 0 && (
+                  <p className="wa-float-empty">
+                    {conversations.length === 0
+                      ? "Nenhuma conversa individual ainda."
+                      : "Nenhuma conversa neste filtro ou busca."}
+                  </p>
+                )}
+                {visible.map((c) => {
+                  const when = c.last_message_at ?? c.created_at;
+                  const ai = aiWorkingIds.has(c.id);
+                  return (
+                    <button key={c.id} type="button"
+                      className={`wa-item${
+                        selected?.id === c.id ? " wa-item-active" : ""}`}
+                      onClick={() => {
+                        setSelectedId(c.id);
+                        setMobileChat(true);
+                        nearBottomRef.current = true;
+                      }}>
+                      {avatar(c)}
+                      <span className="wa-item-main">
+                        <span className="wa-item-top">
+                          <strong>{name(c)}</strong>
+                          <small className={c.unread_count > 0
+                            ? "wa-float-when-unread" : undefined}>
+                            {when ? listWhen(when) : ""}
+                          </small>
                         </span>
-                      )}
-                      {m.status === "sugerida"
-                        ? " · aguardando aprovação" : ""}
-                    </small>
-                    {m.status === "sugerida" && (
-                      <div className="wa-suggest-actions">
-                        <button type="button" className="btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void act(() =>
-                            db.decideSuggestion(m.id, m.conversation_id,
-                              "aprovada", m.body ?? ""))}>
-                          Aprovar e enviar
-                        </button>
-                        <button type="button"
-                          className="btn btn-sm btn-danger" disabled={busy}
-                          onClick={() => void act(() =>
-                            db.decideSuggestion(m.id, m.conversation_id,
-                              "recusada"))}>
-                          Recusar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="wa-reply">
-                <input value={reply} placeholder="Responder como você…"
-                  aria-label="Responder conversa"
-                  onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && reply.trim() && !busy) {
-                      void act(() => db.sendManual(selected.id, reply))
-                        .then((ok) => { if (ok) setReply(""); });
-                    }
-                  }} />
-                <button type="button" className="btn" disabled={busy}
-                  onClick={() => void act(
-                    () => db.sendManual(selected.id, reply))
-                    .then((ok) => { if (ok) setReply(""); })}>
-                  Enviar
-                </button>
+                        <span className="wa-float-preview-row">
+                          {ai ? <AiWorking /> : (
+                            <span className="wa-item-last">
+                              {c.last_message_preview ?? ""}
+                            </span>
+                          )}
+                          {c.unread_count > 0 && (
+                            <span className="wa-unread">
+                              {c.unread_count > 99 ? "99+" : c.unread_count}
+                            </span>
+                          )}
+                        </span>
+                        {isLeadOrClient(c) && (
+                          <span className="wa-item-meta">
+                            {WHATSAPP_STAGE_LABELS[c.stage]}
+                            {c.tags.map((t) =>
+                              ` · ${WHATSAPP_TAG_LABELS[t]}`).join("")}
+                            {c.human_takeover ? " · você assumiu" : ""}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          )}
+
+            <div className="wa-float-pane-chat">
+              {!selected ? (
+                <div className="wa-float-placeholder">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+                  <p>Selecione uma conversa para responder por aqui.</p>
+                </div>
+              ) : (
+                <div className="wa-float-chat">
+                  <div className="wa-chat-head">
+                    <button type="button"
+                      className="btn btn-ghost btn-sm wa-float-back"
+                      onClick={() => setMobileChat(false)}>Voltar</button>
+                    {avatar(selected)}
+                    <span className="wa-float-chat-title">
+                      <strong>{name(selected)}</strong>
+                      <small>
+                        {aiWorkingIds.has(selected.id)
+                          ? <AiWorking />
+                          : formatPhone(selected.contact_phone)}
+                        {isLeadOrClient(selected)
+                          ? ` · ${WHATSAPP_STAGE_LABELS[selected.stage]}`
+                          : ""}
+                        {selected.human_takeover ? " · você assumiu" : ""}
+                      </small>
+                    </span>
+                    <button type="button" className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      aria-label={selected.human_takeover
+                        ? "Devolver conversa ao automático"
+                        : "Assumir conversa"}
+                      onClick={() => void act(() => db.updateConversation(
+                        selected.id,
+                        { human_takeover: !selected.human_takeover }))}>
+                      {selected.human_takeover ? "Devolver" : "Assumir"}
+                    </button>
+                  </div>
+
+                  <div className="wa-bubbles wa-float-bubbles"
+                    ref={bubblesRef}
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      nearBottomRef.current =
+                        el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                    }}>
+                    {messages.length === 0 && (
+                      <p className="wa-float-empty">
+                        Sem mensagens registradas.
+                      </p>
+                    )}
+                    {messages.map((m, i) => {
+                      const when = m.sent_at ?? m.created_at;
+                      const prev = messages[i - 1];
+                      const separator = !prev
+                        || dayKey(new Date(prev.sent_at ?? prev.created_at))
+                          !== dayKey(new Date(when))
+                        ? dayLabel(when) : null;
+                      return (
+                        <div key={m.id} className="wa-float-msg">
+                          {separator && (
+                            <span className="wa-float-day">{separator}</span>
+                          )}
+                          <div className={`wa-bubble ${
+                            m.direction === "recebida" ? "wa-in" : "wa-out"}${
+                            m.status === "sugerida" ? " wa-suggested" : ""}`}>
+                            <p>{m.body ?? m.transcription
+                              ?? KIND_LABEL[m.kind] ?? m.kind}</p>
+                            <small>
+                              {new Date(when).toLocaleTimeString("pt-BR", {
+                                hour: "2-digit", minute: "2-digit",
+                                timeZone: TZ,
+                              })}
+                              {m.direction === "enviada"
+                                && m.status !== "sugerida" && (
+                                <span className={m.read_at
+                                  ? "wa-ticks wa-ticks-read" : "wa-ticks"}>
+                                  {m.read_at || m.delivered_at
+                                    ? " ✓✓" : " ✓"}
+                                </span>
+                              )}
+                              {m.status === "sugerida"
+                                ? " · sugerida pela IA, aguardando aprovação"
+                                : ""}
+                            </small>
+                            {m.status === "sugerida" && (
+                              <div className="wa-suggest-actions">
+                                <textarea rows={2}
+                                  className="wa-float-edit"
+                                  aria-label="Editar resposta sugerida"
+                                  value={edits[m.id] ?? m.body ?? ""}
+                                  onChange={(e) => setEdits(
+                                    { ...edits, [m.id]: e.target.value })} />
+                                <button type="button" className="btn btn-sm"
+                                  disabled={busy
+                                    || !(edits[m.id] ?? m.body ?? "").trim()}
+                                  onClick={() => void act(() =>
+                                    db.decideSuggestion(m.id,
+                                      m.conversation_id, "aprovada",
+                                      edits[m.id] ?? m.body ?? ""))}>
+                                  Aprovar e enviar
+                                </button>
+                                <button type="button"
+                                  className="btn btn-sm btn-danger"
+                                  disabled={busy}
+                                  onClick={() => void act(() =>
+                                    db.decideSuggestion(m.id,
+                                      m.conversation_id, "recusada"))}>
+                                  Recusar
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="wa-reply">
+                    <input value={reply} placeholder="Responder como você…"
+                      aria-label="Responder conversa"
+                      onChange={(e) => setReply(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && reply.trim() && !busy) {
+                          void act(() => db.sendManual(selected.id, reply))
+                            .then((ok) => { if (ok) setReply(""); });
+                        }
+                      }} />
+                    <button type="button" className="btn"
+                      disabled={busy || !reply.trim()}
+                      onClick={() => void act(
+                        () => db.sendManual(selected.id, reply))
+                        .then((ok) => { if (ok) setReply(""); })}>
+                      Enviar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </section>
       )}
     </>

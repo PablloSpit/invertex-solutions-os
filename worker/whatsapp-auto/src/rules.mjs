@@ -96,10 +96,152 @@ export const HOUSE_RULES_PROMPT = [
   "Persuasão com urgência e escassez verdadeiras, quebrando objeções e mostrando por que importa para aquele cliente.",
 ].join("\n");
 
-/** Painel: só conversa individual real; grupo e @lid nunca entram. */
+/** Painel: só conversa individual real; grupo e @lid cru nunca entram. */
 export function isPanelJid(jid) {
   return typeof jid === "string"
     && /^[0-9]{8,15}@s\.whatsapp\.net$/.test(jid);
+}
+
+/** JID individual com sufixo de aparelho -> JID limpo do painel. */
+export function normalizePanelJid(jid) {
+  if (typeof jid !== "string") return null;
+  const m = /^([0-9]{8,15})(?::[0-9]+)?@s\.whatsapp\.net$/.exec(jid.trim());
+  return m ? `${m[1]}@s.whatsapp.net` : null;
+}
+
+/** Identidade anônima atual do WhatsApp para conversa individual. */
+export function isLidJid(jid) {
+  return typeof jid === "string"
+    && /^[0-9]{1,20}(?::[0-9]+)?@lid$/.test(jid.trim());
+}
+
+export function normalizeLidJid(jid) {
+  if (!isLidJid(jid)) return null;
+  return `${jid.trim().split("@")[0].split(":")[0]}@lid`;
+}
+
+/** Grupo, status, broadcast e newsletter: fora sempre, sem resolução. */
+export function isExcludedJid(jid) {
+  if (typeof jid !== "string") return true;
+  const j = jid.trim().toLowerCase();
+  return j.endsWith("@g.us") || j.endsWith("@broadcast")
+    || j.endsWith("@newsletter") || j === "status@broadcast";
+}
+
+/**
+ * Resolução lid -> número (27/12/2026): o WhatsApp atual entrega
+ * conversa individual como @lid; sem resolver, o painel zerava.
+ * O mapa aprende de contatos (lid + jid), do histórico e dos
+ * campos alternativos da mensagem/chat. @lid ainda sem número
+ * fica em fila pendente com teto e reprocessa quando o mapa
+ * aprende. Grupo/status/broadcast/newsletter nunca resolvem.
+ */
+export const LID_PENDING_MAX = 2000;
+
+export class LidResolver {
+  constructor(maxPending = LID_PENDING_MAX) {
+    this.map = new Map();
+    this.pending = [];
+    this.maxPending = maxPending;
+    this.droppedPending = 0;
+  }
+
+  get size() { return this.map.size; }
+  get pendingCount() { return this.pending.length; }
+
+  /** Aprende um par lid->jid; true só se era novo ou mudou. */
+  learn(lid, jid) {
+    const l = normalizeLidJid(lid);
+    const p = normalizePanelJid(jid);
+    if (!l || !p) return false;
+    if (this.map.get(l) === p) return false;
+    this.map.set(l, p);
+    return true;
+  }
+
+  learnContact(contact) {
+    if (!contact || typeof contact !== "object") return 0;
+    let learned = 0;
+    if (this.learn(contact.lid, contact.jid)) learned += 1;
+    if (this.learn(contact.id, contact.jid)) learned += 1;
+    if (this.learn(contact.lid, contact.id)) learned += 1;
+    return learned;
+  }
+
+  learnChat(chat) {
+    if (!chat || typeof chat !== "object") return 0;
+    let learned = 0;
+    if (this.learn(chat.id, chat.jid)) learned += 1;
+    if (this.learn(chat.lid, chat.id)) learned += 1;
+    if (this.learn(chat.lid, chat.jid)) learned += 1;
+    if (this.learn(chat.lidJid, chat.pnJid)) learned += 1;
+    if (this.learn(chat.id, chat.pnJid)) learned += 1;
+    if (this.learn(chat.lidJid, chat.id)) learned += 1;
+    return learned;
+  }
+
+  learnMessageKey(key) {
+    if (!key || typeof key !== "object") return 0;
+    let learned = 0;
+    if (this.learn(key.remoteJid, key.remoteJidAlt)) learned += 1;
+    if (this.learn(key.remoteJidAlt, key.remoteJid)) learned += 1;
+    if (this.learn(key.participant, key.participantAlt)) learned += 1;
+    if (this.learn(key.participantAlt, key.participant)) learned += 1;
+    return learned;
+  }
+
+  /**
+   * JID do painel para um JID qualquer: individual direto, @lid
+   * pelo mapa ou por candidato alternativo (que também ensina o
+   * mapa). Excluído ou @lid desconhecido -> null.
+   */
+  resolve(jid, altCandidates = []) {
+    if (isExcludedJid(jid)) return null;
+    const direct = normalizePanelJid(jid);
+    if (direct) return direct;
+    const lid = normalizeLidJid(jid);
+    if (!lid) return null;
+    for (const alt of altCandidates ?? []) {
+      const panel = normalizePanelJid(alt);
+      if (panel) {
+        this.learn(lid, panel);
+        return panel;
+      }
+    }
+    return this.map.get(lid) ?? null;
+  }
+
+  /**
+   * Guarda item @lid sem resolução. Dedupe por chave do item;
+   * no teto, o mais antigo sai (contado, sem log de identidade).
+   */
+  enqueuePending(lid, item) {
+    const l = normalizeLidJid(lid);
+    if (!l || !item) return false;
+    const key = item.pendingKey;
+    if (key && this.pending.some((p) => p.item.pendingKey === key)) {
+      return false;
+    }
+    this.pending.push({ lid: l, item });
+    while (this.pending.length > this.maxPending) {
+      this.pending.shift();
+      this.droppedPending += 1;
+    }
+    return true;
+  }
+
+  /** Retira e devolve os pendentes cujo lid já resolve. */
+  drainResolved() {
+    const ready = [];
+    const waiting = [];
+    for (const entry of this.pending) {
+      const jid = this.map.get(entry.lid);
+      if (jid) ready.push({ ...entry, jid });
+      else waiting.push(entry);
+    }
+    this.pending = waiting;
+    return ready;
+  }
 }
 
 export function timestampToIso(value) {
@@ -127,10 +269,29 @@ function unwrapMessage(message) {
   return m;
 }
 
-/** Mensagem do Baileys -> item de sincronização do painel. */
-export function syncMessageFromBaileys(msg, realtime = false) {
-  const jid = msg?.key?.remoteJid;
-  if (!isPanelJid(jid)) return null;
+/**
+ * Mensagem do Baileys -> item de sincronização do painel.
+ * Individual @lid resolvido (mapa ou remoteJidAlt/participantAlt
+ * do próprio remetente) vira @s.whatsapp.net; grupo, status,
+ * broadcast, newsletter e @lid sem resolução retornam null.
+ */
+export function syncMessageFromBaileys(msg, realtime = false, resolver = null) {
+  const key = msg?.key ?? {};
+  if (isExcludedJid(key.remoteJid)) return null;
+  resolver?.learnMessageKey(key);
+  const alts = [key.remoteJidAlt];
+  // participantAlt só vale se o participante é o próprio chat
+  // individual; em grupo a mensagem já saiu acima.
+  if (!key.participant || key.participant === key.remoteJid) {
+    alts.push(key.participantAlt);
+  }
+  const jid = resolver
+    ? resolver.resolve(key.remoteJid, alts)
+    : (normalizePanelJid(key.remoteJid)
+      ?? (isLidJid(key.remoteJid)
+        ? alts.map(normalizePanelJid).find(Boolean) ?? null
+        : null));
+  if (!jid) return null;
   const m = unwrapMessage(msg.message);
   let kind = "texto";
   let body = m.conversation || m.extendedTextMessage?.text || null;
@@ -155,10 +316,22 @@ export function syncMessageFromBaileys(msg, realtime = false) {
   };
 }
 
-/** Chat do Baileys -> conversa do painel. */
-export function syncChatFromBaileys(chat, contactName = null) {
-  const jid = chat?.id;
-  if (!isPanelJid(jid)) return null;
+/**
+ * Chat do Baileys -> conversa do painel. Individual @lid
+ * resolvido (mapa ou chat.jid/pnJid) vira @s.whatsapp.net;
+ * excluídos e @lid sem resolução retornam null.
+ */
+export function syncChatFromBaileys(chat, contactName = null, resolver = null) {
+  if (!chat || isExcludedJid(chat.id)) return null;
+  resolver?.learnChat(chat);
+  const alts = [chat.jid, chat.pnJid];
+  const jid = resolver
+    ? resolver.resolve(chat.id, alts)
+    : (normalizePanelJid(chat.id)
+      ?? (isLidJid(chat.id)
+        ? alts.map(normalizePanelJid).find(Boolean) ?? null
+        : null));
+  if (!jid) return null;
   const ts = chat.conversationTimestamp;
   return {
     jid,

@@ -170,9 +170,12 @@ export async function POST(request: Request) {
   }
 
 
-  // Painel: lote só de conversas individuais reais (grupo e @lid
-  // são recusados na validação do lote). Dono é sempre o da chave.
-  // Dedupe por telefone/JID e por external_id das mensagens.
+  // Painel: lote só de conversas individuais reais. O worker
+  // resolve @lid para o número antes de postar, então individual
+  // resolvido chega como @s.whatsapp.net e entra; grupo, status,
+  // broadcast, newsletter e @lid cru são recusados na validação
+  // do lote. Dono é sempre o da chave. Dedupe por telefone/JID
+  // e por external_id das mensagens.
   if ((body as Record<string, unknown> | null)?.type === "sincronizar") {
     const { batch, error: batchError } = parseWhatsappSyncBatch(body, now);
     if (!batch) {
