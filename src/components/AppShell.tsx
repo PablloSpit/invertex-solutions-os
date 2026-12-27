@@ -7,6 +7,7 @@ import { NAV_GROUPS, activeNavHref, type NavIcon } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
+import { ConsentNotifications } from "@/components/ConsentNotifications";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { NotificationBell } from "@/components/NotificationBell";
 import { WhatsappFloating } from "@/components/WhatsappFloating";
@@ -612,6 +613,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span>{isSupabaseConfigured ? "Sair" : "Ir para o login"}</span>
           </button>
           <InstallApp />
+          <ConsentNotifications />
         </div>
       </aside>
 
