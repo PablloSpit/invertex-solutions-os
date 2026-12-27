@@ -400,3 +400,22 @@ export async function notifyDueBillingReminders(now = new Date()): Promise<{
     return { checked: 0, notified: 0, sent: 0, error: error instanceof Error ? error.message : "Falha ao avisar cobranças." };
   }
 }
+
+/** WhatsApp IA: aviso no celular; tocar abre direto a conversa.
+ * Autorização (aprovar resposta/desconto/promessa) usa tipo próprio. */
+export async function notifyWhatsapp(
+  client: SupabaseClient, owner: string, input: {
+    title: string; body: string; conversationId?: string | null;
+    authorization?: boolean;
+  },
+): Promise<NotifyResult> {
+  const url = input.conversationId
+    ? `/whatsapp-ia?c=${input.conversationId}` : "/whatsapp-ia";
+  return sendToProfiles(client, [owner], {
+    type: input.authorization ? "whatsapp_autorizacao" : "whatsapp_ia",
+    title: input.title, body: input.body, url,
+    tag: input.conversationId
+      ? `whatsapp-${input.conversationId}` : "whatsapp-ia",
+  }, `whatsapp:${input.authorization ? "autorizacao" : "ia"}:`
+    + `${input.conversationId ?? "geral"}:${Date.now()}`);
+}

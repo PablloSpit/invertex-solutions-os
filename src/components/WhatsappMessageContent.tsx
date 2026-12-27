@@ -57,10 +57,9 @@ export function WhatsappMessageContent(
         <p>{KIND_LABEL[m.kind] ?? m.kind}</p>
       )}
       {caption && <p>{linkify(caption)}</p>}
-      {m.kind === "audio" && (
+      {m.kind === "audio" && !m.transcription && (
         <p className="wa-transcription">
-          {m.transcription
-            ?? "Transcrição pendente (sem chave de transcrição)."}
+          Transcrição pendente (sem chave de transcrição).
         </p>
       )}
       {m.kind === "texto" && !caption && m.transcription && (
