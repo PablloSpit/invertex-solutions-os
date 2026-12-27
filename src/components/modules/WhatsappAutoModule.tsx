@@ -84,6 +84,7 @@ export function WhatsappAutoModule() {
   })));
   const suggestions = data.messages.filter((m) => m.status === "sugerida");
   const visible = data.conversations.filter((c) => {
+    if (c.is_group) return false;
     if (tagFilter !== "todas" && !c.tags.includes(tagFilter)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -168,6 +169,10 @@ export function WhatsappAutoModule() {
 
   const conversationName = (c: WhatsappConversationRow) =>
     c.company_name || c.contact_name || c.contact_phone;
+  // Temperatura/etapa/resumo só para lead ou cliente; conversa
+  // pessoal sincronizada mostra só nome, prévia, hora e não lidas.
+  const isLeadOrClient = (c: WhatsappConversationRow) =>
+    Boolean(c.lead_id || c.client_id);
 
   return (
     <div className="page">
@@ -283,7 +288,7 @@ export function WhatsappAutoModule() {
               </div>
               {visible.length === 0 ? (
                 <EmptyState title="Nenhuma conversa ainda"
-                  text="Com o número conectado, todas as conversas do seu WhatsApp aparecem aqui e atualizam sozinhas." />
+                  text="Com o número conectado, suas conversas individuais do WhatsApp aparecem aqui e atualizam sozinhas. Grupos não entram." />
               ) : (
                 <div className={`wa-layout${mobileChat ? " wa-open" : ""}`}>
                   <div className="wa-list">
@@ -303,8 +308,11 @@ export function WhatsappAutoModule() {
                           onClick={() => { setSelectedId(c.id);
                             setMobileChat(true); }}>
                           <span className="wa-avatar" aria-hidden="true">
-                            {conversationName(c).trim()
-                              .charAt(0).toUpperCase() || "?"}
+                            {c.avatar_url
+                              // eslint-disable-next-line @next/next/no-img-element
+                              ? <img src={c.avatar_url} alt="" />
+                              : conversationName(c).trim()
+                                .charAt(0).toUpperCase() || "?"}
                           </span>
                           <span className="wa-item-main">
                             <span className="wa-item-top">
@@ -320,20 +328,22 @@ export function WhatsappAutoModule() {
                             <span className="wa-item-last">
                               {c.last_message_preview
                                 ?? last?.body ?? last?.transcription
-                                ?? WHATSAPP_STAGE_LABELS[c.stage]}
+                                ?? ""}
                             </span>
-                            <span className="wa-item-meta">
-                              {c.is_group ? "Grupo · " : ""}
-                              {c.temperature}/10 {temperatureLabel(
-                                c.temperature)} · {
-                                WHATSAPP_STAGE_LABELS[c.stage]}
-                              {c.tags.map((t) => ` · ${
-                                WHATSAPP_TAG_LABELS[t]}`).join("")}
-                              {unread > 0
-                                ? <span className="wa-unread">{unread}</span>
-                                : c.waiting_owner
-                                  ? " · aguardando você" : ""}
-                            </span>
+                            {(isLeadOrClient(c) || unread > 0) && (
+                              <span className="wa-item-meta">
+                                {isLeadOrClient(c) && (<>
+                                  {c.temperature}/10 {temperatureLabel(
+                                    c.temperature)} · {
+                                    WHATSAPP_STAGE_LABELS[c.stage]}
+                                  {c.tags.map((t) => ` · ${
+                                    WHATSAPP_TAG_LABELS[t]}`).join("")}
+                                </>)}
+                                {unread > 0 && (
+                                  <span className="wa-unread">{unread}</span>
+                                )}
+                              </span>
+                            )}
                           </span>
                         </button>
                       );
@@ -349,9 +359,11 @@ export function WhatsappAutoModule() {
                         <div>
                           <strong>{conversationName(selected)}</strong>
                           <p className="note">
-                            {selected.is_group ? "Grupo" : selected.contact_phone}
+                            {selected.contact_phone}
                             {selected.city ? ` · ${selected.city}` : ""}
-                            {" · "}{WHATSAPP_STAGE_LABELS[selected.stage]}
+                            {isLeadOrClient(selected)
+                              ? ` · ${WHATSAPP_STAGE_LABELS[selected.stage]}`
+                              : ""}
                           </p>
                         </div>
                         <Button variant="secondary" size="sm"
@@ -366,12 +378,14 @@ export function WhatsappAutoModule() {
                             ? "Devolver ao automático" : "Assumir conversa"}
                         </Button>
                       </div>
-                      <p className="note">
-                        Dor: {selected.summary_pain ?? "não registrada"} ·
-                        Orçamento: {selected.summary_budget ?? "—"} ·
-                        Objeção: {selected.summary_objection ?? "—"} ·
-                        Próximo passo: {selected.summary_next_step ?? "—"}
-                      </p>
+                      {isLeadOrClient(selected) && (
+                        <p className="note">
+                          Dor: {selected.summary_pain ?? "não registrada"} ·
+                          Orçamento: {selected.summary_budget ?? "—"} ·
+                          Objeção: {selected.summary_objection ?? "—"} ·
+                          Próximo passo: {selected.summary_next_step ?? "—"}
+                        </p>
+                      )}
                       <div className="wa-bubbles">
                         {selectedMessages.length === 0 ? (
                           <p className="note">Sem mensagens registradas.</p>
@@ -392,10 +406,15 @@ export function WhatsappAutoModule() {
                                   hour: "2-digit", minute: "2-digit",
                                   timeZone: "America/Sao_Paulo",
                                 })}
+                              {m.direction === "enviada" && (
+                                <span className={m.read_at
+                                  ? "wa-ticks wa-ticks-read" : "wa-ticks"}>
+                                  {m.read_at || m.delivered_at
+                                    ? " ✓✓" : " ✓"}
+                                </span>
+                              )}
                               {m.status === "sugerida"
-                                ? " · aguardando sua aprovação"
-                                : m.read_at ? " · lida"
-                                : m.delivered_at ? " · entregue" : ""}
+                                ? " · aguardando sua aprovação" : ""}
                             </small>
                             {m.status === "sugerida" && (
                               <div className="wa-suggest-actions">

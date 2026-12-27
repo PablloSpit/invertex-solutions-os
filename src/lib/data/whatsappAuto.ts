@@ -77,6 +77,31 @@ export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   conversations: [], messages: [], audios: [],
 };
 
+
+/** Painel sem grupo/@lid e sem duplicada por telefone (fica a mais recente). */
+export function dedupeWhatsappConversations(
+  rows: WhatsappConversationRow[],
+): WhatsappConversationRow[] {
+  const byPhone = new Map<string, WhatsappConversationRow>();
+  for (const c of rows) {
+    if (c.is_group) continue;
+    if (c.external_jid && !c.external_jid.endsWith("@s.whatsapp.net")) {
+      continue;
+    }
+    const phone = c.contact_phone.replace(/\D/g, "");
+    if (!phone) continue;
+    const current = byPhone.get(phone);
+    const when = c.last_message_at ?? c.created_at;
+    const currentWhen = current?.last_message_at ?? current?.created_at;
+    if (!current || (when && (!currentWhen || when > currentWhen))) {
+      byPhone.set(phone, c);
+    }
+  }
+  return [...byPhone.values()].sort((a, b) =>
+    (b.last_message_at ?? b.created_at)
+      .localeCompare(a.last_message_at ?? a.created_at));
+}
+
 export function createWhatsappAutoData(
   client: SupabaseClient | null = createClient(),
 ) {
@@ -140,7 +165,7 @@ export function createWhatsappAutoData(
           // mensagem. Antes da 059, lê sem as colunas novas.
           client.from("whatsapp_conversations")
             .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,created_at")
-            .eq("owner_profile_id", owner)
+            .eq("owner_profile_id", owner).eq("is_group", false)
             .order("last_message_at", { ascending: false, nullsFirst: false })
             .limit(500)
             .then(async (r) => r.error
@@ -190,7 +215,10 @@ export function createWhatsappAutoData(
             scripts: normalizeWhatsappScripts(
               (s as { scripts?: unknown }).scripts),
           } : DEFAULT_WHATSAPP_SETTINGS,
-          conversations: ((conversations.data ?? []) as
+          // Só individual real, sem duplicar por telefone: grupo e
+          // @lid antigos somem da aba mesmo antes da limpeza no banco.
+          conversations: dedupeWhatsappConversations(
+            ((conversations.data ?? []) as
             WhatsappConversationRow[]).map((c) => ({
               ...c,
               external_jid: c.external_jid ?? null,
@@ -200,7 +228,7 @@ export function createWhatsappAutoData(
               avatar_url: c.avatar_url ?? null,
               temperature: clampTemperature(c.temperature),
               tags: normalizeTags(c.tags),
-            })),
+            }))),
           messages: [...((messages.data ?? []) as
             WhatsappMessageRow[])].reverse().map((m) => ({
               ...m,

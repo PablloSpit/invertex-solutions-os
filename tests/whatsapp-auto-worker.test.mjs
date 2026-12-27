@@ -172,8 +172,10 @@ test("worker ponte busca aprovadas a cada 15s; local-test não envia", () => {
   assert.match(worker, /scripts: cfg\.scripts/);
 });
 
-test("painel: grupo e fromMe entram, status fica fora", () => {
-  assert.equal(isPanelJid("120207@g.us"), true);
+test("painel: só individual, grupo e @lid fora, fromMe entra", () => {
+  assert.equal(isPanelJid("120207@g.us"), false);
+  assert.equal(isPanelJid("123456789012345@lid"), false);
+  assert.equal(isPanelJid("5511999999999@s.whatsapp.net"), true);
   assert.equal(isPanelJid("status@broadcast"), false);
   const group = syncMessageFromBaileys({
     key: { remoteJid: "120207123456@g.us", id: "X1", fromMe: false,
@@ -181,9 +183,7 @@ test("painel: grupo e fromMe entram, status fica fora", () => {
     pushName: "Rafaela", messageTimestamp: 1797956460,
     message: { conversation: "oi" },
   }, true);
-  assert.equal(group.participantName, "Rafaela");
-  assert.equal(group.participantPhone, "5511988887777");
-  assert.equal(group.realtime, true);
+  assert.equal(group, null);
   const mine = syncMessageFromBaileys({
     key: { remoteJid: "5511999999999@s.whatsapp.net", id: "X2",
       fromMe: true },
@@ -196,10 +196,14 @@ test("painel: grupo e fromMe entram, status fica fora", () => {
     key: { remoteJid: "status@broadcast", id: "X3" },
     message: { conversation: "status" },
   }), null);
-  const chat = syncChatFromBaileys({
+  assert.equal(syncChatFromBaileys({
     id: "120207123456@g.us", name: "Família", unreadCount: 2,
     conversationTimestamp: 1797956460,
-  });
-  assert.equal(chat.name, "Família");
+  }), null);
+  const chat = syncChatFromBaileys({
+    id: "5511988887777@s.whatsapp.net", unreadCount: 2,
+    conversationTimestamp: 1797956460,
+  }, "Rafaela");
+  assert.equal(chat.name, "Rafaela");
   assert.equal(chat.unreadCount, 2);
 });

@@ -96,10 +96,10 @@ export const HOUSE_RULES_PROMPT = [
   "Persuasão com urgência e escassez verdadeiras, quebrando objeções e mostrando por que importa para aquele cliente.",
 ].join("\n");
 
-/** Painel completo: JID que aparece na aba (individual, grupo, lid). */
+/** Painel: só conversa individual real; grupo e @lid nunca entram. */
 export function isPanelJid(jid) {
   return typeof jid === "string"
-    && /^[0-9][0-9-]{4,40}@(s\.whatsapp\.net|g\.us|lid)$/.test(jid);
+    && /^[0-9]{8,15}@s\.whatsapp\.net$/.test(jid);
 }
 
 export function timestampToIso(value) {
@@ -145,14 +145,13 @@ export function syncMessageFromBaileys(msg, realtime = false) {
   else if (m.contactMessage || m.contactsArrayMessage) body = "[contato]";
   else if (m.reactionMessage) return null;
   else if (!body) body = "[mensagem]";
-  const participant = msg.key.participant || msg.participant || null;
   return {
     jid, name: msg.pushName || null,
     externalId: msg.key.id || null,
     fromMe: Boolean(msg.key.fromMe), realtime,
     kind, body, sentAt: timestampToIso(msg.messageTimestamp),
-    participantName: isGroupJid(jid) ? (msg.pushName || null) : null,
-    participantPhone: participant ? phoneFromJid(participant) : null,
+    participantName: null,
+    participantPhone: null,
   };
 }
 
@@ -167,6 +166,6 @@ export function syncChatFromBaileys(chat, contactName = null) {
     unreadCount: typeof chat.unreadCount === "number"
       ? Math.max(0, chat.unreadCount) : null,
     lastMessageAt: ts ? timestampToIso(ts) : null,
-    preview: null,
+    preview: null, avatarUrl: null,
   };
 }
