@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { enablePushNotifications, fetchPushStatus } from "@/lib/client/pushClient";
 import { playCashSound, setSaleSoundOn } from "@/lib/client/cashSound";
