@@ -45,6 +45,9 @@ export interface WhatsappConversationRow {
   summary_pain: string | null; summary_budget: string | null;
   summary_objection: string | null; summary_next_step: string | null;
   lead_id: string | null; client_id: string | null;
+  external_jid: string | null; is_group: boolean;
+  unread_count: number; last_message_preview: string | null;
+  avatar_url: string | null;
   last_message_at: string | null; closed_at: string | null;
   created_at: string;
 }
@@ -53,6 +56,8 @@ export interface WhatsappMessageRow {
   direction: "recebida" | "enviada"; kind: WhatsappMessageKind;
   body: string | null; transcription: string | null;
   sender: WhatsappSender; status: WhatsappMessageStatus;
+  sent_at: string | null; participant_name: string | null;
+  read_at: string | null; delivered_at: string | null;
   created_at: string;
 }
 export interface WhatsappAudioRow {
@@ -131,15 +136,32 @@ export function createWhatsappAutoData(
                 .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone")
                 .eq("owner_profile_id", owner).maybeSingle()
               : r),
+          // Painel completo (059): todas as conversas por última
+          // mensagem. Antes da 059, lê sem as colunas novas.
           client.from("whatsapp_conversations")
-            .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,last_message_at,closed_at,created_at")
+            .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,created_at")
             .eq("owner_profile_id", owner)
             .order("last_message_at", { ascending: false, nullsFirst: false })
-            .limit(300),
+            .limit(500)
+            .then(async (r) => r.error
+              ? client.from("whatsapp_conversations")
+                .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,last_message_at,closed_at,created_at")
+                .eq("owner_profile_id", owner)
+                .order("last_message_at",
+                  { ascending: false, nullsFirst: false })
+                .limit(500)
+              : r),
           client.from("whatsapp_messages")
-            .select("id,conversation_id,direction,kind,body,transcription,sender,status,created_at")
+            .select("id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,created_at")
             .eq("owner_profile_id", owner)
-            .order("created_at", { ascending: true }).limit(1000),
+            .order("sent_at", { ascending: false, nullsFirst: false })
+            .limit(3000)
+            .then(async (r) => r.error
+              ? client.from("whatsapp_messages")
+                .select("id,conversation_id,direction,kind,body,transcription,sender,status,created_at")
+                .eq("owner_profile_id", owner)
+                .order("created_at", { ascending: false }).limit(3000)
+              : r),
           client.from("whatsapp_audio_bank")
             .select("id,title,context,file_url,duration_seconds,created_at")
             .eq("owner_profile_id", owner)
@@ -171,10 +193,22 @@ export function createWhatsappAutoData(
           conversations: ((conversations.data ?? []) as
             WhatsappConversationRow[]).map((c) => ({
               ...c,
+              external_jid: c.external_jid ?? null,
+              is_group: c.is_group ?? false,
+              unread_count: c.unread_count ?? 0,
+              last_message_preview: c.last_message_preview ?? null,
+              avatar_url: c.avatar_url ?? null,
               temperature: clampTemperature(c.temperature),
               tags: normalizeTags(c.tags),
             })),
-          messages: (messages.data ?? []) as WhatsappMessageRow[],
+          messages: [...((messages.data ?? []) as
+            WhatsappMessageRow[])].reverse().map((m) => ({
+              ...m,
+              sent_at: m.sent_at ?? null,
+              participant_name: m.participant_name ?? null,
+              read_at: m.read_at ?? null,
+              delivered_at: m.delivered_at ?? null,
+            })),
           audios: (audios.data ?? []) as WhatsappAudioRow[],
         },
       };

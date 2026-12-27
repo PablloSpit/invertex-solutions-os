@@ -3,7 +3,9 @@ import {
   authenticateAgent, requireAgentScope,
 } from "@/lib/server/agentAuth";
 import {
-  parseWhatsappWorkerEvent, whatsappSessionExpiresAt,
+  parseWhatsappSyncBatch, parseWhatsappWorkerEvent,
+  whatsappPreview, whatsappSessionExpiresAt,
+  type WhatsappSyncChat, type WhatsappSyncMessage,
 } from "@/lib/domain/whatsapp-auto";
 
 export const runtime = "nodejs";
@@ -87,18 +89,22 @@ export async function GET(request: Request) {
   if (!rows.length) return NextResponse.json({ ok: true, messages: [] });
   const { data: conversations, error: convError } = await db
     .from("whatsapp_conversations")
-    .select("id,contact_phone").eq("owner_profile_id", owner)
+    .select("id,contact_phone,external_jid").eq("owner_profile_id", owner)
     .in("id", rows.map((m) => m.conversation_id));
   if (convError) {
     return NextResponse.json(
       { ok: false, error: "Não deu para ler a fila aprovada agora." },
       { status: 500 });
   }
-  const phoneByConversation = new Map(
-    (conversations ?? []).map((c) => [c.id as string, c.contact_phone as string]));
+  const targetByConversation = new Map(
+    (conversations ?? []).map((c) => [c.id as string, {
+      telefone: c.contact_phone as string,
+      jid: (c.external_jid as string | null) ?? null,
+    }]));
   const messages = rows.flatMap((m) => {
-    const telefone = phoneByConversation.get(m.conversation_id as string);
-    return telefone ? [{ id: m.id as string, telefone, corpo: m.body as string }] : [];
+    const target = targetByConversation.get(m.conversation_id as string);
+    return target ? [{ id: m.id as string, telefone: target.telefone,
+      jid: target.jid, corpo: m.body as string }] : [];
   });
   return NextResponse.json({ ok: true, messages });
 }
@@ -160,6 +166,167 @@ export async function POST(request: Request) {
       updated.conversation_id as string);
     return NextResponse.json(
       { ok: true, status: "enviada", messageId: sent.messageId });
+  }
+
+
+  // Painel completo: lote de conversas/mensagens/recibos do worker.
+  // Dono é sempre o da chave. Dedupe por external_id (índice único
+  // da 059 + conferência prévia); grupo só entra para visualização,
+  // sem notificação e sem atendimento automático.
+  if ((body as Record<string, unknown> | null)?.type === "sincronizar") {
+    const { batch, error: batchError } = parseWhatsappSyncBatch(body, now);
+    if (!batch) {
+      return NextResponse.json(
+        { ok: false, error: batchError ?? "Lote inválido." },
+        { status: 400 });
+    }
+    const chatByJid = new Map<string, WhatsappSyncChat>();
+    for (const chat of batch.chats) chatByJid.set(chat.jid, chat);
+    for (const msg of batch.messages) {
+      if (!chatByJid.has(msg.jid)) {
+        chatByJid.set(msg.jid, {
+          jid: msg.jid, phone: msg.phone, name: msg.name,
+          isGroup: msg.isGroup, unreadCount: null,
+          lastMessageAt: msg.sentAt,
+          preview: whatsappPreview(msg.kind, msg.body),
+        });
+      }
+    }
+    const chats = [...chatByJid.values()];
+    const { data: existingChats, error: chatsErr } = await db
+      .from("whatsapp_conversations")
+      .select("id,contact_phone,external_jid,contact_name,last_message_at,unread_count")
+      .eq("owner_profile_id", owner)
+      .in("contact_phone", chats.map((c) => c.phone));
+    if (chatsErr) {
+      return NextResponse.json(
+        { ok: false, error: "Não deu para sincronizar as conversas agora." },
+        { status: 500 });
+    }
+    const idByJid = new Map<string, string>();
+    const existingByPhone = new Map(
+      (existingChats ?? []).map((c) => [c.contact_phone as string, c]));
+    for (const chat of chats) {
+      const existing = existingByPhone.get(chat.phone);
+      if (!existing) {
+        const { data: created, error: err } = await db
+          .from("whatsapp_conversations").insert({
+            owner_profile_id: owner, contact_phone: chat.phone,
+            external_jid: chat.jid, is_group: chat.isGroup,
+            contact_name: chat.name,
+            unread_count: chat.unreadCount ?? 0,
+            last_message_preview: chat.preview,
+            last_message_at: chat.lastMessageAt,
+            waiting_owner: (chat.unreadCount ?? 0) > 0 && !chat.isGroup,
+          }).select("id").single();
+        if (err || !created) {
+          return NextResponse.json(
+            { ok: false, error: "Não deu para sincronizar as conversas agora." },
+            { status: 500 });
+        }
+        idByJid.set(chat.jid, created.id as string);
+        continue;
+      }
+      idByJid.set(chat.jid, existing.id as string);
+      const newer = !existing.last_message_at
+        || (chat.lastMessageAt
+          && chat.lastMessageAt >= (existing.last_message_at as string));
+      const patch: Record<string, unknown> = {
+        external_jid: chat.jid, is_group: chat.isGroup,
+        updated_at: now,
+      };
+      if (chat.name) patch.contact_name = chat.name;
+      if (chat.unreadCount !== null) patch.unread_count = chat.unreadCount;
+      if (newer && chat.lastMessageAt) {
+        patch.last_message_at = chat.lastMessageAt;
+        if (chat.preview) patch.last_message_preview = chat.preview;
+      }
+      await db.from("whatsapp_conversations").update(patch)
+        .eq("id", existing.id).eq("owner_profile_id", owner);
+    }
+
+    let inserted = 0;
+    let duplicates = 0;
+    const externalIds = batch.messages
+      .map((m) => m.externalId).filter(Boolean) as string[];
+    const known = new Set<string>();
+    if (externalIds.length) {
+      const { data: found } = await db.from("whatsapp_messages")
+        .select("external_id").eq("owner_profile_id", owner)
+        .in("external_id", externalIds);
+      for (const row of found ?? []) known.add(row.external_id as string);
+    }
+    const fresh: WhatsappSyncMessage[] = [];
+    for (const msg of batch.messages) {
+      if (msg.externalId && known.has(msg.externalId)) {
+        duplicates += 1;
+        continue;
+      }
+      if (msg.externalId) known.add(msg.externalId);
+      fresh.push(msg);
+    }
+    if (fresh.length) {
+      const { error: msgErr } = await db.from("whatsapp_messages")
+        .insert(fresh.map((msg) => ({
+          owner_profile_id: owner,
+          conversation_id: idByJid.get(msg.jid),
+          direction: msg.fromMe ? "enviada" : "recebida",
+          kind: msg.kind, body: msg.body,
+          sender: msg.fromMe ? "humano" : "cliente",
+          status: msg.fromMe ? "enviada" : "recebida",
+          external_id: msg.externalId,
+          sent_at: msg.sentAt, created_at: msg.sentAt,
+          participant_name: msg.participantName,
+          participant_phone: msg.participantPhone,
+        })));
+      if (msgErr) {
+        return NextResponse.json(
+          { ok: false, error: "Não deu para sincronizar as mensagens agora." },
+          { status: 500 });
+      }
+      inserted = fresh.length;
+      // Prévia/hora da conversa segue a mensagem mais nova do lote.
+      const latestByJid = new Map<string, WhatsappSyncMessage>();
+      for (const msg of fresh) {
+        const current = latestByJid.get(msg.jid);
+        if (!current || msg.sentAt >= current.sentAt) {
+          latestByJid.set(msg.jid, msg);
+        }
+      }
+      for (const [jid, msg] of latestByJid) {
+        await db.from("whatsapp_conversations").update({
+          last_message_at: msg.sentAt,
+          last_message_preview: whatsappPreview(msg.kind, msg.body),
+          waiting_owner: !msg.fromMe && !msg.isGroup,
+          waiting_client: msg.fromMe,
+          resolved: false, updated_at: now,
+          ...(msg.name ? { contact_name: msg.name } : {}),
+        }).eq("id", idByJid.get(jid)).eq("owner_profile_id", owner)
+          .or(`last_message_at.is.null,last_message_at.lte.${msg.sentAt}`);
+      }
+      for (const msg of fresh) {
+        if (msg.realtime && !msg.fromMe && !msg.isGroup) {
+          await notify("whatsapp_interessado", "Mensagem no WhatsApp",
+            `${msg.name ?? msg.phone} chamou no seu número. `
+            + "A conversa já está na aba WhatsApp Auto.");
+        }
+      }
+    }
+    for (const receipt of batch.receipts) {
+      await db.from("whatsapp_messages").update(
+        receipt.status === "lida"
+          ? { read_at: receipt.at, delivered_at: receipt.at }
+          : { delivered_at: receipt.at })
+        .eq("owner_profile_id", owner)
+        .eq("external_id", receipt.externalId);
+    }
+    await db.from("whatsapp_sessions").update({
+      last_seen_at: now, updated_at: now,
+    }).eq("owner_profile_id", owner);
+    return NextResponse.json({
+      ok: true, conversas: chats.length, mensagens: inserted,
+      duplicadas: duplicates, recibos: batch.receipts.length,
+    });
   }
 
   const { event, error } = parseWhatsappWorkerEvent(body, now);

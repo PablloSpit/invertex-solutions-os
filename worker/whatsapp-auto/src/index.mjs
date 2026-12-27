@@ -9,7 +9,8 @@ import { createClient } from "@supabase/supabase-js";
 import qrcode from "qrcode-terminal";
 import {
   bridgeDelayMs, classifyIncoming, decideAction, hourlyLimitReached,
-  humanDelayMs, phoneFromJid, shouldHandleJid,
+  humanDelayMs, isPanelJid, phoneFromJid, shouldHandleJid,
+  syncChatFromBaileys, syncMessageFromBaileys, timestampToIso,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -97,6 +98,8 @@ async function drainBridgeApproved(shared, bridge, log) {
       const id = typeof msg?.id === "string" ? msg.id : "";
       const telefone = typeof msg?.telefone === "string"
         ? msg.telefone.replace(/\D/g, "") : "";
+      const jid = isPanelJid(msg?.jid) ? msg.jid
+        : `${telefone}@s.whatsapp.net`;
       const corpo = typeof msg?.corpo === "string" ? msg.corpo.trim() : "";
       if (!id || telefone.length < 8 || telefone.length > 15 || !corpo) {
         log("Ponte aprovada inválida ignorada (id/telefone/corpo).");
@@ -107,7 +110,7 @@ async function drainBridgeApproved(shared, bridge, log) {
       await sleepMs(bridgeDelayMs());
       if (!shared.connected || !shared.sock) break;
       try {
-        await shared.sock.sendMessage(`${telefone}@s.whatsapp.net`,
+        await shared.sock.sendMessage(jid,
           { text: corpo });
       } catch (e) {
         shared.failedAt.set(id, Date.now());
@@ -123,6 +126,80 @@ async function drainBridgeApproved(shared, bridge, log) {
   } finally {
     shared.draining = false;
   }
+}
+
+
+/**
+ * Fila de sincronização do painel completo: histórico e tempo real
+ * em lotes de 50, com retry sem duplicar (API deduplica por
+ * external_id). Nada aqui envia mensagem; só posta para a aba.
+ */
+function ensureSync(shared) {
+  if (!shared.sync) {
+    shared.sync = {
+      chats: new Map(), messages: new Map(), receipts: [],
+      flushing: false, retryTimer: null, contactNames: new Map(),
+    };
+  }
+  return shared.sync;
+}
+
+async function flushSync(shared, bridge, log) {
+  const sync = ensureSync(shared);
+  if (!bridge || sync.flushing) return;
+  sync.flushing = true;
+  try {
+    while (sync.chats.size || sync.messages.size || sync.receipts.length) {
+      const chats = [...sync.chats.values()].slice(0, 50);
+      const messages = [...sync.messages.values()].slice(0, 50);
+      const receipts = sync.receipts.slice(0, 50);
+      const ok = await bridge.post({
+        type: "sincronizar", chats, messages, receipts,
+      });
+      if (!ok) {
+        if (!sync.retryTimer) {
+          sync.retryTimer = setTimeout(() => {
+            sync.retryTimer = null;
+            void flushSync(shared, bridge, log);
+          }, 30000);
+        }
+        return;
+      }
+      for (const c of chats) sync.chats.delete(c.jid);
+      for (const m of messages) {
+        sync.messages.delete(m.externalId || `${m.jid}:${m.sentAt}`);
+      }
+      sync.receipts.splice(0, receipts.length);
+      log(`Sincronizado painel: ${chats.length} conversas, `
+        + `${messages.length} mensagens.`);
+    }
+  } finally {
+    sync.flushing = false;
+  }
+}
+
+function enqueueSync(shared, bridge, log, batch) {
+  const sync = ensureSync(shared);
+  for (const chat of batch.chats ?? []) {
+    if (!chat) continue;
+    const prev = sync.chats.get(chat.jid);
+    sync.chats.set(chat.jid, {
+      ...prev, ...chat,
+      name: chat.name || prev?.name
+        || sync.contactNames.get(chat.jid) || null,
+      unreadCount: chat.unreadCount ?? prev?.unreadCount ?? null,
+      lastMessageAt: chat.lastMessageAt || prev?.lastMessageAt || null,
+    });
+  }
+  for (const msg of batch.messages ?? []) {
+    if (!msg) continue;
+    sync.messages.set(msg.externalId || `${msg.jid}:${msg.sentAt}`, msg);
+  }
+  for (const receipt of batch.receipts ?? []) {
+    if (receipt) sync.receipts.push(receipt);
+  }
+  void flushSync(shared, bridge, log)
+    .catch((e) => log(`Sincronização erro: ${e.message}`));
 }
 
 /**
@@ -162,6 +239,7 @@ async function localTestMain(shared = {
     : undefined;
   const sock = baileys.default({
     auth: state, printQRInTerminal: false, version, agent,
+    syncFullHistory: true,
     browser: ["InVertex Solutions", "Chrome", "1.0"],
   });
   sock.ev.on("creds.update", saveCreds);
@@ -202,27 +280,93 @@ async function localTestMain(shared = {
       }
     }
   });
-  sock.ev.on("messages.upsert", ({ messages, type }) => {
-    if (type !== "notify") return;
-    for (const msg of messages) {
-      const jid = msg.key.remoteJid;
-      if (!shouldHandleJid(jid) || msg.key.fromMe) continue;
-      const m = msg.message ?? {};
-      const text = m.conversation || m.extendedTextMessage?.text
-        || m.imageMessage?.caption || m.documentMessage?.caption
-        || (m.audioMessage ? "[audio]" : "[sem texto]");
-      log(`RECEBIDA nome=${msg.pushName || "?"} telefone=${phoneFromJid(jid)} texto=${JSON.stringify(text)}`);
-      if (postBridge) {
-        const kind = m.audioMessage ? "audio"
-          : m.imageMessage ? "imagem"
-            : m.documentMessage ? "documento" : "texto";
-        void postBridge({
-          type: "mensagem", phone: phoneFromJid(jid),
-          name: msg.pushName || null, kind,
-          body: kind === "audio" ? null : text,
-          transcription: null, externalId: msg.key.id || null,
-        });
+  // Painel completo: histórico, conversas, contatos, mensagens
+  // (incluindo as do dono pelo celular) e recibos para a aba.
+  sock.ev.on("messaging-history.set", (history) => {
+    const sync = ensureSync(shared);
+    for (const contact of history.contacts ?? []) {
+      const name = contact.name || contact.notify || contact.verifiedName;
+      if (contact.id && name) sync.contactNames.set(contact.id, name);
+    }
+    enqueueSync(shared, bridge, log, {
+      chats: (history.chats ?? []).map((chat) => syncChatFromBaileys(
+        chat, sync.contactNames.get(chat.id))),
+      messages: (history.messages ?? [])
+        .map((msg) => syncMessageFromBaileys(msg, false)),
+    });
+    log(`Histórico recebido: ${(history.chats ?? []).length} conversas, `
+      + `${(history.messages ?? []).length} mensagens.`);
+  });
+  const onChats = (chats) => {
+    const sync = ensureSync(shared);
+    enqueueSync(shared, bridge, log, {
+      chats: (chats ?? []).map((chat) => syncChatFromBaileys(
+        chat, sync.contactNames.get(chat.id))),
+    });
+  };
+  sock.ev.on("chats.upsert", onChats);
+  sock.ev.on("chats.update", onChats);
+  const onContacts = (contacts) => {
+    const sync = ensureSync(shared);
+    const chats = [];
+    for (const contact of contacts ?? []) {
+      const name = contact.name || contact.notify || contact.verifiedName;
+      if (!contact.id || !name) continue;
+      sync.contactNames.set(contact.id, name);
+      if (isPanelJid(contact.id)) {
+        chats.push({ jid: contact.id, name, unreadCount: null,
+          lastMessageAt: null, preview: null });
       }
+    }
+    if (chats.length) enqueueSync(shared, bridge, log, { chats });
+  };
+  sock.ev.on("contacts.upsert", onContacts);
+  sock.ev.on("contacts.update", onContacts);
+  sock.ev.on("messages.upsert", ({ messages, type }) => {
+    const realtime = type === "notify";
+    const items = [];
+    for (const msg of messages) {
+      const item = syncMessageFromBaileys(msg, realtime);
+      if (!item) continue;
+      items.push(item);
+      if (realtime && !item.fromMe) {
+        log(`RECEBIDA nome=${item.name || "?"} jid=${item.jid}`);
+      }
+    }
+    if (items.length) enqueueSync(shared, bridge, log, { messages: items });
+  });
+  sock.ev.on("messages.update", (updates) => {
+    const receipts = [];
+    for (const update of updates ?? []) {
+      const status = update.update?.status;
+      if (!update.key?.id || typeof status !== "number") continue;
+      // Baileys: 3 entregue, 4 lida, 5 reproduzida.
+      if (status >= 4) {
+        receipts.push({ externalId: update.key.id, status: "lida",
+          at: new Date().toISOString() });
+      } else if (status === 3) {
+        receipts.push({ externalId: update.key.id, status: "entregue",
+          at: new Date().toISOString() });
+      }
+    }
+    if (receipts.length) {
+      enqueueSync(shared, bridge, log, { receipts });
+    }
+  });
+  sock.ev.on("message-receipt.update", (updates) => {
+    const receipts = [];
+    for (const update of updates ?? []) {
+      if (!update.key?.id) continue;
+      if (update.receipt?.readTimestamp) {
+        receipts.push({ externalId: update.key.id, status: "lida",
+          at: timestampToIso(update.receipt.readTimestamp) });
+      } else if (update.receipt?.receiptTimestamp) {
+        receipts.push({ externalId: update.key.id, status: "entregue",
+          at: timestampToIso(update.receipt.receiptTimestamp) });
+      }
+    }
+    if (receipts.length) {
+      enqueueSync(shared, bridge, log, { receipts });
     }
   });
   if (bridgeMode && !shared.timer) {

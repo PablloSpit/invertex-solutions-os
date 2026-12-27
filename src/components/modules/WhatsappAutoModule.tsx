@@ -87,7 +87,8 @@ export function WhatsappAutoModule() {
     if (tagFilter !== "todas" && !c.tags.includes(tagFilter)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [c.contact_name, c.company_name, c.contact_phone, c.city]
+    return [c.contact_name, c.company_name, c.contact_phone, c.city,
+      c.last_message_preview]
       .some((v) => v?.toLowerCase().includes(q));
   });
   const selected = data.conversations.find((c) => c.id === selectedId)
@@ -282,7 +283,7 @@ export function WhatsappAutoModule() {
               </div>
               {visible.length === 0 ? (
                 <EmptyState title="Nenhuma conversa ainda"
-                  text="Quando um cliente chamar no seu número conectado, a conversa aparece aqui." />
+                  text="Com o número conectado, todas as conversas do seu WhatsApp aparecem aqui e atualizam sozinhas." />
               ) : (
                 <div className={`wa-layout${mobileChat ? " wa-open" : ""}`}>
                   <div className="wa-list">
@@ -290,35 +291,49 @@ export function WhatsappAutoModule() {
                       const msgs = data.messages.filter(
                         (m) => m.conversation_id === c.id);
                       const last = msgs[msgs.length - 1];
-                      const unread = msgs.filter((m) =>
-                        m.direction === "recebida"
-                        && c.waiting_owner).length;
+                      const unread = c.unread_count;
+                      const when = c.last_message_at
+                        ?? last?.sent_at ?? last?.created_at;
+                      const today = when
+                        && when.slice(0, 10) === todayKey();
                       return (
                         <button key={c.id} type="button"
                           className={`wa-item${selected?.id === c.id
                             ? " wa-item-active" : ""}`}
                           onClick={() => { setSelectedId(c.id);
                             setMobileChat(true); }}>
-                          <span className="wa-item-top">
-                            <strong>{conversationName(c)}</strong>
-                            <small>{last ? new Date(last.created_at)
-                              .toLocaleTimeString("pt-BR", {
-                                hour: "2-digit", minute: "2-digit",
-                                timeZone: "America/Sao_Paulo",
-                              }) : ""}</small>
+                          <span className="wa-avatar" aria-hidden="true">
+                            {conversationName(c).trim()
+                              .charAt(0).toUpperCase() || "?"}
                           </span>
-                          <span className="wa-item-last">
-                            {last?.body ?? last?.transcription
-                              ?? WHATSAPP_STAGE_LABELS[c.stage]}
-                          </span>
-                          <span className="wa-item-meta">
-                            {c.temperature}/10 {temperatureLabel(
-                              c.temperature)} · {
-                              WHATSAPP_STAGE_LABELS[c.stage]}
-                            {c.tags.map((t) => ` · ${
-                              WHATSAPP_TAG_LABELS[t]}`).join("")}
-                            {unread > 0 && c.waiting_owner
-                              ? " · aguardando você" : ""}
+                          <span className="wa-item-main">
+                            <span className="wa-item-top">
+                              <strong>{conversationName(c)}</strong>
+                              <small>{when ? new Date(when)
+                                .toLocaleString("pt-BR", today
+                                  ? { hour: "2-digit", minute: "2-digit",
+                                      timeZone: "America/Sao_Paulo" }
+                                  : { day: "2-digit", month: "2-digit",
+                                      timeZone: "America/Sao_Paulo" })
+                                : ""}</small>
+                            </span>
+                            <span className="wa-item-last">
+                              {c.last_message_preview
+                                ?? last?.body ?? last?.transcription
+                                ?? WHATSAPP_STAGE_LABELS[c.stage]}
+                            </span>
+                            <span className="wa-item-meta">
+                              {c.is_group ? "Grupo · " : ""}
+                              {c.temperature}/10 {temperatureLabel(
+                                c.temperature)} · {
+                                WHATSAPP_STAGE_LABELS[c.stage]}
+                              {c.tags.map((t) => ` · ${
+                                WHATSAPP_TAG_LABELS[t]}`).join("")}
+                              {unread > 0
+                                ? <span className="wa-unread">{unread}</span>
+                                : c.waiting_owner
+                                  ? " · aguardando você" : ""}
+                            </span>
                           </span>
                         </button>
                       );
@@ -334,7 +349,7 @@ export function WhatsappAutoModule() {
                         <div>
                           <strong>{conversationName(selected)}</strong>
                           <p className="note">
-                            {selected.contact_phone}
+                            {selected.is_group ? "Grupo" : selected.contact_phone}
                             {selected.city ? ` · ${selected.city}` : ""}
                             {" · "}{WHATSAPP_STAGE_LABELS[selected.stage]}
                           </p>
@@ -368,15 +383,19 @@ export function WhatsappAutoModule() {
                             <p>{m.body ?? m.transcription
                               ?? `[${m.kind}]`}</p>
                             <small>
-                              {m.sender === "cliente" ? "Cliente"
-                                : m.sender === "ia" ? "Atendimento"
-                                : "Você"} · {new Date(m.created_at)
+                              {m.participant_name
+                                ?? (m.sender === "cliente" ? "Cliente"
+                                  : m.sender === "ia" ? "Atendimento"
+                                  : "Você")} · {new Date(
+                                    m.sent_at ?? m.created_at)
                                 .toLocaleTimeString("pt-BR", {
                                   hour: "2-digit", minute: "2-digit",
                                   timeZone: "America/Sao_Paulo",
                                 })}
                               {m.status === "sugerida"
-                                ? " · aguardando sua aprovação" : ""}
+                                ? " · aguardando sua aprovação"
+                                : m.read_at ? " · lida"
+                                : m.delivered_at ? " · entregue" : ""}
                             </small>
                             {m.status === "sugerida" && (
                               <div className="wa-suggest-actions">

@@ -1865,7 +1865,7 @@ html[data-theme="dark"] .agenda-task-details>p{color:#dbe7fb}
 /* WhatsApp Auto: visualização em tempo real estilo WhatsApp */
 .wa-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;margin-top:12px}
 .wa-list{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow:auto}
-.wa-item{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;cursor:pointer;color:var(--text)}
+.wa-item{display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;cursor:pointer;color:var(--text)}
 .wa-item-active{border-color:#0057FF;background:rgba(0,87,255,.06)}
 .wa-item-top{display:flex;justify-content:space-between;gap:8px}
 .wa-item-last{display:block;color:var(--muted,#5B6B82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1889,3 +1889,8 @@ html[data-theme="dark"] .agenda-task-details>p{color:#dbe7fb}
   .wa-layout.wa-open .wa-chat{display:flex}
   .wa-bubble{max-width:92%}
 }
+
+.wa-avatar{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#0A1628;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden}
+.wa-avatar img{width:100%;height:100%;object-fit:cover}
+.wa-item-main{flex:1;min-width:0}
+.wa-unread{display:inline-flex;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#0057FF;color:#fff;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-left:6px;vertical-align:middle}
