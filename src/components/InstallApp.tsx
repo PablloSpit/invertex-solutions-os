@@ -29,7 +29,7 @@ export function InstallApp() {
           <p><a href="/downloads/invertex-windows.exe" download><strong>Windows (.exe)</strong></a></p>
           <p><a href="/downloads/invertex-mac.dmg" download><strong>Mac (.dmg)</strong></a></p>
           <p><a href="/downloads/invertex-linux.AppImage" download><strong>Linux (.AppImage)</strong></a></p>
-          <p>Atualização automática pelo próprio aplicativo. Se o Windows/Mac avisar que o
+          <p>Se o download ainda não iniciar, o instalador está sendo gerado e libera em seguida. Atualização automática pelo próprio aplicativo. Se o Windows/Mac avisar que o
             desenvolvedor não é reconhecido, clique em Mais informações e Executar assim mesmo
             (aplicativo ainda sem assinatura paga).</p>
         </div>
