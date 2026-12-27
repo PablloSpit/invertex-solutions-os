@@ -11,7 +11,8 @@ import {
   LidResolver, bridgeDelayMs, classifyIncoming, decideAction,
   hourlyLimitReached, humanDelayMs, isExcludedJid, isLidJid,
   isPanelJid, normalizePanelJid, phoneFromJid, shouldHandleJid,
-  syncChatFromBaileys, syncMessageFromBaileys, timestampToIso,
+  syncChatFromBaileys, syncLabelAssociationFromBaileys,
+  syncLabelFromBaileys, syncMessageFromBaileys, timestampToIso,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -58,19 +59,28 @@ function bridgeClient(log) {
         return false;
       }
     },
-    /** Aprovadas aguardando envio; erro de rede/HTTP vira fila vazia. */
+    /**
+     * Fila da ponte: aprovadas aguardando envio, etiquetas
+     * aguardando escrita no WhatsApp e pedido de sincronização
+     * (060). Erro de rede/HTTP vira fila vazia.
+     */
     async approved() {
       try {
         const res = await fetch(url, { method: "GET", headers });
         if (!res.ok) {
           log(`Ponte aprovadas: HTTP ${res.status}`);
-          return [];
+          return { messages: [], etiquetas: [], sincronizacao: null };
         }
         const data = await res.json().catch(() => null);
-        return Array.isArray(data?.messages) ? data.messages : [];
+        return {
+          messages: Array.isArray(data?.messages) ? data.messages : [],
+          etiquetas: Array.isArray(data?.etiquetas)
+            ? data.etiquetas : [],
+          sincronizacao: data?.sincronizacao ?? null,
+        };
       } catch (e) {
         log(`Ponte aprovadas falhou: ${e.message}`);
-        return [];
+        return { messages: [], etiquetas: [], sincronizacao: null };
       }
     },
   };
@@ -93,8 +103,8 @@ async function drainBridgeApproved(shared, bridge, log) {
       const ok = await bridge.post({ type: "enviada", messageId });
       if (ok) shared.awaitingConfirm.delete(messageId);
     }
-    const approved = await bridge.approved();
-    for (const msg of approved) {
+    const queue = await bridge.approved();
+    for (const msg of queue.messages) {
       if (!shared.connected || !shared.sock) break;
       const id = typeof msg?.id === "string" ? msg.id : "";
       const telefone = typeof msg?.telefone === "string"
@@ -124,8 +134,103 @@ async function drainBridgeApproved(shared, bridge, log) {
       const ok = await bridge.post({ type: "enviada", messageId: id });
       if (ok) shared.awaitingConfirm.delete(id);
     }
+    await applyPendingLabels(shared, bridge, log, queue.etiquetas);
+    if (queue.sincronizacao?.id) {
+      void runSyncRequest(shared, bridge, log, queue.sincronizacao.id)
+        .catch((e) => log(`Sincronização pedida erro: ${e.message}`));
+    }
   } finally {
     shared.draining = false;
+  }
+}
+
+/**
+ * Escrita de etiqueta de volta ao WhatsApp (060): cria a etiqueta
+ * do sistema se preciso (addLabel) e associa/remove na conversa
+ * (addChatLabel/removeChatLabel). Confirma cada uma na API; sem
+ * confirmação, a tela mantém "aguardando enviar ao WhatsApp".
+ */
+async function applyPendingLabels(shared, bridge, log, etiquetas) {
+  for (const item of etiquetas ?? []) {
+    if (!shared.connected || !shared.sock) break;
+    const id = typeof item?.id === "string" ? item.id : "";
+    const jid = isPanelJid(item?.jid) ? item.jid : null;
+    const labelId = typeof item?.labelExternalId === "string"
+      ? item.labelExternalId : "";
+    if (!id || !jid || !labelId) continue;
+    if (Date.now() - (shared.labelFailedAt?.get(id) ?? 0) < 60000) {
+      continue;
+    }
+    try {
+      if (item.acao === "remover") {
+        await shared.sock.removeChatLabel(jid, labelId);
+      } else {
+        if (item.criarEtiqueta) {
+          await shared.sock.addLabel(jid, {
+            id: labelId,
+            name: typeof item.labelName === "string"
+              ? item.labelName : labelId,
+            ...(typeof item.labelColor === "number"
+              ? { color: item.labelColor } : {}),
+          });
+        }
+        await shared.sock.addChatLabel(jid, labelId);
+      }
+      log(`Etiqueta ${item.acao} aplicada id=${id}`);
+      await bridge.post({ type: "etiqueta_resultado", id, ok: true });
+    } catch (e) {
+      shared.labelFailedAt = shared.labelFailedAt ?? new Map();
+      shared.labelFailedAt.set(id, Date.now());
+      log(`Etiqueta ${item.acao} falhou id=${id}: ${e.message}`);
+      await bridge.post({
+        type: "etiqueta_resultado", id, ok: false,
+        detail: String(e.message).slice(0, 300),
+      });
+    }
+    await sleepMs(800);
+  }
+}
+
+/**
+ * Botão Sincronizar (060): resync do app-state (conversas,
+ * contatos e etiquetas), histórico mais antigo das conversas
+ * conhecidas e confirmação para o servidor reanalisar tudo por
+ * regras locais. Um pedido por vez; reconexão não duplica.
+ */
+async function runSyncRequest(shared, bridge, log, requestId) {
+  if (!shared.connected || !shared.sock) return;
+  if (shared.syncRequestId === requestId) return;
+  shared.syncRequestId = requestId;
+  const sock = shared.sock;
+  try {
+    await bridge.post({
+      type: "sincronizacao_status", id: requestId,
+      status: "em_execucao",
+    });
+    if (typeof sock.resyncAppState === "function") {
+      await sock.resyncAppState(APP_STATE_COLLECTIONS, false);
+    }
+    await fetchOlderHistory(shared, sock, log, true);
+    // Dá tempo de os lotes do resync/histórico chegarem e saírem
+    // para a API antes de pedir a reanálise completa.
+    await sleepMs(8000);
+    await flushSync(shared, bridge, log);
+    await bridge.post({
+      type: "sincronizacao_status", id: requestId,
+      status: "concluida",
+      detail: "Resync app-state + histórico solicitados.",
+    });
+    log("Sincronização pedida concluída; servidor reanalisa.");
+  } catch (e) {
+    await bridge.post({
+      type: "sincronizacao_status", id: requestId,
+      status: "falhou", detail: String(e.message).slice(0, 300),
+    }).catch(() => undefined);
+    log(`Sincronização pedida falhou: ${e.message}`);
+  } finally {
+    if (shared.syncRequestId === requestId) {
+      shared.syncRequestId = null;
+    }
   }
 }
 
@@ -139,6 +244,7 @@ function ensureSync(shared) {
   if (!shared.sync) {
     shared.sync = {
       chats: new Map(), messages: new Map(), receipts: [],
+      labels: new Map(), labelAssociations: [],
       flushing: false, retryTimer: null, contactNames: new Map(),
       avatarTried: new Set(), avatarQueue: [], avatarRunning: false,
       // @lid -> número + fila pendente; sobrevive à reconexão.
@@ -155,12 +261,16 @@ async function flushSync(shared, bridge, log) {
   if (!bridge || sync.flushing) return;
   sync.flushing = true;
   try {
-    while (sync.chats.size || sync.messages.size || sync.receipts.length) {
+    while (sync.chats.size || sync.messages.size || sync.receipts.length
+      || sync.labels.size || sync.labelAssociations.length) {
       const chats = [...sync.chats.values()].slice(0, 50);
       const messages = [...sync.messages.values()].slice(0, 50);
       const receipts = sync.receipts.slice(0, 50);
+      const labels = [...sync.labels.values()].slice(0, 50);
+      const labelAssociations = sync.labelAssociations.slice(0, 50);
       const ok = await bridge.post({
         type: "sincronizar", chats, messages, receipts,
+        labels, labelAssociations,
       });
       if (!ok) {
         if (!sync.retryTimer) {
@@ -176,8 +286,11 @@ async function flushSync(shared, bridge, log) {
         sync.messages.delete(m.externalId || `${m.jid}:${m.sentAt}`);
       }
       sync.receipts.splice(0, receipts.length);
+      for (const l of labels) sync.labels.delete(l.externalId);
+      sync.labelAssociations.splice(0, labelAssociations.length);
       log(`Sincronizado painel: ${chats.length} conversas, `
-        + `${messages.length} mensagens.`);
+        + `${messages.length} mensagens, `
+        + `${labels.length + labelAssociations.length} etiquetas.`);
     }
   } finally {
     sync.flushing = false;
@@ -204,6 +317,12 @@ function enqueueSync(shared, bridge, log, batch) {
   }
   for (const receipt of batch.receipts ?? []) {
     if (receipt) sync.receipts.push(receipt);
+  }
+  for (const label of batch.labels ?? []) {
+    if (label) sync.labels.set(label.externalId, label);
+  }
+  for (const assoc of batch.labelAssociations ?? []) {
+    if (assoc) sync.labelAssociations.push(assoc);
   }
   void flushSync(shared, bridge, log)
     .catch((e) => log(`Sincronização erro: ${e.message}`));
@@ -380,12 +499,17 @@ function drainPendingLid(shared, bridge, log) {
   if (!ready.length) return 0;
   const chats = [];
   const messages = [];
+  const labelAssociations = [];
   for (const { item, jid } of ready) {
     if (item.kind === "chat") {
       const chat = syncChatFromBaileys(item.chat,
         sync.contactNames.get(jid)
           || sync.contactNames.get(item.chat.id) || null, resolver);
       if (chat) chats.push(chat);
+    } else if (item.kind === "label") {
+      const assoc = syncLabelAssociationFromBaileys(
+        item.event, resolver);
+      if (assoc) labelAssociations.push(assoc);
     } else if (item.kind === "message") {
       const msg = syncMessageFromBaileys(
         item.msg, item.realtime, resolver);
@@ -396,8 +520,9 @@ function drainPendingLid(shared, bridge, log) {
       }
     }
   }
-  if (chats.length || messages.length) {
-    enqueueSync(shared, bridge, log, { chats, messages });
+  if (chats.length || messages.length || labelAssociations.length) {
+    enqueueSync(shared, bridge, log,
+      { chats, messages, labelAssociations });
     queueAvatars(shared, bridge, log,
       [...chats, ...messages].map((i) => i.jid));
   }
@@ -420,14 +545,13 @@ const HISTORY_FETCH_PAUSE_MS = 1500;
  * messaging-history.set e entra pelo mesmo caminho (com
  * resolução @lid). Sem chave conhecida, nada é pedido.
  */
-async function fetchOlderHistory(shared, sock, log) {
+async function fetchOlderHistory(shared, sock, log, force = false) {
   const sync = ensureSync(shared);
   const entries = [...sync.oldestByJid.values()]
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, HISTORY_FETCH_MAX_CHATS);
-  if (!entries.length || typeof sock?.fetchMessageHistory !== "function") {
-    return;
-  }
+  if (typeof sock?.fetchMessageHistory !== "function") return;
+  if (!entries.length && !force) return;
   shared.historyFetchDoneSock = sock;
   let requested = 0;
   let failed = 0;
@@ -616,6 +740,28 @@ async function localTestMain(shared = {
       log(`Mensagens: ${counts.synced} sincronizadas, `
         + `lid resolvidos ${counts.resolvedLid}, `
         + `pendentes ${ensureSync(shared).lidResolver.pendingCount}.`);
+    }
+  });
+  // Etiquetas do WhatsApp Business: definição e associação por
+  // conversa para a aba/flutuante (filtro por etiqueta).
+  sock.ev.on("labels.edit", (label) => {
+    const item = syncLabelFromBaileys(label);
+    if (item) enqueueSync(shared, bridge, log, { labels: [item] });
+  });
+  sock.ev.on("labels.association", (event) => {
+    const sync = ensureSync(shared);
+    const item = syncLabelAssociationFromBaileys(
+      event, sync.lidResolver);
+    if (item) {
+      enqueueSync(shared, bridge, log, { labelAssociations: [item] });
+      return;
+    }
+    const chatId = event?.association?.chatId;
+    if (isLidJid(chatId)) {
+      sync.lidResolver.enqueuePending(chatId, {
+        kind: "label", event,
+        pendingKey: `label:${event.association.labelId}:${chatId}`,
+      });
     }
   });
   sock.ev.on("messages.update", (updates) => {

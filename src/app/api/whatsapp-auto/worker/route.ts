@@ -7,6 +7,10 @@ import {
   whatsappPreview, whatsappSessionExpiresAt,
   type WhatsappSyncChat, type WhatsappSyncMessage,
 } from "@/lib/domain/whatsapp-auto";
+import {
+  processDueWhatsappSchedules, reanalyzeWhatsappConversations,
+  refreshConversationTags,
+} from "@/lib/server/whatsappAutoSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -74,6 +78,11 @@ export async function GET(request: Request) {
   if ("response" in checked) return checked.response;
   const db = checked.auth.client;
   const owner = checked.auth.agent.profileId;
+  // Agendamento vencido entra no poll do worker (060): piloto vira
+  // sugerida; fora do piloto só com autorização do cliente.
+  await processDueWhatsappSchedules(db, owner)
+    .catch(() => undefined);
+  const extras = await workerExtras(db, owner);
   const { data: approved, error } = await db.from("whatsapp_messages")
     .select("id,body,conversation_id")
     .eq("owner_profile_id", owner).eq("status", "aprovada")
@@ -86,7 +95,9 @@ export async function GET(request: Request) {
   }
   const rows = (approved ?? []).filter(
     (m) => typeof m.body === "string" && m.body.trim());
-  if (!rows.length) return NextResponse.json({ ok: true, messages: [] });
+  if (!rows.length) {
+    return NextResponse.json({ ok: true, messages: [], ...extras });
+  }
   const { data: conversations, error: convError } = await db
     .from("whatsapp_conversations")
     .select("id,contact_phone,external_jid,is_group")
@@ -107,7 +118,86 @@ export async function GET(request: Request) {
     return target ? [{ id: m.id as string, telefone: target.telefone,
       jid: target.jid, corpo: m.body as string }] : [];
   });
-  return NextResponse.json({ ok: true, messages });
+  return NextResponse.json({ ok: true, messages, ...extras });
+}
+
+/**
+ * Etiquetas aguardando escrita no WhatsApp e pedido de
+ * sincronização pendente (060). Antes da migration, devolve vazio
+ * sem derrubar a fila de mensagens aprovadas.
+ */
+async function workerExtras(
+  db: WorkerAuth["client"], owner: string,
+): Promise<{
+  etiquetas: {
+    id: string; acao: "adicionar" | "remover"; jid: string;
+    labelExternalId: string; labelName: string;
+    labelColor: number | null; criarEtiqueta: boolean;
+  }[];
+  sincronizacao: { id: string } | null;
+}> {
+  const etiquetas: {
+    id: string; acao: "adicionar" | "remover"; jid: string;
+    labelExternalId: string; labelName: string;
+    labelColor: number | null; criarEtiqueta: boolean;
+  }[] = [];
+  let sincronizacao: { id: string } | null = null;
+  try {
+    const { data: pending } = await db
+      .from("whatsapp_conversation_labels")
+      .select("id,sync_state,conversation_id,label_id")
+      .eq("owner_profile_id", owner)
+      .in("sync_state", ["pendente_envio", "pendente_remocao"])
+      .order("updated_at", { ascending: true }).limit(20);
+    if (pending?.length) {
+      const [{ data: labels }, { data: convs }] = await Promise.all([
+        db.from("whatsapp_labels")
+          .select("id,external_id,name,color,origin")
+          .eq("owner_profile_id", owner)
+          .in("id", pending.map((r) => r.label_id)),
+        db.from("whatsapp_conversations")
+          .select("id,contact_phone,external_jid,is_group")
+          .eq("owner_profile_id", owner).eq("is_group", false)
+          .in("id", pending.map((r) => r.conversation_id)),
+      ]);
+      const labelById = new Map((labels ?? [])
+        .map((l) => [l.id as string, l]));
+      const convById = new Map((convs ?? [])
+        .map((c) => [c.id as string, c]));
+      for (const row of pending) {
+        const label = labelById.get(row.label_id as string);
+        const conv = convById.get(row.conversation_id as string);
+        if (!label || !conv) continue;
+        const jid = typeof conv.external_jid === "string"
+          && conv.external_jid.endsWith("@s.whatsapp.net")
+          ? conv.external_jid
+          : `${conv.contact_phone}@s.whatsapp.net`;
+        etiquetas.push({
+          id: row.id as string,
+          acao: row.sync_state === "pendente_remocao"
+            ? "remover" : "adicionar",
+          jid,
+          labelExternalId: label.external_id as string,
+          labelName: label.name as string,
+          labelColor: (label.color as number | null) ?? null,
+          // Etiqueta do sistema pode ainda não existir no aparelho:
+          // worker cria (addLabel) antes de associar (addChatLabel).
+          criarEtiqueta: label.origin === "sistema",
+        });
+      }
+    }
+    // Pendente, ou em_execucao travado há 10+ min (worker caiu no
+    // meio): volta para a fila em vez de travar o botão para sempre.
+    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: sync } = await db.from("whatsapp_sync_requests")
+      .select("id").eq("owner_profile_id", owner)
+      .or(`status.eq.pendente,and(status.eq.em_execucao,`
+        + `updated_at.lt.${stale})`)
+      .order("requested_at", { ascending: true }).limit(1)
+      .maybeSingle();
+    if (sync) sincronizacao = { id: sync.id as string };
+  } catch { /* pré-060: sem extras, fila segue */ }
+  return { etiquetas, sincronizacao };
 }
 
 export async function POST(request: Request) {
@@ -163,12 +253,102 @@ export async function POST(request: Request) {
       waiting_owner: false, waiting_client: true,
       last_message_at: now, updated_at: now,
     }).eq("id", updated.conversation_id).eq("owner_profile_id", owner);
+    await db.from("whatsapp_schedules").update({
+      status: "enviado", updated_at: now,
+    }).eq("owner_profile_id", owner).eq("message_id", sent.messageId)
+      .then(() => undefined, () => undefined);
     await audit("enviada", "Mensagem aprovada enviada pelo worker.",
       updated.conversation_id as string);
     return NextResponse.json(
       { ok: true, status: "enviada", messageId: sent.messageId });
   }
 
+
+  // Resultado da escrita de etiqueta no WhatsApp (060): só aqui a
+  // etiqueta vira "sincronizada" (ou some, na remoção confirmada).
+  if ((body as Record<string, unknown> | null)?.type
+    === "etiqueta_resultado") {
+    const raw = body as Record<string, unknown>;
+    if (typeof raw.id !== "string" || !UUID_RE.test(raw.id)
+      || typeof raw.ok !== "boolean") {
+      return NextResponse.json(
+        { ok: false, error: "Resultado de etiqueta inválido." },
+        { status: 400 });
+    }
+    const { data: row } = await db
+      .from("whatsapp_conversation_labels")
+      .select("id,conversation_id,sync_state")
+      .eq("id", raw.id).eq("owner_profile_id", owner).maybeSingle();
+    if (!row) {
+      return NextResponse.json(
+        { ok: false, error: "Etiqueta pendente não encontrada." },
+        { status: 404 });
+    }
+    if (raw.ok && row.sync_state === "pendente_remocao") {
+      await db.from("whatsapp_conversation_labels").delete()
+        .eq("id", row.id).eq("owner_profile_id", owner);
+    } else {
+      await db.from("whatsapp_conversation_labels").update({
+        sync_state: raw.ok ? "sincronizada" : "falhou",
+        sync_detail: typeof raw.detail === "string"
+          ? raw.detail.slice(0, 300) : null,
+        updated_at: now,
+      }).eq("id", row.id).eq("owner_profile_id", owner);
+    }
+    await refreshConversationTags(
+      db, owner, row.conversation_id as string)
+      .catch(() => undefined);
+    return NextResponse.json({ ok: true });
+  }
+
+  // Pedido do botão Sincronizar (060): worker avisa início/fim;
+  // ao concluir, o servidor reanalisa cada conversa por regras
+  // locais (etapa/etiqueta/resumo/vínculo CRM/agendamento).
+  if ((body as Record<string, unknown> | null)?.type
+    === "sincronizacao_status") {
+    const raw = body as Record<string, unknown>;
+    if (typeof raw.id !== "string" || !UUID_RE.test(raw.id)
+      || !["em_execucao", "concluida", "falhou"]
+        .includes(raw.status as string)) {
+      return NextResponse.json(
+        { ok: false, error: "Status de sincronização inválido." },
+        { status: 400 });
+    }
+    const status = raw.status as string;
+    const { data: updated, error: err } = await db
+      .from("whatsapp_sync_requests").update({
+        status,
+        detail: typeof raw.detail === "string"
+          ? raw.detail.slice(0, 300) : null,
+        started_at: status === "em_execucao" ? now : undefined,
+        finished_at: status === "em_execucao" ? undefined : now,
+        updated_at: now,
+      }).eq("id", raw.id).eq("owner_profile_id", owner)
+      .in("status", ["pendente", "em_execucao"])
+      .select("id").maybeSingle();
+    if (err) {
+      return NextResponse.json(
+        { ok: false, error: "Não deu para registrar a sincronização." },
+        { status: 500 });
+    }
+    if (!updated) {
+      return NextResponse.json(
+        { ok: false, error: "Pedido de sincronização não encontrado." },
+        { status: 404 });
+    }
+    let analyzed = 0;
+    if (status === "concluida") {
+      const result = await reanalyzeWhatsappConversations(db, owner)
+        .catch(() => ({ analyzed: 0, updated: 0 }));
+      analyzed = result.analyzed;
+      await db.from("whatsapp_sync_requests").update({
+        conversations_analyzed: analyzed, updated_at: now,
+      }).eq("id", raw.id).eq("owner_profile_id", owner);
+      await audit("sincronizacao_concluida",
+        `${analyzed} conversas reanalisadas por regras locais.`);
+    }
+    return NextResponse.json({ ok: true, status, analyzed });
+  }
 
   // Painel: lote só de conversas individuais reais. O worker
   // resolve @lid para o número antes de postar, então individual
@@ -328,6 +508,90 @@ export async function POST(request: Request) {
         }
       }
     }
+    // Etiquetas do WhatsApp Business (060): definições
+    // (labels.edit) e associações por conversa (labels.association).
+    // Associação que veio do WhatsApp é sincronizada por definição;
+    // remoção vinda do aparelho apaga a linha, salvo escrita nossa
+    // ainda pendente (o worker confirma pelo etiqueta_resultado).
+    let labelsSynced = 0;
+    const labelIdByExternal = new Map<string, string>();
+    for (const label of batch.labels) {
+      const { data: saved } = await db.from("whatsapp_labels")
+        .upsert({
+          owner_profile_id: owner, external_id: label.externalId,
+          name: label.name, color: label.color,
+          predefined_id: label.predefinedId,
+          deleted: label.deleted, origin: "whatsapp",
+          updated_at: now,
+        }, { onConflict: "owner_profile_id,external_id" })
+        .select("id").maybeSingle();
+      if (saved) {
+        labelIdByExternal.set(label.externalId, saved.id as string);
+        labelsSynced += 1;
+      }
+    }
+    const touchedConversations = new Set<string>();
+    for (const assoc of batch.labelAssociations) {
+      let labelId = labelIdByExternal.get(assoc.labelExternalId);
+      if (!labelId) {
+        const { data: found } = await db.from("whatsapp_labels")
+          .select("id").eq("owner_profile_id", owner)
+          .eq("external_id", assoc.labelExternalId).maybeSingle();
+        if (!found) continue;
+        labelId = found.id as string;
+        labelIdByExternal.set(assoc.labelExternalId, labelId);
+      }
+      let conversationId = idByJid.get(assoc.jid);
+      if (!conversationId) {
+        const { data: foundConv } = await db
+          .from("whatsapp_conversations").select("id")
+          .eq("owner_profile_id", owner)
+          .eq("contact_phone", assoc.phone).maybeSingle();
+        if (foundConv) {
+          conversationId = foundConv.id as string;
+        } else {
+          const { data: created } = await db
+            .from("whatsapp_conversations").insert({
+              owner_profile_id: owner, contact_phone: assoc.phone,
+              external_jid: assoc.jid, is_group: false,
+            }).select("id").maybeSingle();
+          if (!created) continue;
+          conversationId = created.id as string;
+        }
+        idByJid.set(assoc.jid, conversationId);
+      }
+      if (assoc.action === "add") {
+        await db.from("whatsapp_conversation_labels").upsert({
+          owner_profile_id: owner, conversation_id: conversationId,
+          label_id: labelId, origin: "whatsapp",
+          sync_state: "sincronizada", sync_detail: null,
+          updated_at: now,
+        }, { onConflict: "conversation_id,label_id" });
+      } else {
+        await db.from("whatsapp_conversation_labels").delete()
+          .eq("owner_profile_id", owner)
+          .eq("conversation_id", conversationId)
+          .eq("label_id", labelId)
+          .eq("sync_state", "sincronizada");
+      }
+      touchedConversations.add(conversationId);
+      labelsSynced += 1;
+    }
+    for (const conversationId of touchedConversations) {
+      await refreshConversationTags(db, owner, conversationId)
+        .catch(() => undefined);
+    }
+    // Mensagem nova reanalisa a conversa na hora (regras locais):
+    // etapa/etiqueta/resumo e agendamento pedido não esperam o
+    // botão Sincronizar.
+    if (fresh.length) {
+      const affected = [...new Set(fresh
+        .map((m) => idByJid.get(m.jid)).filter(Boolean))] as string[];
+      if (affected.length) {
+        await reanalyzeWhatsappConversations(db, owner, affected)
+          .catch(() => undefined);
+      }
+    }
     for (const receipt of batch.receipts) {
       await db.from("whatsapp_messages").update(
         receipt.status === "lida"
@@ -342,6 +606,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true, conversas: chats.length, mensagens: inserted,
       duplicadas: duplicates, recibos: batch.receipts.length,
+      etiquetas: labelsSynced,
     });
   }
 
