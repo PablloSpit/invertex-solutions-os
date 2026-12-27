@@ -8,7 +8,8 @@
  */
 import {
   useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes,
-  type InputHTMLAttributes, type PointerEvent as ReactPointerEvent,
+  type InputHTMLAttributes, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
@@ -349,30 +350,131 @@ export function Tabs<T extends string>({
 }
 
 /* ------------------------------------------------------------------ modal/drawer */
+const FOCUSABLE = [
+  "a[href]", "button:not([disabled])", "input:not([disabled])",
+  "select:not([disabled])", "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+/** Janelas abertas, da primeira à última; só a última responde ao teclado. */
+const openDialogs: HTMLElement[] = [];
+
+/** Devolve o foco a quem abriu; se ainda estiver salvando, espera liberar. */
+function restoreFocus(opener: HTMLElement | null) {
+  if (!opener?.isConnected) return;
+  opener.focus();
+  if (!opener.matches(":disabled")) return;
+  const observer = new MutationObserver(() => {
+    if (opener.matches(":disabled")) return;
+    observer.disconnect();
+    if (document.activeElement === document.body) opener.focus();
+  });
+  observer.observe(opener, { attributes: true, attributeFilter: ["disabled"] });
+}
+
+/**
+ * Comportamento comum das janelas: foco entra ao abrir, fica preso dentro
+ * e volta para quem abriu. Esc, X e clique fora não fecham durante o
+ * salvamento, e arrastar de dentro para fora não conta como clique fora.
+ */
+function useDialog<T extends HTMLElement>(
+  open: boolean, onClose: () => void, busy: boolean,
+) {
+  const ref = useRef<T>(null);
+  const lastFocused = useRef<HTMLElement | null>(null);
+  const pressedOutside = useRef(false);
+  const requestClose = () => { if (!busy) onClose(); };
+  // Sempre a versão atual: trocar onClose não pode refocar a caixa.
+  const latestClose = useRef(requestClose);
+  useEffect(() => { latestClose.current = requestClose; });
+
+  useEffect(() => {
+    const box = ref.current;
+    if (!open || !box) return;
+    const opener = document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    openDialogs.push(box);
+    box.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== box) return;
+      if (event.key === "Escape") { latestClose.current(); return; }
+      if (event.key !== "Tab") return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)]
+        .filter((item) => item.getClientRects().length > 0);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!first || !last) {
+        event.preventDefault();
+        box.focus();
+      } else if (event.shiftKey && (active === first || active === box)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!box.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      openDialogs.splice(openDialogs.indexOf(box), 1);
+      restoreFocus(opener);
+    };
+  }, [open]);
+
+  // O botão em uso fica desligado ao salvar e perderia o foco: a caixa
+  // segura enquanto salva e devolve ao mesmo ponto se der erro.
+  useEffect(() => {
+    const box = ref.current;
+    if (!open || !box) return;
+    const active = document.activeElement;
+    if (busy) {
+      lastFocused.current = active instanceof HTMLElement && active !== box
+        && box.contains(active) ? active : null;
+      box.focus();
+    } else if (active === box) {
+      lastFocused.current?.focus();
+      lastFocused.current = null;
+    }
+  }, [open, busy]);
+
+  const overlayProps = {
+    onPointerDown: (event: ReactPointerEvent) => {
+      pressedOutside.current = event.target === event.currentTarget;
+    },
+    onClick: (event: ReactMouseEvent) => {
+      if (event.target === event.currentTarget && pressedOutside.current) {
+        requestClose();
+      }
+    },
+  };
+  return { ref, requestClose, overlayProps };
+}
+
 export function Modal({
-  open, title, onClose, children, footer,
+  open, title, onClose, children, footer, error, busy = false,
 }: {
   open: boolean; title: string; onClose: () => void;
   children: ReactNode; footer?: ReactNode;
+  /** Aviso curto, fixo acima dos botões; a janela continua aberta. */
+  error?: string | null;
+  /** Salvando: a janela não fecha até terminar. */
+  busy?: boolean;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    ref.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const { ref, requestClose, overlayProps } =
+    useDialog<HTMLDivElement>(open, onClose, busy);
   if (!open) return null;
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
+    <div className="modal-overlay" role="presentation" {...overlayProps}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}
-        ref={ref} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+        aria-busy={busy} ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <IconButton label="Fechar" onClick={onClose}>
+          <IconButton label="Fechar" onClick={requestClose} disabled={busy}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" aria-hidden="true" focusable="false">
               <path d="M5 5l14 14M19 5L5 19" />
@@ -380,6 +482,7 @@ export function Modal({
           </IconButton>
         </div>
         <div className="modal-body">{children}</div>
+        {error && <p className="alert alert-error modal-error" role="alert">{error}</p>}
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>
@@ -387,15 +490,16 @@ export function Modal({
 }
 
 export function ConfirmDialog({
-  open, title, text, confirmLabel = "Confirmar", danger, loading,
+  open, title, text, confirmLabel = "Confirmar", danger, loading, error,
   onConfirm, onCancel,
 }: {
   open: boolean; title: string; text: string; confirmLabel?: string;
-  danger?: boolean; loading?: boolean;
+  danger?: boolean; loading?: boolean; error?: string | null;
   onConfirm: () => void; onCancel: () => void;
 }) {
   return (
-    <Modal open={open} title={title} onClose={onCancel} footer={(
+    <Modal open={open} title={title} onClose={onCancel} error={error}
+      busy={loading} footer={(
       <>
         <Button variant="ghost" onClick={onCancel} disabled={loading}>Cancelar</Button>
         <Button variant={danger ? "danger" : "primary"} loading={loading}
@@ -414,22 +518,16 @@ export function Drawer({
 }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const { ref, requestClose, overlayProps } =
+    useDialog<HTMLElement>(open, onClose, false);
   if (!open) return null;
   return (
-    <div className="modal-overlay" role="presentation" onClick={onClose}>
+    <div className="modal-overlay" role="presentation" {...overlayProps}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}
-        onClick={(event) => event.stopPropagation()}>
+        ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <IconButton label="Fechar" onClick={onClose}>
+          <IconButton label="Fechar" onClick={requestClose}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" aria-hidden="true" focusable="false">
               <path d="M5 5l14 14M19 5L5 19" />
