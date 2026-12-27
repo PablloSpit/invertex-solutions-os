@@ -1,4 +1,27 @@
 import type { NextConfig } from "next";
+
+/**
+ * Espelho de SECURITY_HEADERS (src/lib/domain/security.ts). Ao mudar um,
+ * mude o outro. 'unsafe-eval' entra só no desenvolvimento, que o React
+ * exige para depurar; em produção a política é a mesma do arquivo acima.
+ */
+const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${devEval}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https: wss:",
+  "media-src 'self' blob: https:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https:",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   images: { localPatterns: [{ pathname: "/brand/**" }] },
   async headers() {
@@ -11,6 +34,18 @@ const nextConfig: NextConfig = {
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "X-Frame-Options", value: "DENY" },
+        { key: "Strict-Transport-Security",
+          value: "max-age=63072000; includeSubDomains; preload" },
+        { key: "Permissions-Policy",
+          value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()" },
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+        { key: "X-DNS-Prefetch-Control", value: "off" },
+        { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+      ]},
+      // Sites de cliente em /preview ficam fora: o HTML gerado pode usar
+      // fonte ou script externo, que esta política bloquearia.
+      { source: "/((?!preview/).*)", headers: [
+        { key: "Content-Security-Policy", value: contentSecurityPolicy },
       ]},
     ];
   },
