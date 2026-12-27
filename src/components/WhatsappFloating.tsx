@@ -9,8 +9,10 @@ import {
   type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
-  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, type WhatsappTag,
+  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, whatsappQrValido,
+  whatsappSessionExpired, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
  * Botão flutuante do WhatsApp, presente em todo o sistema (inclusive
@@ -111,6 +113,7 @@ export function WhatsappFloating() {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [dragging, setDragging] = useState(false);
+  const [qrRequested, setQrRequested] = useState(false);
 
   const dragRef = useRef<{
     pointerId: number; startX: number; startY: number;
@@ -180,6 +183,19 @@ export function WhatsappFloating() {
   }, [mode]);
 
   const conversations = data.conversations.filter((c) => !c.is_group);
+  // Mesma sessão/QR da aba WhatsApp Auto, sem estado duplicado:
+  // desconectado mostra conectar + QR aqui; conectado mostra conversas.
+  const connected = data.session?.status === "conectado"
+    && !whatsappSessionExpired(data.session?.expires_at ?? null,
+      new Date().toISOString());
+  const qrCode = !connected && whatsappQrValido(
+    data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
+    new Date().toISOString()) ? data.session?.qr_code ?? null : null;
+  const qrMarkup = useMemo(() => {
+    if (!qrCode) return "";
+    try { return qrSvg(qrCode, "QR Code para conectar o WhatsApp"); }
+    catch { return ""; }
+  }, [qrCode]);
   const unread = conversations.reduce(
     (sum, c) => sum + (c.unread_count || 0), 0);
   // Conversa com resposta sugerida pendente = IA trabalhando nela.
@@ -371,9 +387,11 @@ export function WhatsappFloating() {
           <header className="wa-float-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/whatsapp.png" alt="" width={26} height={26} />
-            <strong>WhatsApp</strong>
-            <span>{data.session?.status === "conectado"
-              ? "conectado" : "aguardando conexão"}</span>
+            <strong>WhatsApp IA</strong>
+            <span>{connected
+              ? `conectado${data.session?.phone
+                ? ` · ${formatPhone(data.session.phone)}` : ""}`
+              : "desconectado"}</span>
             <button type="button" className="wa-float-icon-btn"
               aria-label={mode === "full"
                 ? "Sair da tela cheia" : "Expandir para tela cheia"}
@@ -411,6 +429,37 @@ export function WhatsappFloating() {
 
           {error && <p className="wa-float-error" role="alert">{error}</p>}
 
+          {!connected ? (
+            <div className="wa-float-connect">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+              <strong>WhatsApp IA</strong>
+              {qrMarkup ? (
+                <>
+                  <p>Escaneie com o celular: WhatsApp, Configurações,
+                    Aparelhos conectados, Conectar aparelho.</p>
+                  <div className="wa-float-qr" role="img"
+                    aria-label="QR Code para conectar o WhatsApp"
+                    dangerouslySetInnerHTML={{ __html: qrMarkup }} />
+                  <p className="wa-float-connect-note">
+                    O QR Code atualiza sozinho. Ao conectar, suas
+                    conversas aparecem aqui.</p>
+                </>
+              ) : qrRequested ? (
+                <p role="status">Gerando QR Code… ele aparece aqui
+                  sozinho em segundos.</p>
+              ) : (
+                <p>Conecte seu número para ver e responder suas
+                  conversas por aqui.</p>
+              )}
+              <button type="button" className="wa-float-connect-btn"
+                disabled={busy}
+                onClick={() => { setQrRequested(true);
+                  void act(() => db.requestConnection()); }}>
+                Conectar WhatsApp via QR Code
+              </button>
+            </div>
+          ) : (
           <div className="wa-float-body">
             <div className="wa-float-pane-list">
               <div className="wa-float-tools">
@@ -633,6 +682,7 @@ export function WhatsappFloating() {
               )}
             </div>
           </div>
+          )}
         </section>
       )}
     </>
