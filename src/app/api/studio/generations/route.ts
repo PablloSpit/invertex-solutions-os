@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import {
-  validateGenerationSelection,
-  type GenerationCandidate, type GenerationMode, type GenerationOrigin,
+  mergeClientSiteSpecs, parseClientSiteSpecs, validateGenerationSelection,
+  type ClientSiteSpecs, type GenerationCandidate, type GenerationMode,
+  type GenerationOrigin,
 } from "@/lib/domain/studio-generation";
+import { parseStudioBrief } from "@/lib/domain/studio";
 import { requireModule } from "@/lib/server/routeGuard";
 import {
   GENERATION_COLUMNS, enqueueGenerationTask, uniquePreviewSlug,
@@ -18,6 +20,7 @@ interface LeadRow {
   phone: string | null; email: string | null; instagram_url: string | null;
   source: string | null; address: string | null; pain: string | null;
   notes: string | null; refusal_count: number | null;
+  country?: string | null; country_code?: string | null;
 }
 interface ClientRow {
   id: string; lead_id: string | null; company_name: string;
@@ -27,7 +30,7 @@ interface ClientRow {
 
 const LEAD_COLUMNS =
   "id,company_name,niche,city,state,status,website,phone,email,"
-  + "instagram_url,source,address,pain,notes,refusal_count";
+  + "instagram_url,source,address,pain,notes,refusal_count,country,country_code";
 
 /**
  * GET /api/studio/generations — gerações + candidatos reais:
@@ -77,8 +80,13 @@ export async function GET() {
 }
 
 /**
- * POST /api/studio/generations — enfileira até 10 comércios para a IA do
- * dono gerar. Body: { mode, origin?, leadIds?: string[], clientIds?: string[] }
+ * POST /api/studio/generations — enfileira até 10 comércios para o
+ * executor gerar: demonstrativo na fila da Muse, final de cliente na
+ * fila do Claude Code com o comando oficial montado das especificações.
+ * Body: { mode, origin?, leadIds?: string[], clientIds?: string[],
+ * specs?: especificações do cliente digitadas na tela }
+ * As especificações da tela mesclam com o briefing do projeto do
+ * cliente no Studio (projects.brief), sem inventar campo vazio.
  * Nada é enviado a lead; a geração nasce "na fila" na ponte de agentes.
  */
 export async function POST(request: Request) {
@@ -103,6 +111,7 @@ export async function POST(request: Request) {
       { ok: false, error: "Selecione ao menos um comércio." }, { status: 400 });
   }
 
+  const screenSpecs = parseClientSiteSpecs(body.specs);
   const candidates: (GenerationCandidate & {
     address?: string | null; pain?: string | null; notes?: string | null;
   })[] = [];
@@ -122,6 +131,7 @@ export async function POST(request: Request) {
         instagramUrl: lead.instagram_url, source: lead.source,
         refusalCount: lead.refusal_count, address: lead.address,
         pain: lead.pain, notes: lead.notes,
+        country: lead.country ?? null, countryCode: lead.country_code ?? null,
       });
     }
   }
@@ -147,6 +157,43 @@ export async function POST(request: Request) {
   const valid = validateGenerationSelection(candidates, mode);
   if (!valid.ok) {
     return NextResponse.json({ ok: false, error: valid.error }, { status: 400 });
+  }
+
+  // Especificações por site: briefing do projeto do cliente (base)
+  // mesclado com o que foi digitado na tela da geração.
+  const specsByCandidate = new Map<string, ClientSiteSpecs>();
+  if (mode === "final") {
+    const clientIdsAll = candidates.map((c) => c.clientId).filter(Boolean);
+    const leadIdsAll = candidates.map((c) => c.leadId).filter(Boolean);
+    const projectQuery = supabase.from("projects")
+      .select("id,client_id,lead_id,brief,created_at")
+      .order("created_at", { ascending: false }).limit(200);
+    const { data: projects } = clientIdsAll.length && leadIdsAll.length
+      ? await projectQuery.or(
+        `client_id.in.(${clientIdsAll.join(",")}),lead_id.in.(${leadIdsAll.join(",")})`)
+      : clientIdsAll.length
+        ? await projectQuery.in("client_id", clientIdsAll as string[])
+        : leadIdsAll.length
+          ? await projectQuery.in("lead_id", leadIdsAll as string[])
+          : { data: [] };
+    for (const candidate of candidates) {
+      const project = ((projects ?? []) as unknown as {
+        client_id: string | null; lead_id: string | null; brief: unknown;
+      }[]).find((row) =>
+        (candidate.clientId && row.client_id === candidate.clientId)
+        || (candidate.leadId && row.lead_id === candidate.leadId));
+      const brief = project ? parseStudioBrief(project.brief) : null;
+      const base = parseClientSiteSpecs(brief ? {
+        objective: brief.objective, pages: brief.pages,
+        features: brief.features, visualIdentity: brief.visualIdentity,
+        colorPalette: brief.colorPalette, approvedData: brief.approvedData,
+        references: brief.referenceUrls,
+        pendingDecisions: brief.pendingDecisions,
+      } : null);
+      specsByCandidate.set(
+        candidate.clientId ?? candidate.leadId ?? candidate.companyName,
+        mergeClientSiteSpecs(base, screenSpecs));
+    }
   }
 
   const created: unknown[] = [];
@@ -180,6 +227,8 @@ export async function POST(request: Request) {
     const task = await enqueueGenerationTask(supabase, {
       generationId: generation.id, requestedBy: profile.id,
       mode, origin, candidate,
+      specs: specsByCandidate.get(
+        candidate.clientId ?? candidate.leadId ?? candidate.companyName),
     });
     if (task.error || !task.taskId) {
       await supabase.from("studio_site_generations")

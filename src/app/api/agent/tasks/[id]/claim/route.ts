@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { canClaimTask } from "@/lib/domain/agentBridge";
 import {
+  canProviderExecuteGeneration, generationExecutorError,
+  taskGenerationExecutor,
+} from "@/lib/domain/studio-generation";
+import {
   AGENT_TASK_COLUMNS, authenticateAgent, requireAgentScope, fetchOwnedTask, publicTask,
   type AgentTaskRow,
 } from "@/lib/server/agentAuth";
@@ -9,8 +13,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/agent/tasks/:id/claim — a Muse assume tarefa da própria fila.
+ * POST /api/agent/tasks/:id/claim — a IA assume tarefa da própria fila.
  * Trava atômica: só sai de queued uma vez; tarefa de outra pessoa = 404.
+ * Site do Studio só o executor assume: demonstrativo = Muse, final de
+ * cliente = Claude Code; provedor errado recebe 403 em português.
  */
 export async function POST(
   request: Request, { params }: { params: Promise<{ id: string }> },
@@ -29,6 +35,15 @@ export async function POST(
   if (!found.task) {
     return NextResponse.json(
       { ok: false, error: found.error }, { status: found.status ?? 404 },
+    );
+  }
+  const executor = taskGenerationExecutor(
+    found.task.task_type, found.task.filters);
+  if (!canProviderExecuteGeneration(
+    auth.agent.provider, found.task.task_type, found.task.filters)) {
+    return NextResponse.json(
+      { ok: false, error: generationExecutorError(executor ?? "muse") },
+      { status: 403 },
     );
   }
   const scope = {

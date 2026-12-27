@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  buildPreviewMessage, nextGenerationStatus, previewPath,
-  type GenerationMode, type GenerationStatus,
+  buildGenerationBrief, buildPreviewMessage, executorForMode,
+  nextGenerationStatus, parseClientSiteSpecs, previewPath,
+  type ClientSiteSpecs, type GenerationMode, type GenerationStatus,
 } from "@/lib/domain/studio-generation";
 import { requireModule } from "@/lib/server/routeGuard";
 import {
@@ -10,6 +12,19 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** Filtros da tarefa atual da geração (executor, specs, comando oficial). */
+async function generationTaskFilters(
+  supabase: SupabaseClient,
+  generation: GenerationRow,
+): Promise<Record<string, unknown>> {
+  if (!generation.agent_task_id) return {};
+  const { data } = await supabase.from("search_tasks")
+    .select("filters").eq("id", generation.agent_task_id).maybeSingle();
+  const filters = (data as { filters?: unknown } | null)?.filters;
+  return filters && typeof filters === "object"
+    ? filters as Record<string, unknown> : {};
+}
 
 /**
  * GET /api/studio/generations/:id — detalhe + HTML da versão atual para o
@@ -58,8 +73,33 @@ export async function GET(
       previewUrl, senderName: me?.full_name ?? "Pablo",
     });
   }
+  const filters = await generationTaskFilters(supabase, generation);
+  const mode = generation.mode as GenerationMode;
+  const specs = parseClientSiteSpecs(filters.specs);
+  // Tarefa antiga sem comando gravado: monta o oficial na hora, com o
+  // dado real da geração — a tela sempre mostra o comando deste site.
+  const brief = typeof filters.official_command === "string"
+    ? null
+    : buildGenerationBrief({
+      mode,
+      candidate: {
+        leadId: generation.lead_id, clientId: generation.client_id,
+        companyName: generation.business_name, niche: generation.niche,
+        city: generation.city, state: generation.state,
+        status: mode === "final" ? "fechado" : "frio",
+      },
+      feedback: generation.feedback,
+      previousVersion: generation.current_version,
+      specs,
+    });
   return NextResponse.json({
     ok: true, generation, versions: versions ?? [], html, previewUrl, message,
+    executor: executorForMode(mode),
+    specs,
+    skillPlan: Array.isArray(filters.skill_plan)
+      ? filters.skill_plan : brief?.skillPlan ?? [],
+    officialCommand: typeof filters.official_command === "string"
+      ? filters.official_command : brief?.officialCommand ?? "",
   });
 }
 
@@ -199,12 +239,16 @@ export async function PATCH(
       };
     }
   }
+  const previousFilters = await generationTaskFilters(supabase, generation);
+  const previousSpecs: ClientSiteSpecs = parseClientSiteSpecs(
+    previousFilters.specs);
   const task = await enqueueGenerationTask(supabase, {
     generationId: id, requestedBy: profile.id,
     mode: generation.mode as GenerationMode,
     origin: generation.origin, candidate,
     feedback: feedback ?? generation.feedback,
     previousVersion: generation.current_version,
+    specs: previousSpecs,
   });
   if (task.error || !task.taskId) {
     return NextResponse.json(

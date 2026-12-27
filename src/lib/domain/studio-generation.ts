@@ -9,6 +9,16 @@
  * personalizada sai pronta com o link, mas o envio continua 100% manual
  * pelo canal de origem. "Não quis" segue o ciclo de 3 tentativas; ao
  * bloquear, o preview é apagado (trigger na migration 041).
+ *
+ * Divisão de execução (decisão de Pabllo, 26/12/2026): site demonstrativo
+ * quem cria é a Muse, modelando o pensamento das skills do kit (sem fingir
+ * que ativou skill instalada no Claude Code); site final de cliente quem
+ * executa é o Claude Code, com as 43 skills do kit instaladas por Pabllo,
+ * seguindo o comando oficial gerado por site a partir das especificações
+ * do cliente — skills selecionadas em passo a passo (planejamento, design,
+ * texto, animação, revisão, verificação) e entrega de volta ao sistema
+ * pela fila/MCP (submit_site), aguardando aprovação no Studio. A tarefa
+ * carrega o executor e só a chave daquele provedor enxerga/assume/devolve.
  */
 
 import { countryByCode, countryByName, LANGUAGE_NAMES, messageLanguageFor } from "./countries.ts";
@@ -151,8 +161,209 @@ export const SITE_NINE_DETAILS = [
   "footer criativo completo: logo clicável, navegação, contato real, assinatura, copyright e voltar ao topo",
 ] as const;
 
+/** Quem executa cada modo: demonstrativo = Muse; final = Claude Code. */
+export type GenerationExecutor = "muse" | "claude_code";
+
+export const GENERATION_EXECUTOR_LABELS: Record<GenerationExecutor, string> = {
+  muse: "Muse",
+  claude_code: "Claude Code",
+};
+
+export function executorForMode(mode: GenerationMode): GenerationExecutor {
+  return mode === "final" ? "claude_code" : "muse";
+}
+
+/**
+ * Executor de uma tarefa da fila. Tarefa nova carrega filters.executor;
+ * tarefa antiga de site (sem o campo) infere pelo modo gravado — final
+ * sempre foi do Claude Code pela decisão de 26/12/2026. Busca e demais
+ * tarefas não têm executor de site: retornam null e seguem a regra atual.
+ */
+export function taskGenerationExecutor(
+  taskType: string | null | undefined,
+  filters: Record<string, unknown> | null | undefined,
+): GenerationExecutor | null {
+  if (taskType !== "site_generation") return null;
+  if (filters?.executor === "claude_code" || filters?.executor === "muse") {
+    return filters.executor;
+  }
+  return filters?.mode === "final" ? "claude_code" : "muse";
+}
+
+/** Só a chave do provedor executor enxerga/assume/devolve o site. */
+export function canProviderExecuteGeneration(
+  provider: string | null | undefined,
+  taskType: string | null | undefined,
+  filters: Record<string, unknown> | null | undefined,
+): boolean {
+  const executor = taskGenerationExecutor(taskType, filters);
+  return executor === null || provider === executor;
+}
+
+export function generationExecutorError(executor: GenerationExecutor): string {
+  return executor === "claude_code"
+    ? "Site final de cliente é executado pelo Claude Code. Esta chave não assume esta tarefa."
+    : "Site demonstrativo é criado pela Muse. Esta chave não assume esta tarefa.";
+}
+
+/**
+ * Especificações do cliente para o site final: o que ele precisa, do
+ * briefing do projeto no Studio e/ou dos campos da geração. Campo vazio
+ * não é inventado — o comando manda registrar a pendência, não chutar.
+ */
+export interface ClientSiteSpecs {
+  objective: string;
+  pages: string[];
+  features: string[];
+  visualIdentity: string;
+  colorPalette: string;
+  approvedData: string;
+  references: string[];
+  pendingDecisions: string;
+}
+
+export const EMPTY_CLIENT_SITE_SPECS: ClientSiteSpecs = {
+  objective: "", pages: [], features: [], visualIdentity: "",
+  colorPalette: "", approvedData: "", references: [], pendingDecisions: "",
+};
+
+const specText = (value: unknown, max: number): string =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+const specList = (value: unknown, maxItems: number): string[] => {
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(/[\n,;]/)
+      : [];
+  return [...new Set(items
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim().slice(0, 160))
+    .filter(Boolean))].slice(0, maxItems);
+};
+
+/** Normaliza especificações vindas da tela/briefing, com limites sãos. */
+export function parseClientSiteSpecs(value: unknown): ClientSiteSpecs {
+  const raw = (value && typeof value === "object"
+    ? value : {}) as Record<string, unknown>;
+  return {
+    objective: specText(raw.objective, 600),
+    pages: specList(raw.pages, 20),
+    features: specList(raw.features, 30),
+    visualIdentity: specText(raw.visualIdentity, 600),
+    colorPalette: specText(raw.colorPalette, 300),
+    approvedData: specText(raw.approvedData, 2000),
+    references: specList(raw.references ?? raw.referenceUrls, 10),
+    pendingDecisions: specText(raw.pendingDecisions, 600),
+  };
+}
+
+/** Mescla briefing do projeto (base) com o que foi digitado na geração. */
+export function mergeClientSiteSpecs(
+  base: ClientSiteSpecs, override: ClientSiteSpecs,
+): ClientSiteSpecs {
+  return {
+    objective: override.objective || base.objective,
+    pages: override.pages.length ? override.pages : base.pages,
+    features: override.features.length ? override.features : base.features,
+    visualIdentity: override.visualIdentity || base.visualIdentity,
+    colorPalette: override.colorPalette || base.colorPalette,
+    approvedData: override.approvedData || base.approvedData,
+    references: override.references.length ? override.references : base.references,
+    pendingDecisions: override.pendingDecisions || base.pendingDecisions,
+  };
+}
+
+export interface SiteSkillStep {
+  order: number;
+  phase: string;
+  skill: string;
+  purpose: string;
+}
+
+const specsText = (specs: ClientSiteSpecs): string => [
+  specs.objective, specs.pages.join(" "), specs.features.join(" "),
+  specs.visualIdentity, specs.pendingDecisions,
+].join(" ").toLowerCase();
+
+/**
+ * Skills do kit selecionadas para ESTE site, em ordem de execução.
+ * Núcleo sempre: planejar, design, texto, animação com performance,
+ * revisão de acabamento e verificação com evidência. Condicionais só
+ * quando a especificação pede (3D, logo nova, opções visuais, gesto
+ * mobile, biblioteca nova) — skill fora da necessidade não entra, para
+ * não pesar o site nem consumir cota à toa. Fora sempre: using-superpowers
+ * (burocratiza), indie-payment-kit (Stripe/PayPal; nosso pagamento é
+ * Cakto/Pix), scraping/reverse-engineering (não é criação de site).
+ */
+export function selectSiteSkillPlan(
+  specs: ClientSiteSpecs, mode: GenerationMode,
+): SiteSkillStep[] {
+  const text = specsText(specs);
+  const steps: Omit<SiteSkillStep, "order">[] = [];
+  const add = (phase: string, skill: string, purpose: string) =>
+    steps.push({ phase, skill, purpose });
+
+  if (mode === "final") {
+    add("Planejamento", "writing-plans",
+      "Transformar as especificações do cliente em plano curto e verificável antes de codar; especificação essencial faltando vira pendência registrada, nunca chute.");
+  }
+  add("Design", "design-taste-frontend",
+    "Direção visual principal do site: composição, tipografia e cor próprias deste comércio, sem cara de IA/template. É a skill de design que manda; frontend-design só entra se esta não estiver disponível.");
+  if (/opç(ão|ões)|variaç(ão|ões)|protótipo|prototipo|duas vers|alternativ/.test(text)) {
+    add("Design", "prototype",
+      "Cliente pediu opções: gerar 2–3 direções visuais realmente diferentes para escolha, sem multiplicar versão à toa.");
+  }
+  if (/logo|logotipo|marca nova|identidade nova/.test(text)) {
+    add("Design", "logo-designer",
+      "Só porque o cliente pediu logo nova. Logo oficial existente nunca é redesenhada.");
+  }
+  if (/mobile|celular|gesto|arrastar|deslizar|app|pwa/.test(text)) {
+    add("Design", "apple-design",
+      "Princípios de gesto, folha deslizante e movimento físico na experiência mobile, sem copiar a cara da Apple nem descaracterizar a marca do cliente.");
+  }
+  if (/agendamento|reserva|carrinho|loja|checkout|pagamento|gráfico|grafico|mapa|formulário|formulario|catálogo|catalogo|cardápio|cardapio|pedido/.test(text)) {
+    add("Programação", "pick-ui-library",
+      "Funcionalidade pede componente/biblioteca: escolher a biblioteca certa e conferir licença antes de adotar; nada de inventar componente complexo do zero.");
+  }
+  add("Texto", "avoid-ai-writing",
+    "Texto do site natural e persuasivo, sem cara de IA, usando só dado real do cliente.");
+  add("Animação", "find-animation-opportunities",
+    "Mapear onde animação ajuda de verdade — e onde não deve animar — antes de implementar movimento.");
+  add("Animação", "gsap-core",
+    "Animações fluidas do site (entrada, hover, microinteração) com easing consistente e prefers-reduced-motion respeitado.");
+  add("Animação", "gsap-scrolltrigger",
+    "Revelações e narrativa ligadas à rolagem, sem travar a rolagem no celular.");
+  if (/hero|sequência|sequencia|etapas|linha do tempo/.test(text)) {
+    add("Animação", "gsap-timeline",
+      "Sequenciar a animação em etapas (hero/cards) com ordem e sobreposição controladas.");
+  }
+  if (/3d|three|webgl|imersiv|produto girando/.test(text)) {
+    add("Animação", "threejs-animation",
+      "Só porque a especificação pede 3D: cena leve, com alternativa sem 3D para celular fraco e conteúdo visível se o 3D falhar.");
+  }
+  if (/shader|gradiente animado|efeito visual único|efeito visual unico/.test(text)) {
+    add("Animação", "shader-glsl",
+      "Só porque a especificação pede efeito que CSS não faz; conferir performance e compatibilidade mobile.");
+  }
+  add("Animação", "gsap-performance",
+    "Freio de qualidade do movimento: transform/opacity, 60fps, nada de animação pesada derrubando o celular do cliente.");
+  add("Revisão", "emil-design-eng",
+    "Critério de polimento e microinteração no acabamento dos componentes.");
+  add("Revisão", "impeccable",
+    "Auditoria e polimento da interface pronta: hierarquia, tipografia, cor, acessibilidade, responsivo mobile/desktop, estados vazios e de erro.");
+  add("Revisão", "review-animations",
+    "Revisar o código de animação contra padrão alto de acabamento antes de entregar.");
+  add("Verificação", "systematic-debugging",
+    "Se algo quebrar na construção ou no teste: investigar causa raiz antes de corrigir, sem chute.");
+  add("Verificação", "verification-before-completion",
+    "Só declarar pronto com evidência: conferir mobile e desktop, links/botões, âncoras, foco, contraste, reduced-motion e os 9 detalhes profissionais.");
+  return steps.map((step, index) => ({ order: index + 1, ...step }));
+}
+
 export interface GenerationBrief {
   mode: GenerationMode;
+  /** Demonstrativo = muse; final = claude_code (decisão 26/12/2026). */
+  executor: GenerationExecutor;
   business: {
     name: string; niche: string | null; city: string | null;
     state: string | null; country: string | null; language: string;
@@ -160,9 +371,111 @@ export interface GenerationBrief {
     instagramUrl: string | null; address?: string | null; pain?: string | null;
     notes?: string | null;
   };
+  /** Especificações do cliente (site final); vazio honesto no demonstrativo. */
+  specs: ClientSiteSpecs;
+  /** Skills selecionadas para este site, em ordem de execução. */
+  skillPlan: SiteSkillStep[];
+  /**
+   * Comando oficial deste site: texto pronto para executar direto no
+   * executor (Claude Code no final, Muse no demonstrativo), sem arquivo
+   * MD intermediário. A entrega volta pela fila/MCP do sistema.
+   */
+  officialCommand: string;
   instructions: string[];
   feedback: string | null;
   previousVersion: number;
+}
+
+const specLine = (label: string, value: string | string[]): string => {
+  const text = Array.isArray(value) ? value.join(", ") : value;
+  return `- ${label}: ${text || "[não informado — não inventar; registrar como pendência]"}`;
+};
+
+/**
+ * Comando oficial por site. No final, é a instrução que o Claude Code
+ * executa direto (skills do kit instaladas por Pabllo, ativadas na ordem
+ * do plano) e devolve pelo MCP do sistema. No demonstrativo, é a
+ * instrução da Muse modelando o pensamento das mesmas skills.
+ */
+export function buildOfficialSiteCommand(input: {
+  mode: GenerationMode;
+  business: GenerationBrief["business"];
+  specs: ClientSiteSpecs;
+  skillPlan: SiteSkillStep[];
+  feedback?: string | null;
+  previousVersion?: number;
+}): string {
+  const { mode, business, specs, skillPlan } = input;
+  const executor = executorForMode(mode);
+  const contact = [
+    business.phone ? `telefone/WhatsApp ${business.phone}` : null,
+    business.email ? `e-mail ${business.email}` : null,
+    business.instagramUrl ? `Instagram ${business.instagramUrl}` : null,
+    business.address ? `endereço ${business.address}` : null,
+  ].filter(Boolean).join("; ") || "[nenhum contato real no cadastro]";
+  const skillLines = skillPlan.map((step) =>
+    `${step.order}. [${step.phase}] Use a skill \`${step.skill}\` — ${step.purpose}`);
+  const lines = [
+    mode === "final"
+      ? `COMANDO OFICIAL — SITE FINAL DE CLIENTE (executor: Claude Code)`
+      : `COMANDO OFICIAL — SITE DEMONSTRATIVO (executor: Muse)`,
+    "",
+    mode === "final"
+      ? "Você é o Claude Code da InVertex Solutions, com as 43 skills do kit instaladas. Execute este site de cliente fechado seguindo as skills selecionadas abaixo, na ordem, ativando uma de cada vez. Não é arquivo MD para guardar: é execução direta, com entrega de volta ao sistema pela fila/MCP."
+      : "Você é a Muse da InVertex Solutions. Crie este site demonstrativo modelando o pensamento das skills do kit listadas abaixo (critério de design, animação, revisão e verificação), sem fingir que ativou skill instalada no Claude Code — demonstrativo é seu; site final de cliente é do Claude Code.",
+    "",
+    "## Cliente / comércio (só dado real)",
+    `- Nome: ${business.name}`,
+    `- Nicho: ${business.niche ?? "[não informado]"}`,
+    `- Cidade/UF: ${[business.city, business.state].filter(Boolean).join("/") || "[não informado]"} · País: ${business.country ?? "Brasil"} · Idioma do site: ${business.language}`,
+    `- Contato real: ${contact}`,
+    ...(business.pain ? [`- Dor registrada: ${business.pain}`] : []),
+    ...(business.notes ? [`- Observações do cadastro: ${business.notes}`] : []),
+    "",
+    "## Especificações do cliente",
+    specLine("Objetivo", specs.objective),
+    specLine("Páginas/seções", specs.pages),
+    specLine("Funcionalidades", specs.features),
+    specLine("Identidade visual", specs.visualIdentity),
+    specLine("Paleta", specs.colorPalette),
+    specLine("Dados aprovados", specs.approvedData),
+    specLine("Referências (modelar, nunca copiar marca/texto)", specs.references),
+    specLine("Pendências/decisões em aberto", specs.pendingDecisions),
+    "",
+    `## Skills selecionadas para este site, nesta ordem (${skillPlan.length})`,
+    ...skillLines,
+    "",
+    "Skills fora deste site, não usar: using-superpowers, indie-payment-kit (pagamento nosso é Cakto/Pix), google-maps-scraper, scrapling-official, reverse-engineering-saas e qualquer skill que a especificação não pediu.",
+    "",
+    "## Regras da casa (valem acima de qualquer skill)",
+    "- Só dado real deste comando: serviço, preço, depoimento, avaliação, foto ou cliente que não esteja aqui não existe. Não inventar.",
+    "- Identidade do cliente manda no site dele; paleta InVertex (#0A1628, #0057FF, #5B6B82, branco) só onde houver marca do sistema. Logo oficial existente nunca é redesenhada; ícone/logo de marca só arquivo real, nunca redesenho genérico.",
+    `- Os 9 detalhes profissionais, todos: ${SITE_NINE_DETAILS.join("; ")}.`,
+    "- Um único HTML autocontido (CSS/JS embutidos, até 1,5 MB), responsivo mobile e desktop. Animação é progressiva: conteúdo visível e site utilizável mesmo sem JS ou sem CDN; dependência externa nunca é obrigatória.",
+    "- Botão de WhatsApp somente com o telefone real acima, número exato. Sem telefone real, sem botão.",
+    mode === "final"
+      ? "- Especificação essencial faltando ou pendência que muda o site: não chutar. Registre a pendência no resumo da entrega; se impedir a construção, devolva a falha pela fila (fail_task) com o motivo."
+      : "- Demonstrativo de prospecção: sem preço, sem promessa de resultado, sem depoimento. O comércio ainda não é cliente.",
+    "- Não publicar, não fazer deploy, não mexer em domínio e não enviar mensagem ao cliente. Quem aprova e publica é o Pabllo no Studio.",
+    ...(input.feedback
+      ? ["", "## Feedback da versão anterior (corrigir nesta versão)", input.feedback]
+      : []),
+    ...(input.previousVersion
+      ? [`- Versão anterior: ${input.previousVersion}. Esta é uma regeneração: manter o que foi aprovado e corrigir o feedback.`]
+      : []),
+    "",
+    "## Entrega de volta ao sistema (fila/MCP)",
+    executor === "claude_code"
+      ? "1. No MCP invertex, liste com list_pending_tasks (taskType: \"site_generation\") e assuma esta tarefa com claim_task. Só tarefa com executor claude_code é sua; demonstrativo é da Muse."
+      : "1. Assuma esta tarefa na fila (claim). Só tarefa com executor muse é sua; site final de cliente é do Claude Code.",
+    "2. Construa e verifique o site seguindo o plano de skills acima.",
+    executor === "claude_code"
+      ? "3. Devolva pelo MCP com submit_site (taskId da tarefa assumida, html completo e summary curto com as skills usadas e a evidência de verificação). Sem MCP, o equivalente é POST /api/agent/tasks/{id}/site com { html, summary }."
+      : "3. Devolva o HTML completo em POST /api/agent/tasks/{id}/site com { html, summary } (summary curto com a evidência de verificação).",
+    "4. A entrega entra como aguardando aprovação no Studio. Não declare o site publicado: aprovação e publicação são do Pabllo.",
+    "5. Se não der para construir, registre fail_task com o motivo real em português. Nunca devolva site incompleto fingindo pronto.",
+  ];
+  return lines.join("\n");
 }
 
 /**
@@ -175,41 +488,56 @@ export function buildGenerationBrief(input: {
   candidate: GenerationCandidate & { address?: string | null; pain?: string | null; notes?: string | null };
   feedback?: string | null;
   previousVersion?: number;
+  /** Especificações do cliente (site final): briefing do projeto + tela. */
+  specs?: ClientSiteSpecs;
 }): GenerationBrief {
   const c = input.candidate;
   const country = c.countryCode ? countryByCode(c.countryCode)
     : countryByName(c.country) ?? countryByCode("BR");
   const language = messageLanguageFor(country);
+  const executor = executorForMode(input.mode);
+  const specs = input.specs ?? EMPTY_CLIENT_SITE_SPECS;
+  const skillPlan = selectSiteSkillPlan(specs, input.mode);
+  const business: GenerationBrief["business"] = {
+    name: c.companyName.trim(),
+    niche: c.niche?.trim() || null,
+    city: c.city?.trim() || null,
+    state: c.state?.trim() || null,
+    country: country.name,
+    language,
+    phone: c.phone?.trim() || null,
+    email: c.email?.trim() || null,
+    instagramUrl: c.instagramUrl?.trim() || null,
+    address: c.address?.trim() || null,
+    pain: c.pain?.trim() || null,
+    notes: c.notes?.trim() || null,
+  };
+  const feedback = input.feedback?.trim() || null;
+  const previousVersion = input.previousVersion ?? 0;
   return {
     mode: input.mode,
-    business: {
-      name: c.companyName.trim(),
-      niche: c.niche?.trim() || null,
-      city: c.city?.trim() || null,
-      state: c.state?.trim() || null,
-      country: country.name,
-      language,
-      phone: c.phone?.trim() || null,
-      email: c.email?.trim() || null,
-      instagramUrl: c.instagramUrl?.trim() || null,
-      address: c.address?.trim() || null,
-      pain: c.pain?.trim() || null,
-      notes: c.notes?.trim() || null,
-    },
+    executor,
+    business,
+    specs,
+    skillPlan,
+    officialCommand: buildOfficialSiteCommand({
+      mode: input.mode, business, specs, skillPlan, feedback, previousVersion,
+    }),
     instructions: [
       input.mode === "demonstrativo"
-        ? "Site demonstrativo premium para prospecção: o comércio ainda não é cliente. Sem preço, sem promessa de resultado, sem depoimento inventado."
-        : "Site final de cliente fechado: entrega profissional completa, pronta para o domínio do cliente.",
+        ? "Executor: Muse. Site demonstrativo premium para prospecção, modelando o pensamento das skills do kit (plano em skillPlan), sem fingir skill ativada. O comércio ainda não é cliente: sem preço, sem promessa de resultado, sem depoimento inventado."
+        : "Executor: Claude Code, com as 43 skills do kit instaladas. Site final de cliente fechado: executar o comando oficial (officialCommand) ativando as skills do plano (skillPlan) na ordem e devolver pelo MCP submit_site para aprovação no Studio.",
       "Qualidade extrema, cara de expert: nada de cara de IA, caixas quadradas genéricas ou ícones genéricos. Composição própria para este comércio e nicho.",
       "Paleta InVertex quando houver marca do sistema (azul-marinho #0A1628, azul vivo #0057FF, cinza-azulado #5B6B82, branco); a identidade visual do comércio manda no site dele.",
       `Aplicar e conferir os 9 detalhes profissionais: ${SITE_NINE_DETAILS.join("; ")}.`,
-      "Usar somente os dados reais deste briefing. Serviço, preço, avaliação, depoimento ou foto que não esteja aqui não existe: não inventar.",
+      "Usar somente os dados reais deste briefing e das especificações. Serviço, preço, avaliação, depoimento ou foto que não esteja aqui não existe: não inventar.",
       "Botão de WhatsApp somente se houver telefone real no briefing, com o número exato. Contato exibido é só o real.",
       `Devolver um único HTML autocontido (CSS/JS embutidos, sem dependência externa obrigatória), responsivo mobile e desktop, no idioma do país do comércio (${LANGUAGE_NAMES[language] ?? language}, lang="${language}"), moeda ${country.currency} se houver preço real.`,
       "Antes de devolver, conferir: sem overflow, âncoras abaixo da navbar, foco visível, contraste, reduced-motion.",
+      "Não publicar, não fazer deploy e não enviar mensagem: a entrega entra aguardando aprovação do Pabllo no Studio.",
     ],
-    feedback: input.feedback?.trim() || null,
-    previousVersion: input.previousVersion ?? 0,
+    feedback,
+    previousVersion,
   };
 }
 

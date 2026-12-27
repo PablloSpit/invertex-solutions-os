@@ -1,11 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  GENERATION_MODE_LABELS, GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH,
-  type GenerationMode, type GenerationStatus,
+  GENERATION_EXECUTOR_LABELS, GENERATION_MODE_LABELS,
+  GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH, executorForMode,
+  type GenerationExecutor, type GenerationMode, type GenerationStatus,
+  type SiteSkillStep,
 } from "@/lib/domain/studio-generation";
 import { whatsappMessageLink } from "@/lib/domain/messages";
 import { Accordion, StatusBadge } from "./shared";
+import { ScrollableTabRow } from "@/components/ui";
 
 interface Generation {
   id: string; lead_id: string | null; client_id: string | null;
@@ -23,6 +26,9 @@ interface Detail {
   generation: Generation; html: string | null;
   previewUrl: string; message: string | null;
   versions: { version: number; status: string; provider: string | null }[];
+  executor: GenerationExecutor;
+  skillPlan: SiteSkillStep[];
+  officialCommand: string;
 }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -39,9 +45,13 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 /**
  * Geração de sites em massa dentro do Studio: selecionar até 10 comércios
- * (lote aprovado/Frios ou busca nova nicho+cidade), a IA conectada gera
- * pela ponte, Pabllo aprova o preview e só então a mensagem sai pronta
- * com o link — envio manual pelo canal de origem.
+ * (lote aprovado/Frios ou busca nova nicho+cidade), o executor gera pela
+ * ponte, Pabllo aprova o preview e só então a mensagem sai pronta com o
+ * link — envio manual pelo canal de origem. Executor (26/12/2026):
+ * demonstrativo quem cria é a Muse, modelando o pensamento das skills
+ * do kit; site final de cliente quem executa é o Claude Code, com as
+ * skills instaladas, seguindo o comando oficial montado das
+ * especificações do cliente e devolvendo pela fila/MCP.
  */
 export function StudioGeneration() {
   const [generations, setGenerations] = useState<Generation[]>([]);
@@ -57,7 +67,13 @@ export function StudioGeneration() {
   const [niche, setNiche] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
+  const [specs, setSpecs] = useState({
+    objective: "", pages: "", features: "", visualIdentity: "",
+    colorPalette: "", approvedData: "", references: "",
+    pendingDecisions: "",
+  });
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [showCommand, setShowCommand] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [showMessage, setShowMessage] = useState(false);
 
@@ -121,11 +137,18 @@ export function StudioGeneration() {
           mode,
           leadIds: chosen.filter((c) => c.kind === "lead").map((c) => c.id),
           clientIds: chosen.filter((c) => c.kind === "client").map((c) => c.id),
+          // Especificações do cliente: só no site final (Claude Code).
+          // Mesclam no servidor com o briefing do projeto, se houver.
+          specs: mode === "final" ? specs : undefined,
         }),
       });
       setSelected(new Set());
-      setNotice(`${data.created.length} site(s) na fila da sua IA. `
-        + "Quando ficarem prontos, aprove o preview aqui antes de qualquer mensagem.");
+      setNotice(mode === "final"
+        ? `${data.created.length} site(s) final(is) na fila do Claude Code, `
+          + "com o comando oficial e as skills selecionadas por site. "
+          + "A entrega volta aqui aguardando sua aprovação."
+        : `${data.created.length} site(s) demonstrativo(s) na fila da Muse. `
+          + "Quando ficarem prontos, aprove o preview aqui antes de qualquer mensagem.");
       if (data.failures.length) {
         setError(data.failures.map((f) => `${f.companyName}: ${f.error}`).join(" · "));
       }
@@ -161,6 +184,7 @@ export function StudioGeneration() {
 
   async function openDetail(generation: Generation) {
     setBusy(generation.id); setError(null); setShowMessage(false);
+    setShowCommand(false);
     try {
       const data = await api<Detail>(`/api/studio/generations/${generation.id}`);
       setDetail(data);
@@ -185,7 +209,9 @@ export function StudioGeneration() {
         : action === "rejeitar"
           ? "Rejeitado. Ajuste o feedback e clique em regenerar quando quiser."
           : action === "regenerar"
-            ? "Regeneração na fila da sua IA."
+            ? `Regeneração na fila do executor `
+              + `(${GENERATION_EXECUTOR_LABELS[executorForMode(detail.generation.mode)]}), `
+              + "com as mesmas especificações e o feedback."
             : "Geração cancelada.");
       await load();
       await openDetail(detail.generation);
@@ -211,14 +237,16 @@ export function StudioGeneration() {
         <span className="list-count">{generations.length} geração(ões)</span>
       </div>
       <p className="note">
-        Selecione até {MAX_GENERATION_BATCH} comércios, a IA conectada cria cada
-        site e você aprova o preview antes de qualquer mensagem. Preview
-        aprovado fica em um endereço só, com o nome do comércio no link.
+        Selecione até {MAX_GENERATION_BATCH} comércios e você aprova o preview
+        antes de qualquer mensagem. Demonstrativo quem cria é a Muse;
+        site final de cliente quem executa é o Claude Code, com as skills
+        do kit e o comando oficial montado das especificações do cliente.
+        Preview aprovado fica em um endereço só, com o nome do comércio no link.
       </p>
       {error && <p className="alert alert-error" role="alert">{error}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
-      <div className="tabs" role="tablist" aria-label="Modo de geração">
+      <ScrollableTabRow label="Modo de geração" activeKey={mode}>
         {(Object.keys(GENERATION_MODE_LABELS) as GenerationMode[]).map((item) => (
           <button key={item} type="button" role="tab"
             aria-selected={mode === item}
@@ -227,7 +255,7 @@ export function StudioGeneration() {
             {GENERATION_MODE_LABELS[item]}
           </button>
         ))}
-      </div>
+      </ScrollableTabRow>
 
       {mode === "demonstrativo" && (
         <Accordion title="Buscar comércios sem site (nicho + cidade)"
@@ -247,6 +275,53 @@ export function StudioGeneration() {
             disabled={busy === "search"} onClick={() => void search()}>
             {busy === "search" ? "Enfileirando…" : "Buscar até 10 sem site"}
           </button>
+        </Accordion>
+      )}
+
+      {mode === "final" && (
+        <Accordion title="Especificações do cliente (comando do Claude Code)"
+          hint="O que o cliente precisa. Vira o comando oficial de cada site, com as skills selecionadas em passo a passo. Campo vazio não é inventado.">
+          <div className="form-grid">
+            <label className="field">Objetivo do site
+              <input value={specs.objective}
+                onChange={(e) => setSpecs({ ...specs, objective: e.target.value })}
+                placeholder="Ex.: captar pedidos pelo WhatsApp" /></label>
+            <label className="field">Páginas / seções (separar por vírgula)
+              <input value={specs.pages}
+                onChange={(e) => setSpecs({ ...specs, pages: e.target.value })}
+                placeholder="Início, Serviços, Sobre, Contato" /></label>
+            <label className="field">Funcionalidades (separar por vírgula)
+              <input value={specs.features}
+                onChange={(e) => setSpecs({ ...specs, features: e.target.value })}
+                placeholder="Botão de WhatsApp, agendamento, cardápio" /></label>
+            <label className="field">Identidade visual do cliente
+              <input value={specs.visualIdentity}
+                onChange={(e) => setSpecs({ ...specs, visualIdentity: e.target.value })}
+                placeholder="Ex.: logo atual, visual limpo e premium" /></label>
+            <label className="field">Paleta de cores
+              <input value={specs.colorPalette}
+                onChange={(e) => setSpecs({ ...specs, colorPalette: e.target.value })}
+                placeholder="Ex.: azul-marinho, azul vivo e branco" /></label>
+            <label className="field">Referências (modelar, nunca copiar)
+              <input value={specs.references}
+                onChange={(e) => setSpecs({ ...specs, references: e.target.value })}
+                placeholder="Links ou nomes de referência aprovados" /></label>
+          </div>
+          <label className="field">Dados reais aprovados (serviços, preços, textos)
+            <textarea value={specs.approvedData} rows={3}
+              onChange={(e) => setSpecs({ ...specs, approvedData: e.target.value })}
+              placeholder="Só o que o cliente aprovou. O que não estiver aqui, o Claude Code não inventa." />
+          </label>
+          <label className="field">Pendências / decisões em aberto
+            <textarea value={specs.pendingDecisions} rows={2}
+              onChange={(e) => setSpecs({ ...specs, pendingDecisions: e.target.value })}
+              placeholder="Ex.: aguardando fotos reais do cliente" />
+          </label>
+          <p className="note">
+            Se o cliente já tem briefing no projeto do Studio, ele entra
+            como base e estes campos completam. Cada site sai com o comando
+            oficial próprio, na fila do Claude Code.
+          </p>
         </Accordion>
       )}
 
@@ -290,7 +365,9 @@ export function StudioGeneration() {
               onClick={() => void generate()}>
               {busy === "generate"
                 ? "Enfileirando…"
-                : `Gerar ${selected.size || ""} site(s) com a IA`.trim()}
+                : mode === "final"
+                  ? `Enviar ${selected.size || ""} site(s) final(is) para o Claude Code`.trim()
+                  : `Gerar ${selected.size || ""} demonstrativo(s) com a Muse`.trim()}
             </button>
             <span className="note">{selected.size}/{MAX_GENERATION_BATCH} selecionado(s)</span>
           </div>
@@ -308,6 +385,7 @@ export function StudioGeneration() {
                 <strong>{generation.business_name}</strong>
                 <small>
                   {` · ${GENERATION_MODE_LABELS[generation.mode]}`}
+                  {` · executor: ${GENERATION_EXECUTOR_LABELS[executorForMode(generation.mode)]}`}
                   {generation.city ? ` · ${generation.city}` : ""}
                   {generation.current_version > 0
                     ? ` · versão ${generation.current_version}` : ""}
@@ -343,7 +421,39 @@ export function StudioGeneration() {
               ? ` · versão ${detail.generation.current_version}` : ""}
             {detail.generation.status === "aprovado_publicado"
               ? ` · ${detail.previewUrl}` : " · ainda não publicado"}
+            {` · executor: ${GENERATION_EXECUTOR_LABELS[detail.executor]}`}
           </p>
+          <div className="actions">
+            <button type="button" className="btn btn-ghost btn-sm"
+              onClick={() => setShowCommand((v) => !v)}>
+              {showCommand ? "Esconder comando oficial" : "Ver comando oficial deste site"}
+            </button>
+            {detail.officialCommand && (
+              <button type="button" className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(detail.officialCommand);
+                  setNotice(detail.executor === "claude_code"
+                    ? "Comando oficial copiado. Cole direto no Claude Code se quiser executar fora da fila; a entrega volta pelo MCP."
+                    : "Comando oficial copiado.");
+                }}>
+                Copiar comando
+              </button>
+            )}
+          </div>
+          {showCommand && (
+            <>
+              {detail.skillPlan.length > 0 && (
+                <p className="note">
+                  Skills selecionadas, nesta ordem:{" "}
+                  {detail.skillPlan.map((step) => step.skill).join(" → ")}
+                </p>
+              )}
+              <label className="field">
+                Comando oficial ({GENERATION_EXECUTOR_LABELS[detail.executor]})
+                <textarea readOnly rows={14} value={detail.officialCommand} />
+              </label>
+            </>
+          )}
           {detail.html ? (
             <iframe title={`Preview de ${detail.generation.business_name}`}
               srcDoc={detail.html} sandbox="allow-scripts"
@@ -355,7 +465,7 @@ export function StudioGeneration() {
             <p className="note">
               {detail.generation.status === "bloqueado_apagado"
                 ? "Preview apagado automaticamente: o comércio bloqueou na 3ª recusa."
-                : "A IA ainda não devolveu este site. Ele aparece aqui para aprovação."}
+                : `O executor (${GENERATION_EXECUTOR_LABELS[detail.executor]}) ainda não devolveu este site. Ele aparece aqui para aprovação.`}
             </p>
           )}
           {detail.generation.status === "aguardando_aprovacao" && (
@@ -386,7 +496,7 @@ export function StudioGeneration() {
               <div className="actions">
                 <button type="button" className="btn btn-secondary"
                   disabled={busy !== null} onClick={() => void act("regenerar")}>
-                  Regenerar com a IA
+                  Regenerar com o executor ({GENERATION_EXECUTOR_LABELS[detail.executor]})
                 </button>
               </div>
             </>

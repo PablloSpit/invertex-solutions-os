@@ -1,8 +1,8 @@
 # Conexões IA — Muse, Codex e Claude Code
 
-Preparado em 24/12/2026. **Nenhuma conexão com Codex ou Claude Code foi
-feita** e nenhuma chave foi gerada para eles: a infraestrutura está pronta
-para quando o dono quiser conectar.
+Preparado em 24/12/2026. **Claude Code conectado em 26/12/2026** pelo
+MCP do sistema (chave do provedor Claude Code, conector personalizado
+no notebook do Pabllo). Codex segue só preparado, sem conexão.
 
 ## Como funciona
 
@@ -33,11 +33,19 @@ para quando o dono quiser conectar.
 Autenticação em todas (menos manifesto/OpenAPI):
 `Authorization: Bearer <chave de agente>`. Sem chave válida: 401.
 
-Ferramentas MCP: `list_pending_tasks`, `claim_task`, `submit_leads`,
-`complete_task`, `fail_task`. Cada ferramenta chama a rota REST
-equivalente com a mesma chave, então isolamento, escopos, anti-repetição
-e aprovação manual valem igual. `tools/list` só mostra as ferramentas
-que o escopo da chave permite.
+Ferramentas MCP: `list_pending_tasks`, `claim_task`, `submit_site`,
+`submit_leads`, `complete_task`, `fail_task`. Cada ferramenta chama a
+rota REST equivalente com a mesma chave, então isolamento, escopos,
+anti-repetição e aprovação manual valem igual. `tools/list` só mostra
+as ferramentas que o escopo da chave permite.
+
+Divisão de sites do Studio (26/12/2026): demonstrativo é da Muse,
+final de cliente é do Claude Code. `list_pending_tasks` com
+`taskType: "site_generation"` lista os sites do executor da chave, com
+briefing, especificações, plano de skills e comando oficial em
+`filters.brief`; `submit_site` devolve o HTML para aprovação no
+Studio. Provedor errado não enxerga, não assume e não devolve o site
+do outro executor.
 
 ## Conectar o Codex (quando quiser)
 
@@ -62,7 +70,7 @@ que o escopo da chave permite.
 
 4. Abra o Codex e confira as ferramentas `invertex` com `/mcp`.
 
-## Conectar o Claude Code (quando quiser)
+## Conectar o Claude Code (conectado em 26/12/2026)
 
 1. Gere a chave do provedor **Claude Code** e guarde em
    `INVERTEX_AGENT_KEY`, como acima.
