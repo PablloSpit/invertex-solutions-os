@@ -47,6 +47,7 @@ export interface WhatsappSettings {
   hourlyLimit: number;
   monthlyAiCapCents: number | null;
   tone: string;
+  scripts?: WhatsappScripts;
 }
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsappSettings = {
   pilotApproval: true, emergencyPaused: false,
@@ -235,3 +236,147 @@ export const WHATSAPP_HOUSE_RULES = [
   "Nunca inventar preço, prazo ou resultado: só valores oficiais e o que estiver na ficha do cliente.",
   "Cliente que pediu para parar nunca recebe de novo. Grupo não é atendido, só conversa individual.",
 ] as const;
+
+/** Scripts guiados por produto (27/12/2026, pedido de Pabllo). */
+export type WhatsappProduct =
+  | "sites" | "otimizacao" | "nfc_fideliza" | "link_inteligente";
+export interface WhatsappProductScript {
+  abertura: string; qualificacao: string; apresentacao: string;
+  oferta: string; objecoes: string; fechamento: string;
+  followup: string; recusa: string; humano: string;
+}
+export type WhatsappScripts =
+  Record<WhatsappProduct, WhatsappProductScript>;
+export const WHATSAPP_PRODUCT_LABELS: Record<WhatsappProduct, string> = {
+  sites: "Sites", otimizacao: "Otimização Google",
+  nfc_fideliza: "Placa NFC / Fideliza",
+  link_inteligente: "Link inteligente / Mini app",
+};
+export const WHATSAPP_SCRIPT_FIELDS: {
+  id: keyof WhatsappProductScript; label: string;
+}[] = [
+  { id: "abertura", label: "Abertura (nome do comércio + dor real + print, sem “oi, tudo bem”, sem preço e sem link)" },
+  { id: "qualificacao", label: "Perguntas de qualificação" },
+  { id: "apresentacao", label: "Apresentação / PDF antes do preço" },
+  { id: "oferta", label: "Oferta e preços oficiais" },
+  { id: "objecoes", label: "Quebra de objeções" },
+  { id: "fechamento", label: "Fechamento e link de pagamento" },
+  { id: "followup", label: "Follow-up em 2 dias" },
+  { id: "recusa", label: "Recusa e reativação em 60 dias" },
+  { id: "humano", label: "Transferir para humano / desconfiança de robô" },
+];
+const BASE = {
+  abertura: "Abrir pelo nome do comércio, mostrar o problema real que viu e mandar print com o erro circulado. Sem “oi, tudo bem”, sem preço e sem link na abertura.",
+  apresentacao: "Antes do preço, enviar a apresentação em PDF e mostrar o que o comércio ganha. Só falar de valor depois do interesse.",
+  followup: "Sem retorno em 2 dias, mandar mensagem nova ligada à conversa, sem repetir a abertura.",
+  recusa: "Recusou: agradecer, registrar o motivo e reativar em 60 dias. Terceira recusa bloqueia. Pediu para parar: nunca mais abordar.",
+  humano: "Cliente irritado, pedindo humano ou desconfiando de robô: não negar nem inventar, pausar e avisar o dono para mandar áudio próprio.",
+};
+export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
+  sites: { ...BASE,
+    qualificacao: "Perguntar nicho, cidade, se já tem site, de onde vêm os clientes e o que mais trava a venda hoje.",
+    oferta: "Site profissional a partir dos valores oficiais da área de Links (R$ 997 cheio; ofertas menores só conforme o tamanho do comércio e a conversa, sem parecer desconto desesperado). Nunca inventar preço, prazo ou resultado.",
+    objecoes: "Caro: mostrar o custo de não ser encontrado e a opção que cabe. Sem tempo: o material é coletado com ele, sem travar a rotina. Já tem Instagram: Instagram não substitui site no Google.",
+    fechamento: "Estudar conversa, tamanho do comércio, urgência e orçamento antes do link. Enviar o link de pagamento oficial da área de Links e confirmar só após pagamento confirmado." },
+  otimizacao: { ...BASE,
+    qualificacao: "Perguntar cidade, como está o perfil no Google Maps, avaliações, fotos, horário e se aparece nas buscas do bairro.",
+    oferta: "Otimização Google: entrada R$ 297 + R$ 117/mês. Nunca garantir posição, venda ou avaliação.",
+    objecoes: "Já aparece no Maps: aparecer não é estar bem posicionado nem completo. Sem avaliações: mostrar como pedir do jeito certo, sem avaliação falsa.",
+    fechamento: "Enviar link oficial da entrada, explicar a mensalidade de 30 dias e pedir acesso só pelo gerenciador, nunca a senha do cliente." },
+  nfc_fideliza: { ...BASE,
+    qualificacao: "Confirmar a cidade antes de ofertar: placa NFC e Fideliza só em São José dos Campos e Jacareí, por enquanto. Perguntar fluxo de clientes e se já tem programa de fidelidade.",
+    oferta: "Fideliza: instalação com plaquinha R$ 297 + R$ 97/mês. Placa NFC avulsa R$ 85, duas por R$ 150. Só nas duas cidades.",
+    objecoes: "Cliente não volta: cartão no celular do cliente lembra do comércio. Papelzinho some: o digital fica na carteira do Google.",
+    fechamento: "Agendar visita presencial nas duas cidades ou enviar link oficial. Confirmar só após pagamento confirmado." },
+  link_inteligente: { ...BASE,
+    qualificacao: "Perguntar o que vende, como recebe pedidos hoje, cidade e se precisa de agendamento, vitrine ou catálogo.",
+    oferta: "Link inteligente / mini app conforme a necessidade do comércio. Sem valor fechado na conversa: confirmar a oferta oficial com o dono antes de passar preço.",
+    objecoes: "Já tem link na bio: o link inteligente qualifica, captura o lead e organiza o pedido, não é só uma lista de botões.",
+    fechamento: "Mostrar a prévia aprovada pelo dono antes de enviar. Link de pagamento só o oficial da área de Links." },
+};
+export function normalizeWhatsappScripts(
+  value: unknown,
+): WhatsappScripts {
+  const raw = (value && typeof value === "object")
+    ? value as Record<string, unknown> : {};
+  const out = {} as WhatsappScripts;
+  for (const product of Object.keys(
+    DEFAULT_WHATSAPP_SCRIPTS) as WhatsappProduct[]) {
+    const item = (raw[product] && typeof raw[product] === "object")
+      ? raw[product] as Record<string, unknown> : {};
+    const script = { ...DEFAULT_WHATSAPP_SCRIPTS[product] };
+    for (const field of WHATSAPP_SCRIPT_FIELDS) {
+      const v = item[field.id];
+      if (typeof v === "string" && v.trim()) {
+        script[field.id] = v.slice(0, 4000);
+      }
+    }
+    out[product] = script;
+  }
+  return out;
+}
+
+/** Teste simulado estilo WhatsApp (27/12/2026): regras locais dos
+ * scripts configurados, sem IA e sem enviar nada. Preço/link só
+ * depois da apresentação e do interesse. */
+export interface WhatsappSimProfile {
+  product: WhatsappProduct; niche: string; city: string;
+  pain: string; objection: string;
+}
+export interface WhatsappSimState {
+  stage: WhatsappStage; temperature: number; nextAction: string;
+  presented: boolean; priced: boolean;
+}
+export const WHATSAPP_SIM_SCENARIOS = [
+  { id: "preco", label: "Cliente pede preço", text: "Quanto custa?" },
+  { id: "caro", label: "Acha caro", text: "Achei caro, não cabe agora." },
+  { id: "some", label: "Some (follow-up)", text: "[cliente sumiu por 2 dias]" },
+  { id: "robo", label: "Desconfia de robô", text: "Isso é robô falando?" },
+  { id: "humano", label: "Pede humano", text: "Quero falar com uma pessoa." },
+  { id: "fechar", label: "Quer fechar", text: "Quero fechar, como pago?" },
+] as const;
+export function whatsappSimReply(
+  profile: WhatsappSimProfile, scripts: WhatsappScripts,
+  state: WhatsappSimState, clientText: string,
+): { reply: string; state: WhatsappSimState } {
+  const s = scripts[profile.product];
+  const t = clientText.toLowerCase();
+  const name = profile.niche || "seu comércio";
+  if (/robô|robo|humano|pessoa|atendente/.test(t)) {
+    return { reply: s.humano, state: { ...state,
+      stage: "qualificando", nextAction: "Avisar o dono para mandar áudio próprio" } };
+  }
+  if (t.includes("sumiu")) {
+    return { reply: s.followup, state: { ...state,
+      nextAction: "Follow-up em 2 dias com mensagem nova" } };
+  }
+  if (/caro|não cabe|nao cabe|sem dinheiro/.test(t)) {
+    return { reply: s.objecoes, state: { ...state,
+      temperature: Math.max(3, state.temperature - 1),
+      nextAction: "Quebrar objeção e oferecer a opção que cabe" } };
+  }
+  if (/fechar|pago|pagar|quero/.test(t) && state.presented) {
+    return { reply: s.fechamento, state: { ...state,
+      stage: "aguardando_pagamento", temperature: 9, priced: true,
+      nextAction: "Enviar link oficial e aguardar pagamento confirmado" } };
+  }
+  if (/quanto|custa|preço|preco|valor/.test(t)) {
+    if (!state.presented) {
+      return { reply: `${s.apresentacao} (${name}${profile.city
+        ? `, ${profile.city}` : ""}: ${profile.pain || "dor registrada"})`,
+        state: { ...state, presented: true, stage: "interessado",
+          temperature: Math.min(10, state.temperature + 2),
+          nextAction: "Apresentar antes do preço" } };
+    }
+    return { reply: s.oferta, state: { ...state, priced: true,
+      temperature: Math.min(10, state.temperature + 1),
+      nextAction: "Oferta oficial apresentada; conduzir ao fechamento" } };
+  }
+  if (!state.presented) {
+    return { reply: `${s.abertura} ${s.qualificacao}`,
+      state: { ...state, stage: "qualificando",
+        nextAction: "Qualificar nicho, cidade e dor" } };
+  }
+  return { reply: s.qualificacao, state: { ...state,
+    nextAction: "Continuar qualificação" } };
+}

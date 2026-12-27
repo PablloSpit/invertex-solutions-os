@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
-  canOfferNfcOrFideliza, classifyIncoming, decideAction,
+  bridgeDelayMs, canOfferNfcOrFideliza, classifyIncoming, decideAction,
   hourlyLimitReached, humanDelayMs, phoneFromJid, shouldHandleJid,
 } from "../worker/whatsapp-auto/src/rules.mjs";
+import {
+  buildScriptsPrompt, buildSystemPrompt, generateReply,
+} from "../worker/whatsapp-auto/src/ai.mjs";
 
 const baseSettings = { pilot_approval: true, emergency_paused: false };
 const baseConv = { human_takeover: false, resolved: false, stage: "novo" };
@@ -59,4 +63,105 @@ test("limite por hora e atraso humano", () => {
     random: () => 0 }), 60000);
   assert.equal(humanDelayMs({ delaySeconds: 60, consecutiveSent: 5,
     random: () => 0 }), 180000);
+});
+
+test("atraso curto da ponte fica entre 3 e 10 segundos", () => {
+  assert.equal(bridgeDelayMs(() => 0), 3000);
+  assert.equal(bridgeDelayMs(() => 0.999), 9993);
+});
+
+test("scripts guiados: só produto/etapa conhecidos, com teto", () => {
+  const prompt = buildScriptsPrompt({
+    sites: { abertura: "Nome + dor + print.", oferta: "x".repeat(5000),
+      inventada: "não entra" },
+    nfc_fideliza: { qualificacao: "Confirmar cidade." },
+    produto_inventado: { abertura: "não entra" },
+    otimizacao: { abertura: "   " },
+  });
+  assert.match(prompt, /Produto Sites:/);
+  assert.match(prompt, /- Abertura: Nome \+ dor \+ print\./);
+  assert.match(prompt, /Produto Placa NFC \/ Fideliza:/);
+  assert.doesNotMatch(prompt, /não entra/);
+  assert.doesNotMatch(prompt, /Produto Otimização Google:/);
+  assert.ok(prompt.length < 4600);
+  assert.equal(buildScriptsPrompt(null), "");
+  assert.equal(buildScriptsPrompt({}), "");
+});
+
+test("prompt da IA leva scripts e regras da casa", () => {
+  const system = buildSystemPrompt({
+    tone: "direto",
+    conversation: { company_name: "Loja X", city: "Taubaté" },
+    scripts: { sites: { fechamento: "Link oficial após interesse." } },
+  });
+  assert.match(system, /Scripts guiados do dono/);
+  assert.match(system, /- Fechamento: Link oficial após interesse\./);
+  assert.match(system, /sem 'oi, tudo bem', sem preço e sem link/);
+  assert.match(system, /só em São José dos Campos e Jacareí/);
+  assert.match(system, /Nunca invente preço, prazo ou resultado/);
+  assert.match(system, /Desconto só com aprovação do dono/);
+});
+
+test("sem chave de IA, nada é simulado", async () => {
+  assert.equal(await generateReply({
+    env: {}, conversation: {}, history: [],
+    scripts: { sites: { abertura: "oi" } },
+  }), null);
+});
+
+test("IA recebe settings.scripts no prompt enviado ao provedor", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentBody = null;
+  globalThis.fetch = async (_url, init) => {
+    sentBody = JSON.parse(init.body);
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: "resposta" } }],
+      }),
+    };
+  };
+  try {
+    const reply = await generateReply({
+      env: { AI_API_KEY: "chave-de-teste", AI_MODEL: "modelo-teste" },
+      conversation: {}, history: [{ role: "user", content: "oi" }],
+      settings: { scripts: {
+        link_inteligente: { apresentacao: "Mostrar o link funcionando." },
+      } },
+    });
+    assert.equal(reply, "resposta");
+    assert.match(sentBody.messages[0].content,
+      /Produto Link inteligente \/ Mini app:/);
+    assert.match(sentBody.messages[0].content,
+      /Mostrar o link funcionando\./);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("API ponte: GET aprovadas do dono e enviada só de aprovada dele", () => {
+  const route = readFileSync(new URL(
+    "../src/app/api/whatsapp-auto/worker/route.ts", import.meta.url), "utf8");
+  assert.match(route, /export async function GET/);
+  assert.match(route, /authenticateWorker\(request\)/);
+  assert.match(route, /requireAgentScope\(auth\.agent, "tasks:work"\)/);
+  assert.match(route, /\.eq\("owner_profile_id", owner\)\.eq\("status", "aprovada"\)/);
+  assert.match(route, /telefone, corpo: m\.body/);
+  assert.match(route, /parseSentEvent\(body\)/);
+  assert.match(route, /\.update\(\{ status: "enviada" \}\)/);
+  assert.match(route, /\.eq\("id", sent\.messageId\)\.eq\("owner_profile_id", owner\)/);
+  assert.match(route, /Mensagem aprovada não encontrada/);
+});
+
+test("worker ponte busca aprovadas a cada 15s; local-test não envia", () => {
+  const worker = readFileSync(new URL(
+    "../worker/whatsapp-auto/src/index.mjs", import.meta.url), "utf8");
+  assert.match(worker, /bridgeMode = Boolean\(bridge\) && env\.WHATSAPP_LOCAL_TEST !== "1"/);
+  assert.match(worker, /drainBridgeApproved\(shared, bridge, log\)/);
+  assert.match(worker, /\}, 15000\);/);
+  assert.match(worker, /bridge\.approved\(\)/);
+  assert.match(worker, /sendMessage\(`\$\{telefone\}@s\.whatsapp\.net`/);
+  assert.match(worker, /bridge\.post\(\{ type: "enviada", messageId: id \}\)/);
+  assert.match(worker, /awaitingConfirm\.has\(id\)/);
+  assert.match(worker, /scripts: cfg\.scripts/);
 });

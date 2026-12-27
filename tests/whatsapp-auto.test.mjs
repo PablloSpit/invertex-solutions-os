@@ -6,6 +6,7 @@ import {
   normalizeTags, parseWhatsappWorkerEvent, temperatureLabel,
   whatsappPanelCounts, whatsappQrValido, whatsappReplyMode,
   whatsappSessionExpired, whatsappSessionExpiresAt,
+  DEFAULT_WHATSAPP_SCRIPTS, normalizeWhatsappScripts, whatsappSimReply,
 } from "../src/lib/domain/whatsapp-auto.ts";
 import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
@@ -189,4 +190,39 @@ test("worker ponte lê chave de arquivo local e não envia mensagem", () => {
   const bridge = worker.slice(worker.indexOf("function bridgePoster"),
     worker.indexOf("async function localTestMain"));
   assert.doesNotMatch(bridge, /console\.log\(.*key|log\(.*\$\{key/);
+});
+
+test("scripts guiados: padrão por produto e normalização", () => {
+  assert.match(DEFAULT_WHATSAPP_SCRIPTS.otimizacao.oferta, /R\$ 297/);
+  assert.match(DEFAULT_WHATSAPP_SCRIPTS.nfc_fideliza.qualificacao,
+    /São José dos Campos e Jacareí/);
+  const n = normalizeWhatsappScripts(
+    { sites: { abertura: "Minha abertura" } });
+  assert.equal(n.sites.abertura, "Minha abertura");
+  assert.equal(n.sites.oferta, DEFAULT_WHATSAPP_SCRIPTS.sites.oferta);
+});
+
+test("simulação: preço só depois da apresentação", () => {
+  const profile = { product: "sites", niche: "loja", city: "Jacareí",
+    pain: "sem site", objection: "" };
+  const state = { stage: "novo", temperature: 5, nextAction: "",
+    presented: false, priced: false };
+  const first = whatsappSimReply(profile, DEFAULT_WHATSAPP_SCRIPTS,
+    state, "Quanto custa?");
+  assert.equal(first.state.presented, true);
+  assert.equal(first.state.priced, false);
+  const second = whatsappSimReply(profile, DEFAULT_WHATSAPP_SCRIPTS,
+    first.state, "Quanto custa?");
+  assert.equal(second.state.priced, true);
+  const robot = whatsappSimReply(profile, DEFAULT_WHATSAPP_SCRIPTS,
+    second.state, "Isso é robô?");
+  assert.match(robot.state.nextAction, /áudio próprio/);
+});
+
+test("migration 058 aditiva: scripts jsonb", () => {
+  const sql = readFileSync(new URL(
+    "../supabase/migrations/202612270058_whatsapp_auto_scripts.sql",
+    import.meta.url), "utf8");
+  assert.match(sql, /add column if not exists scripts jsonb/);
+  assert.doesNotMatch(sql, /drop table|delete from|drop column/i);
 });

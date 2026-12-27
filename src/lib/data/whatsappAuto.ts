@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_WHATSAPP_SETTINGS, clampTemperature, normalizeTags,
+  normalizeWhatsappScripts,
   type WhatsappMessageKind, type WhatsappMessageStatus,
   type WhatsappSender, type WhatsappSessionStatus, type WhatsappSettings,
   type WhatsappStage, type WhatsappTag,
@@ -123,8 +124,13 @@ export function createWhatsappAutoData(
       const [settings, conversations, messages, audios] =
         await Promise.all([
           client.from("whatsapp_settings")
-            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone")
-            .eq("owner_profile_id", owner).maybeSingle(),
+            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts")
+            .eq("owner_profile_id", owner).maybeSingle()
+            .then(async (r) => r.error
+              ? client.from("whatsapp_settings")
+                .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone")
+                .eq("owner_profile_id", owner).maybeSingle()
+              : r),
           client.from("whatsapp_conversations")
             .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,last_message_at,closed_at,created_at")
             .eq("owner_profile_id", owner)
@@ -159,6 +165,8 @@ export function createWhatsappAutoData(
             hourlyLimit: s.hourly_limit,
             monthlyAiCapCents: s.monthly_ai_cap_cents,
             tone: s.tone ?? "",
+            scripts: normalizeWhatsappScripts(
+              (s as { scripts?: unknown }).scripts),
           } : DEFAULT_WHATSAPP_SETTINGS,
           conversations: ((conversations.data ?? []) as
             WhatsappConversationRow[]).map((c) => ({
@@ -177,6 +185,9 @@ export function createWhatsappAutoData(
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const current = await client.from("whatsapp_sessions")
+        .select("status").eq("owner_profile_id", owner).maybeSingle();
+      if (current.data?.status === "conectado") return {};
       const { error } = await client.from("whatsapp_sessions").upsert({
         owner_profile_id: owner, status: "aguardando_conexao",
         updated_at: new Date().toISOString(),
@@ -193,7 +204,7 @@ export function createWhatsappAutoData(
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
-      const { error } = await client.from("whatsapp_settings").upsert({
+      const payload = {
         owner_profile_id: owner,
         pilot_approval: settings.pilotApproval,
         emergency_paused: settings.emergencyPaused,
@@ -204,7 +215,19 @@ export function createWhatsappAutoData(
         monthly_ai_cap_cents: settings.monthlyAiCapCents,
         tone: settings.tone.trim(),
         updated_at: new Date().toISOString(),
-      }, { onConflict: "owner_profile_id" });
+      };
+      let { error } = await client.from("whatsapp_settings").upsert(
+        { ...payload, scripts: settings.scripts ?? {} },
+        { onConflict: "owner_profile_id" });
+      if (error && /scripts|schema cache/i.test(error.message)) {
+        const retry = await client.from("whatsapp_settings")
+          .upsert(payload, { onConflict: "owner_profile_id" });
+        if (!retry.error) {
+          return { error: "Configurações salvas, mas os scripts "
+            + "aguardam a atualização 058 do banco." };
+        }
+        error = retry.error;
+      }
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, "configuracao_salva",
         settings.emergencyPaused ? "Emergência: tudo pausado."
@@ -252,6 +275,25 @@ export function createWhatsappAutoData(
       await audit(owner, `sugestao_${decision}`,
         editedBody !== undefined ? "Aprovada com edição do dono."
           : `Resposta ${decision} pelo dono.`, conversationId);
+      return {};
+    },
+
+    /** Resposta manual do dono: entra aprovada para o worker enviar. */
+    async sendManual(conversationId: string, body: string):
+      Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!body.trim()) return { error: "Escreva a mensagem." };
+      const { error } = await client.from("whatsapp_messages").insert({
+        owner_profile_id: owner, conversation_id: conversationId,
+        direction: "enviada", kind: "texto", body: body.trim(),
+        sender: "humano", status: "aprovada",
+        approved_by: owner, approved_at: new Date().toISOString(),
+      });
+      if (error) return { error: friendlyError(error.message) };
+      await audit(owner, "resposta_manual",
+        "Dono respondeu pela aba.", conversationId);
       return {};
     },
 

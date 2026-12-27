@@ -78,6 +78,11 @@ export function humanDelayMs({ delaySeconds, consecutiveSent, random = Math.rand
   return base + jitter + extra;
 }
 
+/** Atraso curto e humano antes de enviar aprovada pela ponte: 3–10s. */
+export function bridgeDelayMs(random = Math.random) {
+  return 3000 + Math.floor(random() * 7000);
+}
+
 export const HOUSE_RULES_PROMPT = [
   "Você atende clientes no WhatsApp como o dono do número, natural, sem cara de IA, mensagens curtas.",
   "Abordagem sem 'oi, tudo bem': nome do comércio, problema real que você viu e print com o erro circulado. Sem preço e sem link na abertura.",

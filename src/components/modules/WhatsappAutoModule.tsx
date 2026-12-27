@@ -5,10 +5,13 @@ import {
   type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
-  WHATSAPP_HOUSE_RULES, WHATSAPP_SESSION_LABELS, WHATSAPP_STAGE_LABELS,
-  WHATSAPP_TAG_LABELS, temperatureLabel, whatsappPanelCounts,
-  whatsappQrValido, whatsappReplyMode, whatsappSessionExpired,
-  type WhatsappSettings, type WhatsappTag,
+  DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
+  WHATSAPP_PRODUCT_LABELS, WHATSAPP_SCRIPT_FIELDS,
+  WHATSAPP_SESSION_LABELS, WHATSAPP_SIM_SCENARIOS,
+  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, temperatureLabel,
+  whatsappPanelCounts, whatsappQrValido, whatsappSessionExpired,
+  whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
+  type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
@@ -55,7 +58,20 @@ export function WhatsappAutoModule() {
     useState<WhatsappSettings | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [simInput, setSimInput] = useState("");
-  const [simLog, setSimLog] = useState<{ from: string; text: string }[]>([]);
+  const [simLog, setSimLog] = useState<
+    { from: "cliente" | "atendimento"; text: string }[]>([]);
+  const [simProfile, setSimProfile] = useState<WhatsappSimProfile>({
+    product: "sites", niche: "", city: "", pain: "", objection: "",
+  });
+  const [simState, setSimState] = useState<WhatsappSimState>({
+    stage: "novo", temperature: 5, nextAction: "Abrir pelo nome e dor",
+    presented: false, priced: false,
+  });
+  const [qrRequested, setQrRequested] = useState(false);
+  const [mobileChat, setMobileChat] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [scriptProduct, setScriptProduct] =
+    useState<WhatsappProduct>("sites");
 
   const data = state.data;
   const settings = settingsForm ?? data.settings;
@@ -130,22 +146,23 @@ export function WhatsappAutoModule() {
     state.reload();
   }
 
-  function simulate() {
-    const text = simInput.trim();
+  function simulate(textOverride?: string) {
+    const text = (textOverride ?? simInput).trim();
     if (!text) return;
-    const mode = whatsappReplyMode({
-      settings, humanTakeover: false, resolved: false, stage: "novo",
-    });
-    const reply = mode === "pausado"
-      ? "Pausado: emergência ligada, nenhuma resposta sairia."
-      : "Entendi. Para te passar o caminho certo: qual é o nome do "
-        + "seu comércio e em qual cidade você está?";
+    const scripts = settings.scripts ?? DEFAULT_WHATSAPP_SCRIPTS;
+    const result = whatsappSimReply(
+      simProfile, scripts, simState, text);
+    setSimState(result.state);
     setSimLog((log) => [...log,
-      { from: "Cliente (simulado)", text },
-      { from: mode === "sugerir"
-        ? "Resposta sugerida (aguardaria sua aprovação)"
-        : "Resposta automática (simulada)", text: reply }]);
+      { from: "cliente", text },
+      { from: "atendimento", text: result.reply }]);
     setSimInput("");
+  }
+  function resetSim() {
+    setSimLog([]);
+    setSimState({ stage: "novo", temperature: 5,
+      nextAction: "Abrir pelo nome e dor",
+      presented: false, priced: false });
   }
 
   const conversationName = (c: WhatsappConversationRow) =>
@@ -154,13 +171,7 @@ export function WhatsappAutoModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Funcionário de WhatsApp</p>
         <h1>WhatsApp Auto</h1>
-        <p className="lead">
-          Atendimento e fechamento no seu número, 24h, com a sua cara.
-          Cada sócio vê só as próprias conversas. No piloto, cada
-          resposta espera a sua aprovação antes de sair.
-        </p>
       </header>
 
       <ModuleState {...state} />
@@ -173,43 +184,51 @@ export function WhatsappAutoModule() {
         <>
           <section className="card compact-card">
             <div className="paylink-head">
-              <h2>
-                {expired ? "Conexão vencida"
-                  : WHATSAPP_SESSION_LABELS[sessionStatus]}
-              </h2>
+              <h2>{sessionStatus === "conectado" && !expired
+                ? "WhatsApp conectado"
+                : expired ? "Conexão vencida"
+                : WHATSAPP_SESSION_LABELS[sessionStatus]}</h2>
               <StatusBadge tone={sessionStatus === "conectado" && !expired
                 ? "ok" : "warn"}>
                 {data.session?.phone ?? "Nenhum número conectado"}
               </StatusBadge>
             </div>
-            <p className="note">
-              {sessionStatus === "conectado" && !expired
-                ? `Número conectado${expiresLabel
-                  ? `. Reconexão em 90 dias, até ${expiresLabel}` : ""}. `
-                  + "Mensagem que chegar aparece aqui sozinha."
-                : qrValido
-                  ? "Escaneie com o celular: WhatsApp, Configurações, "
-                    + "Aparelhos conectados, Conectar aparelho. Se o QR "
-                    + "vencer, um novo aparece aqui sozinho."
-                  : "Toque em Conectar WhatsApp e aguarde o QR aparecer "
-                    + "aqui. Nada é enviado sem a sua aprovação no piloto."}
-            </p>
-            {qrValido && qrMarkup && (
-              <div
-                style={{
-                  width: 264, maxWidth: "80vw", margin: "12px auto",
-                  background: "#ffffff", padding: 12, borderRadius: 16,
-                  border: "1px solid var(--border, #d7dee8)",
-                }}
-                dangerouslySetInnerHTML={{ __html: qrMarkup }} />
+            {sessionStatus === "conectado" && !expired ? (
+              <p className="note">
+                Número conectado{expiresLabel
+                  ? `. Reconexão em 90 dias, até ${expiresLabel}` : ""}.
+                Mensagem que chegar aparece aqui sozinha.
+              </p>
+            ) : qrValido && qrMarkup ? (
+              <>
+                <p className="note">
+                  Escaneie com o celular: WhatsApp, Configurações,
+                  Aparelhos conectados, Conectar aparelho.
+                </p>
+                <div style={{ width: 264, maxWidth: "80vw",
+                  margin: "12px auto", background: "#ffffff",
+                  padding: 12, borderRadius: 16,
+                  border: "1px solid var(--border, #d7dee8)" }}
+                  dangerouslySetInnerHTML={{ __html: qrMarkup }} />
+              </>
+            ) : qrRequested ? (
+              <p className="note" role="status">
+                Gerando QR Code… ele aparece aqui sozinho em segundos.
+              </p>
+            ) : (
+              <p className="note">
+                Toque em Conectar WhatsApp para ver o QR Code aqui.
+              </p>
             )}
             <div className="paylink-filters">
-              <Button loading={busy === "conectar"}
-                onClick={() => void run("conectar",
-                  () => db.requestConnection(),
-                  "Pedido registrado. Aguardando o QR Code.")}>
-                Conectar WhatsApp
-              </Button>
+              {!(sessionStatus === "conectado" && !expired) && (
+                <Button loading={busy === "conectar"}
+                  onClick={() => { setQrRequested(true);
+                    void run("conectar", () => db.requestConnection(),
+                      "Gerando QR Code."); }}>
+                  Conectar WhatsApp
+                </Button>
+              )}
               <Button variant={settings.emergencyPaused
                 ? "primary" : "danger"} loading={busy === "emergencia"}
                 onClick={() => void run("emergencia", () => db.saveSettings({
@@ -244,7 +263,7 @@ export function WhatsappAutoModule() {
             ]} />
 
           {tab === "conversas" && (
-            <section className="card">
+            <section className="card wa-card">
               <div className="paylink-filters">
                 <SearchInput label="Buscar conversa" value={search}
                   placeholder="Buscar por nome, comércio, telefone ou cidade"
@@ -263,53 +282,148 @@ export function WhatsappAutoModule() {
               </div>
               {visible.length === 0 ? (
                 <EmptyState title="Nenhuma conversa ainda"
-                  text="Quando um cliente chamar no seu número conectado, a conversa aparece aqui com resumo, temperatura e próximo passo." />
+                  text="Quando um cliente chamar no seu número conectado, a conversa aparece aqui." />
               ) : (
-                <div className="grid">
-                  <div>
-                    {visible.map((c) => (
-                      <p key={c.id}>
-                        <Button variant={selected?.id === c.id
-                          ? "secondary" : "ghost"}
-                          onClick={() => setSelectedId(c.id)}>
-                          {conversationName(c)} · {c.temperature}/10{" "}
-                          {temperatureLabel(c.temperature)} ·{" "}
-                          {WHATSAPP_STAGE_LABELS[c.stage]}
-                        </Button>
-                      </p>
-                    ))}
+                <div className={`wa-layout${mobileChat ? " wa-open" : ""}`}>
+                  <div className="wa-list">
+                    {visible.map((c) => {
+                      const msgs = data.messages.filter(
+                        (m) => m.conversation_id === c.id);
+                      const last = msgs[msgs.length - 1];
+                      const unread = msgs.filter((m) =>
+                        m.direction === "recebida"
+                        && c.waiting_owner).length;
+                      return (
+                        <button key={c.id} type="button"
+                          className={`wa-item${selected?.id === c.id
+                            ? " wa-item-active" : ""}`}
+                          onClick={() => { setSelectedId(c.id);
+                            setMobileChat(true); }}>
+                          <span className="wa-item-top">
+                            <strong>{conversationName(c)}</strong>
+                            <small>{last ? new Date(last.created_at)
+                              .toLocaleTimeString("pt-BR", {
+                                hour: "2-digit", minute: "2-digit",
+                                timeZone: "America/Sao_Paulo",
+                              }) : ""}</small>
+                          </span>
+                          <span className="wa-item-last">
+                            {last?.body ?? last?.transcription
+                              ?? WHATSAPP_STAGE_LABELS[c.stage]}
+                          </span>
+                          <span className="wa-item-meta">
+                            {c.temperature}/10 {temperatureLabel(
+                              c.temperature)} · {
+                              WHATSAPP_STAGE_LABELS[c.stage]}
+                            {c.tags.map((t) => ` · ${
+                              WHATSAPP_TAG_LABELS[t]}`).join("")}
+                            {unread > 0 && c.waiting_owner
+                              ? " · aguardando você" : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                   {selected && (
-                    <div>
-                      <h2>{conversationName(selected)}</h2>
-                      <p className="note">
-                        {selected.contact_phone}
-                        {selected.city ? ` · ${selected.city}` : ""}
-                        {" · "}{WHATSAPP_STAGE_LABELS[selected.stage]}
-                        {selected.tags.length > 0
-                          ? ` · ${selected.tags
-                            .map((t) => WHATSAPP_TAG_LABELS[t]).join(", ")}`
-                          : ""}
-                      </p>
-                      <p><strong>Dor:</strong>{" "}
-                        {selected.summary_pain ?? "Ainda não registrada"}</p>
-                      <p><strong>Orçamento:</strong>{" "}
-                        {selected.summary_budget ?? "Ainda não registrado"}</p>
-                      <p><strong>Objeção:</strong>{" "}
-                        {selected.summary_objection ?? "Nenhuma registrada"}</p>
-                      <p><strong>Próximo passo:</strong>{" "}
-                        {selected.summary_next_step ?? "A definir"}</p>
-                      <div className="paylink-filters">
-                        <Button variant="secondary"
+                    <div className="wa-chat">
+                      <div className="wa-chat-head">
+                        <Button variant="ghost" size="sm"
+                          onClick={() => setMobileChat(false)}>
+                          Voltar
+                        </Button>
+                        <div>
+                          <strong>{conversationName(selected)}</strong>
+                          <p className="note">
+                            {selected.contact_phone}
+                            {selected.city ? ` · ${selected.city}` : ""}
+                            {" · "}{WHATSAPP_STAGE_LABELS[selected.stage]}
+                          </p>
+                        </div>
+                        <Button variant="secondary" size="sm"
                           loading={busy === "assumir"}
                           onClick={() => void run("assumir",
                             () => db.updateConversation(selected.id, {
                               human_takeover: !selected.human_takeover,
                             }), selected.human_takeover
-                              ? "Conversa devolvida ao atendimento automático."
+                              ? "Conversa devolvida ao automático."
                               : "Você assumiu a conversa.")}>
                           {selected.human_takeover
                             ? "Devolver ao automático" : "Assumir conversa"}
+                        </Button>
+                      </div>
+                      <p className="note">
+                        Dor: {selected.summary_pain ?? "não registrada"} ·
+                        Orçamento: {selected.summary_budget ?? "—"} ·
+                        Objeção: {selected.summary_objection ?? "—"} ·
+                        Próximo passo: {selected.summary_next_step ?? "—"}
+                      </p>
+                      <div className="wa-bubbles">
+                        {selectedMessages.length === 0 ? (
+                          <p className="note">Sem mensagens registradas.</p>
+                        ) : selectedMessages.map((m) => (
+                          <div key={m.id} className={`wa-bubble ${
+                            m.direction === "recebida"
+                              ? "wa-in" : "wa-out"}${
+                            m.status === "sugerida" ? " wa-suggested" : ""}`}>
+                            <p>{m.body ?? m.transcription
+                              ?? `[${m.kind}]`}</p>
+                            <small>
+                              {m.sender === "cliente" ? "Cliente"
+                                : m.sender === "ia" ? "Atendimento"
+                                : "Você"} · {new Date(m.created_at)
+                                .toLocaleTimeString("pt-BR", {
+                                  hour: "2-digit", minute: "2-digit",
+                                  timeZone: "America/Sao_Paulo",
+                                })}
+                              {m.status === "sugerida"
+                                ? " · aguardando sua aprovação" : ""}
+                            </small>
+                            {m.status === "sugerida" && (
+                              <div className="wa-suggest-actions">
+                                <Textarea rows={2}
+                                  value={edits[m.id] ?? m.body ?? ""}
+                                  onChange={(e) => setEdits(
+                                    { ...edits, [m.id]: e.target.value })} />
+                                <Button size="sm"
+                                  loading={busy === `ok-${m.id}`}
+                                  onClick={() => void run(`ok-${m.id}`,
+                                    () => db.decideSuggestion(m.id,
+                                      m.conversation_id, "aprovada",
+                                      edits[m.id] ?? m.body ?? ""),
+                                    "Resposta aprovada.")}>
+                                  Aprovar e enviar
+                                </Button>
+                                <Button size="sm" variant="danger"
+                                  loading={busy === `no-${m.id}`}
+                                  onClick={() => void run(`no-${m.id}`,
+                                    () => db.decideSuggestion(m.id,
+                                      m.conversation_id, "recusada"),
+                                    "Resposta recusada.")}>
+                                  Recusar
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="wa-reply">
+                        <TextInput value={replyText}
+                          placeholder="Responder como você…"
+                          onChange={(e) => setReplyText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && replyText.trim()) {
+                              void run("manual", () => db.sendManual(
+                                selected.id, replyText),
+                                "Mensagem na fila de envio.")
+                                .then(() => setReplyText(""));
+                            }
+                          }} />
+                        <Button loading={busy === "manual"}
+                          onClick={() => void run("manual",
+                            () => db.sendManual(selected.id, replyText),
+                            "Mensagem na fila de envio.")
+                            .then(() => setReplyText(""))}>
+                          Enviar
                         </Button>
                         <Button variant="ghost" loading={busy === "resolver"}
                           onClick={() => void run("resolver",
@@ -317,22 +431,9 @@ export function WhatsappAutoModule() {
                               resolved: !selected.resolved,
                             }), selected.resolved
                               ? "Conversa reaberta." : "Conversa resolvida.")}>
-                          {selected.resolved ? "Reabrir" : "Marcar resolvida"}
+                          {selected.resolved ? "Reabrir" : "Resolver"}
                         </Button>
                       </div>
-                      {selectedMessages.length === 0 ? (
-                        <p className="note">Sem mensagens registradas.</p>
-                      ) : selectedMessages.map((m) => (
-                        <p key={m.id}>
-                          <strong>
-                            {m.sender === "cliente" ? "Cliente"
-                              : m.sender === "ia" ? "Atendimento" : "Você"}
-                            {m.status === "sugerida"
-                              ? " (aguardando aprovação)" : ""}:
-                          </strong>{" "}
-                          {m.body ?? m.transcription ?? `[${m.kind}]`}
-                        </p>
-                      ))}
                     </div>
                   )}
                 </div>
@@ -453,6 +554,37 @@ export function WhatsappAutoModule() {
                       { ...settings, tone: e.target.value })} />
                 </Field>
               </div>
+              <h3>Scripts por produto: como ele guia o cliente</h3>
+              <div className="paylink-filters">
+                {Object.entries(WHATSAPP_PRODUCT_LABELS)
+                  .map(([product, label]) => (
+                    <Button key={product} size="sm"
+                      variant={scriptProduct === product
+                        ? "secondary" : "ghost"}
+                      onClick={() => setScriptProduct(
+                        product as WhatsappProduct)}>
+                      {label}
+                    </Button>
+                  ))}
+              </div>
+              {WHATSAPP_SCRIPT_FIELDS.map((field) => {
+                const scripts = settings.scripts
+                  ?? DEFAULT_WHATSAPP_SCRIPTS;
+                return (
+                  <Field key={field.id} label={field.label}>
+                    <Textarea rows={3}
+                      value={scripts[scriptProduct][field.id]}
+                      onChange={(e) => setSettingsForm({
+                        ...settings,
+                        scripts: { ...scripts,
+                          [scriptProduct]: {
+                            ...scripts[scriptProduct],
+                            [field.id]: e.target.value,
+                          } },
+                      })} />
+                  </Field>
+                );
+              })}
               <Button loading={busy === "config"}
                 onClick={() => void run("config",
                   () => db.saveSettings(settings),
@@ -470,21 +602,91 @@ export function WhatsappAutoModule() {
             <section className="card">
               <h2>Teste de conversa simulada</h2>
               <p className="note">
-                Finge ser o cliente e veja como o atendimento responde,
-                sem enviar nada para ninguém.
+                Conversa de mentira usando os scripts configurados
+                (regras locais, sem IA enquanto não houver chave).
+                Nada é enviado para ninguém. Preço e link só depois
+                da apresentação.
               </p>
-              {simLog.map((line, i) => (
-                <p key={i}><strong>{line.from}:</strong> {line.text}</p>
-              ))}
-              <Field label="Mensagem do cliente">
+              <div className="form-grid">
+                <Field label="Produto">
+                  <select value={simProfile.product}
+                    onChange={(e) => { setSimProfile({ ...simProfile,
+                      product: e.target.value as WhatsappProduct });
+                      resetSim(); }}>
+                    {Object.entries(WHATSAPP_PRODUCT_LABELS)
+                      .map(([product, label]) => (
+                        <option key={product} value={product}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                </Field>
+                <Field label="Nicho do cliente simulado">
+                  <TextInput value={simProfile.niche}
+                    placeholder="Ex.: assistência técnica"
+                    onChange={(e) => setSimProfile(
+                      { ...simProfile, niche: e.target.value })} />
+                </Field>
+                <Field label="Cidade">
+                  <TextInput value={simProfile.city}
+                    placeholder="Ex.: Jacareí"
+                    onChange={(e) => setSimProfile(
+                      { ...simProfile, city: e.target.value })} />
+                </Field>
+                <Field label="Dor do cliente">
+                  <TextInput value={simProfile.pain}
+                    placeholder="Ex.: sem site, perde cliente no Google"
+                    onChange={(e) => setSimProfile(
+                      { ...simProfile, pain: e.target.value })} />
+                </Field>
+                <Field label="Objeção provável">
+                  <TextInput value={simProfile.objection}
+                    placeholder="Ex.: acha caro"
+                    onChange={(e) => setSimProfile(
+                      { ...simProfile, objection: e.target.value })} />
+                </Field>
+              </div>
+              <p className="note">
+                Etapa: {WHATSAPP_STAGE_LABELS[simState.stage]} ·
+                Temperatura: {simState.temperature}/10
+                {" "}{temperatureLabel(simState.temperature)} ·
+                Próxima ação: {simState.nextAction}
+              </p>
+              <div className="paylink-filters">
+                {WHATSAPP_SIM_SCENARIOS.map((scenario) => (
+                  <Button key={scenario.id} size="sm" variant="ghost"
+                    onClick={() => simulate(scenario.text)}>
+                    {scenario.label}
+                  </Button>
+                ))}
+                <Button size="sm" variant="secondary" onClick={resetSim}>
+                  Recomeçar
+                </Button>
+              </div>
+              <div className="wa-bubbles">
+                {simLog.length === 0 ? (
+                  <p className="note">
+                    Mande a primeira mensagem como cliente ou toque
+                    num cenário pronto.
+                  </p>
+                ) : simLog.map((line, i) => (
+                  <div key={i} className={`wa-bubble ${
+                    line.from === "cliente" ? "wa-in" : "wa-out"}`}>
+                    <p>{line.text}</p>
+                    <small>{line.from === "cliente"
+                      ? "Cliente simulado" : "Atendimento (script)"}</small>
+                  </div>
+                ))}
+              </div>
+              <div className="wa-reply">
                 <TextInput value={simInput}
-                  placeholder="Ex.: quanto custa um site?"
+                  placeholder="Mensagem do cliente simulado…"
                   onChange={(e) => setSimInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") simulate();
                   }} />
-              </Field>
-              <Button onClick={simulate}>Simular resposta</Button>
+                <Button onClick={() => simulate()}>Enviar como cliente</Button>
+              </div>
             </section>
           )}
         </>
