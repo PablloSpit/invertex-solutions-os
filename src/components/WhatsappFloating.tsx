@@ -125,7 +125,13 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("c");
-    if (c) { setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full"); }
+    if (!c) return;
+    const timer = setTimeout(() => {
+      setSelectedId(c);
+      setMobileChat(true);
+      if (!standalone) setMode("full");
+    }, 0);
+    return () => clearTimeout(timer);
   }, [standalone]);
 
   const load = useCallback(() => {
