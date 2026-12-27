@@ -197,7 +197,28 @@ export function UsersModule() {
           p_key_prefix: agentKeyPrefix(key),
         }));
       }
-      if (rpcError) throw new Error("rpc");
+      if (rpcError) {
+        // Diagnóstico sem segredo: código do banco/PostgREST vai para a
+        // tela e para o console; chave e hash nunca são registrados.
+        // Mensagens em português levantadas pela própria RPC são seguras
+        // e dizem exatamente o que corrigir.
+        console.error("[agent-keys] create_agent_key falhou", {
+          code: rpcError.code, message: rpcError.message,
+          provider, scopes: normalizeAgentScopes(keyScopes),
+        });
+        const known = [
+          "Somente ADM Master gera chave de agente.",
+          "Hash de chave inválido.",
+          "Provedor de IA inválido.",
+          "Validade da chave precisa ser no futuro.",
+          "Dono da chave precisa ser usuário ativo.",
+        ];
+        setKeysError(known.includes(rpcError.message)
+          ? rpcError.message
+          : `Não foi possível gerar a chave (erro ${rpcError.code || "desconhecido"}). ` +
+            "Se persistir, aplique a migration 055 no Supabase e tente de novo.");
+        return;
+      }
       setGeneratedKey(key);
       setGeneratedProvider(agentProviderLabel(provider));
       await loadKeys();
@@ -205,7 +226,8 @@ export function UsersModule() {
         document.getElementById("chave-gerada-ia")
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
-    } catch {
+    } catch (err) {
+      console.error("[agent-keys] geração local falhou", err);
       setKeysError("Não foi possível gerar a chave. Tente de novo.");
     } finally {
       setKeysBusy(false);

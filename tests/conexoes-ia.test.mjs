@@ -138,10 +138,45 @@ test("escopos: trabalhar sem ler normaliza e não vaza erro técnico", () => {
   const users = read("src/components/modules/UsersModule.tsx");
   assert.match(users, /p_scopes: normalizeAgentScopes\(keyScopes\)/);
   assert.doesNotMatch(users, /agent_keys_scopes_check/);
-  assert.doesNotMatch(users, /rpcError\.message/);
+  // Erro diagnosticável sem segredo: código na tela, mensagens PT da
+  // RPC liberadas, chave/hash nunca registrados.
+  assert.match(users, /erro \$\{rpcError\.code/);
+  assert.match(users, /known\.includes\(rpcError\.message\)/);
+  assert.doesNotMatch(users, /console\.error\([^)]*hash/);
   const sql = read("supabase/migrations/202612260054_agent_keys_escopos.sql");
   assert.match(sql, /drop constraint if exists agent_keys_scopes_check/);
   assert.match(sql, /array\['tasks:read'\] \|\| scopes/);
   assert.match(sql, /^begin;$/m);
   assert.match(sql, /^commit;$/m);
+});
+
+test("migration 055: reconcilia agent_keys divergente de produção", () => {
+  const sql = read("supabase/migrations/202612260055_agent_keys_reconciliacao.sql");
+  // Produção tinha constraint que não existe no repo (variante da 032):
+  // a 055 substitui todas as checks pelas canônicas e remove uniques
+  // extras preservando a do key_hash.
+  assert.match(sql, /contype = 'c'/);
+  assert.match(sql, /agent_keys_provider_check/);
+  assert.match(sql, /'claude_code'/);
+  assert.match(sql, /attname = 'key_hash'/);
+  assert.match(sql, /drop function if exists public\.create_agent_key\(uuid, text, text, text\);/);
+  assert.match(sql, /exception when others then/);
+  assert.match(sql, /notify pgrst, 'reload schema';/);
+  assert.match(sql, /^begin;$/m);
+  assert.match(sql, /^commit;$/m);
+  // Regressão produção: linha muse/{tasks:read} com coluna legada
+  // {leitura} recusava a recriação da constraint. Ordem obrigatória:
+  // dropar constraints ANTES de qualquer UPDATE de normalização,
+  // normalizar scopes + coluna legada, recriar por último.
+  const dropChecks = sql.indexOf("contype = 'c'");
+  const firstUpdate = sql.indexOf("update public.agent_keys");
+  const recreate = sql.indexOf("add constraint agent_keys_scopes_check");
+  assert.ok(dropChecks > -1 && firstUpdate > dropChecks,
+    "drop das constraints precisa vir antes da normalização");
+  assert.ok(recreate > firstUpdate,
+    "constraints canônicas só depois de normalizar");
+  assert.match(sql, /when 'leitura' then 'tasks:read'/);
+  assert.match(sql, /information_schema\.columns/);
+  assert.match(sql, /column_name <> 'scopes'/);
+  assert.match(sql, /set %I = scopes/);
 });
