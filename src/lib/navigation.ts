@@ -15,6 +15,7 @@ export type NavIcon =
   | "assinatura-contratos"
   | "links"
   | "cobrancas"
+  | "whatsapp-auto"
   | "onboarding"
   | "tarefas"
   | "aprovacoes"
@@ -84,6 +85,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/assinatura-contratos", label: "Assinatura de contratos", icon: "assinatura-contratos", hint: "Link único de 15 min", group: "Comercial", module: "contratos" },
   { href: "/links", label: "Links de pagamento", icon: "links", hint: "Copiar e mandar", group: "Comercial", module: "propostas" },
   { href: "/cobrancas", label: "Cobranças", icon: "cobrancas", hint: "Mensalidade +30 dias", group: "Comercial", module: "financeiro" },
+  { href: "/whatsapp-auto", label: "WhatsApp Auto", icon: "whatsapp-auto", hint: "Atendimento no seu número", group: "Comercial", module: "atendimento" },
   { href: "/onboarding", label: "Onboarding", icon: "onboarding", hint: "Coleta e início", group: "Operação", module: "projetos" },
   { href: "/tarefas", label: "Agenda e Tarefas", icon: "tarefas", hint: "Prazos e responsáveis", group: "Operação", module: "tarefas" },
   { href: "/aprovacoes", label: "Aprovações", icon: "aprovacoes", hint: "Entregas em revisão", group: "Operação", module: "projetos" },

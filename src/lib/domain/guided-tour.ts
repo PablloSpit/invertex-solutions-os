@@ -47,6 +47,8 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Os links de pagamento da sua Cakto, por produto e valor: um toque copia e você manda para o cliente. Cada sócio vê só os próprios links.",
   "/cobrancas":
     "Lembrete da mensalidade 30 dias depois da venda: contato do cliente, mensagem pronta no WhatsApp já com o link e aviso no celular e no computador.",
+  "/whatsapp-auto":
+    "Funcionário de WhatsApp no seu número: conversas com resumo e temperatura, fila de aprovação do piloto, banco de áudios seus e configurações. Cada sócio vê só as próprias conversas; o QR Code de conexão entra na próxima etapa.",
   "/onboarding":
     "Coleta de dados e primeiros passos de cada cliente novo, para começar o projeto sem retrabalho.",
   "/tarefas":
