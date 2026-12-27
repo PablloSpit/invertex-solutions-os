@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
   type WhatsappConversationRow,
@@ -7,9 +7,10 @@ import {
 import {
   WHATSAPP_HOUSE_RULES, WHATSAPP_SESSION_LABELS, WHATSAPP_STAGE_LABELS,
   WHATSAPP_TAG_LABELS, temperatureLabel, whatsappPanelCounts,
-  whatsappReplyMode, whatsappSessionExpired,
+  whatsappQrValido, whatsappReplyMode, whatsappSessionExpired,
   type WhatsappSettings, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { qrSvg } from "@/lib/domain/qr-code";
 import {
   Button, EmptyState, Field, Modal, SearchInput, StatCard, StatusBadge,
   Tabs, TextInput, Textarea,
@@ -23,10 +24,11 @@ const todayKey = () => new Date().toLocaleDateString("en-CA", {
 });
 
 /**
- * Aba WhatsApp Auto — Fase 1 (fundação). Painel, conversas, fila de
- * aprovação do piloto, banco de áudios e configurações reais por dono.
- * O QR Code e o envio dependem do worker (fase posterior): aqui o
- * estado é "aguardando conexão", nunca conectado de mentira.
+ * Aba WhatsApp Auto. Painel, conversas, fila de aprovação do piloto,
+ * banco de áudios e configurações reais por dono. O QR de conexão vem
+ * do worker pela API ponte e aparece aqui para escanear; a tela
+ * atualiza sozinha a cada poucos segundos. Nada é conectado de
+ * mentira e nenhuma mensagem sai sem aprovação no piloto.
  */
 export function WhatsappAutoModule() {
   const db = useMemo(() => createWhatsappAutoData(), []);
@@ -80,6 +82,33 @@ export function WhatsappAutoModule() {
   const sessionStatus = data.session?.status ?? "aguardando_conexao";
   const expired = whatsappSessionExpired(
     data.session?.expires_at ?? null, new Date().toISOString());
+  const qrValido = sessionStatus !== "conectado" && whatsappQrValido(
+    data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
+    new Date().toISOString());
+  const qrCode = qrValido ? data.session?.qr_code ?? null : null;
+  const qrMarkup = useMemo(() => {
+    if (!qrCode) return "";
+    try {
+      return qrSvg(qrCode, "QR Code para conectar o WhatsApp");
+    } catch { return ""; }
+  }, [qrCode]);
+  const expiresLabel = data.session?.expires_at
+    ? new Date(data.session.expires_at).toLocaleDateString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+    }) : null;
+
+  // Atualiza sozinha: QR novo, conexão e mensagem recebida aparecem
+  // sem recarregar a página. Pausa com a aba do navegador escondida.
+  const { setData } = state;
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void db.load().then((result) => {
+        if (!result.error) setData(result.data);
+      }).catch(() => undefined);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [db, setData]);
 
   async function run(key: string, action: () => Promise<{ error?: string }>,
     okMessage: string) {
@@ -155,11 +184,25 @@ export function WhatsappAutoModule() {
             </div>
             <p className="note">
               {sessionStatus === "conectado" && !expired
-                ? "Número conectado. A reconexão é a cada 90 dias."
-                : "O QR Code para conectar o seu número entra na próxima "
-                  + "etapa. Até lá, nada é enviado e nenhuma conversa é "
-                  + "inventada aqui."}
+                ? `Número conectado${expiresLabel
+                  ? `. Reconexão em 90 dias, até ${expiresLabel}` : ""}. `
+                  + "Mensagem que chegar aparece aqui sozinha."
+                : qrValido
+                  ? "Escaneie com o celular: WhatsApp, Configurações, "
+                    + "Aparelhos conectados, Conectar aparelho. Se o QR "
+                    + "vencer, um novo aparece aqui sozinho."
+                  : "Toque em Conectar WhatsApp e aguarde o QR aparecer "
+                    + "aqui. Nada é enviado sem a sua aprovação no piloto."}
             </p>
+            {qrValido && qrMarkup && (
+              <div
+                style={{
+                  width: 264, maxWidth: "80vw", margin: "12px auto",
+                  background: "#ffffff", padding: 12, borderRadius: 16,
+                  border: "1px solid var(--border, #d7dee8)",
+                }}
+                dangerouslySetInnerHTML={{ __html: qrMarkup }} />
+            )}
             <div className="paylink-filters">
               <Button loading={busy === "conectar"}
                 onClick={() => void run("conectar",

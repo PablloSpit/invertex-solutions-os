@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DEFAULT_WHATSAPP_SETTINGS, canOfferNfcOrFideliza, clampTemperature,
-  normalizeTags, temperatureLabel, whatsappPanelCounts,
-  whatsappReplyMode, whatsappSessionExpired, whatsappSessionExpiresAt,
+  normalizeTags, parseWhatsappWorkerEvent, temperatureLabel,
+  whatsappPanelCounts, whatsappQrValido, whatsappReplyMode,
+  whatsappSessionExpired, whatsappSessionExpiresAt,
 } from "../src/lib/domain/whatsapp-auto.ts";
+import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
 import { TOUR_TEXT_BY_HREF } from "../src/lib/domain/guided-tour.ts";
 
@@ -113,4 +115,76 @@ test("migration 056: tabelas por dono com RLS, sem simular conexão", () => {
   assert.match(sql, /pilot_approval boolean not null default true/);
   assert.match(sql, /temperature between 0 and 10/);
   assert.doesNotMatch(sql, /drop table|delete from/i);
+});
+
+test("evento do worker: QR, conectado, desconectado e mensagem validados", () => {
+  const now = "2026-12-27T20:00:00.000Z";
+  const qr = parseWhatsappWorkerEvent(
+    { type: "qr", qrCode: "2@abc", qrTtlSeconds: 60 }, now);
+  assert.equal(qr.event.type, "qr");
+  assert.equal(qr.event.qrExpiresAt, "2026-12-27T20:01:00.000Z");
+  assert.ok(parseWhatsappWorkerEvent({ type: "qr", qrCode: "" }, now).error);
+  assert.deepEqual(
+    parseWhatsappWorkerEvent(
+      { type: "conectado", phone: "+55 (12) 98852-6733" }, now).event,
+    { type: "conectado", phone: "5512988526733" });
+  assert.deepEqual(
+    parseWhatsappWorkerEvent({ type: "desconectado" }, now).event,
+    { type: "desconectado" });
+  const msg = parseWhatsappWorkerEvent({
+    type: "mensagem", phone: "5512999998888", name: "Loja X",
+    kind: "audio", body: null, transcription: "quanto custa?",
+    externalId: "ABC123",
+  }, now);
+  assert.equal(msg.event.kind, "audio");
+  assert.equal(msg.event.transcription, "quanto custa?");
+  assert.ok(parseWhatsappWorkerEvent(
+    { type: "mensagem", phone: "123" }, now).error);
+  assert.ok(parseWhatsappWorkerEvent({ type: "inventado" }, now).error);
+  assert.ok(parseWhatsappWorkerEvent(null, now).error);
+});
+
+test("QR da aba só aparece dentro da validade", () => {
+  assert.equal(whatsappQrValido("2@abc", "2026-12-27T20:01:00.000Z",
+    "2026-12-27T20:00:30.000Z"), true);
+  assert.equal(whatsappQrValido("2@abc", "2026-12-27T20:01:00.000Z",
+    "2026-12-27T20:01:00.000Z"), false);
+  assert.equal(whatsappQrValido(null, null, "2026-12-27T20:00:00.000Z"),
+    false);
+});
+
+test("QR longo do WhatsApp cabe no gerador próprio da aba", () => {
+  const payload = `2@${"aB3dEf6h".repeat(40)},${"x".repeat(44)}`;
+  const matrix = qrMatrix(payload);
+  assert.ok(matrix.version > 10);
+  assert.match(qrSvg(payload, "QR WhatsApp"), /<svg/);
+});
+
+test("migration 057 aditiva: qr_code e qr_expires_at na sessão", () => {
+  const sql = readFileSync(new URL(
+    "../supabase/migrations/202612270057_whatsapp_auto_qr_na_aba.sql",
+    import.meta.url), "utf8");
+  assert.match(sql, /add column if not exists qr_code text/);
+  assert.match(sql, /add column if not exists qr_expires_at timestamptz/);
+  assert.doesNotMatch(sql, /drop table|delete from|drop column/i);
+});
+
+test("API ponte exige chave de agente e dono vem da chave", () => {
+  const route = readFileSync(new URL(
+    "../src/app/api/whatsapp-auto/worker/route.ts", import.meta.url), "utf8");
+  assert.match(route, /authenticateAgent\(request\)/);
+  assert.match(route, /requireAgentScope\(auth\.agent, "tasks:work"\)/);
+  assert.match(route, /const owner = auth\.agent\.profileId/);
+  assert.doesNotMatch(route, /sendMessage|sendText/);
+});
+
+test("worker ponte lê chave de arquivo local e não envia mensagem", () => {
+  const worker = readFileSync(new URL(
+    "../worker/whatsapp-auto/src/index.mjs", import.meta.url), "utf8");
+  assert.match(worker, /WHATSAPP_BRIDGE_URL/);
+  assert.match(worker, /WHATSAPP_AGENT_KEY_FILE/);
+  assert.match(worker, /readFileSync\(keyFile/);
+  const bridge = worker.slice(worker.indexOf("function bridgePoster"),
+    worker.indexOf("async function localTestMain"));
+  assert.doesNotMatch(bridge, /console\.log\(.*key|log\(.*\$\{key/);
 });

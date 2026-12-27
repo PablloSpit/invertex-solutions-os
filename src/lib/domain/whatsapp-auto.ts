@@ -144,6 +144,89 @@ export function whatsappReplyMode(input: {
   return input.settings.pilotApproval ? "sugerir" : "automatico";
 }
 
+/**
+ * Evento que o worker posta na API ponte (27/12/2026): QR atual,
+ * conectado, desconectado ou mensagem recebida. Validação pura —
+ * telefone só dígitos, textos com teto, tipo conhecido. Nada aqui
+ * envia mensagem: resposta continua piloto sugerida na aba.
+ */
+export type WhatsappWorkerEvent =
+  | { type: "qr"; qrCode: string; qrExpiresAt: string }
+  | { type: "conectado"; phone: string }
+  | { type: "desconectado" }
+  | {
+      type: "mensagem"; phone: string; name: string | null;
+      kind: WhatsappMessageKind; body: string | null;
+      transcription: string | null; externalId: string | null;
+    };
+
+const WORKER_KINDS: WhatsappMessageKind[] =
+  ["texto", "audio", "imagem", "documento"];
+
+function cleanPhone(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 8 && digits.length <= 15 ? digits : null;
+}
+function cleanText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text ? text.slice(0, max) : null;
+}
+
+export function parseWhatsappWorkerEvent(
+  input: unknown, nowIso: string,
+): { event?: WhatsappWorkerEvent; error?: string } {
+  if (!input || typeof input !== "object") {
+    return { error: "Evento inválido." };
+  }
+  const raw = input as Record<string, unknown>;
+  if (raw.type === "qr") {
+    const qrCode = typeof raw.qrCode === "string" ? raw.qrCode.trim() : "";
+    if (!qrCode || qrCode.length > 2048) return { error: "QR inválido." };
+    const seconds = typeof raw.qrTtlSeconds === "number"
+      && Number.isFinite(raw.qrTtlSeconds)
+      ? Math.min(300, Math.max(5, Math.round(raw.qrTtlSeconds))) : 60;
+    return {
+      event: {
+        type: "qr", qrCode,
+        qrExpiresAt: new Date(
+          new Date(nowIso).getTime() + seconds * 1000).toISOString(),
+      },
+    };
+  }
+  if (raw.type === "conectado") {
+    const phone = cleanPhone(raw.phone);
+    if (!phone) return { error: "Telefone inválido." };
+    return { event: { type: "conectado", phone } };
+  }
+  if (raw.type === "desconectado") return { event: { type: "desconectado" } };
+  if (raw.type === "mensagem") {
+    const phone = cleanPhone(raw.phone);
+    if (!phone) return { error: "Telefone inválido." };
+    const kind = WORKER_KINDS.includes(raw.kind as WhatsappMessageKind)
+      ? raw.kind as WhatsappMessageKind : "texto";
+    return {
+      event: {
+        type: "mensagem", phone,
+        name: cleanText(raw.name, 120), kind,
+        body: cleanText(raw.body, 10000),
+        transcription: cleanText(raw.transcription, 10000),
+        externalId: cleanText(raw.externalId, 200),
+      },
+    };
+  }
+  return { error: "Tipo de evento desconhecido." };
+}
+
+/** QR ainda vale para escanear? Sem validade gravada, não mostra. */
+export function whatsappQrValido(
+  qrCode: string | null, qrExpiresAt: string | null, nowIso: string,
+): boolean {
+  if (!qrCode || !qrExpiresAt) return false;
+  return new Date(qrExpiresAt).getTime() > new Date(nowIso).getTime();
+}
+
 /** Regras da casa exibidas na aba e aplicadas na configuração. */
 export const WHATSAPP_HOUSE_RULES = [
   "Abordagem sem “oi, tudo bem”: nome do comércio, problema real que você viu e print com o erro circulado. Sem preço e sem link na abertura.",
