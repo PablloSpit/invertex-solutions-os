@@ -12,6 +12,7 @@ import {
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
+import { friendlyError } from "@/lib/domain/display-text";
 import type { AppRole } from "@/lib/domain/types";
 import {
   brDateToIso, isoToBRDate, maskBRDate,
@@ -173,7 +174,7 @@ export function EmptyState({
   );
 }
 
-export function LoadingState({ text = "Carregando dados reais…" }: { text?: string }) {
+export function LoadingState({ text = "Carregando…" }: { text?: string }) {
   return <p className="loading-note" role="status">{text}</p>;
 }
 
@@ -183,7 +184,7 @@ export function ErrorState({
   return (
     <section className="empty-state" role="alert">
       <h2>{title}</h2>
-      {text && <p>{text}</p>}
+      {text && <p>{friendlyError(text)}</p>}
       {onRetry && (
         <Button variant="ghost" onClick={onRetry}>Tentar de novo</Button>
       )}
@@ -458,7 +459,7 @@ export function useToast(timeoutMs = 4200) {
   const [toast, setToast] = useState<{ message: string; tone: "ok" | "error" } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = (message: string, tone: "ok" | "error" = "ok") => {
-    setToast({ message, tone });
+    setToast({ message: tone === "error" ? friendlyError(message) : message, tone });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(null), timeoutMs);
   };
