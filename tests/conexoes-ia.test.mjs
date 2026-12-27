@@ -164,4 +164,19 @@ test("migration 055: reconcilia agent_keys divergente de produção", () => {
   assert.match(sql, /notify pgrst, 'reload schema';/);
   assert.match(sql, /^begin;$/m);
   assert.match(sql, /^commit;$/m);
+  // Regressão produção: linha muse/{tasks:read} com coluna legada
+  // {leitura} recusava a recriação da constraint. Ordem obrigatória:
+  // dropar constraints ANTES de qualquer UPDATE de normalização,
+  // normalizar scopes + coluna legada, recriar por último.
+  const dropChecks = sql.indexOf("contype = 'c'");
+  const firstUpdate = sql.indexOf("update public.agent_keys");
+  const recreate = sql.indexOf("add constraint agent_keys_scopes_check");
+  assert.ok(dropChecks > -1 && firstUpdate > dropChecks,
+    "drop das constraints precisa vir antes da normalização");
+  assert.ok(recreate > firstUpdate,
+    "constraints canônicas só depois de normalizar");
+  assert.match(sql, /when 'leitura' then 'tasks:read'/);
+  assert.match(sql, /information_schema\.columns/);
+  assert.match(sql, /column_name <> 'scopes'/);
+  assert.match(sql, /set %I = scopes/);
 });

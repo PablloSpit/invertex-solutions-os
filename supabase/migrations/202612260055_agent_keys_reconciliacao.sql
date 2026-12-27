@@ -4,18 +4,21 @@
 -- "violates check constraint agent_keys_scopes_check" — constraint que
 -- NÃO existe em nenhuma migration do repo anterior à 054. Ou seja, o
 -- banco de produção recebeu uma variante da migration 032 (rascunho)
--- com constraints próprias, divergentes do arquivo versionado. A 054
--- corrigiu a constraint de escopos, mas outras divergências da mesma
--- variante (check de provider com valores diferentes, unique extra,
--- overload antigo da RPC) continuam podendo recusar o insert com erro
--- genérico na tela.
+-- com constraints próprias, divergentes do arquivo versionado.
 --
--- Esta migration torna o schema idêntico ao do repo, de forma
--- idempotente: colunas garantidas, valores legados normalizados, TODAS
--- as check constraints da tabela substituídas pelas canônicas, uniques
--- extras removidas (restam PK e key_hash), overloads antigos da RPC
--- apagados e RPC recriada canônica. Auditoria vira best-effort dentro
--- da RPC para divergência em audit_log nunca bloquear a geração.
+-- Primeira tentativa desta 055 também falhou em produção: a linha
+-- existente (provider 'muse', scopes {tasks:read}) tem uma coluna
+-- legada da variante com {leitura}, e normalizar antes de dropar as
+-- constraints divergentes fazia a recriação de agent_keys_scopes_check
+-- recusar a linha. Ordem corrigida, obrigatória:
+--   1) dropar TODAS as check constraints (e uniques extras) primeiro;
+--   2) normalizar provider, scopes E a coluna legada de escopos
+--      (leitura -> tasks:read, trabalho/escrita -> tasks:work);
+--   3) só então recriar as constraints canônicas.
+--
+-- Idempotente: colunas garantidas, overloads antigos da RPC apagados e
+-- RPC recriada canônica. Auditoria vira best-effort dentro da RPC para
+-- divergência em audit_log nunca bloquear a geração.
 -- Executar integral no SQL Editor, sem traduzir identificadores.
 
 begin;
@@ -27,28 +30,10 @@ alter table public.agent_keys
     default array['tasks:read','tasks:work'],
   add column if not exists expires_at timestamptz;
 
--- ------------------------------------------- normaliza valores legados
-update public.agent_keys
-   set provider = 'claude_code'
- where provider in ('claude', 'claude-code', 'claudecode');
-update public.agent_keys
-   set provider = 'codex'
- where provider in ('chatgpt', 'openai');
-update public.agent_keys
-   set provider = 'muse'
- where provider is null
-    or provider not in ('muse','codex','claude_code','outra');
-
-update public.agent_keys
-   set scopes = array['tasks:read'] || scopes
- where 'tasks:work' = any(scopes)
-   and not ('tasks:read' = any(scopes));
-update public.agent_keys
-   set scopes = array['tasks:read']
- where scopes is null or cardinality(scopes) = 0
-    or not (scopes <@ array['tasks:read','tasks:work']::text[]);
-
--- ------------------------------- constraints: só as canônicas do repo
+-- -------------------- 1) constraints divergentes: dropar ANTES de tudo
+-- Nenhum UPDATE de normalização pode rodar com as constraints da
+-- variante ainda ativas: elas conhecem a coluna legada ({leitura}) e
+-- recusam a linha existente.
 do $$
 declare r record;
 begin
@@ -84,6 +69,85 @@ begin
   end loop;
 end $$;
 
+-- -------------------- 2) normaliza provider, scopes e coluna legada
+update public.agent_keys
+   set provider = 'claude_code'
+ where provider in ('claude', 'claude-code', 'claudecode');
+update public.agent_keys
+   set provider = 'codex'
+ where provider in ('chatgpt', 'openai');
+update public.agent_keys
+   set provider = 'muse'
+ where provider is null
+    or provider not in ('muse','codex','claude_code','outra');
+
+-- scopes: traduz valores legados que porventura estejam nele, descarta
+-- desconhecidos, deduplica; trabalhar implica ler; vazio vira ler.
+update public.agent_keys k
+   set scopes = coalesce((
+     select array_agg(distinct mapped)
+       from (
+         select case lower(trim(s))
+                  when 'leitura' then 'tasks:read'
+                  when 'ler' then 'tasks:read'
+                  when 'read' then 'tasks:read'
+                  when 'tasks:read' then 'tasks:read'
+                  when 'trabalho' then 'tasks:work'
+                  when 'escrita' then 'tasks:work'
+                  when 'assumir' then 'tasks:work'
+                  when 'work' then 'tasks:work'
+                  when 'tasks:work' then 'tasks:work'
+                  else null
+                end as mapped
+           from unnest(coalesce(k.scopes, array[]::text[])) as s
+       ) m
+      where mapped is not null
+   ), array['tasks:read']);
+update public.agent_keys
+   set scopes = array['tasks:read'] || scopes
+ where 'tasks:work' = any(scopes)
+   and not ('tasks:read' = any(scopes));
+
+-- Coluna legada de escopos da variante (ex.: {leitura}): o schema
+-- canônico não tem outra coluna text[] em agent_keys, então qualquer
+-- text[] além de scopes é a legada. Espelha o scopes já normalizado
+-- nela (some o {leitura}) e ganha default canônico para o insert da
+-- RPC nunca falhar por coluna legada not null sem default. Coluna
+-- legada de texto único com nome de escopo/permissão idem.
+do $$
+declare r record;
+begin
+  for r in
+    select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = 'agent_keys'
+       and data_type = 'ARRAY' and udt_name = '_text'
+       and column_name <> 'scopes'
+  loop
+    execute format(
+      'update public.agent_keys set %I = scopes', r.column_name);
+    execute format(
+      'alter table public.agent_keys alter column %I '
+      'set default array[''tasks:read'',''tasks:work'']::text[]',
+      r.column_name);
+  end loop;
+  for r in
+    select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = 'agent_keys'
+       and data_type in ('text', 'character varying')
+       and column_name in ('escopo','escopos','permissao','permissoes',
+                           'permission','permissions','scope')
+  loop
+    execute format(
+      'update public.agent_keys set %I = case '
+      'when ''tasks:work'' = any(scopes) then ''tasks:work'' '
+      'else ''tasks:read'' end', r.column_name);
+    execute format(
+      'alter table public.agent_keys alter column %I '
+      'set default ''tasks:read''', r.column_name);
+  end loop;
+end $$;
+
+-- -------------------- 3) constraints canônicas do repo, por último
 alter table public.agent_keys
   add constraint agent_keys_key_hash_check
     check (key_hash ~ '^[0-9a-f]{64}$'),
