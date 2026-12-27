@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>WhatsApp IA</title>
+<style>
+  html,body{margin:0;width:64px;height:64px;background:transparent;overflow:hidden}
+  #bubble{width:56px;height:56px;margin:4px;border:0;border-radius:50%;background:#25d366;
+    box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;display:flex;align-items:center;justify-content:center;
+    -webkit-app-region:drag}
+  #bubble img{width:34px;height:34px;pointer-events:none}
+  #bubble:active{transform:scale(.96)}
+</style>
+</head>
+<body>
+<button id="bubble" title="WhatsApp IA — clique para conversas, arraste para mover" aria-label="WhatsApp IA">
+  <img src="assets/whatsapp.png" alt="">
+</button>
+<script>
+  let downAt = 0, moved = false, sx = 0, sy = 0;
+  const b = document.getElementById("bubble");
+  b.addEventListener("mousedown", (e) => { downAt = Date.now(); moved = false; sx = e.screenX; sy = e.screenY; });
+  b.addEventListener("mousemove", (e) => { if (Math.abs(e.screenX - sx) + Math.abs(e.screenY - sy) > 6) moved = true; });
+  b.addEventListener("mouseup", () => {
+    if (!moved && Date.now() - downAt < 400) window.invertexDesktop.togglePanel();
+  });
+  b.addEventListener("dblclick", () => window.invertexDesktop.openSystem());
+  b.addEventListener("contextmenu", (e) => { e.preventDefault(); window.invertexDesktop.hideBubble(); });
+</script>
+</body>
+</html>
