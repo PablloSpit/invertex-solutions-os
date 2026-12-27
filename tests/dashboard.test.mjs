@@ -87,7 +87,8 @@ test("mapa: cidade conhecida vira ponto; desconhecida vai para sem localização
   for (const point of map.points) {
     assert.ok(point.x >= 0 && point.x <= 400 && point.y >= 0 && point.y <= 400);
   }
-  assert.match(BRAZIL_OUTLINE_PATH, /^M[\d.]+,[\d.]+ L/);
+  // A malha real do IBGE usa "M…L" sem espaço; o SVG aceita os dois.
+  assert.match(BRAZIL_OUTLINE_PATH, /^M[\d.]+,[\d.]+ ?L/);
   assert.ok(BRAZIL_OUTLINE_PATH.endsWith("Z"));
   const sp = projectBrazil(-23.55, -46.63);
   const ma = projectBrazil(-3.12, -60.02);
