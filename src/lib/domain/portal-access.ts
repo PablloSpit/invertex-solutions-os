@@ -20,10 +20,9 @@ export const PORTAL_ACCESS_ORIGIN_LABEL: Record<PortalAccessOrigin, string> = {
  * exibida uma única vez para a equipe enviar pelo canal combinado.
  */
 export const PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE =
-  "A senha provisória não é enviada por e-mail (sem provedor de e-mail "
-  + "configurado para isso): copie a mensagem pronta e envie ao cliente "
-  + "pelo canal combinado. O e-mail que sai é o do Supabase Auth, com o "
-  + "link único de acesso.";
+  "A senha provisória não é enviada por e-mail: copie a mensagem pronta "
+  + "e envie ao cliente pelo canal combinado. O e-mail que o cliente "
+  + "recebe traz só o link único de acesso.";
 
 export function normalizePortalEmail(
   value: string | null | undefined,
