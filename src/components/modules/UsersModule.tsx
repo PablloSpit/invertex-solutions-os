@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AGENT_PROVIDERS, AGENT_SCOPES, AI_CONNECTION_STATUSES,
   DEFAULT_AGENT_SCOPES, agentKeyPrefix, agentProviderLabel,
-  parseAiConnections, type AgentProvider, type AgentScope,
+  normalizeAgentScopes, parseAiConnections,
+  type AgentProvider, type AgentScope,
   type AiConnectionRecord, type AiConnectionStatus,
 } from "@/lib/domain/agentBridge";
 import { can, guardLastAdminMaster, ROLE_LABELS, validateInvite } from "@/lib/domain/roles";
@@ -62,6 +63,13 @@ async function generateAgentKey(): Promise<{ key: string; hash: string }> {
   return { key, hash };
 }
 
+function expiryFromDays(days: string): string | null {
+  if (!days) return null;
+  const date = new Date();
+  date.setDate(date.getDate() + Number(days));
+  return date.toISOString();
+}
+
 const formatDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("pt-BR") : "nunca";
 
@@ -85,6 +93,8 @@ export function UsersModule() {
   const [keyScopes, setKeyScopes] = useState<AgentScope[]>([...DEFAULT_AGENT_SCOPES]);
   const [keyExpiryDays, setKeyExpiryDays] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [generatedProvider, setGeneratedProvider] = useState<string | null>(null);
+  const [keyCopied, setKeyCopied] = useState(false);
   const [keysError, setKeysError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<AuthAttemptRow[]>([]);
   const [blockedIps, setBlockedIps] = useState<BlockedIpRow[]>([]);
@@ -133,7 +143,7 @@ export function UsersModule() {
     setBlockedIps(((blockedRows ?? []) as BlockedIpRow[])
       .filter((row) => new Date(row.blocked_until).getTime() > now));
     if (keysRpcError) {
-      setKeysError(`Chaves de agente indisponíveis: ${keysRpcError.message}`);
+      setKeysError("Chaves de agente indisponíveis agora. Atualize a página.");
     } else {
       setKeys((keyRows ?? []) as AgentKeyRow[]);
     }
@@ -151,42 +161,64 @@ export function UsersModule() {
     else setMessage("Registro das Conexões IA salvo. Nada foi conectado ainda.");
   }
 
-  async function createKey() {
+  async function createKey(providerOverride?: AgentProvider) {
     const client = clientRef.current;
-    if (!client || !keyOwner) return;
+    const provider = providerOverride ?? keyProvider;
+    const owner = keyOwner || me?.id || "";
+    if (!client || !owner) {
+      setKeysError("Não foi possível gerar a chave. Atualize a página e tente de novo.");
+      return;
+    }
     setKeysBusy(true);
     setKeysError(null);
     setGeneratedKey(null);
+    setGeneratedProvider(null);
+    setKeyCopied(false);
     try {
       const { key, hash } = await generateAgentKey();
-      const expiresAt = keyExpiryDays
-        ? new Date(Date.now() + Number(keyExpiryDays) * 86400000).toISOString()
-        : null;
+      const expiresAt = expiryFromDays(keyExpiryDays);
       let { error: rpcError } = await client.rpc("create_agent_key", {
-        p_profile_id: keyOwner,
-        p_name: keyName.trim() || agentProviderLabel(keyProvider),
+        p_profile_id: owner,
+        p_name: providerOverride
+          ? agentProviderLabel(provider)
+          : keyName.trim() || agentProviderLabel(provider),
         p_key_hash: hash,
         p_key_prefix: agentKeyPrefix(key),
-        p_provider: keyProvider,
-        p_scopes: keyScopes,
+        p_provider: provider,
+        p_scopes: normalizeAgentScopes(keyScopes),
         p_expires_at: expiresAt,
       });
-      if (rpcError && keyProvider === "muse" && !expiresAt) {
+      if (rpcError && provider === "muse" && !expiresAt) {
         // Banco ainda sem a migration 032: chave Muse no formato antigo.
         ({ error: rpcError } = await client.rpc("create_agent_key", {
-          p_profile_id: keyOwner,
+          p_profile_id: owner,
           p_name: keyName.trim() || "Muse",
           p_key_hash: hash,
           p_key_prefix: agentKeyPrefix(key),
         }));
       }
-      if (rpcError) throw new Error(rpcError.message);
+      if (rpcError) throw new Error("rpc");
       setGeneratedKey(key);
+      setGeneratedProvider(agentProviderLabel(provider));
       await loadKeys();
-    } catch (err) {
-      setKeysError(err instanceof Error ? err.message : "Falha ao gerar chave.");
+      requestAnimationFrame(() => {
+        document.getElementById("chave-gerada-ia")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    } catch {
+      setKeysError("Não foi possível gerar a chave. Tente de novo.");
     } finally {
       setKeysBusy(false);
+    }
+  }
+
+  async function copyGeneratedKey() {
+    if (!generatedKey) return;
+    try {
+      await navigator.clipboard.writeText(generatedKey);
+      setKeyCopied(true);
+    } catch {
+      setKeysError("Não foi possível copiar. Copie a chave manualmente.");
     }
   }
 
@@ -196,7 +228,7 @@ export function UsersModule() {
     if (!window.confirm("Revogar esta chave? A IA dela para de acessar na hora.")) return;
     setKeysBusy(true);
     const { error: rpcError } = await client.rpc("revoke_agent_key", { p_key_id: keyId });
-    if (rpcError) setKeysError(rpcError.message);
+    if (rpcError) setKeysError("Não foi possível revogar a chave. Tente de novo.");
     await loadKeys();
     setKeysBusy(false);
   }
@@ -316,13 +348,13 @@ export function UsersModule() {
                   <strong>{provider.label}</strong>
                   <span className="badge badge-neutral">{status}</span>
                   <button type="button" className="btn btn-ghost btn-sm"
+                    disabled={keysBusy}
                     onClick={() => {
                       setKeyProvider(provider.id);
                       setKeyName(provider.label);
-                      document.getElementById("gerar-chave-ia")
-                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      void createKey(provider.id);
                     }}>
-                    Gerar chave {provider.label}
+                    {keysBusy ? "Gerando…" : `Gerar chave ${provider.label}`}
                   </button>
                   <label className="field">Função
                     <input
@@ -403,6 +435,21 @@ export function UsersModule() {
         </section>
       )}
 
+      {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
+      {generatedKey && (
+        <div id="chave-gerada-ia" className="alert alert-ok" role="status">
+          <strong>
+            Chave {generatedProvider ?? "de agente"} gerada — copie agora,
+            ela não aparece de novo:
+          </strong>
+          <p><code style={{ wordBreak: "break-all" }}>{generatedKey}</code></p>
+          <button type="button" className="btn btn-secondary"
+            onClick={() => void copyGeneratedKey()}>
+            {keyCopied ? "Copiada ✓" : "Copiar chave"}
+          </button>
+        </div>
+      )}
+
       {myRole === "admin_master" && (
         <Accordion title="Chaves de agente (Muse, Codex, Claude Code)"
           hint="Cada pessoa tem a própria chave; ela aparece uma única vez.">
@@ -410,17 +457,6 @@ export function UsersModule() {
             A chave só pega as buscas da fila do dono e devolve os leads
             dele. Ela aparece uma única vez; no banco fica só o hash.
           </p>
-          {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
-          {generatedKey && (
-            <div className="alert alert-ok" role="status">
-              <strong>Chave gerada — copie agora, ela não aparece de novo:</strong>
-              <p><code style={{ wordBreak: "break-all" }}>{generatedKey}</code></p>
-              <button type="button" className="btn btn-secondary"
-                onClick={() => void navigator.clipboard?.writeText(generatedKey)}>
-                Copiar chave
-              </button>
-            </div>
-          )}
           <div className="form-grid">
             <label className="field">Dono da chave
               <select value={keyOwner} onChange={(e) => setKeyOwner(e.target.value)}>
@@ -457,10 +493,13 @@ export function UsersModule() {
               {AGENT_SCOPES.map((scope) => (
                 <label key={scope.id} className="check-row">
                   <input type="checkbox" checked={keyScopes.includes(scope.id)}
-                    disabled={scope.id === "tasks:read" && keyScopes.includes("tasks:work")}
-                    onChange={(e) => setKeyScopes(e.target.checked
-                      ? [...keyScopes, scope.id]
-                      : keyScopes.filter((id) => id !== scope.id))} />
+                    disabled={scope.id === "tasks:read" && keyScopes.includes("tasks:work") && keyScopes.includes("tasks:read")}
+                    onChange={(e) => setKeyScopes(normalizeAgentScopes(
+                      e.target.checked
+                        ? [...keyScopes, scope.id]
+                        : scope.id === "tasks:read"
+                          ? []
+                          : keyScopes.filter((id) => id !== scope.id)))} />
                   <span>{scope.label}</span>
                 </label>
               ))}
