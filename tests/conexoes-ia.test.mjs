@@ -121,3 +121,27 @@ test("Usuários/Configurações: linhas compactas e Conexões IA honesta", () =>
   const css = read("src/app/globals.css");
   assert.match(css, /\.compact-rows \.row\{flex-direction:row;flex-wrap:nowrap/);
 });
+
+test("botão Gerar chave do provedor gera direto e mostra uma vez", () => {
+  const users = read("src/components/modules/UsersModule.tsx");
+  // Regressão 26/12: o botão só rolava para formulário em acordeão
+  // fechado e nada era gerado ao clicar em Gerar chave Claude Code.
+  assert.match(users, /void createKey\(provider\.id\)/);
+  assert.doesNotMatch(users, /getElementById\("gerar-chave-ia"\)/);
+  assert.match(users, /id="chave-gerada-ia"/);
+  assert.match(users, /ela não aparece de novo/);
+  assert.match(users, /Copiar chave/);
+  assert.match(users, /Não foi possível gerar a chave\. Tente de novo\./);
+});
+
+test("escopos: trabalhar sem ler normaliza e não vaza erro técnico", () => {
+  const users = read("src/components/modules/UsersModule.tsx");
+  assert.match(users, /p_scopes: normalizeAgentScopes\(keyScopes\)/);
+  assert.doesNotMatch(users, /agent_keys_scopes_check/);
+  assert.doesNotMatch(users, /rpcError\.message/);
+  const sql = read("supabase/migrations/202612260054_agent_keys_escopos.sql");
+  assert.match(sql, /drop constraint if exists agent_keys_scopes_check/);
+  assert.match(sql, /array\['tasks:read'\] \|\| scopes/);
+  assert.match(sql, /^begin;$/m);
+  assert.match(sql, /^commit;$/m);
+});
