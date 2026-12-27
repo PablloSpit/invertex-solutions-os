@@ -5,6 +5,7 @@ import {
   normalizeTags, whatsappSamePhone, whatsappScheduleDueAction,
   type WhatsappAnalysisContext, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { notifyWhatsapp } from "./pushNotifications";
 
 /**
  * Servidor do adendo WhatsApp Auto (27/12/2026): etiquetas do
@@ -18,12 +19,11 @@ import {
 type Db = SupabaseClient;
 
 async function notify(db: Db, owner: string, kind: string,
-  title: string, text: string) {
-  await db.from("notifications").insert({
-    profile_id: owner, kind, title, body: text,
-    link: "/whatsapp-auto",
-    event_key: `whatsapp:${kind}:${Date.now()}:${Math.random()}`,
-  }).then(() => undefined, () => undefined);
+  title: string, text: string, conversationId?: string | null,
+  authorization = false) {
+  await notifyWhatsapp(db, owner, {
+    title, body: text, conversationId, authorization,
+  }).catch(() => undefined);
 }
 async function audit(db: Db, owner: string, action: string,
   detail: string, conversationId?: string | null) {
@@ -356,7 +356,8 @@ export async function processDueWhatsappSchedules(
         "Horário do agendamento chegou",
         "Sem autorização registrada do cliente (ou emergência "
         + "ligada), nenhuma mensagem foi enviada. "
-        + "Veja a conversa na aba WhatsApp Auto.");
+        + "Veja a conversa no WhatsApp IA.",
+        schedule.conversation_id as string, true);
       await audit(db, owner, "agendamento_notificado",
         "Horário chegou; só o dono foi avisado.",
         schedule.conversation_id as string);
@@ -387,7 +388,8 @@ export async function processDueWhatsappSchedules(
       decision === "sugerir"
         ? "A mensagem combinada está pronta na aba para aprovar."
         : "Cliente autorizou na conversa; a mensagem combinada "
-          + "entrou na fila do worker.");
+          + "entrou na fila do worker.",
+      schedule.conversation_id as string, decision === "sugerir");
     await audit(db, owner,
       decision === "sugerir"
         ? "agendamento_sugerido" : "agendamento_autorizado",

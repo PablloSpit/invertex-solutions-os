@@ -97,9 +97,9 @@ function AiWorking() {
   );
 }
 
-export function WhatsappFloating() {
+export function WhatsappFloating({ standalone = false }: { standalone?: boolean } = {}) {
   const db = useMemo(() => createWhatsappAutoData(), []);
-  const [mode, setMode] = useState<Mode>("closed");
+  const [mode, setMode] = useState<Mode>(standalone ? "full" : "closed");
   const [data, setData] = useState<WhatsappAutoData>(EMPTY_WHATSAPP_AUTO);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
@@ -122,6 +122,11 @@ export function WhatsappFloating() {
   const bubblesRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
   const lastSelectedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("c");
+    if (c) { setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full"); }
+  }, [standalone]);
 
   const load = useCallback(() => {
     void db.load().then((r) => {
@@ -172,7 +177,7 @@ export function WhatsappFloating() {
   }, []);
 
   useEffect(() => {
-    if (mode === "closed") return;
+    if (standalone || mode === "closed") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setMode(mode === "full" ? "panel" : "closed");
@@ -359,7 +364,7 @@ export function WhatsappFloating() {
 
   return (
     <>
-      {mode !== "full" && (
+      {!standalone && mode !== "full" && (
         <button type="button"
           className={`wa-fab${dragging ? " wa-fab-dragging" : ""}`}
           style={pos ? {
@@ -384,7 +389,7 @@ export function WhatsappFloating() {
           }}>
           {/* Ícone real da marca, PNG sem fundo em public/brand. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/whatsapp.png?v=2" alt="" width={46} height={46}
+          <img src="/brand/whatsapp.png?v=3" alt="" width={46} height={46}
             draggable={false} />
           {unread > 0 && (
             <span className="wa-fab-badge" aria-label={`${unread} não lidas`}>
@@ -402,13 +407,13 @@ export function WhatsappFloating() {
           role="dialog" aria-label="Conversas do WhatsApp">
           <header className="wa-float-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/whatsapp.png?v=2" alt="" width={26} height={26} />
+            <img src="/brand/whatsapp.png?v=3" alt="" width={26} height={26} />
             <strong>WhatsApp IA</strong>
             <span>{connected
               ? `conectado${data.session?.phone
                 ? ` · ${formatPhone(data.session.phone)}` : ""}`
               : "desconectado"}</span>
-            <button type="button" className="wa-float-icon-btn"
+            {!standalone && (<button type="button" className="wa-float-icon-btn"
               aria-label={mode === "full"
                 ? "Sair da tela cheia" : "Expandir para tela cheia"}
               title={mode === "full" ? "Sair da tela cheia" : "Tela cheia"}
@@ -422,8 +427,8 @@ export function WhatsappFloating() {
                   <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
                 )}
               </svg>
-            </button>
-            <button type="button" className="wa-float-icon-btn"
+            </button>)}
+            {!standalone && (<button type="button" className="wa-float-icon-btn"
               aria-label="Minimizar conversas" title="Minimizar"
               onClick={() => setMode("closed")}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
@@ -431,8 +436,8 @@ export function WhatsappFloating() {
                 strokeLinecap="round">
                 <path d="M5 12h14" />
               </svg>
-            </button>
-            <button type="button" className="wa-float-icon-btn"
+            </button>)}
+            {!standalone && (<button type="button" className="wa-float-icon-btn"
               aria-label="Fechar conversas" title="Fechar"
               onClick={closeAll}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
@@ -440,7 +445,7 @@ export function WhatsappFloating() {
                 strokeLinecap="round">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
-            </button>
+            </button>)}
           </header>
 
           {error && <p className="wa-float-error" role="alert">{error}</p>}
@@ -448,7 +453,7 @@ export function WhatsappFloating() {
           {!connected ? (
             <div className="wa-float-connect">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
+              <img src="/brand/whatsapp.png?v=3" alt="" width={72} height={72} />
               <strong>WhatsApp IA</strong>
               {qrMarkup ? (
                 <>
@@ -593,7 +598,7 @@ export function WhatsappFloating() {
               {!selected ? (
                 <div className="wa-float-placeholder">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
+                  <img src="/brand/whatsapp.png?v=3" alt="" width={72} height={72} />
                   <p>Selecione uma conversa para responder por aqui.</p>
                 </div>
               ) : (

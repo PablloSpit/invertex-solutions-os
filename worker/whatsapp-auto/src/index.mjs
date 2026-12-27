@@ -914,7 +914,7 @@ async function audit(conversationId, action, detail = "") {
 /** Central de notificações do sistema + push se VAPID configurado. */
 async function notify(kind, title, body) {
   await db.from("notifications").insert({
-    profile_id: ownerId, kind, title, body, link: "/whatsapp-auto",
+    profile_id: ownerId, kind, title, body, link: "/whatsapp-ia",
     event_key: `whatsapp:${kind}:${Date.now()}`,
   }).then(() => undefined, () => undefined);
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
@@ -927,7 +927,7 @@ async function notify(kind, title, body) {
     for (const s of subs ?? []) {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body, url: "/whatsapp-auto" }),
+        JSON.stringify({ title, body, url: "/whatsapp-ia" }),
       ).catch(() => undefined);
     }
   } catch { /* push é opcional; central já recebeu */ }

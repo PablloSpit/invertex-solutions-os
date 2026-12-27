@@ -11,6 +11,7 @@ import {
   processDueWhatsappSchedules, reanalyzeWhatsappConversations,
   refreshConversationTags,
 } from "@/lib/server/whatsappAutoSync";
+import { notifyWhatsapp } from "@/lib/server/pushNotifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -209,12 +210,11 @@ export async function POST(request: Request) {
   const db = auth.client;
   const owner = auth.agent.profileId;
 
-  async function notify(kind: string, title: string, text: string) {
-    await db.from("notifications").insert({
-      profile_id: owner, kind, title, body: text,
-      link: "/whatsapp-auto",
-      event_key: `whatsapp:${kind}:${Date.now()}`,
-    }).then(() => undefined, () => undefined);
+  async function notify(kind: string, title: string, text: string,
+    conversationId?: string | null, authorization = false) {
+    await notifyWhatsapp(db, owner, {
+      title, body: text, conversationId, authorization,
+    }).catch(() => undefined);
   }
   async function audit(action: string, detail: string,
     conversationId?: string | null) {
@@ -508,7 +508,8 @@ export async function POST(request: Request) {
         if (msg.realtime && !msg.fromMe) {
           await notify("whatsapp_interessado", "Mensagem no WhatsApp",
             `${msg.name ?? msg.phone} chamou no seu número. `
-            + "A conversa já está na aba WhatsApp Auto.");
+            + "Toque para abrir a conversa.",
+            idByJid.get(msg.jid) ?? null);
         }
       }
     }
@@ -724,6 +725,6 @@ export async function POST(request: Request) {
   await notify("whatsapp_interessado",
     nova ? "Novo interessado no WhatsApp" : "Mensagem no WhatsApp",
     `${event.name ?? event.phone} chamou no seu número. `
-    + "A conversa já está na aba WhatsApp Auto.");
+    + "Toque para abrir a conversa.", conversationId);
   return NextResponse.json({ ok: true, conversationId, nova });
 }
