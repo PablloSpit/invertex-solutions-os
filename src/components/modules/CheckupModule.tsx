@@ -189,7 +189,7 @@ export function CheckupModule() {
               value={delta === null ? "Sem anterior"
                 : `${delta > 0 ? "+" : ""}${score(delta)}`}
               hint={previous
-                ? `Anterior: ${score(previous.score)} em ${formatDate(previous.created_at)}`
+                ? `Anterior: ${score(previous.score ?? 0)} em ${formatDate(previous.created_at)}`
                 : "Primeiro check-up deste domínio"} />
           </div>
           <div className="actions">

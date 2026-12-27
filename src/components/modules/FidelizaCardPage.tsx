@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { canRedeem } from "@/lib/domain/comercio-fideliza";
 import { Logo } from "@/components/Logo";

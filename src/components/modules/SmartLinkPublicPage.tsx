@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type {

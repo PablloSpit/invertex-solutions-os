@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import {
   ACTION_LABELS, MODULE_LABELS, PERMISSION_ACTIONS, PERMISSION_MODULES,

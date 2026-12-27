@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useState } from "react";
 import { memberQrPayload, validateEnrollment } from "@/lib/domain/comercio-fideliza";
 import { qrSvg } from "@/lib/domain/qr-code";

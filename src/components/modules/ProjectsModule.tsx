@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   PROJECT_STATUSES, PROJECT_STATUS_LABELS,

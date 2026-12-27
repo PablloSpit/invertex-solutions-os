@@ -1,5 +1,5 @@
-import { friendlyError } from "@/lib/domain/display-text";
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useState } from "react";
 import type { MiniAppField } from "@/lib/domain/studio-mini-apps";
 import { Logo } from "@/components/Logo";
