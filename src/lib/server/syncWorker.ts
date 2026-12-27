@@ -148,7 +148,7 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
   const payload = job.payload ?? {};
   const leadId = typeof payload.lead_id === "string" ? payload.lead_id : null;
   let query = db.from("leads").select(
-    "id,external_lead_id,company_name,niche,source,address,city,state,phone,email,website,instagram_url,other_links,batch_id,status,attempts,last_contact_at,next_contact_at,last_activity_at,created_at,notes,assigned_to,contacted_by,prospected_by",
+    "id,external_lead_id,company_name,niche,source,address,city,state,phone,email,website,instagram_url,other_links,search_batch_id,status,attempts,last_contact_at,next_contact_at,last_activity_at,created_at,notes,assigned_to,contacted_by,prospected_by",
   );
   query = leadId ? query.eq("id", leadId) : query.eq("external_lead_id", job.entity_id);
   const { data: lead, error } = await query.maybeSingle();
@@ -160,8 +160,8 @@ async function loadLeadState(db: SupabaseClient, job: SyncJobRow): Promise<Sheet
   const [calledByName, prospectedByName, listTask] = await Promise.all([
     personName(db, lead.contacted_by), // quem chamou; reserva (assigned_to) não é contato
     personName(db, lead.prospected_by),
-    lead.batch_id
-      ? db.from("search_tasks").select("filters").eq("batch_id", lead.batch_id).limit(1).maybeSingle()
+    lead.search_batch_id
+      ? db.from("search_tasks").select("filters").eq("batch_id", lead.search_batch_id).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const profile = buildLeadProfile({
