@@ -66,3 +66,12 @@ test("Textos de tela sem variável de ambiente nem migration", () => {
     assert.doesNotMatch(code, /NEXT_PUBLIC_|VAULT_ENCRYPTION_KEY|aplique a migration/, file);
   }
 });
+
+test("Marca de tela do navegador fica na primeira linha", () => {
+  const root = new URL("../src/", import.meta.url);
+  for (const name of readdirSync(root, { recursive: true })) {
+    if (!name.endsWith(".tsx")) continue;
+    const code = readFileSync(new URL(name.replaceAll("\\", "/"), root), "utf8");
+    if (/^"use client";/m.test(code)) assert.match(code, /^"use client";/, name);
+  }
+});
