@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
   MESSAGE_LIBRARY, messageLibraryForNiche, renderMessageTemplate,
@@ -86,7 +87,7 @@ export function MessageLibrary({ leads, senderName }: {
     <section className="card" aria-label="Biblioteca de mensagens por nicho">
       <div className="card-head">
         <h2>Biblioteca de mensagens</h2>
-        <span className="badge">{templates.length} modelo(s)</span>
+        <span className="badge">{plural(templates.length, "modelo", "modelos")}</span>
       </div>
       <div className="form-grid">
         <label className="field">Nicho
@@ -140,10 +141,6 @@ export function MessageLibrary({ leads, senderName }: {
       </ul>
 
       <h3>Scripts de venda por idioma</h3>
-      <p className="note">
-        Abertura curta com link do preview, dúvidas, objeções, follow-up e
-        fechamento. Botão Traduzir mostra o mesmo script em português.
-      </p>
       <div className="form-grid">
         <label className="field">Idioma do script
           <select value={scriptLang} onChange={(e) => setScriptLang(e.target.value as MessageLanguage)}>

@@ -69,7 +69,7 @@ test("apagar frios confirma na tela, sem window.confirm", () => {
     module_.indexOf("const filtersActive"));
   assert.doesNotMatch(deleteCold, /window\.confirm/);
   assert.match(module_, /confirmingDeleteCold/);
-  assert.match(module_, /Confirmar exclusão de \$\{coldCount\} lead\(s\)/);
+  assert.match(module_, /Confirmar exclusão de \$\{plural\(coldCount, "lead", "leads"\)\}/);
   assert.match(module_, /Essa exclusão não tem volta/);
   assert.match(module_, />\s*Cancelar\s*</);
 });

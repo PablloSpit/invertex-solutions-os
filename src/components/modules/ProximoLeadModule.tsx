@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   buildApproachScript, destinationFromFilters, formatKm, googleMapsRouteUrl,
@@ -384,8 +386,8 @@ export function ProximoLeadModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Rota aprovada: ${result.approved ?? 0} lead(s) entraram no CRM; ` +
-      `${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
+      `Rota aprovada: ${plural(result.approved ?? 0, "lead", "leads")} entraram no CRM; ` +
+      `${plural(result.discarded ?? 0, "inelegível", "inelegíveis")} e ${plural(result.duplicates ?? 0, "repetido descartado", "repetidos descartados")}.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
   }
@@ -397,7 +399,7 @@ export function ProximoLeadModule() {
     const result = await discardSearchBatch(client, batchId, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
-    setMessage(`Rota descartada: ${result.discarded ?? 0} lead(s) arquivado(s).`);
+    setMessage(`Rota descartada: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}.`);
     await reload(true);
   }
 
@@ -413,9 +415,7 @@ export function ProximoLeadModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Prospecção presencial · só Google Maps</p>
         <h1>Próximo Lead</h1>
-        <p className="lead">Rota presencial com script por parada.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
@@ -423,7 +423,7 @@ export function ProximoLeadModule() {
           <span>Nenhuma busca é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <section className="card" aria-labelledby="proximo-nova">
@@ -586,16 +586,6 @@ export function ProximoLeadModule() {
             </span>
           )}
         </div>
-        <p className="note">
-          Com destino final, a última parada é o estabelecimento mais perto
-          dele — terminou as visitas, volta direto para lá. Destinos salvos
-          ficam como destaques: tocou, preencheu.
-        </p>
-        <p className="note">
-          Raio de 1 a 14 km da sua posição. Perfil precário ou desatualizado
-          recebe oferta de plaquinha NFC + Otimização Google; os demais, foco
-          na plaquinha de avaliação.
-        </p>
         <div className="search-actions">
           <button
             type="button" className="btn btn-primary search-submit"
@@ -627,7 +617,7 @@ export function ProximoLeadModule() {
                     {" "}· raio {String(task.filters.raio_km ?? "—")} km
                     {" "}· até {task.quantity ?? "—"}
                     {" "}· {STATUS_LABELS[task.status] ?? task.status}
-                    {task.resultCount != null ? ` · ${task.resultCount} lead(s)` : ""}
+                    {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}
                   </small>
@@ -674,7 +664,7 @@ export function ProximoLeadModule() {
               ) : (
                 <>
                   <p className="note">
-                    {stops.length} parada(s){totalKm != null ? ` · rota de ${formatKm(totalKm)}` : ""}
+                    {plural(stops.length, "parada", "paradas")}{totalKm != null ? ` · rota de ${formatKm(totalKm)}` : ""}
                     {batchDestination
                       ? `, terminando na parada mais perto de ${batchDestination.label}.`
                       : ", da mais perto para a mais longe, sem voltar caminho."}
@@ -706,8 +696,8 @@ export function ProximoLeadModule() {
                           destination={batchDestination} />
                         <p className="note" role="status">
                           {running
-                            ? `Busca rodando: ${stops.length} parada(s) já encontrada(s) no mapa, novas entram sozinhas.`
-                            : `${progress.done} de ${stops.length} parada(s) visitada(s) (${progress.percent}%).`}
+                            ? `Busca rodando: ${plural(stops.length, "parada", "paradas")} no mapa até agora, novas entram sozinhas.`
+                            : `${progress.done} de ${plural(stops.length, "parada visitada", "paradas visitadas")} (${progress.percent}%).`}
                         </p>
                         <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: "var(--blue-soft)", overflow: "hidden", margin: "8px 0" }}>
                           <div style={{ width: `${progress.percent}%`, height: "100%", background: "var(--blue)" }} />
@@ -743,7 +733,7 @@ export function ProximoLeadModule() {
                           </div>
                         ) : (
                           <p className="alert alert-ok" role="status">
-                            Rota finalizada: todas as {stops.length} parada(s) visitada(s)
+                            Rota finalizada: todas as {plural(stops.length, "parada visitada", "paradas visitadas")}
                             {batchDestination ? ` — agora é voltar para ${batchDestination.label}.` : "."}
                           </p>
                         )}

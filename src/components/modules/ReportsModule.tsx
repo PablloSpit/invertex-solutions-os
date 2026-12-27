@@ -83,7 +83,7 @@ function SectionCard({ section }: { section: ReportSection }) {
           ))}
         </DataTable>
       ) : (
-        <p className="note">Sem registros neste recorte — zero real.</p>
+        <p className="note">Sem registros neste período.</p>
       )}
       <p className="note">{section.note}</p>
     </section>
@@ -168,8 +168,7 @@ export function ReportsModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Inteligência" title="Relatórios"
-        help="Números reais por área, com fonte e período."
+      <PageHeader title="Relatórios"
         actions={(
           <>
             <Button variant="secondary" loading={exporting === "csv"}
@@ -233,10 +232,7 @@ export function ReportsModule() {
       </FilterBar></div>
 
       <p className="note">
-        Período de {formatDateBR(from)} a {formatDateBR(to)} (America/Sao_Paulo).
-        Valor real vem de registro; estimativa e dado manual vão rotulados na
-        seção. Saldo do período não é lucro — percentuais seguem [DEFINIR].
-        Seção de fonte que seu papel não pode ver não aparece aqui nem na exportação.
+        Período de {formatDateBR(from)} a {formatDateBR(to)}.
       </p>
       {exportError && (
         <p className="alert alert-error" role="alert">{exportError}</p>

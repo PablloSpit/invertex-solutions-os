@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -116,9 +117,7 @@ export function RadarModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Radar"
-        help="Oportunidades explicáveis dos leads já coletados."
         actions={(
           <>
             <Link className="btn btn-secondary" href="/buscar">Buscar</Link>
@@ -204,7 +203,7 @@ export function RadarModule() {
                         : <small>Nenhuma regra aplicada aos dados registrados.</small>}
                     </td>
                     <td>
-                      {classification.source ?? "sem fonte registrada"}
+                      {classification.source ? displayLabel(classification.source) : "Sem fonte registrada"}
                       <br /><small>{formatDate(classification.collectedAt)}</small>
                     </td>
                     <td>{classification.confidenceLabel}</td>
@@ -214,8 +213,7 @@ export function RadarModule() {
             )}
       </section>
 
-      <Accordion title="Regras de pontuação"
-        hint="Pontos de cada sinal; abra só para ajustar">
+      <Accordion title="Regras de pontuação">
         {loading && rules.length === 0
           ? <LoadingState text="Carregando regras do Radar…" />
           : (
@@ -260,7 +258,7 @@ export function RadarModule() {
                 columns={["Fonte", "Leads", "Coleta mais recente"]}>
                 {sources.map((item) => (
                   <tr key={item.source}>
-                    <td>{item.source}</td>
+                    <td>{displayLabel(item.source)}</td>
                     <td>{item.count}</td>
                     <td>{formatDate(item.latestCollectedAt)}</td>
                   </tr>
@@ -288,7 +286,7 @@ export function RadarModule() {
                       ? ` · ${Number(offer.price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
                       : " · preço não conferido"}
                     <br /><small>
-                      Fonte: {offer.source} · coleta {formatDate(offer.collectedAt)}
+                      Fonte: {displayLabel(offer.source)} · coleta {formatDate(offer.collectedAt)}
                       {" "}· confiança {offer.confidenceLabel}
                     </small>
                     <br /><small>Critério: {offer.criterion}</small>

@@ -43,7 +43,7 @@ export const INTELLIGENCE_QUESTIONS: IntelligenceQuestion[] = [
     key: "leads_sem_contato", label: "Leads sem contato",
     description: "Leads ativos sem contato registrado há X dias.",
     module: "leads", source: "leads",
-    limitations: "Usa last_contact_at (ou a criação, se nunca houve contato). Lead fechado, bloqueado, arquivado ou sem interesse fica fora.",
+    limitations: "Usa a data do último contato (ou a de criação, se nunca houve contato). Lead fechado, bloqueado, arquivado ou sem interesse fica fora.",
     filters: ["days"], defaultDays: 7,
   },
   {
@@ -106,7 +106,7 @@ export const INTELLIGENCE_QUESTIONS: IntelligenceQuestion[] = [
     key: "oportunidades", label: "Oportunidades e clientes sem contato",
     description: "Oportunidades abertas e clientes ativos sem contato há X dias.",
     module: "clientes", source: "opportunities + clients",
-    limitations: "Valor de oportunidade é estimativa registrada (rotulada), não receita. Cliente sem contato usa last_contact_at registrado.",
+    limitations: "Valor de oportunidade é estimativa registrada (rotulada), não receita. Cliente sem contato usa a data do último contato registrada.",
     filters: ["days"], defaultDays: 60,
   },
 ];

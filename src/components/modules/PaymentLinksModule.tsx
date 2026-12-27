@@ -68,15 +68,8 @@ export function PaymentLinksModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Fechar sem abrir a Cakto</p>
         <h1>Links de pagamento</h1>
-        <p className="lead">
-          Estes são os seus links, da sua Cakto
-          {state.data.ownerLabel ? ` (${state.data.ownerLabel})` : ""} —
-          cada sócio vê só os próprios. Escolha a categoria, confira o
-          valor e copie o link para mandar ao cliente. {ready} de{" "}
-          {items.length} ofertas já têm link.
-        </p>
+        <p className="page-meta">{ready} de {items.length} ofertas com link</p>
       </header>
 
       <ModuleState {...state} />

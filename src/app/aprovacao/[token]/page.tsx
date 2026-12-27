@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { use, useEffect, useState } from "react";
 
 /**
@@ -52,7 +53,7 @@ export default function AprovacaoPage({
     <main style={{ maxWidth: 640, margin: "0 auto", padding: 20 }}>
       <p style={{ color: "#5B6B82", fontSize: 13 }}>InVertex Solutions</p>
       <h1 style={{ color: "#0A1628" }}>Aprovação formal</h1>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{friendlyError(error)}</p>}
       {!data && !error && <p>Carregando…</p>}
       {data && !done && (
         <>

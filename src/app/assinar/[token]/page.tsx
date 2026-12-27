@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
@@ -203,7 +204,7 @@ export default function SignContractPage() {
           </>
         ) : (
           <>
-            {error && <p className="alert alert-error" role="alert">{error}</p>}
+            {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
             {!info && !error && (
               <p className="loading-note" role="status">Abrindo o contrato…</p>
             )}

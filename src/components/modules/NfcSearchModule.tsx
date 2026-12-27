@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   NFC_REVIEW_PRESETS, isNfcLead, nfcReviewInfo, whatsappLink,
@@ -115,8 +117,8 @@ export function NfcSearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Lote NFC aprovado: ${result.approved ?? 0} lead(s) entraram no CRM marcados como NFC; ` +
-      `${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
+      `Lote NFC aprovado: ${plural(result.approved ?? 0, "lead", "leads")} entraram no CRM marcados como NFC; ` +
+      `${plural(result.discarded ?? 0, "inelegível", "inelegíveis")} e ${plural(result.duplicates ?? 0, "repetido descartado", "repetidos descartados")}.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
   }
@@ -128,7 +130,7 @@ export function NfcSearchModule() {
     const result = await discardSearchBatch(client, batchId, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
-    setMessage(`Lote NFC descartado: ${result.discarded ?? 0} lead(s) arquivado(s).`);
+    setMessage(`Lote NFC descartado: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}.`);
     await reload(true);
   }
 
@@ -170,9 +172,7 @@ export function NfcSearchModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Plaquinha NFC de avaliação · só Google Maps</p>
         <h1>NFC Buscar</h1>
-        <p className="lead">Poucas avaliações no Google viram venda de plaquinha.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
@@ -180,16 +180,11 @@ export function NfcSearchModule() {
           <span>Nenhuma busca NFC é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <section className="card" aria-labelledby="nfc-nova">
         <h2 id="nfc-nova">Buscar no Google Maps</h2>
-        <p className="note">
-          Máximo 30 leads por busca. Poucas avaliações = mais fácil converter na plaquinha:
-          o cliente encosta o celular e avalia na hora. Anti-repetição total e aprovação
-          manual do lote, igual ao Buscar.
-        </p>
         <div className="form-grid">
           <label className="field">Nicho
             <input value={form.niche} onChange={(e) => patch({ niche: e.target.value })} placeholder="Ex.: barbearia" />
@@ -308,7 +303,7 @@ export function NfcSearchModule() {
                     {" "}· até {task.quantity ?? "—"} · máx. {String(task.filters.max_avaliacoes ?? "—")} avaliações
                     {task.filters.somente_com_whatsapp === true ? " · só WhatsApp" : ""}
                     {" "}· {STATUS_LABELS[task.status] ?? task.status}
-                    {task.resultCount != null ? ` · ${task.resultCount} lead(s)` : ""}
+                    {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}
                   </small>

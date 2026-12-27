@@ -47,6 +47,8 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [followupOpen, setFollowupOpen] = useState(false);
   const [proposalOpen, setProposalOpen] = useState(false);
+  // Erro da janela aberta: aparece dentro dela, sem fechar.
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [proposalId, setProposalId] = useState<string | null>(null);
   const [followupTitle, setFollowupTitle] = useState("");
   const [followupDate, setFollowupDate] = useState("");
@@ -97,18 +99,38 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
     key: string,
     run: () => Promise<void>,
     success: string,
-  ) {
+    onError: (message: string) => void = (message) => showToast(message, "error"),
+  ): Promise<boolean> {
     setBusy(key);
     try {
       await run();
       await load();
       showToast(success);
+      return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Não foi possível concluir.", "error");
+      onError(err instanceof Error ? err.message : "Não foi possível concluir.");
+      return false;
     } finally {
       setBusy(null);
     }
   }
+
+  /** Ação de janela: erro fica na caixa e ela só fecha quando dá certo. */
+  async function actInDialog(
+    key: string, run: () => Promise<void>, success: string, close: () => void,
+  ) {
+    setDialogError(null);
+    if (await act(key, run, success, setDialogError)) close();
+  }
+
+  const closeFollowup = () => { setFollowupOpen(false); setDialogError(null); };
+  const discardFollowup = () => {
+    closeFollowup();
+    setFollowupTitle("");
+    setFollowupDate("");
+  };
+  const closeProposal = () => { setProposalOpen(false); setDialogError(null); };
+  const closeDelete = () => { setConfirmDelete(false); setDialogError(null); };
 
   const patchItem = (body: Record<string, unknown>) =>
     apiFetch(`/api/diagnosticos/${diagnosticoId}`, jsonInit("PATCH", body));
@@ -133,8 +155,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
   if (loading) {
     return (
       <div className="page">
-        <PageHeader eyebrow="Inteligência" title="Diagnóstico Digital"
-          help="Carregando o diagnóstico…" />
+        <PageHeader title="Diagnóstico Digital" />
         <LoadingState text="Carregando diagnóstico…" />
       </div>
     );
@@ -142,8 +163,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
   if (forbidden) {
     return (
       <div className="page">
-        <PageHeader eyebrow="Inteligência" title="Diagnóstico Digital"
-          help="Acesso restrito a este diagnóstico." />
+        <PageHeader title="Diagnóstico Digital" />
         <EmptyState title="Sem permissão"
           text="Seu papel não tem acesso ao Diagnóstico Digital. Peça a liberação a um administrador." />
       </div>
@@ -152,8 +172,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
   if (!data) {
     return (
       <div className="page">
-        <PageHeader eyebrow="Inteligência" title="Diagnóstico Digital"
-          help="Não foi possível abrir este diagnóstico." />
+        <PageHeader title="Diagnóstico Digital" />
         <ErrorState text={error ?? "Registro não encontrado."}
           onRetry={() => { setLoading(true); void load(); }} />
         <Link className="btn btn-ghost" href="/diagnosticos">
@@ -184,11 +203,15 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
         await apiFetch(`/api/diagnosticos/${diagnosticoId}/achados/${finding.id}`,
           jsonInit("PATCH", body));
       }, "Achado atualizado."),
-    onDelete: (finding: DiagnosticoFinding) =>
-      act(`finding-del-${finding.id}`, async () => {
+    /** Devolve o erro para a janela de confirmação, ou null se removeu. */
+    onDelete: async (finding: DiagnosticoFinding) => {
+      let failure: string | null = null;
+      await act(`finding-del-${finding.id}`, async () => {
         await apiFetch(`/api/diagnosticos/${diagnosticoId}/achados/${finding.id}`,
           { method: "DELETE" });
-      }, "Achado removido."),
+      }, "Achado removido.", (message) => { failure = message; });
+      return failure;
+    },
     onAdd: (body: Record<string, unknown>) =>
       act("finding-add", async () => {
         await apiFetch(`/api/diagnosticos/${diagnosticoId}/achados`,
@@ -199,9 +222,8 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência · Diagnóstico Digital"
         title={item.trade_name || item.company_name}
-        help={`${CHANNEL_LABELS[item.scope] ?? item.scope} · atualizado em ${formatDate(item.updated_at || item.created_at)}`}
+        meta={`${CHANNEL_LABELS[item.scope] ?? item.scope} · atualizado em ${formatDate(item.updated_at || item.created_at)}`}
         actions={(
           <Link className="btn btn-ghost" href="/diagnosticos">
             Diagnósticos salvos
@@ -395,10 +417,6 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
                 </li>
               ))}
             </ul>
-            <p className="note">
-              O PDF nunca é enviado automaticamente: baixar e enviar é sempre
-              uma ação sua.
-            </p>
           </section>
 
           <section className="card">
@@ -479,8 +497,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
             ))}
           </ul>
           <p className="note">
-            Preço nunca é inventado aqui: valores entram na proposta em
-            rascunho, revisados por você.
+            Os valores entram na proposta em rascunho, para você revisar.
           </p>
         </section>
       )}
@@ -514,22 +531,25 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
         confirmLabel="Excluir"
         danger
         loading={busy === "excluir"}
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => void act("excluir", async () => {
+        error={dialogError}
+        onCancel={closeDelete}
+        onConfirm={() => void actInDialog("excluir", async () => {
           await apiFetch(`/api/diagnosticos/${diagnosticoId}`,
             { method: "DELETE" });
           router.push("/diagnosticos");
-        }, "Diagnóstico excluído.")}
+        }, "Diagnóstico excluído.", closeDelete)}
       />
 
       <Modal open={followupOpen} title="Criar follow-up"
-        onClose={() => setFollowupOpen(false)} footer={(
+        onClose={closeFollowup} error={dialogError} busy={busy === "followup"}
+        footer={(
           <>
-            <Button variant="ghost" onClick={() => setFollowupOpen(false)}>
+            <Button variant="ghost" disabled={busy === "followup"}
+              onClick={discardFollowup}>
               Cancelar
             </Button>
             <Button loading={busy === "followup"} disabled={busy !== null}
-              onClick={() => void act("followup", async () => {
+              onClick={() => void actInDialog("followup", async () => {
                 await apiFetch(`/api/diagnosticos/${diagnosticoId}/followup`,
                   jsonInit("POST", {
                     title: followupTitle.trim() || undefined,
@@ -537,49 +557,44 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
                       ? new Date(`${followupDate}T12:00:00`).toISOString()
                       : undefined,
                   }));
-                setFollowupOpen(false);
-                setFollowupTitle("");
-                setFollowupDate("");
-              }, "Follow-up criado nas tarefas.")}>
+              }, "Follow-up criado nas tarefas.", discardFollowup)}>
               Criar tarefa
             </Button>
           </>
         )}>
         <Field label="Título">
-          <TextInput value={followupTitle}
+          <TextInput value={followupTitle} disabled={busy === "followup"}
             placeholder={`Retomar diagnóstico — ${item.company_name}`}
             onChange={(event) => setFollowupTitle(event.target.value)} />
         </Field>
         <Field label="Data">
           <TextInput type="date" value={followupDate}
+            disabled={busy === "followup"}
             onChange={(event) => setFollowupDate(event.target.value)} />
         </Field>
         <p className="note">Nenhuma mensagem é enviada ao cliente.</p>
       </Modal>
 
       <Modal open={proposalOpen} title="Criar proposta rascunho"
-        onClose={() => setProposalOpen(false)} footer={(
+        onClose={closeProposal} error={dialogError} busy={busy === "proposta"}
+        footer={(
           <>
-            <Button variant="ghost" onClick={() => setProposalOpen(false)}>
+            <Button variant="ghost" disabled={busy === "proposta"}
+              onClick={closeProposal}>
               Cancelar
             </Button>
             <Button loading={busy === "proposta"} disabled={busy !== null}
-              onClick={() => void act("proposta", async () => {
+              onClick={() => void actInDialog("proposta", async () => {
                 const payload = await apiFetch<{ proposal?: { id?: string } }>(
                   `/api/diagnosticos/${diagnosticoId}/proposta`,
                   { method: "POST" });
                 setProposalId(payload.proposal?.id ?? "criada");
-                setProposalOpen(false);
-              }, "Proposta em rascunho criada, sem envio.")}>
+              }, "Proposta em rascunho criada, sem envio.", closeProposal)}>
               Criar rascunho
             </Button>
           </>
         )}>
-        <p className="note">
-          A proposta nasce em rascunho, vinculada a este diagnóstico, com os
-          serviços recomendados. Valores e condições você revisa antes de
-          qualquer envio — nada sai automaticamente.
-        </p>
+        <p>A proposta nasce em rascunho e só sai depois da sua revisão.</p>
       </Modal>
     </div>
   );
@@ -592,9 +607,9 @@ function ChannelTab({
   inScope: boolean;
   findings: DiagnosticoFinding[];
   busy: string | null;
-  onSave: (finding: DiagnosticoFinding, body: Record<string, unknown>) => Promise<void>;
-  onDelete: (finding: DiagnosticoFinding) => Promise<void>;
-  onAdd: (body: Record<string, unknown>) => Promise<void>;
+  onSave: (finding: DiagnosticoFinding, body: Record<string, unknown>) => Promise<boolean>;
+  onDelete: (finding: DiagnosticoFinding) => Promise<string | null>;
+  onAdd: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const evaluated = findings.some(
     (finding) => finding.finding_type !== "nao_avaliado");
@@ -625,11 +640,12 @@ function FindingCard({
 }: {
   finding: DiagnosticoFinding;
   busy: string | null;
-  onSave: (finding: DiagnosticoFinding, body: Record<string, unknown>) => Promise<void>;
-  onDelete: (finding: DiagnosticoFinding) => Promise<void>;
+  onSave: (finding: DiagnosticoFinding, body: Record<string, unknown>) => Promise<boolean>;
+  onDelete: (finding: DiagnosticoFinding) => Promise<string | null>;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [title, setTitle] = useState(finding.title);
   const [description, setDescription] = useState(finding.description ?? "");
   const [type, setType] = useState(finding.finding_type);
@@ -699,7 +715,7 @@ function FindingCard({
               priority: priority || null,
               client_visible: visible,
               needs_validation: validate,
-            }).then(() => setEditing(false))}>
+            }).then((saved) => { if (saved) setEditing(false); })}>
             Salvar achado
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -752,8 +768,15 @@ function FindingCard({
         confirmLabel="Remover"
         danger
         loading={busy === `finding-del-${finding.id}`}
-        onCancel={() => setConfirming(false)}
-        onConfirm={() => void onDelete(finding).then(() => setConfirming(false))}
+        error={removeError}
+        onCancel={() => { setConfirming(false); setRemoveError(null); }}
+        onConfirm={() => {
+          setRemoveError(null);
+          void onDelete(finding).then((failure) => {
+            setRemoveError(failure);
+            if (!failure) setConfirming(false);
+          });
+        }}
       />
     </div>
   );
@@ -765,7 +788,7 @@ function AddFindingForm({
   defaultChannel: string;
   defaultType: string;
   busy: string | null;
-  onAdd: (body: Record<string, unknown>) => Promise<void>;
+  onAdd: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -845,7 +868,8 @@ function AddFindingForm({
             priority,
             client_visible: visible,
             needs_validation: validate,
-          }).then(() => {
+          }).then((saved) => {
+            if (!saved) return;
             setTitle(""); setDescription(""); setOpen(false);
           })}>
           Adicionar achado
@@ -871,6 +895,7 @@ function EvidenceTab({
   const [channel, setChannel] = useState("geral");
   const [description, setDescription] = useState("");
   const [confirming, setConfirming] = useState<DiagnosticoAsset | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   async function upload(list: FileList | null) {
     if (!list?.length) return;
@@ -894,22 +919,23 @@ function EvidenceTab({
     setDescription("");
     await onChanged();
     if (failures.length) showToast(failures.join(" "), "error");
-    else showToast("Anexo(s) enviado(s).");
+    else showToast("Anexos enviados.");
   }
 
   async function remove(asset: DiagnosticoAsset) {
     setBusy(`asset-${asset.id}`);
+    setRemoveError(null);
     try {
       await apiFetch(
         `/api/diagnosticos/${diagnosticoId}/anexos?asset_id=${asset.id}`,
         { method: "DELETE" });
       await onChanged();
       showToast("Anexo removido.");
+      setConfirming(null);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Não foi possível remover.", "error");
+      setRemoveError(err instanceof Error ? err.message : "Não foi possível remover.");
     } finally {
       setBusy(null);
-      setConfirming(null);
     }
   }
 
@@ -998,7 +1024,8 @@ function EvidenceTab({
         confirmLabel="Remover"
         danger
         loading={busy !== null}
-        onCancel={() => setConfirming(null)}
+        error={removeError}
+        onCancel={() => { setConfirming(null); setRemoveError(null); }}
         onConfirm={() => { if (confirming) void remove(confirming); }}
       />
     </section>
@@ -1011,7 +1038,7 @@ function InternalTab({
   item: DiagnosticoItem;
   findings: DiagnosticoFinding[];
   busy: string | null;
-  onSave: (body: Record<string, unknown>) => Promise<void>;
+  onSave: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [notes, setNotes] = useState(item.internal_notes ?? "");
   const [questions, setQuestions] = useState(item.internal_questions ?? "");

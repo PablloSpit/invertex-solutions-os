@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_NICHE_ROTATION,
@@ -187,7 +189,7 @@ export function SearchModule() {
         .catch(() => undefined));
     }
     setMessage(
-      `Lista "${leadListName(input)}" criada: busca em ${input.sources.length} fonte(s), ` +
+      `Lista "${leadListName(input)}" criada: busca em ${plural(input.sources.length, "fonte", "fontes")}, ` +
       `só lead com nota ${LEAD_LIST_MIN_SCORE}+, ordenado pela nota, aguardando sua aprovação. ` +
       "Nada entra aprovado nem é enviado automaticamente.",
     );
@@ -230,9 +232,9 @@ export function SearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads e foram enfileirados ` +
-      `para a planilha; ${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s) (já existiam no sistema)` +
-      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
+      `Lote aprovado: ${plural(result.approved ?? 0, "lead", "leads")} entraram como frios em Leads, aba Puxar leads, e na fila ` +
+      `da planilha; ${plural(result.discarded ?? 0, "inelegível", "inelegíveis")}, ${plural(result.duplicates ?? 0, "repetido", "repetidos")} (já existiam no sistema)` +
+      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartados.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
   }
@@ -246,9 +248,9 @@ export function SearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `${SOURCE_LABELS[source]} aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads; ` +
-      `${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s)` +
-      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartado(s). ` +
+      `${SOURCE_LABELS[source]} aprovado: ${plural(result.approved ?? 0, "lead", "leads")} entraram como frios em Leads/Puxar leads; ` +
+      `${plural(result.discarded ?? 0, "inelegível", "inelegíveis")}, ${plural(result.duplicates ?? 0, "repetido", "repetidos")}` +
+      `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartados. ` +
       `As outras fontes seguem aguardando no card do topo.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
@@ -261,7 +263,7 @@ export function SearchModule() {
     const result = await discardSearchBatchSource(client, batchId, source, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
-    setMessage(`${SOURCE_LABELS[source]} descartado: ${result.discarded ?? 0} lead(s) arquivado(s). As outras fontes seguem aguardando.`);
+    setMessage(`${SOURCE_LABELS[source]} descartado: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}. As outras fontes seguem aguardando.`);
     await reload(true);
   }
 
@@ -272,7 +274,7 @@ export function SearchModule() {
     const result = await discardSearchBatch(client, batchId, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
-    setMessage(`Lote descartado: ${result.discarded ?? 0} lead(s) arquivado(s), nada entrou no CRM nem na planilha.`);
+    setMessage(`Lote descartado: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}, nada entrou no CRM nem na planilha.`);
     await reload(true);
   }
 
@@ -299,7 +301,7 @@ export function SearchModule() {
       `Agendamento gravado: ${scheduleForm.sources.map((x) => SOURCE_LABELS[x]).join(", ")} · ` +
       `${rotation.length > 1 ? `rodízio de ${rotation.length} nichos (um por dia)` : scheduleForm.niche} · ` +
       `${scheduleForm.region === "vale_do_paraiba" ? "São José dos Campos e Vale do Paraíba inteiro" : scheduleForm.city}, ` +
-      `todo dia às ${scheduleForm.runTime} (America/Sao_Paulo), até ${scheduleForm.quantity} leads por fonte.`,
+      `todo dia às ${scheduleForm.runTime}, até ${scheduleForm.quantity} leads por fonte.`,
     );
     await reloadSchedules();
   }
@@ -453,7 +455,7 @@ export function SearchModule() {
                     <small>
                       {" "}· {[task.city, task.state, task.country].filter(Boolean).join(", ") || "sem região"}
                       {" "}· até {task.quantity ?? "—"} · {STATUS_LABELS[task.status] ?? task.status}
-                      {task.resultCount != null ? ` · ${task.resultCount} lead(s)` : ""}
+                      {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                       {" "}· {formatDateTime(task.createdAt)}
                       {task.errorMessage ? ` · ${task.errorMessage}` : ""}
                     </small>
@@ -483,7 +485,7 @@ export function SearchModule() {
               <div key={entry.batchId} style={{ marginBottom: 24 }}>
                 <ul className="rows">{rankLeadsByScore(sourceLeads).map(({ lead }) => leadRow(lead))}</ul>
                 {otherCount > 0 && (
-                  <p className="note">Este lote tem mais {otherCount} lead(s) de outras fontes, que seguem aguardando.</p>
+                  <p className="note">Este lote tem mais {plural(otherCount, "lead", "leads")} de outras fontes, que seguem aguardando.</p>
                 )}
                 <div className="actions">
                   <button
@@ -507,7 +509,7 @@ export function SearchModule() {
           })}
           {orphanCount > 0 && (
             <p className="note">
-              {orphanCount} lead(s) de {meta.label} aguardando aprovação sem lote vinculado — trate em Leads e CRM.
+              {plural(orphanCount, "lead", "leads")} de {meta.label} aguardando aprovação sem lote vinculado — trate em Leads e CRM.
             </p>
           )}
         </section>
@@ -521,12 +523,6 @@ export function SearchModule() {
       <div role="tabpanel" aria-label="Programar">
         <section className="card" aria-labelledby="programar-nova">
           <h2 id="programar-nova">Programar busca diária</h2>
-          <p className="note">
-            Grava o agendamento recorrente (fontes, nichos em rodízio — um por dia —, região,
-            quantidade por fonte e horário — padrão 07:00, America/Sao_Paulo). Os leads de cada
-            execução voltam aguardando aprovação manual na aba da fonte; nada é enviado
-            automaticamente.
-          </p>
           <div className="form-grid">
             <fieldset className="field">
               <legend>Fontes (30 de cada, sem somar)</legend>
@@ -546,7 +542,7 @@ export function SearchModule() {
                 </label>
               ))}
             </fieldset>
-            <label className="field">Horário (America/Sao_Paulo)
+            <label className="field">Horário (Brasília)
               <input
                 type="time" value={scheduleForm.runTime}
                 onChange={(e) => setScheduleForm((c) => ({ ...c, runTime: e.target.value }))}
@@ -593,10 +589,6 @@ export function SearchModule() {
                   onChange={(e) => setScheduleForm((c) => ({ ...c, quantity: Number(e.target.value) }))}
                 />
               </label>
-              <p className="note">
-                Cobertura das 39 cidades do Vale, com uma cidade prioritária por dia em rodízio
-                (começando por São José dos Campos).
-              </p>
             </div>
           ) : regionFields(scheduleForm, (patch) => setScheduleForm((c) => ({ ...c, ...patch })), "programar")}
           <div className="search-actions">
@@ -608,10 +600,6 @@ export function SearchModule() {
               {busy === "schedule-create" ? "Gravando…" : "Gravar agendamento"}
             </button>
           </div>
-          <p className="note" style={{ marginTop: 12 }}>
-            Todo dia às 07h (São Paulo) os agendamentos ativos viram tarefas na fila da Muse do dono;
-            os leads voltam aguardando a sua aprovação — nada é enviado automaticamente.
-          </p>
         </section>
 
         <section className="card" aria-labelledby="programar-lista">
@@ -671,10 +659,8 @@ export function SearchModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Prospecção · segunda opção do menu</p>
         <h1>Buscar</h1>
-        <p className="lead">Busque por nicho, cidade ou fonte.</p>
-        <span className="phase-badge">Busca programada diária às 07h (America/Sao_Paulo) na aba Programar</span>
+        <span className="phase-badge">Busca automática todo dia às 07h</span>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
@@ -682,7 +668,7 @@ export function SearchModule() {
           <span>Nenhuma busca é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {pendingBatchCards(data.tasks, data.batches, data.pendingLeads).map((card) => {
@@ -698,7 +684,7 @@ export function SearchModule() {
               {card.region ? ` · ${card.region}` : ""}
             </h2>
             <p className="note">
-              {card.total} lead(s) aguardando aprovação:{" "}
+              {plural(card.total, "lead", "leads")} aguardando aprovação:{" "}
               {card.countsBySource.map((c) => `${SOURCE_LABELS[c.source]} ${c.count}${c.running ? " (rodando)" : ""}`).join(" · ")}.
               Aprovado entra como frio em Leads/Puxar leads.
             </p>

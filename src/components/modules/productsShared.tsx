@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/ui";
 
@@ -80,7 +81,7 @@ export function useFeedback() {
 export function Feedback({ fb }: { fb: ReturnType<typeof useFeedback> }) {
   return (
     <>
-      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
     </>
   );

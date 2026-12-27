@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useState } from "react";
 import { memberQrPayload, validateEnrollment } from "@/lib/domain/comercio-fideliza";
 import { qrSvg } from "@/lib/domain/qr-code";
@@ -162,7 +164,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
         )}
         <p className="lead">
           {program.description
-            ?? `Junte ${program.rewardThreshold} ponto(s) e ganhe ${reward}.`}
+            ?? `Junte ${plural(program.rewardThreshold, "ponto", "pontos")} e ganhe ${reward}.`}
         </p>
       </header>
 
@@ -172,8 +174,8 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
           <li>
             {program.earningMode === "visit"
               ? "A cada visita, você ganha 1 ponto."
-              : `A cada compra, você ganha ${program.pointsPerTransaction} ponto(s).`}
-            {" "}Com {program.rewardThreshold} ponto(s), você resgata {reward}.
+              : `A cada compra, você ganha ${plural(program.pointsPerTransaction, "ponto", "pontos")}.`}
+            {" "}Com {plural(program.rewardThreshold, "ponto", "pontos")}, você resgata {reward}.
           </li>
           <li>Preencha nome e telefone ou e-mail aqui embaixo.</li>
           <li>Toque em <strong>Adicionar à Carteira do Google</strong> e confirme.
@@ -190,7 +192,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
           <h2>{done.recovered ? "Seu cartão foi recuperado" : "Inscrição concluída"}</h2>
           <p className="fid-balance">
             {done.customerName.split(" ")[0]}, seu saldo é{" "}
-            <strong>{done.pointsBalance} ponto(s)</strong>.
+            <strong>{plural(done.pointsBalance, "ponto", "pontos")}</strong>.
             {done.recovered && " Nada foi duplicado e seus pontos continuam os mesmos."}
           </p>
           {done.saveUrl ? (
@@ -236,7 +238,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
             e toque no botão: recuperamos seu cartão para você adicionar na
             Carteira de novo, sem duplicar e sem perder os pontos.
           </p>
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
           <div className="form-grid">
             <label className="field">Seu nome completo
               <input value={name} autoComplete="name"

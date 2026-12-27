@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import {
   ACTION_LABELS, MODULE_LABELS, PERMISSION_ACTIONS, PERMISSION_MODULES,
@@ -77,10 +78,6 @@ export function PermissionsMatrix() {
 
   return (
     <div>
-      <p className="note">
-        ADM Master (sócios) sempre tem acesso total. Para os demais papéis,
-        a permissão vale no servidor e no banco — não é só esconder botão.
-      </p>
       {!persisted && (
         <p className="alert alert-warn" role="status">
           <strong>Pendente de configuração.</strong>
@@ -90,7 +87,7 @@ export function PermissionsMatrix() {
           </span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       <label className="field">Papel
         <select value={editRole}

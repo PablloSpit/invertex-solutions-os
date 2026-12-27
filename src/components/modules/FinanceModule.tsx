@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
@@ -140,12 +141,7 @@ export function FinanceModule() {
   return (
     <div className="page dash">
       <header className="page-head">
-        <p className="eyebrow">Gestão · caixa completo</p>
         <h1>Financeiro</h1>
-        <p className="lead">
-          Recebido, a receber, parcelas, assinaturas e divisão de lucro.
-          O resumo de vendas fica no Dashboard.
-        </p>
       </header>
 
       <SalesPeriodFilter state={periodState} />
@@ -155,7 +151,7 @@ export function FinanceModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem a conexão real.</p>
+          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
         </section>
       )}
       {!state.loading && state.configured && state.error && (
@@ -168,7 +164,7 @@ export function FinanceModule() {
           </button>
         </section>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && summary && (
@@ -185,7 +181,7 @@ export function FinanceModule() {
               todayIso: nowIso,
             });
             return (
-              <section className="grid" aria-label="Faturado, recebido e previsto">
+              <section className="grid stats-grid" aria-label="Faturado, recebido e previsto">
                 {([
                   ["Faturado (contratos)", billing.billedCents],
                   ["Recebido", billing.receivedCents],
@@ -370,10 +366,6 @@ export function FinanceModule() {
 
           <section className="card">
             <h2>Pagamentos ({visiblePayments.length})</h2>
-            <p className="note">
-              Parcelas em aberto de qualquer data, para marcar pago, mais as
-              pagas dentro do período selecionado.
-            </p>
             {visiblePayments.length === 0
               ? <p className="note">
                   Nenhum pagamento em aberto nem pago neste período. Eles são

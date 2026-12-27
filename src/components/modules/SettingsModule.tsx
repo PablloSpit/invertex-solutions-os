@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
 import {
@@ -39,6 +40,10 @@ const fromInput = (value: string): number | null => {
     : clean;
   return Number(normalized);
 };
+
+/** Campo em R$: "1.000" é mil, não um. Inválido vira NaN (erro no campo). */
+const fromMoneyInput = (value: string): number | null =>
+  value.trim() === "" ? null : parseReais(value) ?? Number.NaN;
 
 type FieldKey = "pablo" | "matheus" | "commission" | "reserve" | "goal";
 
@@ -105,8 +110,8 @@ export function SettingsModule() {
     pablo: toInput(settings.profitSharePercent.Pablo),
     matheus: toInput(settings.profitSharePercent.Matheus),
     commission: toInput(settings.commissionPercent),
-    reserve: toInput(settings.cashReserveAmount),
-    goal: toInput(settings.monthlyGoal),
+    reserve: reaisInput(settings.cashReserveAmount),
+    goal: reaisInput(settings.monthlyGoal),
   };
   const set = (key: FieldKey, value: string) => {
     setDraft({ ...values, [key]: value });
@@ -115,15 +120,15 @@ export function SettingsModule() {
   const isMaster = state.data.role === "admin_master";
   const [pricingDraft, setPricingDraft] = useState<Record<string, string> | null>(null);
   const pricingValues: Record<keyof PricingSettings, string> = pricingDraft as Record<keyof PricingSettings, string> ?? {
-    otimizacaoSetupCents: toInput(state.data.pricing.otimizacaoSetupCents / 100),
-    otimizacaoMonthlyCents: toInput(state.data.pricing.otimizacaoMonthlyCents / 100),
-    fidelizaSetupCents: toInput(state.data.pricing.fidelizaSetupCents / 100),
-    fidelizaMonthlyCents: toInput(state.data.pricing.fidelizaMonthlyCents / 100),
-    placaNfcCents: toInput(state.data.pricing.placaNfcCents / 100),
-    placaNfcPairCents: toInput(state.data.pricing.placaNfcPairCents / 100),
+    otimizacaoSetupCents: reaisInput(state.data.pricing.otimizacaoSetupCents / 100),
+    otimizacaoMonthlyCents: reaisInput(state.data.pricing.otimizacaoMonthlyCents / 100),
+    fidelizaSetupCents: reaisInput(state.data.pricing.fidelizaSetupCents / 100),
+    fidelizaMonthlyCents: reaisInput(state.data.pricing.fidelizaMonthlyCents / 100),
+    placaNfcCents: reaisInput(state.data.pricing.placaNfcCents / 100),
+    placaNfcPairCents: reaisInput(state.data.pricing.placaNfcPairCents / 100),
   };
   async function savePricing() {
-    const cents = (v: string) => Math.round((fromInput(v) ?? 0) * 100);
+    const cents = (v: string) => Math.round((fromMoneyInput(v) ?? 0) * 100);
     setBusy(true); setError(null); setMessage(null);
     const result = await db.savePricingSettings({
       otimizacaoSetupCents: cents(pricingValues.otimizacaoSetupCents),
@@ -171,10 +176,10 @@ export function SettingsModule() {
         Matheus: fromInput(values.matheus),
       },
       commissionPercent: fromInput(values.commission),
-      cashReserveAmount: fromInput(values.reserve),
+      cashReserveAmount: fromMoneyInput(values.reserve),
       // Regravar aposenta o formato antigo em %: daqui em diante vale o R$.
       cashReservePercent: null,
-      monthlyGoal: fromInput(values.goal),
+      monthlyGoal: fromMoneyInput(values.goal),
     };
     const errors = validateFinanceSettings(value);
     setFieldErrors(errors);
@@ -195,13 +200,11 @@ export function SettingsModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Integrações e sincronização</p>
         <h1>Configurações</h1>
-        <p className="lead">Percentuais, reserva e meta.</p>
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -262,18 +265,13 @@ export function SettingsModule() {
               <p className="note">Somente ADM Master altera estes valores.</p>
             )}
             <p className="note">
-              Reserva de caixa e meta são valores em R$ (ex.: reserva 500, meta 1000),
-              não percentuais. Percentuais de lucro precisam somar 100% para a divisão calcular.
+              Os percentuais de lucro precisam somar 100%.
             </p>
           </section>
 
 
           <section className="card compact-card">
             <h2>Produtos e preços oficiais</h2>
-            <p className="note">
-              Padrão de 26/12/2026, editável aqui. Vale para Scripts,
-              calculadora e reconhecimento das vendas da Cakto.
-            </p>
             <ul className="rows compact-rows">
               {OFFICIAL_PRODUCTS.map((product) => (
                 <li className="row" key={product.id}>
@@ -317,12 +315,6 @@ export function SettingsModule() {
 
           <section className="card compact-card">
             <h2>Meus links de pagamento (minha Cakto)</h2>
-            <p className="note">
-              Cole o link de checkout de cada oferta da SUA conta Cakto.
-              Ele aparece só na sua aba Links de pagamento — cada sócio
-              tem os próprios links, sem misturar. Campo vazio = oferta
-              pendente na aba, sem link inventado.
-            </p>
             {([
               ["Sites em real", linkItems.filter((i) => i.key.startsWith("site-brl-"))],
               ["Sites em dólar", linkItems.filter((i) => i.key.startsWith("site-usd-"))],
@@ -368,10 +360,6 @@ export function SettingsModule() {
 
           <section className="card compact-card">
             <h2>Integrações</h2>
-            <p className="note">
-              Status verdadeiro de cada conexão. Pendente de configuração
-              não funciona até os sócios conectarem a credencial.
-            </p>
             <ul className="rows compact-rows">
               {INTEGRATIONS.map((item) => (
                 <li className="row" key={item.id}>
@@ -402,10 +390,6 @@ export function SettingsModule() {
                 </li>
               ))}
             </ul>
-            <p className="note">
-              Envio somente em horário comercial, individual, pelo canal de origem.
-              Conflito de sincronização nunca sobrescreve silenciosamente.
-            </p>
           </section>
         </div>
       )}

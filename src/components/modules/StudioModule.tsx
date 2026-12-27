@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -19,13 +21,13 @@ const EMPTY: StudioHomeData = {
 function StudioState({ loading, configured, error, reload }: {
   loading: boolean; configured: boolean; error: string | null; reload: () => void;
 }) {
-  if (loading) return <p className="loading-note" role="status">Carregando dados reais…</p>;
+  if (loading) return <p className="loading-note" role="status">Carregando…</p>;
   if (!configured) {
     return (
       <section className="empty-state">
         <div className="empty-line" aria-hidden="true" />
         <h2>Sistema não conectado neste ambiente</h2>
-        <p>Nada é exibido nem salvo sem a conexão real. Recarregue depois de conectar.</p>
+        <p>Nada é exibido nem salvo sem conexão. Fale com o administrador e recarregue a página.</p>
       </section>
     );
   }
@@ -34,7 +36,7 @@ function StudioState({ loading, configured, error, reload }: {
       <section className="empty-state" role="alert">
         <div className="empty-line" aria-hidden="true" />
         <h2>Não foi possível carregar</h2>
-        <p>{error}</p>
+        <p>{friendlyError(error)}</p>
         <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
       </section>
     );
@@ -88,14 +90,12 @@ export function StudioModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Clientes, projetos, referências e domínios</p>
         <h1>Studio</h1>
-        <p className="lead">Clientes, projetos, sites em massa, mini apps por nicho e link inteligente que converte.</p>
         <span className="phase-badge">Preview só publica depois da sua aprovação</span>
       </header>
 
       <StudioState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>
@@ -108,7 +108,7 @@ export function StudioModule() {
           <section aria-labelledby="studio-clientes">
             <div className="list-toolbar">
               <h2 id="studio-clientes">Clientes interligados</h2>
-              <span className="list-count">{cards.length} cliente(s)</span>
+              <span className="list-count">{plural(cards.length, "cliente", "clientes")}</span>
             </div>
             {cards.length === 0 ? (
               <p className="note">
@@ -156,8 +156,7 @@ export function StudioModule() {
             )}
           </section>
 
-          <Accordion title={`Projetos (${state.data.projects.length})`}
-            hint="Cada projeto abre na página inteira de criação.">
+          <Accordion title={`Projetos (${state.data.projects.length})`}>
             {state.data.projects.length === 0 ? (
               <p className="note">Nenhum projeto ainda.</p>
             ) : (
@@ -179,8 +178,7 @@ export function StudioModule() {
                 ))}
               </ul>
             )}
-            <Accordion inline title="Novo cliente manual"
-              hint="Para cliente fora do fluxo de lead/contrato.">
+            <Accordion inline title="Novo cliente manual">
               <div className="form-grid">
                 <label className="field">Nome do cliente
                   <input value={newClient} onChange={(e) => setNewClient(e.target.value)} /></label>

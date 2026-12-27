@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import type {
   ConciergeConfig, SmartLinkMetrics,
@@ -202,19 +204,12 @@ export function StudioSmartLinks() {
     <section aria-labelledby="studio-link-inteligente">
       <div className="list-toolbar">
         <h2 id="studio-link-inteligente">Link inteligente</h2>
-        <span className="list-count">{links.length} link(s)</span>
+        <span className="list-count">{plural(links.length, "link", "links")}</span>
       </div>
-      <p className="note">
-        Link na bio que converte: concierge qualifica em 3 perguntas,
-        captura nome e WhatsApp virando lead no CRM, vitrine de ofertas
-        com detalhe, agendamento e métricas de clique e conversão.
-        Concierge por regras; IA generativa só quando conectar.
-      </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
-      <Accordion title="Criar link inteligente para um comércio"
-        hint="Sai ativo com concierge padrão; ofertas entram na vitrine depois.">
+      <Accordion title="Criar link inteligente para um comércio">
         <div className="form-grid">
           <label className="field">Nome do comércio
             <input value={businessName}
@@ -263,12 +258,12 @@ export function StudioSmartLinks() {
                 <small>
                   {link.niche ? ` · ${link.niche}` : ""}
                   {` · ${link.path}`}
-                  {` · ${link.metrics.views} visita(s)`}
-                  {` · ${link.metrics.clicks} clique(s)`}
-                  {` · ${link.metrics.leads} lead(s)`}
+                  {` · ${plural(link.metrics.views, "visita", "visitas")}`}
+                  {` · ${plural(link.metrics.clicks, "clique", "cliques")}`}
+                  {` · ${plural(link.metrics.leads, "lead", "leads")}`}
                   {` · conversão ${link.metrics.conversionRate}%`}
                   {link.metrics.agendamentos
-                    ? ` · ${link.metrics.agendamentos} agendamento(s)` : ""}
+                    ? ` · ${plural(link.metrics.agendamentos, "agendamento", "agendamentos")}` : ""}
                 </small>
               </span>
               <StatusBadge status={link.status} />
@@ -384,7 +379,7 @@ export function StudioSmartLinks() {
                                 ? ` · ${brl(Number(offer.price))}` : ""}
                               {offer.tags.length
                                 ? ` · etiquetas: ${offer.tags.join(", ")}` : ""}
-                              {` · ${link.metrics.clicksByOffer[offer.id] ?? 0} clique(s)`}
+                              {` · ${plural(link.metrics.clicksByOffer[offer.id] ?? 0, "clique", "cliques")}`}
                               {offer.active ? "" : " · oculta"}
                             </small>
                           </span>

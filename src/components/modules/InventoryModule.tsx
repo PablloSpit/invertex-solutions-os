@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useRef, useState } from "react";
 import { summarizeStock } from "@/lib/domain/modules";
 import {
@@ -110,18 +111,16 @@ export function InventoryModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Placas NFC e produtos físicos</p>
         <h1>Estoque</h1>
-        <p className="lead">Produtos e saldo do estoque.</p>
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>
-          <Accordion title="Novo produto" hint="Cadastre a placa NFC ou outro produto físico.">
+          <Accordion title="Novo produto">
             <div className="form-grid">
               <label className="field">Nome
                 <input value={newName} onChange={(e) => setNewName(e.target.value)}
@@ -142,7 +141,7 @@ export function InventoryModule() {
             <section className="empty-state">
               <div className="empty-line" aria-hidden="true" />
               <h2>Nenhum produto em estoque ainda</h2>
-              <p>Cadastre a placa NFC acima e registre a primeira entrada. Nenhum saldo é inventado.</p>
+              <p>Cadastre a placa NFC acima e registre a primeira entrada.</p>
             </section>
           ) : (
             <>
@@ -205,8 +204,7 @@ export function InventoryModule() {
                 </button>
               </section>
 
-              <Accordion title={`Unidades de ${product?.name ?? ""} (${productUnits.length})`}
-                hint="Série/QR de cada placa e transições de status.">
+              <Accordion title={`Unidades de ${product?.name ?? ""} (${productUnits.length})`}>
                 <div className="form-grid">
                   <label className="field">Série/QR da placa
                     <input value={unitSerial} onChange={(e) => setUnitSerial(e.target.value)} /></label>
@@ -252,7 +250,7 @@ export function InventoryModule() {
                 )}
               </Accordion>
 
-              <Accordion title="Movimentos recentes" hint="Últimos 50 movimentos registrados.">
+              <Accordion title="Movimentos recentes">
                 {state.data.movements.length === 0
                   ? <p className="note">Nenhum movimento real ainda.</p>
                   : (

@@ -1,4 +1,6 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
+import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -12,6 +14,7 @@ import {
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import type { Lead } from "@/lib/domain/types";
+import { DataTable } from "@/components/ui";
 import { SOURCE_LABELS, StatusBadge } from "./shared";
 
 const dateBR = (iso?: string | null) =>
@@ -104,8 +107,8 @@ export function TodayModule() {
       const items = body.divergences ?? [];
       setDivergence({ state: "ok", items,
         text: items.length === 0
-          ? `Sem divergência: ${body.checked ?? 0} lead(s) conferidos, site e planilha batem.`
-          : `${items.length} divergência(s) em ${body.checked ?? 0} lead(s) conferidos.` });
+          ? `Sem divergência: ${plural(body.checked ?? 0, "lead", "leads")} conferidos, site e planilha batem.`
+          : `${plural(items.length, "divergência", "divergências")} em ${plural(body.checked ?? 0, "lead", "leads")} conferidos.` });
     } catch {
       setDivergence({ state: "error", text: "Falha ao conferir site x planilha.", items: [] });
     }
@@ -138,12 +141,8 @@ export function TodayModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Visão geral · {todayLabel}</p>
         <h1>Hoje</h1>
-        <p className="lead">
-          Resumo do dia: meta de contatos, follow-ups e quem precisa de
-          retorno. A gestão dos leads fica em Leads e CRM.
-        </p>
+        <p className="page-meta">{todayLabel}</p>
       </header>
 
       {loading && <p className="loading-note" role="status">Carregando o dia…</p>}
@@ -152,7 +151,7 @@ export function TodayModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Sistema não conectado neste ambiente</h2>
-          <p>Nenhum dado do dia é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+          <p>Os dados do dia aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
@@ -160,7 +159,7 @@ export function TodayModule() {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>Não foi possível ler os dados do dia</h2>
-          <p>{error}</p>
+          <p>{friendlyError(error)}</p>
           <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
         </section>
       )}
@@ -219,7 +218,7 @@ export function TodayModule() {
             <p className="note">
               {contactsTotalGoal >= dailyGoalTotal
                 ? "Meta total batida hoje."
-                : `Faltam ${dailyGoalTotal - contactsTotalGoal} contato(s) no total de hoje.`}
+                : `Faltam ${plural(dailyGoalTotal - contactsTotalGoal, "contato", "contatos")} no total de hoje.`}
             </p>
           </section>
 
@@ -251,7 +250,7 @@ export function TodayModule() {
               : calendar.map((day) => (
                 <div key={day.date}>
                   <p className="note">
-                    <strong>{day.label}</strong> · {day.leads.length} follow-up(s)
+                    <strong>{day.label}</strong> · {plural(day.leads.length, "follow-up", "follow-ups")}
                   </p>
                   <ul className="rows">
                     {day.leads.map((lead) => renderDayLead(lead, "ficha"))}
@@ -262,29 +261,29 @@ export function TodayModule() {
 
           <section className="card" aria-label="Semana e cidades">
             <div className="card-head"><h2>Relatório da semana</h2></div>
-            <p className="note">
-              {weekly.newLeads} lead(s) novo(s) · {weekly.contacts} contato(s) ·{" "}
-              {weekly.replies} resposta(s) · {weekly.interested} interessado(s) ·{" "}
-              {weekly.sales} venda(s) nos últimos 7 dias.
-            </p>
-            <h3>Funil de conversão por fonte</h3>
-            <ul className="rows">
+            <dl className="figures">
+              <div><dt>Leads novos</dt><dd>{weekly.newLeads}</dd></div>
+              <div><dt>Contatos</dt><dd>{weekly.contacts}</dd></div>
+              <div><dt>Respostas</dt><dd>{weekly.replies}</dd></div>
+              <div><dt>Interessados</dt><dd>{weekly.interested}</dd></div>
+              <div><dt>Vendas</dt><dd>{weekly.sales}</dd></div>
+            </dl>
+            <h3>Conversão por fonte</h3>
+            <DataTable caption="Conversão por fonte de lead"
+              columns={["Fonte", "Leads", "Chamados", "Responderam", "Interessados", "Vendas", "Resposta", "Fechamento"]}>
               {weekly.funnel.map((entry) => (
-                <li key={entry.source} className="row">
-                  <span>
-                    <strong>{SOURCE_LABELS[entry.source] ?? entry.source}</strong>
-                    <small>
-                      {" "}· {entry.total} lead(s) → {entry.contacted} chamado(s) →{" "}
-                      {entry.replied} respondeu → {entry.interested} interessado →{" "}
-                      {entry.sales} venda(s)
-                    </small>
-                  </span>
-                  <span className="badge">
-                    {entry.replyRate}% responde · {entry.saleRate}% fecha
-                  </span>
-                </li>
+                <tr key={entry.source}>
+                  <td>{SOURCE_LABELS[entry.source] ?? entry.source}</td>
+                  <td>{entry.total}</td>
+                  <td>{entry.contacted}</td>
+                  <td>{entry.replied}</td>
+                  <td>{entry.interested}</td>
+                  <td>{entry.sales}</td>
+                  <td>{entry.replyRate}%</td>
+                  <td>{entry.saleRate}%</td>
+                </tr>
               ))}
-            </ul>
+            </DataTable>
             <h3>Mapa de calor por cidade</h3>
             {heatMap.length === 0
               ? <p className="note">Sem cidade registrada nos leads ainda.</p>
@@ -301,31 +300,25 @@ export function TodayModule() {
                       <circle key={`${entry.city}/${entry.state}`}
                         cx={point.x} cy={point.y}
                         r={4 + entry.heat / 9}
-                        fill={`rgba(255,${Math.max(40, 170 - entry.heat)},40,0.72)`}
-                        stroke="#b91c1c" strokeWidth="1">
+                        className="heat-map-point">
                         <title>
-                          {entry.city}/{entry.state}: {entry.total} lead(s),{" "}
-                          {entry.replies} resposta(s), {entry.sales} venda(s)
+                          {entry.city}/{entry.state}: {plural(entry.total, "lead", "leads")},{" "}
+                          {plural(entry.replies, "resposta", "respostas")}, {plural(entry.sales, "venda", "vendas")}
                         </title>
                       </circle>
                     );
                   })}
                 </svg>
-                <p className="note">
-                  Ponto maior e mais vermelho = mais leads, respostas e vendas
-                  na cidade. Cidade fora da tabela de coordenadas aparece na
-                  lista abaixo, sem ponto inventado.
-                </p>
                 <ul className="heat-map">
                   {heatMap.slice(0, 24).map((entry) => (
-                    <li key={`${entry.city}/${entry.state}`}
-                      style={{ background: `rgba(0,87,255,${0.08 + entry.heat / 160})` }}>
+                    <li key={`${entry.city}/${entry.state}`}>
                       <strong>{entry.city}{entry.state ? `/${entry.state}` : ""}</strong>
                       <small>
-                        {entry.total} lead(s) · {entry.replies} resposta(s) ·{" "}
-                        {entry.sales} venda(s)
+                        {plural(entry.total, "lead", "leads")}, {plural(entry.replies, "resposta", "respostas")}, {plural(entry.sales, "venda", "vendas")}
                       </small>
-                      <span className="badge">{entry.heat}%</span>
+                      <span className="dash-bar-track" aria-hidden="true">
+                        <span className="dash-bar" style={{ width: `${entry.heat}%` }} />
+                      </span>
                     </li>
                   ))}
                 </ul>

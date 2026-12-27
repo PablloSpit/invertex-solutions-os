@@ -1,3 +1,6 @@
+import { formatBRL } from "@/lib/domain/products";
+import { activityActionLabel } from "@/lib/domain/activities";
+import { displayLabel } from "@/lib/domain/display-text";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { ModuleResult } from "./modules.ts";
@@ -529,40 +532,40 @@ export function createOperationsData(
       for (const row of audit.data ?? []) {
         events.push({
           id: `audit:${row.id}`, at: row.created_at, kind: "cliente",
-          title: `Cliente: ${row.action}`,
+          title: `Cliente: ${activityActionLabel(row.action)}`,
         });
       }
       for (const row of proposals.data ?? []) {
         events.push({
           id: `proposal:${row.id}`, at: row.created_at, kind: "proposta",
-          title: `Proposta ${row.number}`, detail: row.status,
+          title: `Proposta ${row.number}`, detail: displayLabel(row.status),
         });
       }
       for (const row of contracts.data ?? []) {
         events.push({
           id: `contract:${row.id}`, at: row.created_at, kind: "contrato",
-          title: "Contrato", detail: row.status,
+          title: "Contrato", detail: displayLabel(row.status),
         });
       }
       for (const row of projects.data ?? []) {
         events.push({
           id: `project:${row.id}`, at: row.created_at, kind: "projeto",
-          title: `Projeto ${row.name}`, detail: row.status,
+          title: `Projeto ${row.name}`, detail: displayLabel(row.status),
         });
       }
       for (const row of tickets.data ?? []) {
         events.push({
           id: `ticket:${row.id}`, at: row.created_at, kind: "chamado",
           title: `Chamado ${row.number} — ${row.subject}`,
-          detail: row.status,
+          detail: displayLabel(row.status),
         });
       }
       for (const row of payments.data ?? []) {
         events.push({
           id: `payment:${row.id}`, at: row.paid_at ?? row.created_at,
           kind: "pagamento",
-          title: `Pagamento ${row.status}`,
-          detail: `R$ ${Number(row.amount).toFixed(2)}`,
+          title: `Pagamento ${displayLabel(row.status).toLowerCase()}`,
+          detail: formatBRL(row.amount),
         });
       }
       if (leadId) {

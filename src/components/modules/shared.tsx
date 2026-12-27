@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { starFilterValue } from "@/lib/domain/nfc-search";
@@ -9,9 +10,8 @@ export function LocalModeBanner() {
     <p className="alert alert-warn" role="status">
       <strong>Modo local.</strong>
       <span>
-        As interações abaixo funcionam nesta tela para validar regras e fluxo, mas
-        nada é salvo, enviado ou sincronizado. Empresas e valores exibidos são
-        fictícios de demonstração.
+        O sistema não está conectado: o que você fizer aqui não é salvo nem
+        enviado.
       </span>
     </p>
   );
@@ -90,13 +90,13 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
   loading: boolean; configured: boolean; error: string | null; reload: () => void;
   empty?: boolean; emptyTitle?: string; emptyText?: string;
 }) {
-  if (loading) return <p className="loading-note" role="status">Carregando dados reais…</p>;
+  if (loading) return <p className="loading-note" role="status">Carregando…</p>;
   if (!configured) {
     return (
       <section className="empty-state">
         <div className="empty-line" aria-hidden="true" />
         <h2>Sistema não conectado neste ambiente</h2>
-        <p>Nada é exibido nem salvo sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+        <p>Nada é exibido nem salvo sem conexão. Fale com o administrador e recarregue a página.</p>
       </section>
     );
   }
@@ -105,7 +105,7 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
       <section className="empty-state" role="alert">
         <div className="empty-line" aria-hidden="true" />
         <h2>Não foi possível carregar</h2>
-        <p>{error}</p>
+        <p>{friendlyError(error)}</p>
         <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
       </section>
     );
@@ -115,7 +115,7 @@ export function ModuleState({ loading, configured, error, reload, empty, emptyTi
       <section className="empty-state">
         <div className="empty-line" aria-hidden="true" />
         <h2>{emptyTitle ?? "Nada por aqui ainda"}</h2>
-        <p>{emptyText ?? "Assim que houver registro real, ele aparece aqui. Nenhum dado é inventado."}</p>
+        <p>{emptyText ?? "O primeiro registro aparece aqui."}</p>
       </section>
     );
   }

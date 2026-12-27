@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -137,7 +138,7 @@ export function DiagnosticoNovoModule() {
     }
     if (next.length) setFiles((current) => [...current, ...next]);
     setError(errors.length ? errors.join(" ") : null);
-    if (next.length) showToast(`${next.length} arquivo(s) adicionado(s).`);
+    if (next.length) showToast(`${plural(next.length, "arquivo adicionado", "arquivos adicionados")}.`);
   }
 
   function removeFile(key: string) {
@@ -288,9 +289,7 @@ export function DiagnosticoNovoModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Novo diagnóstico"
-        help="Empresa, canais, materiais e análise em cinco etapas."
         actions={(
           <Link className="btn btn-ghost" href="/diagnosticos">
             Diagnósticos salvos
@@ -453,8 +452,7 @@ export function DiagnosticoNovoModule() {
             ))}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            Canal sem link nem material entra como não avaliado — nunca com
-            nota ou conclusão inventada.
+            Canal sem link nem material entra como não avaliado.
           </p>
         </section>
       )}
@@ -577,10 +575,10 @@ export function DiagnosticoNovoModule() {
             <li className="row"><span>Canais</span>
               <span>{CHANNEL_LABELS[scope]}</span></li>
             <li className="row"><span>Links</span>
-              <span>{[form.google_url, form.website_url, form.instagram_url]
-                .filter((value) => value.trim()).length} informado(s)</span></li>
+              <span>{plural([form.google_url, form.website_url, form.instagram_url]
+                .filter((value) => value.trim()).length, "informado", "informados")}</span></li>
             <li className="row"><span>Anexos</span>
-              <span>{files.length} arquivo(s)</span></li>
+              <span>{plural(files.length, "arquivo", "arquivos")}</span></li>
             <li className="row"><span>Segmento / cidade</span>
               <span>{[form.segment, form.city && form.state
                 ? `${form.city}/${form.state}` : form.city]
@@ -593,10 +591,6 @@ export function DiagnosticoNovoModule() {
               não houver anexo dele.
             </p>
           )}
-          <p className="note">
-            A análise gera achados para a sua revisão. Nada é enviado ao
-            cliente automaticamente.
-          </p>
           <div className="actions">
             <Button variant="secondary" loading={saving === "rascunho"}
               disabled={saving !== null || savedId !== null}

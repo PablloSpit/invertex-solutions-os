@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, EmptyState, Field, PageHeader, Select, StatCard,
@@ -90,8 +92,7 @@ export function NfcQrModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Produtos" title="NFC e QR Dinâmico"
-        help="Destino muda sem trocar a placa nem o QR físico." />
+      <PageHeader title="NFC e QR Dinâmico" />
       <LoadState {...state} text="Carregando placas e QR Codes…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -119,7 +120,7 @@ export function NfcQrModule() {
                     <TextInput value={code} placeholder="padaria-centro"
                       onChange={(e) => setCode(e.target.value)} />
                   </Field>
-                  <Field label="Tipo" hint="O que será entregue ao cliente">
+                  <Field label="Tipo">
                     <Select value={kind} onChange={(e) => setKind(e.target.value)}>
                       <option value="ambos">NFC + QR</option>
                       <option value="nfc">Somente NFC</option>
@@ -134,7 +135,7 @@ export function NfcQrModule() {
                       placeholder="https://…"
                       onChange={(e) => setDestination(e.target.value)} />
                   </Field>
-                  <Field label="Cliente" hint="Dono da placa">
+                  <Field label="Cliente">
                     <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
                       <option value="">Sem cliente</option>
                       {data.clients.map((c) => (
@@ -144,7 +145,7 @@ export function NfcQrModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Comércio Fideliza" hint="Vínculo opcional">
+                  <Field label="Comércio Fideliza">
                     <Select value={merchantId}
                       onChange={(e) => setMerchantId(e.target.value)}>
                       <option value="">Sem comércio</option>
@@ -166,7 +167,7 @@ export function NfcQrModule() {
                     </Select>
                   </Field>
                 </div>
-                <Field label="Notas" hint="Local de instalação, responsável…">
+                <Field label="Notas">
                   <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
                 </Field>
                 <label className="check-inline">
@@ -185,10 +186,6 @@ export function NfcQrModule() {
                     Criar placa/QR
                   </Button>
                 </div>
-                <p className="note">
-                  Limite real: NFC passivo já gravado com a URL final antiga
-                  não muda daqui; ele precisa ter sido gravado com a URL curta.
-                </p>
               </section>
 
               <section className="card">
@@ -260,7 +257,7 @@ export function NfcQrModule() {
                       </p>
                     </div>
                     <div>
-                      <Field label="Nome" hint="Identificação interna">
+                      <Field label="Nome">
                         <TextInput value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)} />
                       </Field>
@@ -319,7 +316,7 @@ export function NfcQrModule() {
                               .map((day) => (
                                 <li className="row" key={String(day.access_day)}>
                                   <span>{String(day.access_day)}</span>
-                                  <strong>{String(day.access_count)} acesso(s)</strong>
+                                  <strong>{plural(Number(day.access_count), "acesso", "acessos")}</strong>
                                 </li>
                               ))}
                           </ul>
@@ -346,12 +343,12 @@ export function NfcQrModule() {
                         <tr key={String(item.id)}>
                           <td>{formatDateTimeBR(String(item.created_at ?? ""))}</td>
                           <td>{String(link?.label ?? "Placa/QR")}</td>
-                          <td>{String(item.action)}</td>
+                          <td>{displayLabel(item.action)}</td>
                           <td><small>
                             {item.previous_destination
                               ? `${item.previous_destination} → ${item.new_destination}`
                               : item.previous_status
-                                ? `${item.previous_status} → ${item.new_status}`
+                                ? `${displayLabel(item.previous_status)} → ${displayLabel(item.new_status)}`
                                 : String(item.new_destination ?? "—")}
                           </small></td>
                         </tr>

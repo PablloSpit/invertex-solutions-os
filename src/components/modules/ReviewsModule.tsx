@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
 import {
   Button, EmptyState, Field, PageHeader, Select, StatCard, StatusBadge,
@@ -44,8 +46,8 @@ export function ReviewsModule() {
     const params = new URLSearchParams(window.location.search);
     const oauth = params.get("oauth");
     if (oauth === "conectado") fb.setMessage("Google conectado e avaliações sincronizadas.");
-    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o location_id e sincronize.");
-    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "Falha no OAuth do Google.");
+    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o número do local e sincronize.");
+    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "O Google não concluiu a autorização. Tente de novo.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -71,8 +73,7 @@ export function ReviewsModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Produtos" title="Reviews Google"
-        help="Avaliações reais, resposta só após aprovação." />
+      <PageHeader title="Reviews Google" />
       <LoadState {...state} text="Carregando Reviews Google…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -81,8 +82,7 @@ export function ReviewsModule() {
             <section className="card">
               <p className="alert alert-warn" role="status">
                 <strong>Pendente de configuração.</strong>
-                <span>Faltam: {data.missing.join(", ")}. Nenhuma avaliação é
-                simulada e nenhuma resposta automática existe.</span>
+                <span>Faltam: {data.missing.join(", ")}.</span>
               </p>
               <h2>Passo a passo exato</h2>
               <ol>
@@ -111,11 +111,11 @@ export function ReviewsModule() {
           <section className="card">
             <h2>Nova conexão</h2>
             <div className="form-grid">
-              <Field label="Nome do perfil" hint="Como a equipe reconhece">
+              <Field label="Nome do perfil">
                 <TextInput value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)} />
               </Field>
-              <Field label="Cliente" hint="Dono do perfil no Google">
+              <Field label="Cliente">
                 <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
                   <option value="">Sem cliente</option>
                   {data.clients.map((c) => (
@@ -125,21 +125,21 @@ export function ReviewsModule() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Projeto Otimização Google" hint="Vínculo opcional">
+              <Field label="Projeto Otimização Google">
                 <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                   <option value="">Sem projeto</option>
                   {data.projects.map((p) => (
                     <option key={String(p.id)} value={String(p.id)}>
-                      {String(p.business_name)} · {String(p.status)}
+                      {String(p.business_name)} · {displayLabel(p.status)}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="location_id" hint="Somente o número do local verificado">
+              <Field label="Número do local no Google" hint="Só os números do local verificado">
                 <TextInput value={locationId} inputMode="numeric"
                   onChange={(e) => setLocationId(e.target.value)} />
               </Field>
-              <Field label="Nome do local" hint="Como aparece no Google">
+              <Field label="Nome do local">
                 <TextInput value={locationName}
                   onChange={(e) => setLocationName(e.target.value)} />
               </Field>
@@ -164,8 +164,8 @@ export function ReviewsModule() {
               </Button>
             </div>
             <p className="note">
-              Nunca peça a senha Google do cliente. A autorização é OAuth
-              oficial, revogável pelo cliente na conta dele.
+              Nunca peça a senha Google do cliente. Ele autoriza na página
+              do Google e pode cancelar quando quiser.
             </p>
           </section>
 
@@ -181,11 +181,11 @@ export function ReviewsModule() {
                     <span><strong>{String(connection.display_name)}</strong>
                       <br /><small>{clientName(connection.client_id)}
                         {connection.location_id
-                          ? ` · location ${connection.location_id}` : " · sem location_id"}
+                          ? ` · local ${connection.location_id}` : " · sem número do local"}
                         {connection.average_rating
                           ? ` · média ${connection.average_rating}` : ""}
                         {connection.review_count
-                          ? ` · ${connection.review_count} avaliação(ões)` : ""}
+                          ? ` · ${plural(Number(connection.review_count), "avaliação", "avaliações")}` : ""}
                         {connection.last_sync_at
                           ? ` · sync ${formatDateTimeBR(String(connection.last_sync_at))}` : ""}
                       </small>
@@ -215,7 +215,7 @@ export function ReviewsModule() {
                         disabled={!data.configured || !connection.location_id}
                         onClick={() => void act("/api/reviews/sync",
                           { id: connection.id },
-                          "Avaliações sincronizadas da API oficial.")}>
+                          "Avaliações sincronizadas com o Google.")}>
                         Sincronizar
                       </Button>
                       {connection.review_link ? (
@@ -238,8 +238,8 @@ export function ReviewsModule() {
               {reviews.length === 0 ? (
                 <EmptyState title="Nenhuma avaliação sincronizada"
                   text={data.configured
-                    ? "Autorize com Google, confira o location_id verificado e sincronize."
-                    : "Pendente de configuração: siga o passo a passo acima. Nada é simulado."} />
+                    ? "Autorize com Google, confira o número do local e sincronize."
+                    : "Pendente de configuração: siga o passo a passo acima."} />
               ) : reviews.map((review) => {
                 const id = String(review.id);
                 const draft = drafts[id] ?? String(review.reply_draft ?? "");
@@ -249,7 +249,7 @@ export function ReviewsModule() {
                       <div>
                         <h3>{String(review.reviewer_name ?? "Cliente Google")}</h3>
                         <p className="card-sub">
-                          {review.star_rating ? `${review.star_rating} estrela(s)` : "Sem nota"}
+                          {review.star_rating ? `${plural(Number(review.star_rating), "estrela", "estrelas")}` : "Sem nota"}
                           {review.review_updated_at
                             ? ` · ${formatDateTimeBR(String(review.review_updated_at))}` : ""}
                         </p>

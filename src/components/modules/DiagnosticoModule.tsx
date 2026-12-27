@@ -80,9 +80,7 @@ export function DiagnosticoModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Diagnósticos salvos"
-        help="Histórico dos diagnósticos de presença digital."
         actions={(
           <Link className="btn btn-primary" href="/diagnosticos/novo">
             Novo diagnóstico
@@ -99,7 +97,7 @@ export function DiagnosticoModule() {
       {!forbidden && (
         <>
           <div className="stats-grid">
-            <StatCard label="Total" value={total} hint="Todos os diagnósticos" />
+            <StatCard label="Total" value={total} />
             {STATUS_ORDER.filter((key) => (counts[key] ?? 0) > 0).map((key) => (
               <StatCard key={key} label={STATUS_LABELS[key]}
                 value={counts[key] ?? 0}

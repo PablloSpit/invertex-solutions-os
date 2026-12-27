@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, LOYALTY_MEMBER_STATUS_LABELS,
@@ -392,7 +394,7 @@ export function ComercioFidelizaModule() {
     setLookup({ ...lookup, pointsBalance: payload.transaction.balanceAfter });
     setReceipt(
       `${TX_LABELS[type]}: ${payload.transaction.pointsDelta > 0 ? "+" : ""}` +
-      `${payload.transaction.pointsDelta} ponto(s). Novo saldo: ` +
+      `${plural(payload.transaction.pointsDelta, "ponto", "pontos")}. Novo saldo: ` +
       `${payload.transaction.balanceAfter}. Carteira Google: ` +
       `${payload.walletSync === "sincronizado" ? "atualizada"
         : payload.walletSync === "pendente" ? "pendente de sincronização"
@@ -465,9 +467,7 @@ export function ComercioFidelizaModule() {
     <div className="page">
       <header className="page-head page-head-row">
         <div>
-          <p className="eyebrow">Fidelidade digital para comércios locais</p>
           <h1>Comércio Fideliza <span className="badge badge-warn">Teste</span></h1>
-          <p className="lead">Cartões de fidelidade digitais para Google Wallet.</p>
         </div>
         {isSuper && (
           <button type="button" className="btn btn-secondary"
@@ -478,7 +478,7 @@ export function ComercioFidelizaModule() {
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -497,7 +497,7 @@ export function ComercioFidelizaModule() {
             <p className="fid-tabs-help">Escolha a área do comércio selecionado abaixo.</p>
           </div>
 
-          <section className="grid" aria-label="Indicadores">
+          <section className="grid stats-grid" aria-label="Indicadores">
             <article className="card">
               <p className="metric-label">Comércios ativos</p>
               <p className="metric-value">{data.merchants.filter((m) => m.active).length}</p>
@@ -532,7 +532,7 @@ export function ComercioFidelizaModule() {
                     placeholder="Ex.: Padaria Teste" /></label>
                 <label className="field">Razão social (opcional)
                   <input value={newLegal} onChange={(e) => setNewLegal(e.target.value)} /></label>
-                <label className="field">Endereço público (slug)
+                <label className="field">Endereço da página pública
                   <input value={newSlug} onChange={(e) => setNewSlug(e.target.value)}
                     placeholder={normalizeSlug(newName) || "padaria-teste"} /></label>
                 <fieldset className="field">
@@ -569,7 +569,7 @@ export function ComercioFidelizaModule() {
               <p>{TAB_EMPTY_DESCRIPTIONS[tab]}</p>
               <p>
                 Esta área libera depois do primeiro cadastro. Escolha Teste
-                (fictício, só para testar) ou Real (cliente). Nenhum número é inventado.
+                (fictício, só para testar) ou Real (cliente).
               </p>
               {isSuper ? (
                 <button type="button" className="btn btn-secondary"
@@ -641,15 +641,15 @@ export function ComercioFidelizaModule() {
                   <p>
                     {program
                       ? `Programa ${program.name} (${loyaltyLabel(LOYALTY_PROGRAM_STATUS_LABELS, program.status)}) — ` +
-                        `${program.reward_threshold} ponto(s) por ${program.reward_title ?? "recompensa"}.`
+                        `${plural(program.reward_threshold, "ponto", "pontos")} por ${program.reward_title ?? "recompensa"}.`
                       : "Nenhum programa criado ainda. Crie na aba Programa."}
                   </p>
                   <p className="note">
-                    {members.filter((m) => m.status === "active").length} membro(s) ativo(s) ·{" "}
-                    {locations.length} unidade(s) · {team.length} pessoa(s) na equipe.
+                    {plural(members.filter((m) => m.status === "active").length, "membro ativo", "membros ativos")} ·{" "}
+                    {plural(locations.length, "unidade", "unidades")} · {plural(team.length, "pessoa", "pessoas")} na equipe.
                   </p>
                   {canConfigure && (
-                    <Accordion title="Nova unidade" hint="Endereço e coordenadas para a carteira.">
+                    <Accordion title="Nova unidade">
                       <div className="form-grid">
                         <label className="field">Nome da unidade
                           <input value={locName} onChange={(e) => setLocName(e.target.value)} /></label>
@@ -794,13 +794,6 @@ export function ComercioFidelizaModule() {
               {tab === "Cartão" && (
                 <section className="card">
                   <h2>Personalização do cartão</h2>
-                  <p className="note">
-                    Cada comércio tem seu cartão: logo, cor de fundo e faixa de
-                    imagem da marca. O Google Wallet usa layout fixo — logo
-                    pequeno no topo, nome do programa e faixa larga de imagem;
-                    não é design livre de ponta a ponta. Ao salvar, os cartões
-                    já emitidos atualizam sozinhos.
-                  </p>
                   {!canConfigure && (
                     <p className="alert alert-warn">Atendente não altera a personalização.</p>
                   )}
@@ -906,7 +899,7 @@ export function ComercioFidelizaModule() {
                     <span>Avisar o cliente quando estiver perto do comércio</span>
                   </label>
                   <p className="note">
-                    {relevantLocations(locations, brand.proximityEnabled).length} local(is)
+                    {plural(relevantLocations(locations, brand.proximityEnabled).length, "local", "locais")}
                     com coordenada entrarão no cartão (limite de 10 do Google).
                   </p>
                   {locations.length === 0 ? (
@@ -974,7 +967,7 @@ export function ComercioFidelizaModule() {
                           <li key={m.id}>
                             <button type="button" className="btn btn-ghost btn-sm"
                               onClick={() => { setSelectedMember(m); setRegeneratedToken(null); }}>
-                              {m.customer_name} · {m.points_balance} ponto(s) · {loyaltyLabel(LOYALTY_MEMBER_STATUS_LABELS, m.status)}
+                              {m.customer_name} · {plural(m.points_balance, "ponto", "pontos")} · {loyaltyLabel(LOYALTY_MEMBER_STATUS_LABELS, m.status)}
                             </button>
                           </li>
                         ))}
@@ -984,7 +977,7 @@ export function ComercioFidelizaModule() {
                     <div>
                       <h3>{selectedMember.customer_name}</h3>
                       <p className="note">
-                        Saldo: {selectedMember.points_balance} ponto(s) ·{" "}
+                        Saldo: {plural(selectedMember.points_balance, "ponto", "pontos")} ·{" "}
                         inscrição em {new Date(selectedMember.enrolled_at).toLocaleDateString("pt-BR")} ·{" "}
                         Google Wallet: {selectedMember.google_wallet_object_id
                           ? "cartão emitido" : "não configurado/sem cartão"}
@@ -1024,7 +1017,7 @@ export function ComercioFidelizaModule() {
                           <p>
                             Apagar <strong>{deletingMember.customer_name}</strong>?
                             Ele some da lista, o cartão para de valer e o saldo
-                            de {deletingMember.points_balance} ponto(s) é perdido
+                            de {plural(deletingMember.points_balance, "ponto", "pontos")} é perdido
                             para o cliente. O histórico fica guardado na auditoria.
                           </p>
                           <span className="actions">
@@ -1078,7 +1071,7 @@ export function ComercioFidelizaModule() {
                       </h3>
                       <p className="note">
                         {lookup.merchantName} · {lookup.programName} · saldo{" "}
-                        {lookup.pointsBalance} ponto(s)
+                        {plural(lookup.pointsBalance, "ponto", "pontos")}
                         {lookup.rewardTitle
                           ? ` · recompensa: ${lookup.rewardTitle} com ${lookup.rewardThreshold}` : ""}
                       </p>
@@ -1093,8 +1086,8 @@ export function ComercioFidelizaModule() {
                         <div role="alertdialog" aria-label="Revisar operação">
                           <p>
                             Confirmar {confirming === "earn"
-                              ? `adicionar ${opPoints} ponto(s)`
-                              : `resgatar ${lookup.rewardTitle ?? "recompensa"} por ${lookup.rewardThreshold} ponto(s)`}
+                              ? `adicionar ${plural(opPoints, "ponto", "pontos")}`
+                              : `resgatar ${lookup.rewardTitle ?? "recompensa"} por ${plural(lookup.rewardThreshold, "ponto", "pontos")}`}
                             {" "}para {lookup.customerName}?
                           </p>
                           <span className="actions">
@@ -1285,7 +1278,7 @@ export function ComercioFidelizaModule() {
                       <li>Chave de atualização</li>
                     </ul>
                     <p className="note">
-                      Inativo: exige conta Apple Developer dos sócios, Pass Type ID, certificado de assinatura e teste ponta a ponta. Nenhum cartão Apple é emitido.
+                      Cartão para iPhone ainda não disponível.
                     </p>
                   </article>
                 </section>

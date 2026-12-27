@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -371,7 +372,7 @@ export function PortalClientModule() {
                   <div className="card-head">
                     <div><h2>{String(project.name)}</h2>
                       <p className="card-sub">{String(project.product ?? "")}</p></div>
-                    <StatusBadge>{String(project.status)}</StatusBadge>
+                    <StatusBadge>{displayLabel(project.status)}</StatusBadge>
                   </div>
                   <p className="note">
                     {project.startsOn ? `Início ${formatDateBR(String(project.startsOn))}` : ""}
@@ -408,7 +409,7 @@ export function PortalClientModule() {
                             ? ` · prazo ${formatDateBR(String(deliverable.dueOn))}` : ""}</p></div>
                       <StatusBadge tone={deliverable.status === "aprovado" ? "ok"
                         : deliverable.status === "em_revisao" ? "warn" : "neutral"}>
-                        {String(deliverable.status)}
+                        {displayLabel(deliverable.status)}
                       </StatusBadge>
                     </div>
                     {deliverable.description
@@ -504,7 +505,7 @@ export function PortalClientModule() {
                     <ul className="rows">
                       {dashboard.contracts.map((contract) => (
                         <li className="row" key={String(contract.id)}>
-                          <span>{String(contract.status)}
+                          <span>{displayLabel(contract.status)}
                             <br /><small>{String(contract.services ?? "")}</small></span>
                           <strong>{formatBRL(Number(contract.totalAmount ?? 0))}</strong>
                         </li>
@@ -521,7 +522,7 @@ export function PortalClientModule() {
                       {dashboard.payments.map((payment) => (
                         <li className="row" key={String(payment.id)}>
                           <span>Parcela {String(payment.installmentNumber ?? "—")}/
-                            {String(payment.installments ?? "—")} · {String(payment.status)}
+                            {String(payment.installments ?? "—")} · {displayLabel(payment.status)}
                             <br /><small>
                               {payment.dueDate
                                 ? `Vence ${formatDateBR(String(payment.dueDate))}` : ""}
@@ -543,8 +544,7 @@ export function PortalClientModule() {
                     </ul>
                   )}
                 <p className="note">
-                  Link de pagamento só aparece quando já existe no cadastro;
-                  nenhum boleto é inventado aqui.
+                  O link de pagamento aparece quando a InVertex cadastrar.
                 </p>
               </section>
             </>
@@ -617,8 +617,8 @@ export function PortalClientModule() {
                   <section className="card" key={id}>
                     <div className="card-head">
                       <div><h2>#{String(ticket.number)} · {String(ticket.subject)}</h2>
-                        <p className="card-sub">{String(ticket.category)} · {String(ticket.priority)}</p></div>
-                      <StatusBadge>{String(ticket.status)}</StatusBadge>
+                        <p className="card-sub">{displayLabel(ticket.category)} · prioridade {displayLabel(ticket.priority).toLowerCase()}</p></div>
+                      <StatusBadge>{displayLabel(ticket.status)}</StatusBadge>
                     </div>
                     {ticket.description ? <p>{String(ticket.description)}</p> : null}
                     {messages.map((message) => (

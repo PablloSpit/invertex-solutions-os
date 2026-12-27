@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MINI_APP_STATUS_LABELS, templatesForNiche,
@@ -140,18 +142,12 @@ export function StudioMiniApps() {
     <section aria-labelledby="studio-mini-apps">
       <div className="list-toolbar">
         <h2 id="studio-mini-apps">Fábrica de mini apps</h2>
-        <span className="list-count">{apps.length} mini app(s)</span>
+        <span className="list-count">{plural(apps.length, "mini app", "mini apps")}</span>
       </div>
-      <p className="note">
-        Mini app por nicho para o comércio: agenda, fiado, orçamento,
-        calculadora, cardápio, ganhos e checklist. Link público no
-        próprio sistema; registros ficam salvos aqui, nunca públicos.
-      </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
-      <Accordion title="Gerar mini app para um comércio"
-        hint="Modelo + nicho + descrição. Sai ativo, com link pronto.">
+      <Accordion title="Gerar mini app para um comércio">
         <div className="form-grid">
           <label className="field">Nicho (sugere modelos)
             <input value={niche} onChange={(e) => setNiche(e.target.value)}
@@ -195,8 +191,7 @@ export function StudioMiniApps() {
         </button>
       </Accordion>
 
-      <Accordion title={`Catálogo de modelos (${templates.length})`}
-        hint="Estrutura pronta por nicho; registro só existe com envio real.">
+      <Accordion title={`Catálogo de modelos (${templates.length})`}>
         <div className="grid">
           {templates.map((t) => (
             <article key={t.key} className="card compact-card">
@@ -227,9 +222,9 @@ export function StudioMiniApps() {
                 <small>
                   {` · ${app.name}`}
                   {app.niche ? ` · ${app.niche}` : ""}
-                  {` · ${app.summary.total} registro(s)`}
+                  {` · ${plural(app.summary.total, "registro", "registros")}`}
                   {app.summary.pendentes
-                    ? ` · ${app.summary.pendentes} novo(s)` : ""}
+                    ? ` · ${plural(app.summary.pendentes, "novo", "novos")}` : ""}
                   {app.summary.soma ? ` · soma ${brl(app.summary.soma)}` : ""}
                   {` · ${app.path}`}
                 </small>

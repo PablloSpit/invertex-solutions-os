@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -170,7 +171,8 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>{state.configured ? "Projeto não carregado" : "Sistema não conectado neste ambiente"}</h2>
-          <p>{state.error ?? "Nada é exibido nem salvo sem a conexão real."}</p>
+          <p>{state.error ? friendlyError(state.error)
+            : "Nada é exibido nem salvo sem conexão. Fale com o administrador."}</p>
           <button type="button" className="btn btn-secondary" onClick={state.reload}>
             Tentar de novo
           </button>
@@ -183,16 +185,14 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
     <div className="page">
       <p><Link href="/studio" className="btn btn-ghost btn-sm">← Voltar ao Studio</Link></p>
       <header className="page-head">
-        <p className="eyebrow">Criação do site · página do projeto</p>
         <h1>{data.project.name}</h1>
-        <p className="lead">Briefing do projeto e texto Markdown.</p>
         <span className="phase-badge">
           {PROJECT_STATUS_LABELS[data.project.status] ?? data.project.status}
         </span>{" "}
         {data.lead && <StatusBadge status={data.lead.status} />}
       </header>
 
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       {!data.briefPersisted && (
         <p className="alert alert-warn" role="status">
@@ -217,11 +217,6 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
       {dossier && (
         <section className="card" aria-labelledby="projeto-dossie">
           <h2 id="projeto-dossie">Dossiê automático — contrato e origem ({dossier.sourceLabel})</h2>
-          <p className="note">
-            Tudo que já existe do contrato e da busca que trouxe o cliente,
-            para criar o site já com as informações dentro. O que falta está
-            listado para coletar — nada é inventado.
-          </p>
           {dossier.sections.map((section) => (
             <div key={section.title}>
               <h3>{section.title}</h3>
@@ -289,10 +284,6 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
             {busy ? "Gravando…" : "Gerar texto Markdown"}
           </button>
         </div>
-        <p className="note">
-          Não existe botão de gerar projeto/site automaticamente. A execução do site
-          é etapa separada, com preview e aprovações próprias.
-        </p>
       </section>
 
       <StudioReferences
@@ -327,7 +318,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
               <label key={item.id} className="check-card">
                 <input type="checkbox" checked={item.status === "aprovado"}
                   onChange={() => void toggleChecklist(item)} />
-                <span>{item.label}<small>{item.status}</small></span>
+                <span>{item.label}<small>{displayLabel(item.status)}</small></span>
               </label>
             ))}
           </div>

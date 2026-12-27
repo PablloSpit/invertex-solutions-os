@@ -81,9 +81,7 @@ export function DiagnosticoModelosModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Modelos de análise"
-        help="Checklists que guiam a leitura de cada canal."
         actions={(
           <Link className="btn btn-primary" href="/diagnosticos/novo">
             Novo diagnóstico
@@ -231,9 +229,7 @@ export function DiagnosticoRelatoriosModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Biblioteca de relatórios"
-        help="PDFs gerados, por empresa e versão."
         actions={(
           <Link className="btn btn-ghost" href="/diagnosticos">
             Diagnósticos salvos
@@ -320,20 +316,20 @@ const INTEGRATIONS: {
   {
     key: "ai",
     label: "IA generativa (análise assistida)",
-    hint: "Sem credencial configurada, a análise usa só verificações e materiais enviados — nada é simulado.",
-    missing: "Falta: sócios escolherem o provedor de IA e conectarem a credencial dele no servidor. Registro em Usuários · Conexões IA.",
+    hint: "Enquanto não estiver conectada, a análise usa só as verificações e os materiais enviados.",
+    missing: "Falta os sócios escolherem o provedor de IA, em Usuários · Conexões IA.",
   },
   {
     key: "google",
-    label: "APIs do Google (Perfil da Empresa/Maps)",
-    hint: "Sem credencial, o Google é avaliado pelos links e prints fornecidos.",
-    missing: "Falta: credencial do Google Cloud (OAuth) conectada em Google Connect.",
+    label: "Google (Perfil da Empresa e Maps)",
+    hint: "Enquanto não estiver conectado, o Google é avaliado pelos links e prints fornecidos.",
+    missing: "Falta conectar a conta em Google Connect.",
   },
   {
     key: "instagram",
-    label: "API do Instagram (Meta)",
-    hint: "Sem credencial, o Instagram é avaliado pelos links e prints fornecidos.",
-    missing: "Falta: aplicativo Meta aprovado e token da conta conectados pelos sócios.",
+    label: "Instagram (Meta)",
+    hint: "Enquanto não estiver conectado, o Instagram é avaliado pelos links e prints fornecidos.",
+    missing: "Falta os sócios conectarem a conta da empresa na Meta.",
   },
 ];
 
@@ -440,9 +436,7 @@ export function DiagnosticoConfigModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Configurações do diagnóstico"
-        help="Contatos do PDF, score padrão e integrações."
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
       {forbidden && (
@@ -458,9 +452,6 @@ export function DiagnosticoConfigModule() {
             <h2 className="section-title" style={{ marginTop: 0 }}>
               Contatos oficiais no PDF
             </h2>
-            <p className="note">
-              São os contatos da página final do relatório do cliente.
-            </p>
             <div className="form-grid">
               <Field label="Nome / responsável">
                 <TextInput value={form.contact_name}
@@ -495,10 +486,6 @@ export function DiagnosticoConfigModule() {
                   ...current, show_score_default: event.target.checked }))} />
               Mostrar score no PDF por padrão
             </label>
-            <p className="note">
-              O score é avaliação própria da InVertex, nunca nota oficial do
-              Google ou da Meta, e pode ser ocultado em cada diagnóstico.
-            </p>
             <div className="actions">
               <Button loading={saving} disabled={saving}
                 onClick={() => void save()}>
@@ -509,12 +496,8 @@ export function DiagnosticoConfigModule() {
 
           <section className="card">
             <h2 className="section-title" style={{ marginTop: 0 }}>
-              Integrações e APIs
+              Integrações
             </h2>
-            <p className="note">
-              Pendente não quebra o diagnóstico: ele usa links e prints
-              fornecidos. Nada é simulado enquanto a credencial não entra.
-            </p>
             <ul className="rows">
               {INTEGRATIONS.map((integration) => {
                 const configured = integrationStatus(integration.key);
