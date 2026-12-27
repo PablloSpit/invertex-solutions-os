@@ -15,16 +15,41 @@ existente, sem aba nova e sem mudar a paleta InVertex
      depois de aprovados, aparecem como candidatos no Studio.
      Anti-repetição e regras de lead vigentes intactas.
 3. **Até 10 por vez**, sem repetir comércio e sem duplicar geração ativa.
-4. **Fila da IA conectada**: cada comércio vira uma tarefa
-   `site_generation` na ponte de agentes, pedida pelo dono
-   (`requested_by`). A chave de cada pessoa só vê a própria fila:
+4. **Fila por executor** (decisão de Pabllo em 26/12/2026): cada
+   comércio vira uma tarefa `site_generation` na ponte de agentes,
+   pedida pelo dono (`requested_by`). **Site demonstrativo quem cria é
+   a Muse**, modelando o pensamento das skills do kit (sem fingir que
+   ativou skill instalada). **Site final de cliente quem executa é o
+   Claude Code**, com as 43 skills do kit instaladas por Pabllo. A
+   tarefa carrega `executor`, especificações, plano de skills e o
+   **comando oficial deste site**; só a chave daquele provedor
+   enxerga/assume/devolve (listagem filtra, claim e devolução
+   respondem 403 em português para provedor errado). A chave de cada
+   pessoa só vê a própria fila:
    `GET /api/agent/tasks?type=site_generation` (o padrão sem `type`
    continua sendo só busca, para os vigias atuais não mudarem).
-   Claim marca a geração como "Gerando"; a IA devolve o site em
-   `POST /api/agent/tasks/:id/site` com HTML autocontido.
-   Muse agora; Codex/Claude Code quando conectados na tela Conexões IA
-   (nenhuma chave foi gerada nem conexão feita por esta entrega).
-5. **Briefing só com dado real** do lead/cliente. A IA cria o visual
+   Claim marca a geração como "Gerando"; a entrega volta em
+   `POST /api/agent/tasks/:id/site` com HTML autocontido — no Claude
+   Code, pelo MCP `submit_site`, que chama essa rota.
+5. **Comando oficial por site final**: montado das especificações do
+   cliente (campos da tela da geração mesclados com o briefing do
+   projeto no Studio, `projects.brief`; campo vazio vira pendência
+   registrada, nunca chute) e das skills selecionadas para aquele
+   site, em passo a passo: `writing-plans` → `design-taste-frontend`
+   → `avoid-ai-writing` → `find-animation-opportunities` →
+   `gsap-core` → `gsap-scrolltrigger` → `gsap-performance` →
+   `emil-design-eng` → `impeccable` → `review-animations` →
+   `systematic-debugging` → `verification-before-completion`.
+   Condicionais só quando a especificação pede: `prototype` (opções),
+   `logo-designer` (logo nova), `apple-design` (gesto mobile),
+   `pick-ui-library` (funcionalidade com biblioteca), `gsap-timeline`
+   (sequência), `threejs-animation` (3D), `shader-glsl` (efeito
+   único). Fora sempre: `using-superpowers`, `indie-payment-kit`
+   (pagamento é Cakto/Pix) e skills de scraping/reverse-engineering.
+   Não é arquivo MD: o comando viaja na tarefa e executa direto no
+   Claude Code; na tela da geração dá para ver/copiar o comando de
+   cada site. Regenerar preserva especificações e leva o feedback.
+6. **Briefing só com dado real** do lead/cliente. A IA cria o visual
    livremente, com qualidade premium e os 9 detalhes profissionais
    (navbar retrátil, scroll personalizado, scroll suave, logo clicável,
    favicon completo, imagem do link OG, animações fluidas, hover nos
@@ -33,21 +58,21 @@ existente, sem aba nova e sem mudar a paleta InVertex
    A devolução é validada por código (documento, viewport, título,
    favicon, OG, footer, scroll suave, reduced-motion); a qualidade
    visual é conferência humana na aprovação.
-6. **Aprovação do preview**: estados por comércio — na fila, gerando,
+7. **Aprovação do preview**: estados por comércio — na fila, gerando,
    aguardando aprovação, aprovado/publicado, rejeitado, bloqueado/apagado,
    falhou, cancelado. Rejeitado guarda feedback e regenera dentro da aba
    (nova versão, histórico preservado). Nada publica sem aprovação.
-7. **Um endereço só**: preview aprovado é servido pelo próprio sistema em
+8. **Um endereço só**: preview aprovado é servido pelo próprio sistema em
    `/preview/<nome-do-comercio>` (o sistema já está publicado na Vercel).
    Não existe projeto Vercel por comércio e nenhuma credencial nova é
    necessária. Em revisão/rejeitado/apagado responde 404; demonstrativo
    leva `noindex`.
-8. **Ver mensagem**: com o preview publicado, a mensagem personalizada já
+9. **Ver mensagem**: com o preview publicado, a mensagem personalizada já
    sai com o link, só com dado real e assinatura com o primeiro nome de
    quem chama. Copiar ou abrir o WhatsApp com o texto; **envio 100%
    manual** pelo canal de origem, em horário comercial. Nada automático,
    nada em massa.
-9. **"Não quis"**: segue o ciclo de 3 tentativas existente. Na 3ª recusa
+10. **"Não quis"**: segue o ciclo de 3 tentativas existente. Na 3ª recusa
    o lead bloqueia e um trigger no banco apaga automaticamente o preview
    demonstrativo (HTML zerado, versão apagada, tarefa cancelada, link
    404). Site final de cliente fechado não é tocado por recusa.
@@ -63,9 +88,11 @@ e nas policies RLS das tabelas novas. Busca dentro do Studio exige também
   no domínio do cliente continua sendo etapa manual/contratual (domínio
   Registro.br incluso por 1 ano nas regras vigentes); nenhum token de
   Vercel foi criado ou usado, e nenhum deploy automático é fingido.
-- **Codex/Claude Code**: preparados na tela Conexões IA, não conectados.
-  Quando Pabllo conectar, a mesma fila `site_generation` serve para eles
-  pela chave de agente do provedor.
+- **Claude Code**: conectado em 26/12/2026 pelo MCP do sistema
+  (conector personalizado, chave do provedor Claude Code). As 43
+  skills do kit quem instala no notebook é o Pabllo — o sistema não
+  instala skill nem executa script do kit; ele manda o comando
+  oficial com as skills selecionadas. Codex segue só preparado.
 - **Imagens/fotos reais do comércio**: o briefing só leva o que está no
   cadastro. Sem foto real registrada, a IA não inventa foto do comércio;
   material visual real entra quando for cadastrado/enviado.

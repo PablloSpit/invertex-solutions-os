@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { canWorkTask } from "@/lib/domain/agentBridge";
-import { validateGeneratedSiteHtml } from "@/lib/domain/studio-generation";
+import {
+  canProviderExecuteGeneration, generationExecutorError,
+  taskGenerationExecutor, validateGeneratedSiteHtml,
+} from "@/lib/domain/studio-generation";
 import {
   authenticateAgent, fetchOwnedTask, requireAgentScope,
 } from "@/lib/server/agentAuth";
@@ -9,8 +12,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/agent/tasks/:id/site — a IA conectada devolve o site gerado
- * (HTML autocontido) da tarefa site_generation assumida por esta chave.
+ * POST /api/agent/tasks/:id/site — o executor devolve o site gerado
+ * (HTML autocontido) da tarefa site_generation assumida por esta chave:
+ * demonstrativo pela Muse, final de cliente pelo Claude Code (também
+ * via MCP submit_site, que chama esta rota).
  * Body: { html, summary? }
  * A geração vai para "aguardando_aprovacao": nada publica sem o dono
  * aprovar o preview no Studio.
@@ -37,6 +42,13 @@ export async function POST(
   if (task.task_type !== "site_generation") {
     return NextResponse.json(
       { ok: false, error: "Esta tarefa não é de geração de site." }, { status: 400 });
+  }
+  if (!canProviderExecuteGeneration(
+    auth.agent.provider, task.task_type, task.filters)) {
+    const executor = taskGenerationExecutor(task.task_type, task.filters);
+    return NextResponse.json(
+      { ok: false, error: generationExecutorError(executor ?? "muse") },
+      { status: 403 });
   }
   if (!canWorkTask(auth.agent.profileId, auth.agent.keyId, {
     requestedBy: task.requested_by, status: task.status,

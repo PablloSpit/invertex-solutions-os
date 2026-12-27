@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  MAX_GENERATION_BATCH, buildGenerationBrief, buildPreviewMessage,
-  generationEligibility, nextGenerationStatus, previewPath, previewSlug,
-  validateGeneratedSiteHtml, validateGenerationSelection,
+  MAX_GENERATION_BATCH, buildGenerationBrief, buildOfficialSiteCommand,
+  buildPreviewMessage, canProviderExecuteGeneration, executorForMode,
+  generationEligibility, mergeClientSiteSpecs, nextGenerationStatus,
+  parseClientSiteSpecs, previewPath, previewSlug, selectSiteSkillPlan,
+  taskGenerationExecutor, validateGeneratedSiteHtml,
+  validateGenerationSelection,
 } from "../src/lib/domain/studio-generation.ts";
 import { formatActivityDetail } from "../src/lib/domain/activities.ts";
 
@@ -146,4 +149,153 @@ test("menu e título sem truncar; botões Google legíveis", () => {
   assert.match(expansion, /Google Analytics \(GA4\)/);
   assert.match(expansion, /Conectar \{providerLabel\(provider\)\}/);
   assert.doesNotMatch(expansion, /provider\.replace/);
+});
+
+test("executor: demonstrativo é da Muse, final é do Claude Code", () => {
+  assert.equal(executorForMode("demonstrativo"), "muse");
+  assert.equal(executorForMode("final"), "claude_code");
+  // Tarefa nova carrega executor; antiga infere pelo modo.
+  assert.equal(taskGenerationExecutor("site_generation",
+    { executor: "claude_code", mode: "final" }), "claude_code");
+  assert.equal(taskGenerationExecutor("site_generation",
+    { mode: "final" }), "claude_code");
+  assert.equal(taskGenerationExecutor("site_generation",
+    { mode: "demonstrativo" }), "muse");
+  assert.equal(taskGenerationExecutor("search", {}), null);
+  // Só a chave do executor enxerga/assume/devolve o site.
+  assert.equal(canProviderExecuteGeneration("claude_code",
+    "site_generation", { mode: "final" }), true);
+  assert.equal(canProviderExecuteGeneration("muse",
+    "site_generation", { mode: "final" }), false);
+  assert.equal(canProviderExecuteGeneration("claude_code",
+    "site_generation", { mode: "demonstrativo" }), false);
+  assert.equal(canProviderExecuteGeneration("muse",
+    "site_generation", { mode: "demonstrativo" }), true);
+  assert.equal(canProviderExecuteGeneration("codex",
+    "site_generation", { mode: "final" }), false);
+  // Busca segue a regra atual, sem executor de site.
+  assert.equal(canProviderExecuteGeneration("muse", "search", {}), true);
+});
+
+test("especificações do cliente: normaliza, limita e mescla com o briefing", () => {
+  const specs = parseClientSiteSpecs({
+    objective: " Captar pedidos ", pages: "Início, Serviços, Início",
+    features: ["WhatsApp", "agendamento"], references: ["https://exemplo.test"],
+  });
+  assert.equal(specs.objective, "Captar pedidos");
+  assert.deepEqual(specs.pages, ["Início", "Serviços"]);
+  const merged = mergeClientSiteSpecs(
+    parseClientSiteSpecs({ objective: "Do briefing", pages: ["Início"] }),
+    parseClientSiteSpecs({ features: ["cardápio"] }));
+  assert.equal(merged.objective, "Do briefing");
+  assert.deepEqual(merged.pages, ["Início"]);
+  assert.deepEqual(merged.features, ["cardápio"]);
+  assert.deepEqual(parseClientSiteSpecs(null).pages, []);
+});
+
+test("plano de skills: núcleo em ordem, condicional só quando a spec pede", () => {
+  const base = selectSiteSkillPlan(parseClientSiteSpecs({}), "final")
+    .map((step) => step.skill);
+  assert.deepEqual(base, [
+    "writing-plans", "design-taste-frontend", "avoid-ai-writing",
+    "find-animation-opportunities", "gsap-core", "gsap-scrolltrigger",
+    "gsap-performance", "emil-design-eng", "impeccable",
+    "review-animations", "systematic-debugging",
+    "verification-before-completion",
+  ]);
+  // Sem pedido na especificação, condicional não entra.
+  for (const skill of ["prototype", "logo-designer", "apple-design",
+    "pick-ui-library", "threejs-animation", "shader-glsl", "gsap-timeline"]) {
+    assert.equal(base.includes(skill), false, skill);
+  }
+  const rich = selectSiteSkillPlan(parseClientSiteSpecs({
+    objective: "Loja com agendamento e hero 3D, duas opções de layout",
+    features: ["carrinho", "logo nova", "experiência mobile com gesto"],
+  }), "final").map((step) => step.skill);
+  for (const skill of ["prototype", "logo-designer", "apple-design",
+    "pick-ui-library", "threejs-animation", "gsap-timeline"]) {
+    assert.equal(rich.includes(skill), true, skill);
+  }
+  // Fora sempre, mesmo com especificação rica.
+  for (const skill of ["using-superpowers", "indie-payment-kit",
+    "google-maps-scraper", "scrapling-official", "reverse-engineering-saas"]) {
+    assert.equal(rich.includes(skill), false, skill);
+  }
+  // Demonstrativo não planeja como cliente: sem writing-plans.
+  const demo = selectSiteSkillPlan(parseClientSiteSpecs({}), "demonstrativo")
+    .map((step) => step.skill);
+  assert.equal(demo.includes("writing-plans"), false);
+  assert.equal(demo[0], "design-taste-frontend");
+});
+
+test("comando oficial final: specs do cliente, skills em ordem, entrega MCP", () => {
+  const brief = buildGenerationBrief({
+    mode: "final",
+    candidate: {
+      clientId: "c1", companyName: "Loja do Cliente", niche: "varejo",
+      city: "Jacareí", state: "SP", status: "fechado", phone: "12988887777",
+    },
+    specs: parseClientSiteSpecs({
+      objective: "Captar pedidos pelo WhatsApp",
+      pages: ["Início", "Cardápio", "Contato"],
+      features: ["cardápio", "botão de WhatsApp"],
+      approvedData: "Entrega grátis acima de R$ 80 (aprovado pelo cliente).",
+    }),
+  });
+  assert.equal(brief.executor, "claude_code");
+  const command = brief.officialCommand;
+  assert.match(command, /SITE FINAL DE CLIENTE \(executor: Claude Code\)/);
+  assert.match(command, /43 skills do kit instaladas/);
+  assert.match(command, /Captar pedidos pelo WhatsApp/);
+  assert.match(command, /Início, Cardápio, Contato/);
+  assert.match(command, /Entrega grátis acima de R\$ 80/);
+  assert.match(command, /12988887777/);
+  assert.match(command, /Use a skill `writing-plans`/);
+  assert.match(command, /Use a skill `design-taste-frontend`/);
+  assert.match(command, /Use a skill `verification-before-completion`/);
+  assert.ok(command.indexOf("writing-plans")
+    < command.indexOf("design-taste-frontend"));
+  assert.ok(command.indexOf("impeccable")
+    < command.indexOf("verification-before-completion"));
+  assert.match(command, /list_pending_tasks \(taskType: "site_generation"\)/);
+  assert.match(command, /submit_site/);
+  assert.match(command, /aguardando aprovação/);
+  assert.match(command, /Não publicar, não fazer deploy/);
+  assert.match(command, /9 detalhes profissionais/);
+  // Campo não informado aparece como pendência, nunca inventado.
+  assert.match(command, /não informado — não inventar/);
+});
+
+test("comando demonstrativo: Muse modela as skills, sem fingir ativação", () => {
+  const brief = buildGenerationBrief({ mode: "demonstrativo", candidate: lead() });
+  assert.equal(brief.executor, "muse");
+  assert.match(brief.officialCommand, /SITE DEMONSTRATIVO \(executor: Muse\)/);
+  assert.match(brief.officialCommand, /modelando o pensamento das skills/);
+  assert.match(brief.officialCommand, /sem fingir que ativou skill/);
+  assert.match(brief.officialCommand, /site final de cliente é do Claude Code/);
+  assert.doesNotMatch(brief.officialCommand, /submit_site/);
+  const direct = buildOfficialSiteCommand({
+    mode: "demonstrativo", business: brief.business, specs: brief.specs,
+    skillPlan: brief.skillPlan,
+  });
+  assert.equal(direct, brief.officialCommand);
+});
+
+test("rotas da fila travam o executor e a tela mostra o comando oficial", () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.match(read("src/app/api/agent/tasks/route.ts"),
+    /canProviderExecuteGeneration/);
+  assert.match(read("src/app/api/agent/tasks/[id]/claim/route.ts"),
+    /generationExecutorError/);
+  assert.match(read("src/app/api/agent/tasks/[id]/site/route.ts"),
+    /canProviderExecuteGeneration/);
+  const server = read("src/lib/server/studioGeneration.ts");
+  assert.match(server, /executor: brief\.executor/);
+  assert.match(server, /official_command: brief\.officialCommand/);
+  assert.match(server, /return_mcp_tool: "submit_site"/);
+  const screen = read("src/components/modules/StudioGeneration.tsx");
+  assert.match(screen, /Especificações do cliente \(comando do Claude Code\)/);
+  assert.match(screen, /Ver comando oficial deste site/);
+  assert.match(screen, /Enviar .*site\(s\) final\(is\) para o Claude Code/);
+  assert.match(screen, /demonstrativo\(s\) com a Muse/);
 });

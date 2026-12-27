@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { canProviderExecuteGeneration } from "@/lib/domain/studio-generation";
 import {
   AGENT_TASK_COLUMNS, authenticateAgent, requireAgentScope, publicTask, type AgentTaskRow,
 } from "@/lib/server/agentAuth";
@@ -11,7 +12,9 @@ export const dynamic = "force-dynamic";
  * Só tarefas queued pedidas pelo dono (requested_by); tarefa de outra
  * pessoa nunca aparece. Authorization: Bearer <chave de agente>.
  * Padrão: tarefas de busca (vigias atuais intactos). Geração de sites do
- * Studio: ?type=site_generation. ?type=all lista os dois tipos.
+ * Studio: ?type=site_generation. ?type=all lista os dois tipos. Site só
+ * aparece para o executor dele: demonstrativo na chave da Muse, final de
+ * cliente na chave do Claude Code (decisão de Pabllo, 26/12/2026).
  */
 export async function GET(request: Request) {
   const auth = await authenticateAgent(request);
@@ -35,6 +38,9 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: true })
     .limit(50);
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-  const tasks = ((data ?? []) as unknown as AgentTaskRow[]).map(publicTask);
+  const tasks = ((data ?? []) as unknown as AgentTaskRow[])
+    .filter((task) => canProviderExecuteGeneration(
+      auth.agent.provider, task.task_type, task.filters))
+    .map(publicTask);
   return NextResponse.json({ ok: true, owner: auth.agent.profileName, tasks });
 }

@@ -31,13 +31,27 @@ test("conexões IA: provedor e escopos normalizados com padrão seguro", () => {
 
 test("MCP: ferramentas equivalentes à ponte, com escopo por ferramenta", () => {
   assert.deepEqual(MCP_TOOLS.map((t) => t.name), [
-    "list_pending_tasks", "claim_task", "submit_leads", "complete_task", "fail_task",
+    "list_pending_tasks", "claim_task", "submit_site", "submit_leads",
+    "complete_task", "fail_task",
   ]);
   assert.equal(mcpTool("list_pending_tasks").scope, "tasks:read");
   assert.equal(mcpTool("submit_leads").scope, "tasks:work");
   assert.equal(mcpTool("apagar_tudo"), null);
   assert.deepEqual(mcpToolRoute("list_pending_tasks", {}),
     { method: "GET", path: "/api/agent/tasks" });
+  // Sites do Studio listam pelo tipo; executor é travado na rota.
+  assert.deepEqual(
+    mcpToolRoute("list_pending_tasks", { taskType: "site_generation" }),
+    { method: "GET", path: "/api/agent/tasks?type=site_generation" });
+  assert.equal(mcpTool("submit_site").scope, "tasks:work");
+  assert.equal(mcpToolRoute("submit_site", { taskId: "abc" }), null);
+  assert.deepEqual(
+    mcpToolRoute("submit_site",
+      { taskId: "abc", html: "<html></html>", summary: "ok" }),
+    {
+      method: "POST", path: "/api/agent/tasks/abc/site",
+      body: { html: "<html></html>", summary: "ok" },
+    });
   assert.equal(mcpToolRoute("claim_task", { taskId: "abc" }).path,
     "/api/agent/tasks/abc/claim");
   assert.equal(mcpToolRoute("claim_task", {}), null);

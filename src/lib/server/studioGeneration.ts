@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildGenerationBrief, previewSlug,
-  type GenerationCandidate, type GenerationMode, type GenerationOrigin,
+  type ClientSiteSpecs, type GenerationCandidate, type GenerationMode,
+  type GenerationOrigin,
 } from "@/lib/domain/studio-generation";
 
 /** Servidor da geração de sites no Studio (migration 041). */
@@ -38,7 +39,10 @@ export async function uniquePreviewSlug(
 /**
  * Cria a tarefa da ponte para a IA do dono (requested_by = quem pediu;
  * a chave de outra pessoa nunca vê). O briefing viaja em filters, só com
- * dado real do cadastro.
+ * dado real do cadastro. Executor definido por Pabllo em 26/12/2026:
+ * demonstrativo = Muse, final de cliente = Claude Code — a tarefa
+ * carrega executor, especificações, plano de skills e o comando oficial
+ * deste site, e só a chave daquele provedor enxerga/assume/devolve.
  */
 export async function enqueueGenerationTask(
   supabase: SupabaseClient,
@@ -52,11 +56,13 @@ export async function enqueueGenerationTask(
     };
     feedback?: string | null;
     previousVersion?: number;
+    specs?: ClientSiteSpecs;
   },
 ): Promise<{ taskId?: string; error?: string }> {
   const brief = buildGenerationBrief({
     mode: input.mode, candidate: input.candidate,
     feedback: input.feedback, previousVersion: input.previousVersion,
+    specs: input.specs,
   });
   const { data, error } = await supabase.from("search_tasks").insert({
     task_type: "site_generation",
@@ -72,8 +78,13 @@ export async function enqueueGenerationTask(
       generation_id: input.generationId,
       mode: input.mode,
       origin: input.origin,
+      executor: brief.executor,
+      specs: brief.specs,
+      skill_plan: brief.skillPlan,
+      official_command: brief.officialCommand,
       brief,
       return_endpoint: "/api/agent/tasks/{id}/site",
+      return_mcp_tool: "submit_site",
     },
   }).select("id").single();
   if (error) return { error: error.message };
