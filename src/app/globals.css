@@ -1431,6 +1431,10 @@ html[data-theme="dark"] .ai-connection{background:#10203a}
 .modal-head h2{margin:0}
 .modal-body{padding:14px 20px;overflow-y:auto;min-height:0}
 .modal-body p{color:var(--muted)}
+.modal:focus,.drawer:focus{outline:none}
+.modal-error{flex:none;margin:10px 20px 14px}
+/* Janela aberta: a tela de trás não rola. */
+html:has(.modal-overlay) .shell-main{overflow-y:hidden;scrollbar-gutter:stable}
 .modal-foot{display:flex;justify-content:flex-end;gap:var(--space-2);flex-wrap:wrap;padding:14px 20px 18px;border-top:1px solid var(--border)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,94vw);background:var(--surface);box-shadow:-16px 0 40px rgba(10,22,40,.22);display:flex;flex-direction:column;overflow:hidden}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:var(--z-toast);max-width:min(520px,calc(100vw - 32px));padding:12px 18px;border-radius:var(--radius-sm);font-size:var(--text-base);font-weight:650;box-shadow:var(--shadow);text-align:center}
