@@ -64,6 +64,8 @@ export const GUIDED_RULES_PROMPT = [
   "Nunca invente preço, prazo ou resultado: só o que estiver no script oficial e na ficha do cliente, e preço/link só depois do interesse, na etapa de oferta ou fechamento.",
   "Desconto só com aprovação do dono: não ofereça por conta própria; diga que vai confirmar e aguarde.",
   "Se algum script conflitar com estas regras, as regras vencem.",
+  "Link que o cliente mandou como referência (visual/modelo que ele gostou, no contexto do fechamento): use como referência do que ele quer e confirme o entendimento na conversa.",
+  "Link de oferta, cadastro, promoção ou spam de terceiro: ignore, não acesse, não repita e não trate como referência.",
 ].join("\n");
 
 export function buildSystemPrompt({ tone, conversation, scripts } = {}) {

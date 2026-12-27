@@ -64,6 +64,23 @@ function bridgeClient(log) {
      * aguardando escrita no WhatsApp e pedido de sincronização
      * (060). Erro de rede/HTTP vira fila vazia.
      */
+    /** Mídia real baixada do WhatsApp -> bucket privado via API. */
+    async postMedia(externalId, buffer, mime, name) {
+      try {
+        const res = await fetch(`${url}/media`, {
+          method: "POST",
+          headers: { ...headers, "content-type": mime,
+            "x-external-id": externalId,
+            "x-media-name": encodeURIComponent(name || "") },
+          body: buffer,
+        });
+        log(`Ponte mídia: HTTP ${res.status}`);
+        return res.status;
+      } catch (e) {
+        log(`Ponte mídia falhou: ${e.message}`);
+        return 0;
+      }
+    },
     async approved() {
       try {
         const res = await fetch(url, { method: "GET", headers });
@@ -456,6 +473,61 @@ function processChats(shared, bridge, log, chats) {
   return counts;
 }
 
+/**
+ * Mídia real (áudio/imagem/vídeo/documento): baixa do WhatsApp e
+ * manda para a API guardar no bucket privado. Uma por vez, teto
+ * 16 MB, retry quando a mensagem ainda não sincronizou (409).
+ */
+function queueMedia(shared, bridge, log, rawMessages) {
+  if (!bridge?.postMedia) return;
+  const sync = ensureSync(shared);
+  sync.mediaQueue = sync.mediaQueue ?? [];
+  sync.mediaSeen = sync.mediaSeen ?? new Set();
+  for (const msg of rawMessages ?? []) {
+    const id = msg?.key?.id;
+    const m = msg?.message ?? {};
+    const media = m.audioMessage || m.imageMessage || m.videoMessage
+      || m.documentMessage;
+    if (!id || !media || sync.mediaSeen.has(id)) continue;
+    sync.mediaSeen.add(id);
+    sync.mediaQueue.push(msg);
+  }
+  if (sync.mediaRunning) return;
+  sync.mediaRunning = true;
+  void (async () => {
+    try {
+      while (sync.mediaQueue.length) {
+        const msg = sync.mediaQueue.shift();
+        if (!shared.sock || !shared.connected) {
+          sync.mediaQueue.unshift(msg);
+          await sleepMs(10000);
+          continue;
+        }
+        try {
+          const { downloadMediaMessage } =
+            await import("@whiskeysockets/baileys");
+          const buffer = await downloadMediaMessage(msg, "buffer", {});
+          if (!buffer?.length || buffer.length > 16 * 1024 * 1024) continue;
+          const m = msg.message ?? {};
+          const media = m.audioMessage || m.imageMessage
+            || m.videoMessage || m.documentMessage || {};
+          const mime = String(media.mimetype || "")
+            .split(";")[0].trim().toLowerCase();
+          const status = await bridge.postMedia(
+            msg.key.id, buffer, mime, media.fileName || "");
+          if (status === 409) {
+            await sleepMs(8000);
+            sync.mediaQueue.push(msg);
+          }
+        } catch (e) {
+          log(`Mídia não baixou: ${e.message}`);
+        }
+        await sleepMs(600);
+      }
+    } finally { sync.mediaRunning = false; }
+  })();
+}
+
 /** Mensagens do Baileys -> painel, mesmo critério dos chats. */
 function processMessages(shared, bridge, log, messages, realtime) {
   const sync = ensureSync(shared);
@@ -487,6 +559,11 @@ function processMessages(shared, bridge, log, messages, realtime) {
   if (items.length) {
     enqueueSync(shared, bridge, log, { messages: items });
     queueAvatars(shared, bridge, log, items.map((i) => i.jid));
+    const mediaIds = new Set(items
+      .filter((i) => i.kind !== "texto")
+      .map((i) => i.externalId));
+    queueMedia(shared, bridge, log,
+      (messages ?? []).filter((m) => mediaIds.has(m?.key?.id)));
   }
   return counts;
 }

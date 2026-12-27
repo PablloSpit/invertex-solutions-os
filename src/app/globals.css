@@ -2025,3 +2025,9 @@ html[data-theme="dark"] .wa-fab-badge{border-color:#111b21}
 .wa-float-connect-btn:focus-visible{outline:3px solid #0057FF;outline-offset:2px}
 html[data-theme="dark"] .wa-float-connect{background:#222e35;color:#aebac1}
 html[data-theme="dark"] .wa-float-connect strong{color:#e9edef}
+
+.wa-media-audio{width:260px;max-width:100%;height:40px}
+.wa-media-img,.wa-media-video{max-width:320px;width:100%;border-radius:8px;display:block}
+.wa-media-doc{color:#027eb5;font-weight:600;word-break:break-all}
+.wa-link{color:#027eb5;word-break:break-all}
+.wa-transcription{font-size:12px;opacity:.75}

@@ -14,6 +14,7 @@ import {
   WHATSAPP_TAG_LABELS, whatsappQrValido,
   whatsappSessionExpired, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
@@ -84,10 +85,6 @@ function dayLabel(iso: string): string {
   if (dayKey(d) === dayKey(new Date(Date.now() - 86_400_000))) return "Ontem";
   return d.toLocaleDateString("pt-BR", { timeZone: TZ });
 }
-
-const KIND_LABEL: Record<string, string> = {
-  audio: "Áudio", imagem: "Imagem", documento: "Documento",
-};
 
 function AiWorking() {
   return (
@@ -686,8 +683,7 @@ export function WhatsappFloating() {
                           <div className={`wa-bubble ${
                             m.direction === "recebida" ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-                            <p>{m.body ?? m.transcription
-                              ?? KIND_LABEL[m.kind] ?? m.kind}</p>
+<WhatsappMessageContent m={m} />
                             <small>
                               {new Date(when).toLocaleTimeString("pt-BR", {
                                 hour: "2-digit", minute: "2-digit",

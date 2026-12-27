@@ -945,3 +945,22 @@ export function detectWhatsappScheduleRequest(
       + "Podemos continuar nossa conversa?",
   };
 }
+
+/**
+ * Link na conversa: referência do cliente (visual/modelo que ele
+ * gostou) entra no contexto do fechamento; oferta/cadastro/spam
+ * de terceiro é ignorado e nunca acessado.
+ */
+export function whatsappLinkKind(
+  text: string | null | undefined,
+): "referencia" | "ignorar" | null {
+  if (!text || !/https?:\/\//.test(text)) return null;
+  const t = text.toLowerCase();
+  if (/(cadastre|promoção|promocao|oferta imperd|ganhe|prêmio|premio|clique e ganhe|vaga de emprego|trabalhe de casa)/.test(t)) {
+    return "ignorar";
+  }
+  if (/(gostei|referência|referencia|modelo|visual|assim|desse jeito|parecido|exemplo|inspiração|inspiracao)/.test(t)) {
+    return "referencia";
+  }
+  return "ignorar";
+}

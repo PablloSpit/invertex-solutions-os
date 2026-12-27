@@ -297,7 +297,7 @@ export function syncMessageFromBaileys(msg, realtime = false, resolver = null) {
   let body = m.conversation || m.extendedTextMessage?.text || null;
   if (m.audioMessage) { kind = "audio"; body = null; }
   else if (m.imageMessage) { kind = "imagem"; body = m.imageMessage.caption || null; }
-  else if (m.videoMessage) { kind = "imagem"; body = m.videoMessage.caption || "[vídeo]"; }
+  else if (m.videoMessage) { kind = "documento"; body = m.videoMessage.caption || "[vídeo]"; }
   else if (m.documentMessage) {
     kind = "documento";
     body = m.documentMessage.caption || m.documentMessage.fileName || null;

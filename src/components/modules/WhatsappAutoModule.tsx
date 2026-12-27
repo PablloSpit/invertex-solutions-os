@@ -15,6 +15,7 @@ import {
   whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
   Button, EmptyState, Field, Modal, SearchInput, StatCard, StatusBadge,
@@ -550,8 +551,7 @@ export function WhatsappAutoModule() {
                             m.direction === "recebida"
                               ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-                            <p>{m.body ?? m.transcription
-                              ?? `[${m.kind}]`}</p>
+<WhatsappMessageContent m={m} />
                             <small>
                               {m.participant_name
                                 ?? (m.sender === "cliente" ? "Cliente"
