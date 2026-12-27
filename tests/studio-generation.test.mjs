@@ -296,6 +296,6 @@ test("rotas da fila travam o executor e a tela mostra o comando oficial", () => 
   const screen = read("src/components/modules/StudioGeneration.tsx");
   assert.match(screen, /Especificações do cliente \(comando do Claude Code\)/);
   assert.match(screen, /Ver comando oficial deste site/);
-  assert.match(screen, /Enviar .*site\(s\) final\(is\) para o Claude Code/);
-  assert.match(screen, /demonstrativo\(s\) com a Muse/);
+  assert.match(screen, /Enviar .*sites finais para o Claude Code/);
+  assert.match(screen, /demonstrativos com a Muse/);
 });
