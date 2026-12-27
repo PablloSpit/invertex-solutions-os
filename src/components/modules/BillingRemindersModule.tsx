@@ -143,16 +143,10 @@ export function BillingRemindersModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Mensalidade sem esquecer</p>
         <h1>Cobranças</h1>
-        <p className="lead">
-          Venda de entrada ou assinatura gera lembrete para 30 dias
-          depois, recorrente todo mês, com o contato do cliente e a
-          mensagem pronta com o link da mensalidade. O aviso chega por
-          notificação no celular e no computador/notebook (ative em
-          Configurações em cada aparelho).
-          {overdueCount > 0 ? ` ${overdueCount} vencido(s) agora.` : ""}
-        </p>
+        {overdueCount > 0 && (
+          <p className="page-meta">{overdueCount === 1 ? "1 vencido" : `${overdueCount} vencidos`}</p>
+        )}
       </header>
 
       <ModuleState {...state} />
@@ -202,10 +196,6 @@ export function BillingRemindersModule() {
           {showForm && (
             <form className="card compact-card" onSubmit={submitManual}>
               <h2>Nova mensalidade manual</h2>
-              <p className="note">
-                O lembrete nasce para 30 dias depois da data da venda e
-                repete todo mês.
-              </p>
               <label className="field">Serviço
                 <select value={form.service}
                   onChange={(e) => setForm({

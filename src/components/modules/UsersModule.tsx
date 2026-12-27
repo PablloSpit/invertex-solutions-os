@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AGENT_PROVIDERS, AGENT_SCOPES, AI_CONNECTION_STATUSES,
@@ -216,7 +218,7 @@ export function UsersModule() {
         setKeysError(known.includes(rpcError.message)
           ? rpcError.message
           : `Não foi possível gerar a chave (erro ${rpcError.code || "desconhecido"}). ` +
-            "Se persistir, aplique a migration 055 no Supabase e tente de novo.");
+            "Tente de novo; se continuar, avise o administrador.");
         return;
       }
       setGeneratedKey(key);
@@ -341,12 +343,10 @@ export function UsersModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Convites e papéis · cadastro somente por convite</p>
         <h1>Usuários</h1>
-        <p className="lead">Acesso só por convite.</p>
       </header>
       <LocalModeBanner />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {myRole === "admin_master" && (
@@ -457,7 +457,7 @@ export function UsersModule() {
         </section>
       )}
 
-      {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
+      {keysError && <p className="alert alert-error" role="alert">{friendlyError(keysError)}</p>}
       {generatedKey && (
         <div id="chave-gerada-ia" className="alert alert-ok" role="status">
           <strong>
@@ -558,7 +558,7 @@ export function UsersModule() {
         </Accordion>
       )}
 
-      <Accordion title="Convidar pessoa" hint="Cadastro somente por convite, com papel definido.">
+      <Accordion title="Convidar pessoa">
         <div className="form-grid">
           <label className="field">E-mail Google autorizado
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="pessoa@exemplo.com" /></label>
@@ -575,7 +575,7 @@ export function UsersModule() {
           <ul className="rows compact-rows">{invites.map((inviteItem) => (
             <li key={inviteItem.id} className="row">
               <span>{inviteItem.email}
-                <small> · {ROLE_LABELS[inviteItem.role]} · {inviteItem.status}
+                <small> · {ROLE_LABELS[inviteItem.role]} · {displayLabel(inviteItem.status)}
                   {" · expira "}{new Date(inviteItem.expires_at).toLocaleDateString("pt-BR")}</small>
               </span>
               {inviteItem.status === "pending" && (
@@ -647,7 +647,7 @@ export function UsersModule() {
                     <li key={row.ip} className="row">
                       <span>
                         <strong>{row.ip}</strong>
-                        <small> · {row.attempts_count} tentativa(s) · bloqueado até{" "}
+                        <small> · {plural(row.attempts_count, "tentativa", "tentativas")} · bloqueado até{" "}
                           {new Date(row.blocked_until).toLocaleString("pt-BR")}</small>
                       </span>
                       <button type="button" className="btn btn-ghost" disabled={usersBusy}
@@ -666,7 +666,7 @@ export function UsersModule() {
                   <li key={attempt.id} className="row">
                     <span>
                       <strong>{attempt.email ?? "sem e-mail"}</strong>
-                      <small> · IP {attempt.ip} · {attempt.method} · {attempt.reason}</small>
+                      <small> · endereço {attempt.ip} · {displayLabel(attempt.method)} · {displayLabel(attempt.reason)}</small>
                     </span>
                     <span className="badge badge-neutral">
                       {new Date(attempt.created_at).toLocaleString("pt-BR")}
@@ -678,7 +678,7 @@ export function UsersModule() {
         </Accordion>
       )}
 
-      <Accordion title="Papéis e permissões" hint="Permissão por módulo e ação, validada no servidor.">
+      <Accordion title="Papéis e permissões">
         {myRole === "admin_master"
           ? <PermissionsMatrix />
           : (

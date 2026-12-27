@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   AUDIT_ANSWER_LABELS, AUDIT_CRITERIA, DRIVE_SUBFOLDERS, MONTHLY_PLAN_LABELS,
@@ -22,10 +24,12 @@ import {
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : "—";
-const moneyInput = (value: string) => {
-  const parsed = Number(value.replace(/\./g, "").replace(",", "."));
-  return value.trim() === "" || Number.isNaN(parsed) ? null : parsed;
-};
+// Ponto pode ser decimal: "297.5" lido como milhar virava 2975 ao regravar.
+const moneyInput = parseReais;
+/** Texto que não é número avisa antes de gravar, em vez de apagar o valor. */
+const invalidMoney = (...values: string[]) =>
+  values.some((value) => value.trim() !== "" && parseReais(value) === null)
+    ? "Confira os valores. Exemplo: 1.500,00." : null;
 
 function CopyButton({ text, label = "Copiar" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -109,14 +113,7 @@ export function OtimizacaoGoogleModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Operação</p>
         <h1>Otimização Google</h1>
-        <p className="card-sub">
-          Central do Perfil da Empresa no Google, interligada com Otimização
-          Buscar, contratos, financeiro, Dashboard e planilha mestre. Lead
-          interessado ou fechado cai aqui sozinho, com avaliações e problemas
-          do perfil. Acesso ao perfil só por gerenciador — nunca senha.
-        </p>
       </header>
 
       {feedback && (
@@ -131,12 +128,12 @@ export function OtimizacaoGoogleModule() {
         <>
           <section className="grid stats-grid" aria-label="Números da operação">
             {[
-              { label: "Clientes na operação", value: String(summary.total), hint: `${summary.interessados} interessado(s) em diagnóstico/proposta` },
+              { label: "Clientes na operação", value: String(summary.total), hint: `${plural(summary.interessados, "interessado", "interessados")} em diagnóstico/proposta` },
               { label: "Em onboarding", value: String(summary.emOnboarding), hint: `${summary.aguardandoAcesso} aguardando acesso Google` },
               { label: "Em execução", value: String(summary.emExecucao), hint: summary.atrasados ? `${summary.atrasados} com prazo vencido` : "nenhum prazo vencido" },
               { label: "Concluídos no mês", value: String(summary.concluidosNoMes), hint: `vendido no mês: ${brl(summary.vendidoNoMes)}` },
               { label: "Ticket médio", value: summary.ticketMedio != null ? brl(summary.ticketMedio) : "—", hint: "só contratos com valor real" },
-              { label: "Plano mensal", value: `${summary.mensalAtivos} ativo(s)`, hint: `recorrente: ${brl(summary.mensalRecorrente)}/mês` },
+              { label: "Plano mensal", value: `${plural(summary.mensalAtivos, "ativo", "ativos")}`, hint: `recorrente: ${brl(summary.mensalRecorrente)}/mês` },
             ].map((metric) => (
               <article key={metric.label} className="card metric-card">
                 <p className="metric-label">{metric.label}</p>
@@ -146,8 +143,7 @@ export function OtimizacaoGoogleModule() {
             ))}
           </section>
 
-          <Accordion title="Novo interessado / diagnóstico"
-            hint="Formulário de interesse: cria o lead no CRM e a ficha aqui, já ligados à planilha">
+          <Accordion title="Novo interessado / diagnóstico">
             <div className="form-grid">
               <label className="field">Nome da empresa *
                 <input value={interest.companyName}
@@ -343,9 +339,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
     mapsUrl: project.maps_url ?? "",
     status: project.status,
     paymentStatus: project.payment_status,
-    proposedAmount: project.proposed_amount?.toString() ?? "",
-    discountAmount: project.discount_amount?.toString() ?? "",
-    contractedAmount: project.contracted_amount?.toString() ?? "",
+    proposedAmount: reaisInput(project.proposed_amount),
+    discountAmount: reaisInput(project.discount_amount),
+    contractedAmount: reaisInput(project.contracted_amount),
     paymentMethod: project.payment_method ?? "",
     deadline: project.deadline?.slice(0, 10) ?? "",
     nextContact: project.next_contact_at?.slice(0, 10) ?? "",
@@ -380,12 +376,12 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
   const [newPendencia, setNewPendencia] = useState({ kind: "dados", description: "", fileUrl: "", urgency: "normal" });
   const [monthly, setMonthly] = useState({
     status: project.monthly_plan_status,
-    amount: project.monthly_amount?.toString() ?? "",
+    amount: reaisInput(project.monthly_amount),
     day: project.monthly_day?.toString() ?? "10",
     notes: project.monthly_notes ?? "",
   });
   const [charge, setCharge] = useState({
-    period, amount: project.monthly_amount?.toString() ?? "",
+    period, amount: reaisInput(project.monthly_amount),
     method: "", paymentLink: "", status: "pendente",
   });
 
@@ -488,7 +484,6 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
       </span>
 
       <Accordion title="Próximas ações e perguntas ao cliente"
-        hint="Gerado do estado real da ficha — o que fazer, o que falta e o que perguntar"
         defaultOpen>
         {actions.length === 0 ? <p>Nenhuma ação pendente. Ficha em dia.</p> : (
           <ul className="rows">
@@ -497,7 +492,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 <span className={action.priority === "critica"
                   ? "badge badge-danger"
                   : action.priority === "alta" ? "badge badge-warn" : "badge badge-neutral"}>
-                  {action.priority}
+                  {displayLabel(action.priority)}
                 </span>{" "}
                 {action.label} <span className="badge badge-neutral">
                   {action.owner === "cliente" ? "depende do cliente" : "equipe"}
@@ -545,7 +540,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </span>
       </Accordion>
 
-      <Accordion title="Ficha do cliente" hint="Status, valores, prazo, pasta Drive e observações">
+      <Accordion title="Ficha do cliente">
         <div className="form-grid">
           <label className="field">Nome comercial oficial
             <input value={ficha.officialName}
@@ -647,7 +642,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(async () => {
-              const invalid = validateOtimizacaoProject({
+              const invalid = invalidMoney(ficha.proposedAmount,
+                ficha.discountAmount, ficha.contractedAmount,
+              ) ?? validateOtimizacaoProject({
                 companyName: project.company_name,
                 contractedAmount: moneyInput(ficha.contractedAmount),
               });
@@ -676,14 +673,13 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 report_url: ficha.reportUrl || null,
                 notes: ficha.notes || null,
               });
-            }, "Ficha gravada e sincronização da planilha enfileirada.")}>
+            }, "Ficha gravada. A planilha será atualizada em seguida.")}>
             Salvar ficha
           </button>
         </span>
       </Accordion>
 
-      <Accordion title={`Onboarding do cliente (${completeness.requiredPercent}% do obrigatório)`}
-        hint="Formulário completo A–F, adaptado ao estabelecimento; respostas vão para a planilha mestre">
+      <Accordion title={`Onboarding do cliente (${completeness.requiredPercent}% do obrigatório)`}>
         {completeness.missingRequired.length > 0 && (
           <p className="alert alert-warn" role="status">
             Faltam obrigatórios: {completeness.missingRequired.map((f) => f.label).join("; ")}
@@ -722,7 +718,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(
               () => db.saveOnboarding(project, answers, access.managerConfirmed),
-              "Onboarding gravado, ficha atualizada e linha da planilha enfileirada.")}>
+              "Onboarding gravado e ficha atualizada. A planilha será atualizada em seguida.")}>
             Salvar onboarding
           </button>
         </span>
@@ -781,14 +777,13 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
               suspended: access.suspended,
               pending_note: access.pendingNote || null,
               maps_url: project.maps_url,
-            }), "Acesso gravado e sincronização enfileirada.")}>
+            }), "Acesso gravado. A planilha será atualizada em seguida.")}>
             Salvar acesso
           </button>
         </span>
       </Accordion>
 
-      <Accordion title={`Auditoria do perfil (nota ${auditScore(criteria)}/100)`}
-        hint="Critérios estruturados, prioridades e métricas iniciais">
+      <Accordion title={`Auditoria do perfil (nota ${auditScore(criteria)}/100)`}>
         <div className="form-grid">
           {AUDIT_CRITERIA.map((criterion) => (
             <label key={criterion.key} className="field">{criterion.label}
@@ -839,24 +834,28 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </label>
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
-            onClick={() => void run(() => db.saveAudit(project, {
-              criteria,
-              priorities: auditExtra.priorities,
-              competitors: auditExtra.competitors,
-              notes: auditExtra.notes,
-              metrics: {
-                fotos: moneyInput(auditExtra.fotos),
-                nota: moneyInput(auditExtra.nota),
-                avaliacoes: moneyInput(auditExtra.avaliacoes),
-              },
-            }), `Auditoria gravada (nota ${auditScore(criteria)}/100) e sincronização enfileirada.`)}>
+            onClick={() => void run(async () => {
+              if (invalidMoney(auditExtra.fotos, auditExtra.nota, auditExtra.avaliacoes)) {
+                return { error: "Confira fotos, nota e avaliações: use só números." };
+              }
+              return db.saveAudit(project, {
+                criteria,
+                priorities: auditExtra.priorities,
+                competitors: auditExtra.competitors,
+                notes: auditExtra.notes,
+                metrics: {
+                  fotos: moneyInput(auditExtra.fotos),
+                  nota: moneyInput(auditExtra.nota),
+                  avaliacoes: moneyInput(auditExtra.avaliacoes),
+                },
+              });
+            }, `Auditoria gravada (nota ${auditScore(criteria)}/100). A planilha será atualizada em seguida.`)}>
             Salvar auditoria
           </button>
         </span>
       </Accordion>
 
-      <Accordion title={`Checklist de otimização (${progress.done}/${progress.total})`}
-        hint="6 etapas reais; concluir pede evidência ou anotação">
+      <Accordion title={`Checklist de otimização (${progress.done}/${progress.total})`}>
         {OTIMIZACAO_CHECKLIST.map((stage) => (
           <div key={stage.key}>
             <h3>{stage.title}</h3>
@@ -872,7 +871,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                         disabled={busy}
                         onChange={(e) => void run(
                           () => db.setChecklistItem(project, item, { status: e.target.value }),
-                          "Checklist atualizada e sincronização enfileirada.")}>
+                          "Checklist atualizada. A planilha será atualizada em seguida.")}>
                         {OTIMIZACAO_TASK_STATUSES.map((status) => (
                           <option key={status} value={status}>{OTIMIZACAO_TASK_LABELS[status]}</option>
                         ))}
@@ -895,13 +894,12 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         ))}
       </Accordion>
 
-      <Accordion title="Fotos, vídeos e arquivos do cliente"
-        hint="Links do Drive: fotos reais enviadas no WhatsApp entram aqui e na pasta do cliente">
+      <Accordion title="Fotos, vídeos e arquivos do cliente">
         {files.length === 0 ? <p>Nenhum arquivo registrado ainda.</p> : (
           <ul className="rows">
             {files.map((file) => (
               <li key={file.id} className="row">
-                <span><strong>{file.title}</strong> · {file.kind}
+                <span><strong>{file.title}</strong> · {displayLabel(file.kind)}
                   {file.note ? ` · ${file.note}` : ""} · {dateBR(file.created_at)}</span>
                 <a className="btn btn-ghost btn-sm" href={file.url}
                   target="_blank" rel="noreferrer">Abrir</a>
@@ -953,8 +951,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </span>
       </Accordion>
 
-      <Accordion title="Textos-base e relatório final"
-        hint="Gerados só de dados reais, para revisão humana; Markdown versionado">
+      <Accordion title="Textos-base e relatório final">
         <span className="actions">
           <button type="button" className="btn btn-secondary" disabled={busy}
             onClick={() => {
@@ -1005,17 +1002,16 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
           ))}
       </Accordion>
 
-      <Accordion title="Pendências e atualizações do cliente"
-        hint="O que o cliente pedir fora do onboarding, sem se perder no WhatsApp">
+      <Accordion title="Pendências e atualizações do cliente">
         {pendencias.length === 0 ? <p>Nenhuma pendência registrada.</p> : (
           <ul className="rows">
             {pendencias.map((pendencia) => (
               <li key={pendencia.id} className="row">
                 <span>
                   <span className={pendencia.status === "aberta" ? "badge badge-warn" : "badge badge-ok"}>
-                    {pendencia.status}
+                    {displayLabel(pendencia.status)}
                   </span>{" "}
-                  {pendencia.description} · {pendencia.kind} · urgência {pendencia.urgency}
+                  {pendencia.description} · {displayLabel(pendencia.kind)} · urgência {displayLabel(pendencia.urgency).toLowerCase()}
                 </span>
                 {pendencia.status === "aberta" && (
                   <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
@@ -1072,8 +1068,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </span>
       </Accordion>
 
-      <Accordion title={`Otimização mensal recorrente (${MONTHLY_PLAN_LABELS[project.monthly_plan_status] ?? project.monthly_plan_status})`}
-        hint="Plano mensal por cliente: tarefas do mês, cobrança e histórico">
+      <Accordion title={`Otimização mensal recorrente (${MONTHLY_PLAN_LABELS[project.monthly_plan_status] ?? project.monthly_plan_status})`}>
         <div className="form-grid">
           <label className="field">Plano mensal
             <select value={monthly.status}
@@ -1099,7 +1094,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(async () => {
-              const invalid = validateOtimizacaoProject({
+              const invalid = invalidMoney(monthly.amount) ?? validateOtimizacaoProject({
                 companyName: project.company_name,
                 monthlyAmount: moneyInput(monthly.amount),
                 monthlyDay: monthly.day ? Number(monthly.day) : null,
@@ -1188,7 +1183,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 period: charge.period, amount, method: charge.method,
                 paymentLink: charge.paymentLink, status: charge.status,
                 dueDate: `${charge.period}-${String(Math.min(project.monthly_day ?? 10, 28)).padStart(2, "0")}`,
-              }), "Cobrança mensal registrada e job financeiro enfileirado.");
+              }), "Cobrança mensal registrada. A planilha será atualizada em seguida.");
             }}>
             Registrar cobrança do mês
           </button>
@@ -1202,19 +1197,18 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                   {item.paid_at ? ` · pago em ${dateBR(item.paid_at)}` : ""}</span>
                 <span className={item.status === "pago" ? "badge badge-ok"
                   : item.status === "vencido" ? "badge badge-danger" : "badge badge-warn"}>
-                  {item.status}
+                  {displayLabel(item.status)}
                 </span>
               </li>
             ))}
           </ul>
         )}
         {monthlyTasks.length > periodTasks.length && (
-          <p>Histórico: {monthlyTasks.filter((t) => t.status === "concluida").length} tarefa(s)
-            mensal(is) concluída(s) no total, em {new Set(monthlyTasks.map((t) => t.period)).size} mês(es).</p>
+          <p>Histórico: {plural(monthlyTasks.filter((t) => t.status === "concluida").length, "tarefa mensal concluída", "tarefas mensais concluídas")} no total, em {plural(new Set(monthlyTasks.map((t) => t.period)).size, "mês", "meses")}.</p>
         )}
       </Accordion>
 
-      <Accordion title="Histórico da ficha" hint="Tudo que aconteceu, com data — rastreabilidade">
+      <Accordion title="Histórico da ficha">
         {events.length === 0 ? <p>Nenhum evento registrado ainda.</p> : (
           <ul className="rows">
             {events.map((event) => (

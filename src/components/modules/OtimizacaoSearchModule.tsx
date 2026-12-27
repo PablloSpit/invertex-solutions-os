@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   OTIMIZACAO_REVIEW_PRESETS, isOtimizacaoLead, otimizacaoProfileInfo,
@@ -119,8 +121,8 @@ export function OtimizacaoSearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram no CRM marcados como Otimização; ` +
-      `${result.discarded ?? 0} inelegível(is) e ${result.duplicates ?? 0} repetido(s) descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
+      `Lote aprovado: ${plural(result.approved ?? 0, "lead", "leads")} entraram no CRM marcados como Otimização; ` +
+      `${plural(result.discarded ?? 0, "inelegível", "inelegíveis")} e ${plural(result.duplicates ?? 0, "repetido descartado", "repetidos descartados")}.${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
   }
@@ -132,7 +134,7 @@ export function OtimizacaoSearchModule() {
     const result = await discardSearchBatch(client, batchId, data.tasks);
     setBusy(null);
     if (result.error) { setError(result.error); return; }
-    setMessage(`Lote descartado: ${result.discarded ?? 0} lead(s) arquivado(s).`);
+    setMessage(`Lote descartado: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}.`);
     await reload(true);
   }
 
@@ -188,9 +190,7 @@ export function OtimizacaoSearchModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Otimização do perfil do Google · só Google Maps</p>
         <h1>Otimização Buscar</h1>
-        <p className="lead">Perfil mal cuidado no Google vira venda de otimização.</p>
       </header>
       {!data.configured && (
         <p className="alert alert-warn" role="status">
@@ -198,16 +198,11 @@ export function OtimizacaoSearchModule() {
           <span>Nenhuma busca de otimização é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <section className="card" aria-labelledby="otim-nova">
         <h2 id="otim-nova">Buscar no Google Maps</h2>
-        <p className="note">
-          Máximo 30 leads por busca. O alvo é perfil que espanta cliente: sem foto ou com
-          poucas fotos, foto desatualizada, horário/categoria/descrição errados e poucas
-          avaliações. Anti-repetição total e aprovação manual do lote, igual ao Buscar.
-        </p>
         <div className="form-grid">
           <label className="field">Nicho
             <input value={form.niche} onChange={(e) => patch({ niche: e.target.value })} placeholder="Ex.: restaurante" />
@@ -350,7 +345,7 @@ export function OtimizacaoSearchModule() {
                     {task.filters.somente_perfil_incompleto === true ? " · perfil incompleto" : ""}
                     {task.filters.somente_com_whatsapp === true ? " · só WhatsApp" : ""}
                     {" "}· {STATUS_LABELS[task.status] ?? task.status}
-                    {task.resultCount != null ? ` · ${task.resultCount} lead(s)` : ""}
+                    {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}
                   </small>

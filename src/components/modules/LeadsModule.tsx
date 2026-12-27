@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { awaitingReturnLeads, buildPartnerRanking, countContactsTodayBySource, DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadStage, leadsByStage, LEAD_STAGES, MAX_REFUSALS, stageMoveAction, type LeadStage } from "@/lib/domain/leads";
@@ -21,7 +23,7 @@ import { isOtimizacaoLead } from "@/lib/domain/otimizacao-search";
 import type { Lead } from "@/lib/domain/types";
 import { buildLeadProfile } from "@/lib/domain/lead-profile";
 import { ScrollableTabRow } from "@/components/ui";
-import { Accordion, Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
+import { Chevron, SOURCE_LABELS, STATUS_LABELS, StatusBadge } from "./shared";
 import { LeadProfileCard } from "./LeadProfileCard";
 import { MessageLibrary } from "./MessageLibrary";
 
@@ -189,8 +191,8 @@ export function LeadsModule() {
       } else {
         const scope = pullNiche === PULL_ALL_NICHES ? "de todos os nichos (aleatório)" : `de ${pullNiche}`;
         let text = result.pulled.length >= result.requested
-          ? `${result.pulled.length} lead(s) ${scope} puxados para a sua fila de prospecção, já assumidos por você.`
-          : `Você pediu ${result.requested}, mas só havia ${result.available} lead(s) não chamado(s) ${scope}: puxei ${result.pulled.length} para a sua fila.`;
+          ? `${plural(result.pulled.length, "lead", "leads")} ${scope} puxados para a sua fila de prospecção, já assumidos por você.`
+          : `Você pediu ${result.requested}, mas só havia ${plural(result.available, "lead não chamado", "leads não chamados")} ${scope}: puxei ${result.pulled.length} para a sua fila.`;
         if (result.skippedConflicts > 0) {
           text += ` ${result.skippedConflicts} foram pulados porque outra pessoa assumiu no meio.`;
         }
@@ -298,7 +300,7 @@ export function LeadsModule() {
         setFeedback({ kind: "error", text: `Não apagou: ${result.error}` });
       } else {
         setConfirmingDeleteCold(false);
-        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) frio(s) apagado(s) do sistema; remoção da planilha enfileirada. Chamados/enviados mantidos.` });
+        setFeedback({ kind: "ok", text: `${plural(result.deleted, "lead frio apagado", "leads frios apagados")} do sistema; a planilha será atualizada em seguida. Chamados e enviados foram mantidos.` });
         reload();
       }
     } finally { setDeletingCold(false); }
@@ -311,7 +313,7 @@ export function LeadsModule() {
       if (result.error) setFeedback({ kind: "error", text: `Não limpou: ${result.error}` });
       else {
         setConfirmingDeleteAll(false);
-        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) apagado(s). Sistema e planilha zerados de leads.` });
+        setFeedback({ kind: "ok", text: `${plural(result.deleted, "lead apagado", "leads apagados")}. Sistema e planilha zerados de leads.` });
         reload();
       }
     } finally { setDeletingAll(false); }
@@ -469,9 +471,7 @@ export function LeadsModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Pipeline e Controle de Envio</p>
         <h1>Leads e CRM</h1>
-        <p className="lead">Pipeline de prospecção e follow-ups.</p>
       </header>
 
       {!loading && configured && (
@@ -506,7 +506,6 @@ export function LeadsModule() {
               <h2>{deepLead.companyName} respondeu?</h2>
               <span className="badge badge-warn">Follow-up vencido</span>
             </div>
-            <p className="note">Marque o que aconteceu. “Não respondeu” volta o lead para a sua fila para tentar de novo; na 3ª tentativa sem resposta entra no processo de recusas.</p>
             <span className="actions">
               <button type="button" className="btn btn-primary" disabled={busy !== null}
                 onClick={() => runAction(deepLead, "respondeu")}>Respondeu</button>
@@ -527,13 +526,13 @@ export function LeadsModule() {
         <p className={feedback.kind === "ok" ? "alert alert-ok" : "alert alert-error"} role="status">{feedback.text}</p>
       )}
 
-      {loading && <p className="loading-note" role="status">Carregando leads reais…</p>}
+      {loading && <p className="loading-note" role="status">Carregando leads…</p>}
 
       {!loading && !configured && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Sistema não conectado neste ambiente</h2>
-          <p>Nenhum lead é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+          <p>Os leads aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
@@ -541,7 +540,7 @@ export function LeadsModule() {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>Não foi possível ler os leads</h2>
-          <p>{error}</p>
+          <p>{friendlyError(error)}</p>
           <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
         </section>
       )}
@@ -567,8 +566,8 @@ export function LeadsModule() {
                   <span>
                     <strong>{index + 1}º {entry.name}</strong>
                     <small>
-                      {" "}· {entry.contacts} contato(s) · {entry.replies} resposta(s)
-                      {" "}· {entry.sales} venda(s)
+                      {" "}· {plural(entry.contacts, "contato", "contatos")} · {plural(entry.replies, "resposta", "respostas")}
+                      {" "}· {plural(entry.sales, "venda", "vendas")}
                     </small>
                   </span>
                   <span className="badge">
@@ -583,23 +582,23 @@ export function LeadsModule() {
 
           {tab !== "foco" && role === "admin_master" && coldCount > 0 && (
             <section className="card" aria-label="Apagar leads frios">
-              <div className="card-head"><h2>Limpeza de frios</h2><span className="badge">{coldCount} não chamado(s)</span></div>
+              <div className="card-head"><h2>Limpeza de frios</h2><span className="badge">{plural(coldCount, "não chamado", "não chamados")}</span></div>
               <p className="note">Apaga em massa só os frios nunca chamados, do sistema e da planilha. Chamados/enviados ficam.</p>
               {!confirmingDeleteCold ? (
                 <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
                   onClick={() => setConfirmingDeleteCold(true)}>
-                  {`Apagar ${coldCount} lead(s) frio(s) não chamado(s)`}
+                  {`Apagar ${plural(coldCount, "lead frio não chamado", "leads frios não chamados")}`}
                 </button>
               ) : (
                 <>
                   <p className="alert alert-warn" role="alert">
-                    {`Apagar ${coldCount} lead(s) frio(s) não chamado(s) do sistema e da planilha? ` +
-                      `Os ${sent} já chamado(s)/enviado(s) ficam. Essa exclusão não tem volta.`}
+                    {`Apagar ${plural(coldCount, "lead frio não chamado", "leads frios não chamados")} do sistema e da planilha? ` +
+                      `Quem já foi chamado ou enviado (${sent}) fica. Essa exclusão não tem volta.`}
                   </p>
                   <span className="actions">
                     <button type="button" className="btn btn-ghost btn-danger" disabled={deletingCold || busy !== null}
                       onClick={runDeleteCold}>
-                      {deletingCold ? "Apagando…" : `Confirmar exclusão de ${coldCount} lead(s)`}
+                      {deletingCold ? "Apagando…" : `Confirmar exclusão de ${plural(coldCount, "lead", "leads")}`}
                     </button>
                     <button type="button" className="btn btn-ghost" disabled={deletingCold}
                       onClick={() => setConfirmingDeleteCold(false)}>
@@ -613,21 +612,21 @@ export function LeadsModule() {
 
           {tab !== "foco" && role === "admin_master" && leads.length > 0 && (
             <section className="card" aria-label="Limpar todos os leads">
-              <div className="card-head"><h2>Limpar todos os leads</h2><span className="badge">{leads.length} lead(s) no total</span></div>
+              <div className="card-head"><h2>Limpar todos os leads</h2><span className="badge">{plural(leads.length, "lead", "leads")} no total</span></div>
               <p className="note">Apaga todos os leads do sistema e da planilha, inclusive enviados. Só ADM Master.</p>
               {!confirmingDeleteAll ? (
                 <button type="button" className="btn btn-ghost btn-danger" disabled={deletingAll || busy !== null}
                   onClick={() => setConfirmingDeleteAll(true)}>
-                  {`Limpar todos os ${leads.length} lead(s)`}
+                  {`Limpar todos os ${plural(leads.length, "lead", "leads")}`}
                 </button>
               ) : (
                 <>
                   <p className="alert alert-warn" role="alert">
-                    {`Apagar TODOS os ${leads.length} lead(s), inclusive enviados, do sistema e da planilha? Fica 100% limpo, sem informação de nenhum cliente. Essa exclusão não tem volta.`}
+                    {`Apagar TODOS os ${plural(leads.length, "lead", "leads")}, inclusive enviados, do sistema e da planilha? Fica 100% limpo, sem informação de nenhum cliente. Essa exclusão não tem volta.`}
                   </p>
                   <span className="actions">
                     <button type="button" className="btn btn-ghost btn-danger" disabled={deletingAll || busy !== null} onClick={runDeleteAll}>
-                      {deletingAll ? "Apagando…" : `Confirmar limpeza total de ${leads.length} lead(s)`}
+                      {deletingAll ? "Apagando…" : `Confirmar limpeza total de ${plural(leads.length, "lead", "leads")}`}
                     </button>
                     <button type="button" className="btn btn-ghost" disabled={deletingAll} onClick={() => setConfirmingDeleteAll(false)}>Cancelar</button>
                   </span>
@@ -648,7 +647,7 @@ export function LeadsModule() {
                 <h2>{focusIds.length > 0 ? "Fila do foco concluída" : "Modo foco"}</h2>
                 <p>
                   {focusIds.length > 0
-                    ? `Você passou pelos ${focusIds.length} lead(s) da fila. Meta de hoje: ${contactsTotalGoal} de ${dailyGoalTotal} contatos.`
+                    ? `Você passou pelos ${plural(focusIds.length, "lead", "leads")} da fila. Meta de hoje: ${contactsTotalGoal} de ${dailyGoalTotal} contatos.`
                     : myQueue.length > 0
                       ? "Um lead por vez, ficha e mensagem pronta, sem distração."
                       : "Sua fila está vazia. Puxe leads para começar o foco."}
@@ -726,10 +725,6 @@ export function LeadsModule() {
 
           {tab === "quadro" && (
             <section className="kanban" aria-label="Quadro por etapa">
-              <p className="note">
-                Arraste o card para outra coluna ou use “Mover para”.
-                Fechou contrato abre a geração do contrato.
-              </p>
               <div className="kanban-board">
                 {LEAD_STAGES.map((stage) => (
                   <div key={stage.id}
@@ -791,7 +786,7 @@ export function LeadsModule() {
               <section className="card" aria-label="Minha fila de prospecção">
                 <div className="card-head">
                   <h2>Minha fila de prospecção</h2>
-                  <span className="badge">{myQueue.length} lead(s) · reserva até meia-noite</span>
+                  <span className="badge">{plural(myQueue.length, "lead", "leads")} · reserva até meia-noite</span>
                 </div>
                 <span className="actions">
                   <button type="button" className="btn btn-primary" onClick={startFocus}>
@@ -804,7 +799,6 @@ export function LeadsModule() {
                     Exportar CSV
                   </button>
                 </span>
-                <p className="note">Ordenada pela nota no modo foco. Toque em um lead para abrir contato e ações.</p>
                 <ul className="lead-list">{myQueue.map(renderLeadItem)}</ul>
               </section>
             ) : (
@@ -832,7 +826,7 @@ export function LeadsModule() {
               const m = meta[stage];
               return list.length > 0 ? (
                 <section key={stage} className="card" aria-label={m.title}>
-                  <div className="card-head"><h2>{m.title}</h2><span className="badge">{list.length} lead(s)</span></div>
+                  <div className="card-head"><h2>{m.title}</h2><span className="badge">{plural(list.length, "lead", "leads")}</span></div>
                   <p className="note">{m.note}</p>
                   <ul className="lead-list">{list.map(renderLeadItem)}</ul>
                 </section>
@@ -848,7 +842,6 @@ export function LeadsModule() {
           {tab === "puxar" && (
           <section className="card" aria-label="Puxar leads">
             <div className="card-head"><h2>Puxar leads</h2><span className="badge">{pullAvailable} disponíveis</span></div>
-            <p className="note">Puxa do CRM para a sua fila, já assumidos por você: frios não chamados e follow-ups vencidos há mais de 24h sem novo contato (esses vêm primeiro). Não cria busca nova nem interfere no Buscar.</p>
             <div className="form-grid">
               <fieldset className="field">
                 <legend>Quantos leads puxar</legend>
@@ -877,7 +870,7 @@ export function LeadsModule() {
               </label>
             </div>
             <p className="note">
-              {pullAvailable} lead(s) disponível(is) para puxar
+              {plural(pullAvailable, "lead disponível", "leads disponíveis")} para puxar
               {pullNiche === PULL_ALL_NICHES ? " em todos os nichos" : ` em ${pullNiche}`}.
               Se pedir mais do que houver, puxo o que houver e aviso quantos vieram.
             </p>
@@ -886,18 +879,6 @@ export function LeadsModule() {
               onClick={runPull}>
               {pulling ? "Puxando…" : "Puxar leads"}
             </button>
-            <Accordion inline title="Como funciona a reserva">
-              <p className="note">
-                Diferente do Buscar: aqui você puxa leads que já estão no CRM — frios ainda não
-                chamados e follow-ups vencidos há mais de 24h sem novo contato — direto para a
-                sua fila de prospecção. Não cria busca nova e não interfere
-                no Buscar (até 30 por fonte). Cada um puxa para si, com a própria conta.
-                Lead assumido por outra pessoa só é puxado se a reserva vencer: ela dura
-                até a meia-noite do dia em que puxou; virou o dia e não chamou, volta
-                para a piscina de não chamados. Quem prospectou continua registrado —
-                só expira a reserva de quem vai chamar.
-              </p>
-            </Accordion>
           </section>
           )}
 
@@ -963,14 +944,6 @@ export function LeadsModule() {
           )}
 
           </>)}
-          <Accordion inline title="Como a lista e o envio funcionam">
-            <p className="note">
-              Lista e ações gravadas no sistema. Envio continua manual pelo canal de origem:
-              “Marcar enviado” só registra que você chamou, agenda follow-up em 2 dias e enfileira a
-              sincronização para a planilha CRM. Assumir registra o usuário logado, para ninguém
-              chamar o mesmo cliente sem combinar.
-            </p>
-          </Accordion>
         </>
       )}
     </div>

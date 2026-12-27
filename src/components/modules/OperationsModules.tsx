@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   createModulesData, type ContractRow, type PersonOption,
@@ -39,7 +41,7 @@ function useFeedback() {
 function Feedback({ fb }: { fb: ReturnType<typeof useFeedback> }) {
   return (
     <>
-      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
     </>
   );
@@ -143,9 +145,7 @@ export function OnboardingModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Coleta por tipo de serviço, sem pedir senha</p>
         <h1>Onboarding</h1>
-        <p className="lead">Checklist com responsável, prazo e pendências.</p>
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
@@ -168,7 +168,7 @@ export function OnboardingModule() {
                     .filter((c) => !clientId || c.client_id === clientId)
                     .map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.status} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}
+                        {displayLabel(c.status)} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}
                       </option>
                     ))}
                 </select></label>
@@ -186,10 +186,6 @@ export function OnboardingModule() {
                   {personOptions(data.people)}
                 </select></label>
             </div>
-            <p className="note">
-              Acesso do cliente só por gerenciador/convite — nunca senha em
-              texto aberto.
-            </p>
             <button type="button" className="btn btn-primary" disabled={fb.busy}
               onClick={() => void start()}>
               Iniciar com checklist
@@ -221,7 +217,7 @@ export function OnboardingModule() {
                         <span>
                           <strong>{item.label}</strong>
                           <small>
-                            {" · "}{item.kind}
+                            {" · "}{displayLabel(item.kind)}
                             {item.required ? " · obrigatório" : " · opcional"}
                             {" · prazo "}{dateBr(item.due_on)}
                             {" · "}{personName(item.owner_person_id)}
@@ -420,7 +416,7 @@ export function TasksModule() {
     const meta = [
       personName(task.assignee_person_id),
       clientName(task.client_id), projectName(task.project_id),
-      subtasks.length > 0 ? `${subtasks.length} subtarefa(s)` : "",
+      subtasks.length > 0 ? `${plural(subtasks.length, "subtarefa", "subtarefas")}` : "",
     ].filter(Boolean);
 
     return (
@@ -628,14 +624,13 @@ export function TasksModule() {
     <div className="page agenda-page">
       <header className="page-head agenda-head">
         <div>
-          <p className="eyebrow">Operação · {todayLabel}</p>
           <h1>Agenda e Tarefas</h1>
-          <p className="lead">
+          <p className="page-meta">{todayLabel}.{" "}
             {agenda.overdue.length > 0
-              ? `${agenda.overdue.length} vencida(s) pedem atenção. `
+              ? `${plural(agenda.overdue.length, "vencida", "vencidas")} pedem atenção. `
               : "Nada vencido. "}
             {agenda.today.length > 0
-              ? `${agenda.today.length} tarefa(s) para hoje.`
+              ? `${plural(agenda.today.length, "tarefa", "tarefas")} para hoje.`
               : "O dia está livre por enquanto."}
           </p>
         </div>
@@ -704,10 +699,6 @@ export function TasksModule() {
                   ))}
                 </select></label>
             </div>
-            <p className="note agenda-calendar-note">
-              Google Calendar ainda não está conectado; esta agenda usa
-              somente as tarefas reais do sistema.
-            </p>
           </section>
 
           {view === "agenda" && (
@@ -756,7 +747,6 @@ export function TasksModule() {
                 <div className="card-head">
                   <div>
                     <h2>Próximos 7 dias</h2>
-                    <p className="card-sub">Toque em um dia para ver a lista.</p>
                   </div>
                 </div>
                 <div className="agenda-mini-days">
@@ -793,11 +783,10 @@ export function TasksModule() {
               <div className="card-head">
                 <div>
                   <h2>Semana</h2>
-                  <p className="card-sub">Hoje e os próximos seis dias.</p>
                 </div>
                 {agenda.overdue.length > 0 && (
                   <span className="badge badge-danger">
-                    {agenda.overdue.length} vencida(s)
+                    {plural(agenda.overdue.length, "vencida", "vencidas")}
                   </span>
                 )}
               </div>
@@ -811,7 +800,7 @@ export function TasksModule() {
                       <header>
                         <small>{agendaWeekdayShort(day.day)}</small>
                         <strong>{Number(day.day.slice(8, 10))}</strong>
-                        <span>{dayTasks.length} tarefa(s)</span>
+                        <span>{plural(dayTasks.length, "tarefa", "tarefas")}</span>
                       </header>
                       {dayTasks.length > 0
                         ? (
@@ -834,7 +823,6 @@ export function TasksModule() {
                 <div className="card-head">
                   <div>
                     <h2>{monthLabel}</h2>
-                    <p className="card-sub">Toque em um dia para abrir a lista.</p>
                   </div>
                 </div>
                 <div className="agenda-month-weekdays" aria-hidden="true">
@@ -854,7 +842,7 @@ export function TasksModule() {
                         className={`agenda-month-day${day === todayKey ? " is-today" : ""}`
                           + `${day === activeDay ? " is-selected" : ""}`}
                         aria-pressed={day === activeDay}
-                        aria-label={`${dateBr(day)}: ${dayTasks.length} tarefa(s)`}
+                        aria-label={`${dateBr(day)}: ${plural(dayTasks.length, "tarefa", "tarefas")}`}
                         onClick={() => setSelectedDay(day)}>
                         <strong>{Number(day.slice(8, 10))}</strong>
                         {dayTasks.length > 0 && (
@@ -904,8 +892,7 @@ export function TasksModule() {
             </section>
           )}
 
-          <Accordion title="Nova tarefa"
-            hint="Título, responsável, cliente, projeto e prazo">
+          <Accordion title="Nova tarefa">
             <div className="form-grid">
               <label className="field">Título
                 <input value={form.title}
@@ -1063,9 +1050,7 @@ export function ApprovalsModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Revisão interna com versão e comentário</p>
         <h1>Aprovações</h1>
-        <p className="lead">Entregável aprovado, alterado ou rejeitado com registro.</p>
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
@@ -1139,10 +1124,6 @@ export function ApprovalsModule() {
                 );
               })}
             </ul>
-            <p className="note">
-              Aprovação pelo cliente externo entra no portal da Fase 4;
-              aqui a revisão é interna.
-            </p>
           </section>
 
           <Accordion title="Enviar entregável para revisão" defaultOpen>
@@ -1184,7 +1165,7 @@ export function ApprovalsModule() {
                 .map((project) => (
                   <li key={project.id} className="row">
                     <span><strong>{project.name}</strong>
-                      <small> · {project.status}</small></span>
+                      <small> · {displayLabel(project.status)}</small></span>
                     <button type="button" className="btn btn-secondary"
                       disabled={fb.busy}
                       onClick={() => void closeProject(project)}>
@@ -1316,13 +1297,11 @@ export function SupportModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Chamados com SLA, pós-venda e renovações</p>
         <h1>Atendimento</h1>
-        <p className="lead">
-          {breached > 0
-            ? `${breached} chamado(s) fora do SLA.`
-            : "Histórico ligado ao cliente e ao projeto."}
-        </p>
+        {breached > 0 && (
+          <p className="page-meta">{breached === 1
+            ? "1 chamado fora do prazo" : `${breached} chamados fora do prazo`}</p>
+        )}
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
@@ -1347,10 +1326,9 @@ export function SupportModule() {
             <>
               <section className="card">
                 <p className="note">
-                  SLA configurável: {data.sla.map((s) =>
+                  Prazo de resposta: {data.sla.map((s) =>
                     `${PRIORITY_LABELS[s.priority] ?? s.priority} ${s.hours}h`)
-                    .join(" · ") || "padrão do sistema"}.
-                  WhatsApp Business API: pendente de configuração.
+                    .join(", ") || "padrão do sistema"}.
                 </p>
                 {data.tickets.length === 0 && (
                   <p className="note">Nenhum chamado aberto ainda.</p>

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { formatCentsBRL } from "@/lib/domain/expansion";
 import {
   emptyQuoteDraft, quoteDraftSubtotal, quoteDraftToBody,
@@ -46,11 +46,6 @@ export function QuoteCreateModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Estável entre digitações: o Modal refoca a caixa quando onClose muda.
-  const close = useCallback(() => {
-    if (!saving) onClose();
-  }, [saving, onClose]);
-
   const patch = (values: Partial<QuoteDraft>) =>
     setDraft((current) => ({ ...current, ...values }));
   const patchItem = (index: number, values: Partial<QuoteDraftItem>) =>
@@ -88,7 +83,8 @@ export function QuoteCreateModal({
   const ready = clients.length > 0 && services.length > 0;
 
   return (
-    <Modal open={open} title="Adicionar orçamento" onClose={close} footer={(
+    <Modal open={open} title="Adicionar orçamento" onClose={onClose} error={error}
+      busy={saving} footer={(
       <>
         <Button variant="ghost" onClick={cancel} disabled={saving}>Cancelar</Button>
         <Button loading={saving} disabled={!ready} onClick={() => void save()}>
@@ -96,7 +92,6 @@ export function QuoteCreateModal({
         </Button>
       </>
     )}>
-      {error && <p className="alert alert-warn" role="alert">{error}</p>}
       {clients.length === 0 && (
         <p className="note">
           Nenhum cliente cadastrado ainda.{" "}

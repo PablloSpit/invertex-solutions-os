@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   PROJECT_STATUSES, PROJECT_STATUS_LABELS,
@@ -86,18 +87,16 @@ export function ProjectsModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Entregas ligadas a contrato, Studio e financeiro</p>
         <h1>Projetos</h1>
-        <p className="lead">Projetos com status e checklist.</p>
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>
-          <section className="grid" aria-label="Projetos por etapa">
+          <section className="grid stats-grid" aria-label="Projetos por etapa">
             {byStatus.map(({ status, total }) => (
               <article key={status} className="card">
                 <p className="metric-label">{PROJECT_STATUS_LABELS[status]}</p>

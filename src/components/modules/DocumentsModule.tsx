@@ -1,5 +1,8 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
+import { ROLE_LABELS } from "@/lib/domain/roles";
+import type { AppRole } from "@/lib/domain/types";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader,
@@ -146,8 +149,7 @@ export function DocumentsModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Produtos" title="Documentos e Cofre"
-        help="Biblioteca privada com versões e acesso registrado." />
+      <PageHeader title="Documentos e Cofre" />
       <LoadState {...state} text="Carregando documentos…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -158,8 +160,7 @@ export function DocumentsModule() {
             { id: "acessos", label: "Acessos" },
           ]} />
           <p className="note">
-            Bucket privado, até {Math.round(data.maxBytes / 1024 / 1024)} MB por
-            arquivo. {data.antivirus}
+            Até {Math.round(data.maxBytes / 1024 / 1024)} MB por arquivo.
           </p>
 
           {tab === "biblioteca" && (
@@ -167,17 +168,17 @@ export function DocumentsModule() {
               <section className="card">
                 <h2>Enviar documento</h2>
                 <div className="form-grid">
-                  <Field label="Título" hint="Nome que a equipe e o cliente reconhecem">
+                  <Field label="Título">
                     <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
                   </Field>
-                  <Field label="Categoria" hint="Organiza a biblioteca">
+                  <Field label="Categoria">
                     <Select value={category} onChange={(e) => setCategory(e.target.value)}>
                       {CATEGORIES.map(([value, label]) => (
                         <option key={value} value={value}>{label}</option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Cliente" hint="Vínculo principal do documento">
+                  <Field label="Cliente">
                     <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
                       <option value="">Interno / sem cliente</option>
                       {data.clients.map((c) => (
@@ -187,7 +188,7 @@ export function DocumentsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Projeto (opcional)" hint="Somente projetos do cliente escolhido">
+                  <Field label="Projeto (opcional)">
                     <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                       <option value="">Sem projeto</option>
                       {data.projects
@@ -199,14 +200,14 @@ export function DocumentsModule() {
                         ))}
                     </Select>
                   </Field>
-                  <Field label="Contrato (opcional)" hint="Liga o arquivo ao contrato">
+                  <Field label="Contrato (opcional)">
                     <Select value={contractId} onChange={(e) => setContractId(e.target.value)}>
                       <option value="">Sem contrato</option>
                       {data.contracts
                         .filter((c) => !clientId || String(c.client_id ?? "") === clientId)
                         .map((c) => (
                           <option key={String(c.id)} value={String(c.id)}>
-                            {String(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
+                            {displayLabel(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
                           </option>
                         ))}
                     </Select>
@@ -277,11 +278,11 @@ export function DocumentsModule() {
 
               <section className="card">
                 <div className="form-grid">
-                  <Field label="Buscar" hint="Título, categoria ou descrição">
+                  <Field label="Buscar">
                     <SearchInput value={search} placeholder="Buscar documento…"
                       onChange={(e) => setSearch(e.target.value)} />
                   </Field>
-                  <Field label="Cliente" hint="Filtrar biblioteca">
+                  <Field label="Cliente">
                     <Select value={clientFilter}
                       onChange={(e) => setClientFilter(e.target.value)}>
                       <option value="">Todos</option>
@@ -292,7 +293,7 @@ export function DocumentsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Categoria" hint="Filtrar biblioteca">
+                  <Field label="Categoria">
                     <Select value={categoryFilter}
                       onChange={(e) => setCategoryFilter(e.target.value)}>
                       <option value="">Todas</option>
@@ -350,13 +351,13 @@ export function DocumentsModule() {
                     ? <p className="note">Nenhuma versão pronta.</p>
                     : (
                       <DataTable caption="Versões do documento"
-                        columns={["Versão", "Arquivo", "Tamanho", "Status", "SHA-256"]}>
+                        columns={["Versão", "Arquivo", "Tamanho", "Status", "Código de conferência"]}>
                         {selectedVersions.map((v) => (
                           <tr key={String(v.id)}>
                             <td>v{String(v.version)}</td>
                             <td>{String(v.original_name)}</td>
                             <td>{Math.round(Number(v.size_bytes) / 1024)} KB</td>
-                            <td>{String(v.status)}</td>
+                            <td>{displayLabel(v.status)}</td>
                             <td><small>{String(v.sha256 ?? "—").slice(0, 16)}…</small></td>
                           </tr>
                         ))}
@@ -370,10 +371,10 @@ export function DocumentsModule() {
                     <Button variant="danger" loading={fb.busy}
                       onClick={() => {
                         const confirmTitle = window.prompt(
-                          "Confirmação reforçada: digite o título exato para excluir (exclusão lógica, arquivo preservado).");
+                          "Para excluir, digite o título exato do documento. O arquivo fica guardado, mas sai das listas.");
                         if (confirmTitle) void act({
                           action: "delete_document", id: selected.id, confirmTitle,
-                        }, "Documento excluído logicamente e ocultado do portal.");
+                        }, "Documento excluído e retirado do portal.");
                       }}>
                       Excluir documento
                     </Button>
@@ -484,7 +485,7 @@ export function DocumentsModule() {
                     <ul className="rows">
                       {selectedPermissions.map((perm) => (
                         <li className="row" key={String(perm.id)}>
-                          <span>{perm.role ? `Papel ${perm.role}`
+                          <span>{perm.role ? `Papel ${ROLE_LABELS[perm.role as AppRole] ?? displayLabel(perm.role)}`
                             : perm.portal_client_id
                               ? `Portal: ${clientName(perm.portal_client_id)}`
                               : "Pessoa específica"}
@@ -511,14 +512,14 @@ export function DocumentsModule() {
           {tab === "cofre" && (
             !data.vaultAllowed ? (
               <EmptyState title="Cofre restrito aos sócios"
-                text="Seu papel não tem documentos.admin. Nenhum metadado do cofre é mostrado." />
+                text="Só os sócios veem o que está guardado aqui." />
             ) : (
               <>
                 {!data.vaultConfigured && (
                   <p className="alert alert-warn" role="status">
                     <strong>Pendente de configuração.</strong>
-                    <span>Defina VAULT_ENCRYPTION_KEY (32 bytes em base64) na
-                    Vercel. Sem a chave, nenhum segredo é gravado nem revelado.</span>
+                    <span>Falta a chave de proteção do cofre. Até o administrador
+                    cadastrar, nenhum segredo é guardado nem revelado.</span>
                   </p>
                 )}
                 <section className="card">
@@ -532,7 +533,7 @@ export function DocumentsModule() {
                       <TextInput value={vaultCategory}
                         onChange={(e) => setVaultCategory(e.target.value)} />
                     </Field>
-                    <Field label="Cliente" hint="Vínculo opcional">
+                    <Field label="Cliente">
                       <Select value={vaultClient}
                         onChange={(e) => setVaultClient(e.target.value)}>
                         <option value="">Interno</option>
@@ -547,11 +548,11 @@ export function DocumentsModule() {
                       <TextInput value={vaultUsername}
                         onChange={(e) => setVaultUsername(e.target.value)} />
                     </Field>
-                    <Field label="URL https (opcional)" hint="Onde o acesso é usado">
+                    <Field label="URL https (opcional)">
                       <TextInput value={vaultUrl}
                         onChange={(e) => setVaultUrl(e.target.value)} />
                     </Field>
-                    <Field label="Segredo" hint="Cifrado AES-256-GCM no servidor">
+                    <Field label="Segredo" hint="Guardado com criptografia">
                       <TextInput type="password" value={vaultSecret}
                         autoComplete="new-password"
                         onChange={(e) => setVaultSecret(e.target.value)} />

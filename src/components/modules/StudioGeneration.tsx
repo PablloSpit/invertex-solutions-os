@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   GENERATION_EXECUTOR_LABELS, GENERATION_MODE_LABELS,
@@ -144,10 +146,10 @@ export function StudioGeneration() {
       });
       setSelected(new Set());
       setNotice(mode === "final"
-        ? `${data.created.length} site(s) final(is) na fila do Claude Code, `
+        ? `${plural(data.created.length, "site final", "sites finais")} na fila do Claude Code, `
           + "com o comando oficial e as skills selecionadas por site. "
           + "A entrega volta aqui aguardando sua aprovação."
-        : `${data.created.length} site(s) demonstrativo(s) na fila da Muse. `
+        : `${plural(data.created.length, "site demonstrativo", "sites demonstrativos")} na fila da Muse. `
           + "Quando ficarem prontos, aprove o preview aqui antes de qualquer mensagem.");
       if (data.failures.length) {
         setError(data.failures.map((f) => `${f.companyName}: ${f.error}`).join(" · "));
@@ -234,16 +236,9 @@ export function StudioGeneration() {
     <section aria-labelledby="studio-geracao">
       <div className="list-toolbar">
         <h2 id="studio-geracao">Gerar sites em massa</h2>
-        <span className="list-count">{generations.length} geração(ões)</span>
+        <span className="list-count">{plural(generations.length, "geração", "gerações")}</span>
       </div>
-      <p className="note">
-        Selecione até {MAX_GENERATION_BATCH} comércios e você aprova o preview
-        antes de qualquer mensagem. Demonstrativo quem cria é a Muse;
-        site final de cliente quem executa é o Claude Code, com as skills
-        do kit e o comando oficial montado das especificações do cliente.
-        Preview aprovado fica em um endereço só, com o nome do comércio no link.
-      </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       <ScrollableTabRow label="Modo de geração" activeKey={mode}>
@@ -279,8 +274,7 @@ export function StudioGeneration() {
       )}
 
       {mode === "final" && (
-        <Accordion title="Especificações do cliente (comando do Claude Code)"
-          hint="O que o cliente precisa. Vira o comando oficial de cada site, com as skills selecionadas em passo a passo. Campo vazio não é inventado.">
+        <Accordion title="Especificações do cliente (comando do Claude Code)">
           <div className="form-grid">
             <label className="field">Objetivo do site
               <input value={specs.objective}
@@ -317,11 +311,6 @@ export function StudioGeneration() {
               onChange={(e) => setSpecs({ ...specs, pendingDecisions: e.target.value })}
               placeholder="Ex.: aguardando fotos reais do cliente" />
           </label>
-          <p className="note">
-            Se o cliente já tem briefing no projeto do Studio, ele entra
-            como base e estes campos completam. Cada site sai com o comando
-            oficial próprio, na fila do Claude Code.
-          </p>
         </Accordion>
       )}
 
@@ -353,7 +342,7 @@ export function StudioGeneration() {
                     {candidate.niche ? ` · ${candidate.niche}` : ""}
                     {candidate.city ? ` · ${candidate.city}` : ""}
                     {candidate.state ? `/${candidate.state}` : ""}
-                    {candidate.status ? ` · ${candidate.status}` : ""}
+                    {candidate.status ? ` · ${displayLabel(candidate.status)}` : ""}
                   </small>
                 </label>
               </li>
@@ -366,10 +355,10 @@ export function StudioGeneration() {
               {busy === "generate"
                 ? "Enfileirando…"
                 : mode === "final"
-                  ? `Enviar ${selected.size || ""} site(s) final(is) para o Claude Code`.trim()
-                  : `Gerar ${selected.size || ""} demonstrativo(s) com a Muse`.trim()}
+                  ? `Enviar ${selected.size || ""} sites finais para o Claude Code`.trim()
+                  : `Gerar ${selected.size || ""} demonstrativos com a Muse`.trim()}
             </button>
-            <span className="note">{selected.size}/{MAX_GENERATION_BATCH} selecionado(s)</span>
+            <span className="note">{selected.size}/{MAX_GENERATION_BATCH} selecionados</span>
           </div>
         </>
       )}

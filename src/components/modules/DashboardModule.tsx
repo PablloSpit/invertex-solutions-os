@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -23,7 +24,7 @@ import {
   createOtimizacaoData, type OtimizacaoProjectRow,
 } from "@/lib/data/otimizacaoGoogle";
 
-const POINT_BLUE = "#0057FF"; // vendas no mapa
+const POINT_BLUE = "var(--blue)"; // vendas no mapa
 
 const dateOnly = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric",
@@ -212,12 +213,7 @@ export function DashboardModule() {
     <div className="page dash">
       <header className="dash-hero">
         <div style={{ minWidth: 0 }}>
-          <p className="dash-eyebrow">InVertex Solutions · {dateOnly.format(now)}</p>
           <h1>{greeting(now)}{userName ? `, ${userName}` : ""}</h1>
-          <p className="dash-hero-sub">
-            Vendas e financeiro em tempo real — valor vendido, ticket médio,
-            o que mais vendeu, quem vendeu e o caixa. Leads ficam no Leads/CRM.
-          </p>
         </div>
         <div className="dash-hero-actions">
           <Link href="/financeiro" className="dash-btn dash-btn-primary">Ver Financeiro</Link>
@@ -227,19 +223,19 @@ export function DashboardModule() {
 
       <SalesPeriodFilter state={periodState} />
 
-      {sales.loading && <p className="dash-note" role="status">Carregando vendas reais…</p>}
+      {sales.loading && <p className="dash-note" role="status">Carregando vendas…</p>}
 
       {!sales.loading && !sales.configured && (
         <section className="dash-empty">
           <h3>Sistema não conectado neste ambiente</h3>
-          <p>Nenhum indicador é exibido sem a conexão real de dados. Recarregue a página ou fale com o administrador.</p>
+          <p>Os indicadores aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
       {!sales.loading && sales.configured && sales.error && (
         <section className="dash-empty" role="alert">
           <h3>Não foi possível ler as vendas</h3>
-          <p>{sales.error}</p>
+          <p>{friendlyError(sales.error)}</p>
           <button type="button" className="dash-btn"
             onClick={() => setNonce((n) => n + 1)}>
             Tentar de novo
@@ -255,15 +251,15 @@ export function DashboardModule() {
               <p>
                 Ao fechar o primeiro cliente em Contratos, o valor de vendas,
                 o ticket médio, o recebido e o a receber aparecem aqui
-                automaticamente. Nenhum número é inventado.
+                automaticamente.
               </p>
               <Link href="/contratos" className="dash-btn dash-btn-primary">Ir para Contratos</Link>
             </section>
           )}
 
           <CurrencySelector />
-          <SalesKpis summary={summary} />
           <SalesChartCard summary={summary} />
+          <SalesKpis summary={summary} />
           <SalesRankings summary={summary} />
 
           <div className="dash-grid dash-cols-2">
@@ -271,7 +267,6 @@ export function DashboardModule() {
               <div className="dash-card-head">
                 <div>
                   <h2>Meta do mês</h2>
-                  <p className="dash-card-sub">Recebido no mês corrente</p>
                 </div>
                 <Link href="/configuracoes" className="btn btn-ghost btn-sm">Configurações</Link>
               </div>
@@ -370,15 +365,14 @@ export function DashboardModule() {
                 <h2>Mapa-múndi de Vendas</h2>
                 <p className="dash-card-sub">
                   {plural(salesMap.locatedTotal, "venda", "vendas")} em {plural(salesMap.points.length, "cidade", "cidades")}
-                  {salesMap.byCountry.length > 0 && ` de ${salesMap.byCountry.length} país(es)`}
-                  {" "}· {salesMap.unlocated.length} sem localização exata
+                  {salesMap.byCountry.length > 0 && ` de ${plural(salesMap.byCountry.length, "país", "países")}`}
+                  {salesMap.unlocated.length > 0 && `, ${salesMap.unlocated.length} sem localização exata`}
                 </p>
               </div>
             </div>
             {salesMap.total === 0 && (
               <p className="dash-note">
-                Nenhuma venda registrada ainda — feche um contrato e a cidade
-                do cliente aparece aqui.
+                Nenhuma venda registrada ainda.
               </p>
             )}
             <p className={mapCountry
@@ -390,8 +384,7 @@ export function DashboardModule() {
               aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}
               onMouseLeave={() => setMapCountry(null)}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (
-                <path key={index} d={path} fill="rgba(0,87,255,.07)"
-                  stroke="rgba(10,22,40,.28)" strokeWidth={0.8} strokeLinejoin="round" />
+                <path key={index} d={path} className="dash-map-land" />
               ))}
               {WORLD_BORDER_PATHS.map((path, index) => (
                 <path key={`border-${index}`} d={path} className="dash-map-border" />
@@ -441,8 +434,7 @@ export function DashboardModule() {
               <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                 {salesMap.byCountry.length === 0 ? (
                   <p className="dash-note">
-                    Nenhuma venda em cidade da tabela local do mapa ainda — nada
-                    é posicionado por chute.
+                    Nenhuma venda com cidade localizada no mapa.
                   </p>
                 ) : (
                   salesMap.byCountry.map((group) => (
@@ -473,8 +465,8 @@ export function DashboardModule() {
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                   <Accordion inline title={`Sem localização exata (${salesMap.unlocated.length})`}>
                     <p className="dash-note">
-                      Cidade fora da tabela local, ambígua ou não informada — sem
-                      ponto inventado.
+                      Cidade não informada, com nome repetido ou sem posição
+                      no mapa.
                     </p>
                     <ul className="dash-rows">
                       {salesMap.unlocated.slice(0, 50).map((entry) => (
@@ -497,9 +489,6 @@ export function DashboardModule() {
             <div className="dash-card-head">
               <div>
                 <h2>Otimização Google</h2>
-                <p className="dash-card-sub">
-                  Financeiro da operação de Perfil da Empresa no Google
-                </p>
               </div>
               <Link href="/otimizacao-google" className="btn btn-ghost btn-sm">
                 Abrir operação
@@ -509,7 +498,7 @@ export function DashboardModule() {
               <p className="dash-note" role="status">Carregando operação de otimização…</p>
             ) : otimizacao.error ? (
               <p className="dash-note">
-                Não foi possível ler a operação de otimização agora ({otimizacao.error}).
+                Não foi possível ler a operação de otimização agora. Tente de novo.
               </p>
             ) : otimizacao.projects.length === 0 ? (
               <p className="dash-note">

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, EmptyState, Field, PageHeader, Select, StatCard,
@@ -9,7 +10,7 @@ import {
 } from "./productsShared";
 import { formatBRL, formatDateTimeBR } from "@/lib/domain/products";
 import {
-  PORTAL_ACCESS_ORIGIN_LABEL, PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE,
+  PORTAL_ACCESS_ORIGIN_LABEL,
   type PortalAccessOrigin,
 } from "@/lib/domain/portal-access";
 
@@ -32,17 +33,17 @@ const RELEASE_SECTIONS: {
   key: string; entity: string; title: string; label: (row: Row) => string;
 }[] = [
   { key: "projects", entity: "project", title: "Projetos",
-    label: (r) => `${r.name} · ${r.status}` },
+    label: (r) => `${r.name} · ${displayLabel(r.status)}` },
   { key: "deliverables", entity: "deliverable", title: "Entregas para aprovação",
-    label: (r) => `${r.title} · v${r.version} · ${r.status}` },
+    label: (r) => `${r.title} · v${r.version} · ${displayLabel(r.status)}` },
   { key: "contracts", entity: "contract", title: "Contratos",
-    label: (r) => `${r.status} · ${formatBRL(Number(r.total_amount ?? 0))}` },
+    label: (r) => `${displayLabel(r.status)} · ${formatBRL(Number(r.total_amount ?? 0))}` },
   { key: "payments", entity: "payment", title: "Faturas e pagamentos",
-    label: (r) => `Parcela ${r.installment_number ?? "—"}/${r.installments ?? "—"} · ${formatBRL(Number(r.amount ?? 0))} · ${r.status}` },
+    label: (r) => `Parcela ${r.installment_number ?? "—"}/${r.installments ?? "—"} · ${formatBRL(Number(r.amount ?? 0))} · ${displayLabel(r.status)}` },
   { key: "documents", entity: "document", title: "Documentos",
-    label: (r) => `${r.title} · ${r.category} · ${r.sensitivity}` },
+    label: (r) => `${r.title} · ${displayLabel(r.category)} · ${displayLabel(r.sensitivity)}` },
   { key: "domains", entity: "domain", title: "Domínios",
-    label: (r) => `${r.domain} · ${r.status}` },
+    label: (r) => `${r.domain} · ${displayLabel(r.status)}` },
   { key: "sites", entity: "site", title: "Sites",
     label: (r) => `${r.name} · ${{ rascunho: "Rascunho", preview: "Prévia", publicado: "Publicado", pausado: "Pausado" }[String(r.publication_status)] ?? r.publication_status}` },
 ];
@@ -104,8 +105,7 @@ export function PortalAdminModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Produtos" title="Portal do Cliente"
-        help="Acesso automático na venda/contrato e envio manual com link único e senha provisória." />
+      <PageHeader title="Portal do Cliente" />
       <LoadState {...state} text="Carregando acessos do portal…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -174,11 +174,6 @@ export function PortalAdminModule() {
                     Reenviar acesso (novo link e senha)
                   </Button>
                 </div>
-                <p className="note">
-                  Venda Cakto identificada e contrato gerado já criam este
-                  acesso automaticamente com o e-mail da compra. Aqui é o
-                  envio/reenvio manual. {PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE}
-                </p>
               </>
             )}
             {inviteUrl && (

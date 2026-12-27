@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural, pluralWord } from "@/lib/domain/plural";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -209,7 +210,7 @@ export function ContractsModule() {
       `Contrato de ${lead.companyName} fechado: cliente e projeto criados, ` +
       `${plural(plan.value.payments.length, "pagamento lançado", "pagamentos lançados")} no Financeiro` +
       (items.length > 0 ? ", estoque baixado" : "") +
-      ` e job na fila da planilha.${shortfallText}` +
+      ` e planilha na fila de atualização.${shortfallText}` +
       (result.warning
         ? ` Aviso: ${result.warning} Clique em fechar de novo para completar sem duplicar.`
         : ""),
@@ -231,9 +232,7 @@ export function ContractsModule() {
   return (
     <div className="page">
       <header className="page-head">
-        <p className="eyebrow">Lead fechado → contrato → Financeiro + Estoque + Studio</p>
         <h1>Contratos</h1>
-        <p className="lead">Feche o cliente e gere o contrato.</p>
       </header>
       {lead && (
         <section className="card" aria-label="Lead selecionado para o contrato">
@@ -255,7 +254,7 @@ export function ContractsModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem a conexão real.</p>
+          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
         </section>
       )}
       {!state.loading && state.configured && state.error && (
@@ -268,7 +267,7 @@ export function ContractsModule() {
           </button>
         </section>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -468,7 +467,7 @@ export function ContractsModule() {
           </section>
 
           {markdown && (
-            <Accordion title="Markdown do contrato criado" hint="Copie ou baixe para gerar o PDF." defaultOpen>
+            <Accordion title="Markdown do contrato criado" defaultOpen>
               <div className="actions">
                 <button type="button" className="btn btn-ghost" onClick={async () => {
                   await navigator.clipboard.writeText(markdown); setCopied(true);
@@ -549,12 +548,6 @@ export function ContractsModule() {
           </section>
 
           <Accordion title="Faturamento e renovação">
-            <p className="note">
-              A assinatura do cliente fica na aba Assinatura de contratos
-              (link único de 15 minutos). Assinatura eletrônica com
-              provedor jurídico segue pendente de contratação; o link
-              atual é registro simples de aceite.
-            </p>
             {state.data.contracts
               .map((contract) => ({
                 contract,
@@ -568,7 +561,7 @@ export function ContractsModule() {
                   Renovação de {clientName(contract)}:{" "}
                   {alert!.level === "vencido"
                     ? `vencida há ${plural(Math.abs(alert!.daysLeft), "dia", "dias")}`
-                    : `vence em ${alert!.daysLeft} dia(s)`}.
+                    : `vence em ${plural(alert!.daysLeft, "dia", "dias")}`}.
                 </p>
               ))}
             <div className="form-grid">

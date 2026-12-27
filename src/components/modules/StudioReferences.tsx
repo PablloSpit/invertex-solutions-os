@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   nicheCoverage, PERMISSIVE_LICENSES, searchReferences, type StudioReference,
@@ -67,12 +68,7 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
           {covered} de {coverage.length} nichos com referência verificada
         </span>
       </div>
-      <p className="card-sub">
-        Estrutura dos 266 nichos do Studio antigo. Repositório só entra registrado
-        manualmente, com licença permissiva verificada na fonte. Nicho sem registro
-        fica como “sem referência verificada” — nada é inventado nem importado em massa.
-      </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <div className="form-grid">
@@ -142,8 +138,7 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
         </p>
       )}
 
-      <Accordion inline title="Registrar referência manualmente"
-        hint="Só repositório público de terceiros, com licença permissiva conferida na fonte.">
+      <Accordion inline title="Registrar referência manualmente">
         <div className="form-grid">
           <label className="field">Nicho
             <select value={form.niche} onChange={(e) => setForm({ ...form, niche: e.target.value })}>

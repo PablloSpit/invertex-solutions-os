@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useCallback, useEffect, useState } from "react";
 import {
   activityActionLabel, activityEntityLabel, formatActivityDetail,
@@ -73,8 +74,7 @@ export function ActivitiesModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Administração" title="Auditoria"
-        help="Quem fez o quê, em qual módulo e quando." />
+      <PageHeader title="Auditoria" />
       <FilterBar>
         <select aria-label="Filtrar por módulo" value={moduleFilter}
           onChange={(event) => setModuleFilter(event.target.value)}>
@@ -125,7 +125,7 @@ export function ActivitiesModule() {
       )}
       {!loading && !error && items.length > 0 && (
         <p className="note">
-          {items.length} registro(s)
+          {plural(items.length, "registro", "registros")}
           {from || to
             ? ` · período ${from || "…"} até ${to || "hoje"}` : " · todo o período"}.
         </p>

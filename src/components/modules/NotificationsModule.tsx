@@ -59,8 +59,7 @@ export function NotificationsModule() {
 
   return (
     <div className="page" style={{ maxWidth: 860 }}>
-      <PageHeader eyebrow="Visão geral" title="Notificações"
-        help="Lote pronto, resposta de lead, follow-up e venda."
+      <PageHeader title="Notificações"
         actions={unread > 0 ? (
           <Button variant="ghost" size="sm" onClick={() => void markRead("all")}>
             Marcar todas como lidas ({unread})

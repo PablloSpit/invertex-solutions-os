@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   SALES_PERIODS, availableSalesMonths, availableSalesYears, monthLabel,
   resolveSalesPeriod,
@@ -7,6 +7,7 @@ import {
   type SalesDayBucket, type SalesPeriodKey, type SalesRankingEntry, type SalesSummary,
 } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
+import { plural } from "@/lib/domain/plural";
 import {
   DISPLAY_CURRENCIES, currencyByCode, formatMoney, rateLabel,
   type ExchangeQuote, type QuoteStatus,
@@ -154,7 +155,7 @@ export function CurrencySelector() {
     return () => { cancelled = true; };
   }, [currency.code]);
   return (
-    <div className="form-grid" aria-label="Moeda de exibição">
+    <div className="currency-bar" aria-label="Moeda de exibição">
       <label className="field">Moeda de exibição
         <select value={currency.code} onChange={(e) => setCode(e.target.value)}>
           {DISPLAY_CURRENCIES.map((c) => (
@@ -162,13 +163,15 @@ export function CurrencySelector() {
           ))}
         </select>
       </label>
-      <p className="note">
+      {currency.code !== "BRL" && (
+        <p className="note">
         {rateLabel(currency, quote, status)}
         {quote?.source === "exchangerate-api" && (
           <>{" "}<a href="https://www.exchangerate-api.com" target="_blank"
             rel="noreferrer">Rates By Exchange Rate API</a></>
         )}
-      </p>
+        </p>
+      )}
       {currency.code !== "BRL" && history.length > 0 && (
         <details>
           <summary>Fechamentos diários de {currency.code}</summary>
@@ -286,46 +289,39 @@ const deltaText = (delta: number | null) => delta === null
 
 export function SalesKpis({ summary }: { summary: SalesSummary }) {
   const { money } = useDisplayCurrency();
-  const topProduct = summary.byProduct[0];
   const kpis = [
-    {
-      label: "Valor de vendas",
-      value: money(summary.salesAmount),
-      detail: `${summary.salesCount} venda(s) no período · ${deltaText(summary.salesAmountDeltaPercent)}`,
-    },
     {
       label: "Quantidade de vendas",
       value: String(summary.salesCount),
       detail: summary.previous.salesCount > 0 || summary.salesCount > 0
         ? `${summary.previous.salesCount} no período anterior`
-        : "nenhuma venda registrada ainda",
+        : "sem venda registrada",
     },
     {
       label: "Ticket médio",
       value: summary.ticketAverage != null ? money(summary.ticketAverage) : "—",
       detail: summary.ticketAverage != null
-        ? "valor de vendas ÷ quantidade de vendas"
-        : "aparece na primeira venda do período",
+        ? "por venda no período"
+        : "sem venda no período",
     },
     {
       label: "Recebido no período",
       value: money(summary.received),
-      detail: `${summary.receivedCount} parcela(s) paga(s) · ${deltaText(summary.receivedDeltaPercent)}`
-        + (summary.fees > 0 ? ` · taxas ${money(summary.fees)}` : ""),
+      detail: `${plural(summary.receivedCount, "parcela paga", "parcelas pagas")}, ${deltaText(summary.receivedDeltaPercent)}`
+        + (summary.fees > 0 ? `, taxas de ${money(summary.fees)}` : ""),
     },
     {
       label: "A receber (em aberto)",
       value: money(summary.receivableOpen),
-      detail: `${summary.receivableOpenCount} parcela(s) em aberto`
+      detail: plural(summary.receivableOpenCount, "parcela em aberto", "parcelas em aberto")
         + (summary.overdueOpen > 0
-          ? ` · ${money(summary.overdueOpen)} vencido (${summary.overdueOpenCount})`
-          : " · nada vencido"),
+          ? `, ${money(summary.overdueOpen)} vencido`
+          : ", nada vencido"),
     },
     {
       label: "Saldo do período",
       value: money(summary.balance),
-      detail: `recebido − custos (${money(summary.costs)})`
-        + (topProduct ? ` · mais vendido: ${topProduct.label}` : ""),
+      detail: `custos de ${money(summary.costs)}`,
     },
   ];
   return (
@@ -341,60 +337,102 @@ export function SalesKpis({ summary }: { summary: SalesSummary }) {
   );
 }
 
-const compactMoney = (value: number, money: (v: number) => string) => money(value);
+/** Teto redondo do eixo (1, 2, 2,5 ou 5 vezes a potência de dez). */
+function niceCeil(value: number): number {
+  const power = 10 ** Math.floor(Math.log10(Math.max(value, 1)));
+  const step = [1, 2, 2.5, 5, 10].find((s) => s * power >= value) ?? 10;
+  return step * power;
+}
 
-/** Barras = valor de vendas; linha = recebido (por dia, ou por mês no ano). */
+/**
+ * Duas barras por dia (ou por mês, no ano): valor de vendas e recebido.
+ * O desenho usa a largura real da caixa: no celular o texto do eixo
+ * continua legível em vez de encolher junto com o gráfico.
+ */
 function SalesChart({ series }: { series: SalesDayBucket[] }) {
   const { money } = useDisplayCurrency();
-  const width = 720; const height = 250;
-  const padL = 58; const padR = 14; const padT = 16; const padB = 34;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(720);
+  const [active, setActive] = useState<number | null>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.max(260, Math.round(entry.contentRect.width)));
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  const axisMoney = (value: number) => money(value).replace(/,00$/, "");
+  const max = niceCeil(Math.max(1, ...series.map((d) => Math.max(d.salesAmount, d.received))));
+  const ticks = [0, max / 4, max / 2, (max * 3) / 4, max];
+  const height = width < 520 ? 220 : 280;
+  const padL = Math.max(...ticks.map((tick) => axisMoney(tick).length)) * 6.6 + 14;
+  const padR = 8; const padT = 12; const padB = 28;
   const innerW = width - padL - padR;
   const innerH = height - padT - padB;
-  const max = Math.max(1, ...series.map((d) => Math.max(d.salesAmount, d.received)));
   const slot = innerW / Math.max(series.length, 1);
-  const barW = Math.min(30, Math.max(4, slot * 0.55));
+  const barW = Math.min(18, Math.max(2, slot * 0.36));
   const x = (i: number) => padL + slot * i + slot / 2;
   const y = (value: number) => padT + innerH - (value / max) * innerH;
-  const receivedPoints = series
-    .map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.received).toFixed(1)}`)
-    .join(" ");
-  const labelEvery = Math.max(1, Math.ceil(series.length / 10));
-  const ticks = [0, max / 2, max];
+  const labelEvery = Math.max(1, Math.ceil(series.length / Math.max(2, Math.floor(innerW / 64))));
+  const day = active === null ? null : series[active];
   return (
-    <svg className="dash-chart" viewBox={`0 0 ${width} ${height}`} role="img"
-      aria-label="Gráfico do período: valor de vendas e recebido">
-      {ticks.map((tick) => (
-        <g key={tick}>
-          <line x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)}
-            stroke="rgba(10,22,40,.09)" strokeDasharray="3 5" />
-          <text x={padL - 8} y={y(tick) + 4} textAnchor="end" fontSize={11} fill="#5B6B82">
-            {compactMoney(tick, money)}
-          </text>
-        </g>
-      ))}
-      {series.map((day, i) => (
-        <g key={day.day}>
-          <title>{`${day.label}: ${day.sales} venda(s), ${money(day.salesAmount)} vendido, ${money(day.received)} recebido`}</title>
-          {day.salesAmount > 0 && (
-            <rect x={x(i) - barW / 2} y={y(day.salesAmount)} width={barW}
-              height={Math.max(3, padT + innerH - y(day.salesAmount))} rx={4} fill="#0057FF" />
-          )}
-          {(i % labelEvery === 0 || i === series.length - 1) && (
-            <text x={x(i)} y={height - 12} textAnchor="middle" fontSize={11} fill="#5B6B82">
-              {day.label}
+    <div className="chart" ref={boxRef}>
+      <p className="chart-reading" aria-hidden="true">
+        {day && (
+          <>
+            <strong>{day.label}</strong>
+            <span>Vendas {money(day.salesAmount)}</span>
+            <span>Recebido {money(day.received)}</span>
+          </>
+        )}
+      </p>
+      <svg className="dash-chart" viewBox={`0 0 ${width} ${height}`} role="img"
+        aria-label="Gráfico do período: valor de vendas e recebido"
+        onPointerLeave={() => setActive(null)}>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line className={tick === 0 ? "chart-base" : "chart-grid"}
+              x1={padL} x2={width - padR} y1={y(tick)} y2={y(tick)} />
+            <text className="chart-axis" x={padL - 10} y={y(tick) + 4} textAnchor="end">
+              {axisMoney(tick)}
             </text>
-          )}
-        </g>
-      ))}
-      {series.length > 1 && (
-        <path d={receivedPoints} fill="none" stroke="#0A1628" strokeWidth={2.4}
-          strokeLinejoin="round" strokeLinecap="round" opacity={0.85} />
-      )}
-      {series.map((day, i) => day.received > 0 && (
-        <circle key={`r-${day.day}`} cx={x(i)} cy={y(day.received)} r={3.4}
-          fill="#fff" stroke="#0A1628" strokeWidth={2} />
-      ))}
-    </svg>
+          </g>
+        ))}
+        {series.map((bucket, i) => (
+          <g key={bucket.day}>
+            {active === i && (
+              <rect className="chart-band" x={padL + slot * i} y={padT}
+                width={slot} height={innerH} />
+            )}
+            {bucket.salesAmount > 0 && (
+              <rect className="chart-bar" x={x(i) - barW - 0.5}
+                y={Math.min(y(bucket.salesAmount), padT + innerH - 3)} width={barW}
+                height={Math.max(3, padT + innerH - y(bucket.salesAmount))} />
+            )}
+            {bucket.received > 0 && (
+              <rect className="chart-bar-2" x={x(i) + 0.5}
+                y={Math.min(y(bucket.received), padT + innerH - 3)} width={barW}
+                height={Math.max(3, padT + innerH - y(bucket.received))} />
+            )}
+            {i % labelEvery === 0 && (
+              <text className="chart-axis" x={x(i)} y={height - 8} textAnchor="middle">
+                {bucket.label}
+              </text>
+            )}
+          </g>
+        ))}
+        {series.map((bucket, i) => (
+          <rect key={`h-${bucket.day}`} className="chart-hit" x={padL + slot * i} y={padT}
+            width={slot} height={innerH + padB}
+            onPointerEnter={() => setActive(i)} onPointerDown={() => setActive(i)}>
+            <title>{`${bucket.label}: ${plural(bucket.sales, "venda", "vendas")}, ${money(bucket.salesAmount)} vendido, ${money(bucket.received)} recebido`}</title>
+          </rect>
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -402,29 +440,27 @@ export function SalesChartCard({ summary }: { summary: SalesSummary }) {
   const { money } = useDisplayCurrency();
   const hasMovement = summary.series.some((d) => d.salesAmount > 0 || d.received > 0);
   return (
-    <section className="dash-card" aria-label="Vendas e recebido no período">
+    <section className="dash-card chart-card" aria-label="Vendas e recebido no período">
       <div className="dash-card-head">
         <div>
-          <h2>Vendas no período</h2>
-          <p className="dash-card-sub">{summary.range.label}</p>
+          <h2>Valor de vendas</h2>
+          <p className="chart-headline">{money(summary.salesAmount)}</p>
+          <p className="dash-card-sub">
+            {plural(summary.salesCount, "venda", "vendas")}, {deltaText(summary.salesAmountDeltaPercent)}
+          </p>
         </div>
         <div className="dash-legend">
-          <span><span className="dash-dot" style={{ background: "#0057FF" }} />Valor de vendas</span>
-          <span><span className="dash-dot" style={{ background: "#0A1628" }} />Recebido</span>
+          <span><span className="chart-key-bar" />Vendas</span>
+          <span><span className="chart-key-bar is-2" />Recebido</span>
         </div>
       </div>
       {hasMovement ? <SalesChart series={summary.series} /> : (
-        <p className="dash-note">
-          Nenhuma venda nem recebimento neste período — o gráfico acende com o
-          próximo contrato fechado ou parcela paga. Troque o período no topo
-          para ver outros dias.
-        </p>
+        <p className="dash-note">Nenhuma venda nem recebimento neste período.</p>
       )}
       {summary.receivedUndatedCount > 0 && (
         <p className="dash-note">
-          {money(summary.receivedUndated)} recebido sem data de baixa registrada
-          ({summary.receivedUndatedCount} parcela(s)) não entra em nenhum
-          período, para não chutar a data.
+          Fora do gráfico: {money(summary.receivedUndated)} recebido sem data de baixa
+          {" "}({plural(summary.receivedUndatedCount, "parcela", "parcelas")}).
         </p>
       )}
     </section>
@@ -442,7 +478,7 @@ function RankingRows({ entries, quantityLabel }: {
         <li key={entry.key} className="dash-row"
           style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
           <span style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <span>{entry.label} <small>· {quantityLabel(entry)}</small></span>
+            <span>{entry.label} <small>{quantityLabel(entry)}</small></span>
             <strong>{money(entry.amount)} <small>({pct(entry.sharePercent)})</small></strong>
           </span>
           <span className="dash-bar-track" aria-hidden="true">
@@ -475,14 +511,13 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
         <div className="dash-card-head">
           <div>
             <h2>O que mais vendeu</h2>
-            <p className="dash-card-sub">Serviços e produtos dos contratos do período</p>
           </div>
         </div>
         {summary.byProduct.length === 0 ? (
           <p className="dash-note">Nenhuma venda neste período.</p>
         ) : (
           <RankingRows entries={summary.byProduct}
-            quantityLabel={(e) => `${e.quantity} vendido(s)`} />
+            quantityLabel={(e) => plural(e.quantity, "vendido", "vendidos")} />
         )}
       </section>
 
@@ -490,7 +525,6 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
         <div className="dash-card-head">
           <div>
             <h2>Quem vendeu</h2>
-            <p className="dash-card-sub">Vendedor registrado no contrato</p>
           </div>
         </div>
         {summary.bySeller.length === 0 ? (
@@ -506,7 +540,7 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
                   <span style={{ minWidth: 0 }}>
                     {seller.name ?? (seller.personId ? "Sem nome cadastrado" : "Sem vendedor registrado")}
                     <small style={{ display: "block" }}>
-                      {seller.sales} venda(s) · {pct(seller.sharePercent)} do valor
+                      {plural(seller.sales, "venda", "vendas")}, {pct(seller.sharePercent)} do valor
                     </small>
                   </span>
                 </span>
@@ -521,14 +555,13 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
         <div className="dash-card-head">
           <div>
             <h2>Métodos de pagamento</h2>
-            <p className="dash-card-sub">Vendas do período por método do contrato</p>
           </div>
         </div>
         {methodEntries.length === 0 ? (
           <p className="dash-note">Nenhuma venda neste período.</p>
         ) : (
           <RankingRows entries={methodEntries}
-            quantityLabel={(e) => `${e.quantity} venda(s)`} />
+            quantityLabel={(e) => plural(e.quantity, "venda", "vendas")} />
         )}
         {receivedMethodEntries.length > 0 && (
           <>
@@ -536,7 +569,7 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
             <ul className="dash-rows">
               {receivedMethodEntries.map((entry) => (
                 <li key={entry.key} className="dash-row">
-                  <span>{entry.label} <small>· {entry.quantity} parcela(s)</small></span>
+                  <span>{entry.label} <small>{plural(entry.quantity, "parcela", "parcelas")}</small></span>
                   <span className="dash-amount-pos">{money(entry.amount)}</span>
                 </li>
               ))}
@@ -549,7 +582,6 @@ export function SalesRankings({ summary }: { summary: SalesSummary }) {
         <div className="dash-card-head">
           <div>
             <h2>Caixa</h2>
-            <p className="dash-card-sub">Recebido, a receber e custos reais</p>
           </div>
         </div>
         <ul className="dash-rows">

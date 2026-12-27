@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import {
   CHECKUP_METHOD_VERSION, CHECKUP_WEIGHTS, type CheckupCheck,
@@ -38,6 +39,8 @@ const STATUS_LABEL = {
   ok: "OK", atencao: "Atenção", problema: "Problema", nao_avaliado: "Não avaliado",
 } as const;
 
+const score = (value: number | string) => Number(value).toLocaleString(
+  "pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatDate = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -129,9 +132,7 @@ export function CheckupModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Check-up"
-        help="Diagnóstico real do site, com score transparente."
       />
 
       <section className="card">
@@ -140,11 +141,11 @@ export function CheckupModule() {
             <TextInput value={url} onChange={(e) => setUrl(e.target.value)}
               placeholder="empresa.com.br" inputMode="url" />
           </Field>
-          <Field label="Empresa (opcional)" hint="Nome para identificar o diagnóstico">
+          <Field label="Empresa (opcional)">
             <TextInput value={companyName}
               onChange={(e) => setCompanyName(e.target.value)} />
           </Field>
-          <Field label="Cliente (opcional)" hint="Vincula o check-up à carteira">
+          <Field label="Cliente (opcional)">
             <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
               <option value="">Sem vínculo</option>
               {clients.map((client) => (
@@ -152,7 +153,7 @@ export function CheckupModule() {
               ))}
             </Select>
           </Field>
-          <Field label="Lead (opcional)" hint="Vincula o check-up à prospecção">
+          <Field label="Lead (opcional)">
             <Select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
               <option value="">Sem vínculo</option>
               {leads.map((lead) => (
@@ -167,8 +168,7 @@ export function CheckupModule() {
           </Button>
         </div>
         <p className="note">
-          Integrações externas de SEO e performance (PageSpeed/Search Console):
-          pendente de configuração — sem credencial, nada é simulado.
+          Dados do Google sobre velocidade e busca ainda não estão conectados.
         </p>
       </section>
 
@@ -178,17 +178,17 @@ export function CheckupModule() {
       {run && (
         <>
           <div className="stats-grid">
-            <StatCard label="Score"
-              value={run.score === null ? "Dados insuficientes" : Number(run.score).toFixed(2)}
+            <StatCard label="Nota"
+              value={run.score === null ? "Dados insuficientes" : score(run.score)}
               hint={`Método ${run.score_method_version} · peso avaliado ${run.evaluated_weight}/${run.total_weight}`} />
             <StatCard label="Domínio" value={run.domain}
               hint={run.final_url ?? run.error_message ?? ""} />
             <StatCard label="Comparação"
               value={delta === null ? "Sem anterior"
-                : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`}
+                : `${delta > 0 ? "+" : ""}${score(delta)}`}
               hint={previous
-                ? `Anterior: ${Number(previous.score).toFixed(2)} em ${formatDate(previous.created_at)}`
-                : "Primeiro snapshot deste domínio"} />
+                ? `Anterior: ${score(previous.score ?? 0)} em ${formatDate(previous.created_at)}`
+                : "Primeiro check-up deste domínio"} />
           </div>
           <div className="actions">
             <a className="btn btn-secondary"
@@ -247,21 +247,21 @@ export function CheckupModule() {
       )}
 
       <section className="card">
-        <h2 className="section-title">Histórico de snapshots</h2>
+        <h2 className="section-title">Histórico de check-ups</h2>
         {!loading && history.length === 0 && (
           <EmptyState title="Nenhum check-up ainda"
-            text="Execute o primeiro diagnóstico acima; cada execução vira um snapshot comparável." />
+            text="Execute o primeiro acima. Cada execução fica guardada para comparar." />
         )}
         {history.length > 0 && (
           <DataTable caption="Histórico de check-ups"
-            columns={["Data", "Domínio", "Empresa", "Score", "Status", "Exportar"]}>
+            columns={["Data", "Domínio", "Empresa", "Nota", "Status", "Exportar"]}>
             {history.map((item) => (
               <tr key={item.id}>
                 <td>{formatDate(item.created_at)}</td>
                 <td>{item.domain}</td>
                 <td>{item.company_name ?? "—"}</td>
-                <td>{item.score === null ? "insuficiente" : Number(item.score).toFixed(2)}</td>
-                <td>{item.status}</td>
+                <td>{item.score === null ? "Dados insuficientes" : score(item.score)}</td>
+                <td>{displayLabel(item.status)}</td>
                 <td>
                   <a href={`/api/checkup/export?id=${item.id}&format=csv`}>CSV</a>
                   {" · "}
@@ -272,14 +272,13 @@ export function CheckupModule() {
           </DataTable>
         )}
       </section>
-      <Accordion title={`Metodologia e pesos (método ${CHECKUP_METHOD_VERSION})`}
-        hint="Como o score é calculado; abra só para conferir">
+      <Accordion title={`Metodologia e pesos (método ${CHECKUP_METHOD_VERSION})`}>
         <p className="note">
-          Score = pontos obtidos ÷ peso avaliado × 100. Item não avaliado sai do
-          denominador; peso avaliado abaixo de 50 gera &quot;dados insuficientes&quot;,
-          sem nota inventada.
+          Nota = pontos obtidos ÷ peso avaliado × 100. Item não avaliado fica
+          fora da conta; com menos de 50 de peso avaliado, o resultado é
+          &quot;Dados insuficientes&quot;.
         </p>
-        <DataTable caption="Pesos do score" columns={["Verificação", "Peso", "Método"]}>
+        <DataTable caption="Pesos da nota" columns={["Verificação", "Peso", "Método"]}>
           {CHECKUP_WEIGHTS.map((item) => (
             <tr key={item.key}>
               <td>{item.label}</td><td>{item.weight}</td><td>{item.method}</td>

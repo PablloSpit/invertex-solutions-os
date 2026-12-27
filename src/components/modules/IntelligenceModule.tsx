@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -108,20 +109,15 @@ export function IntelligenceModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Inteligência" title="InVertex Intelligence"
-        help="Perguntas sobre dados reais, com fonte e limitações." />
+      <PageHeader title="InVertex Intelligence" />
 
       <section className="card compact-card" aria-label="Configuração da IA">
         <h2>IA generativa: {AI_PROVIDER_STATUS}</h2>
         <p className="note">
-          O que funciona hoje: perguntas fechadas calculadas no servidor
-          sobre os registros reais, com fonte e limitações — sem IA.
-          O que falta para IA generativa: os sócios escolherem um provedor
-          e conectarem a credencial dele (chave nunca vai no chat nem no
-          código). Registro da conexão em{" "}
-          <Link href="/usuarios">Usuários · Conexões IA</Link>. Enquanto
-          isso, nenhuma resposta é simulada e nenhuma ação externa é
-          executada por esta tela.
+          Hoje a tela responde às perguntas prontas abaixo, calculadas sobre
+          os registros do sistema, sem IA. O que falta para IA generativa: os
+          sócios escolherem um provedor em{" "}
+          <Link href="/usuarios">Usuários · Conexões IA</Link>.
         </p>
       </section>
 
@@ -180,7 +176,7 @@ export function IntelligenceModule() {
         </div>
         <div className="actions">
           <Button loading={loading} onClick={() => void ask()}>
-            Consultar dados reais
+            Consultar
           </Button>
         </div>
       </section>
@@ -200,7 +196,7 @@ export function IntelligenceModule() {
             <h2>{questionLabel(answer.questionKey)}</h2>
             {answer.insufficientData
               ? <StatusBadge tone="warn">Dados insuficientes</StatusBadge>
-              : <StatusBadge tone="ok">{answer.resultCount} registro(s)</StatusBadge>}
+              : <StatusBadge tone="ok">{plural(answer.resultCount, "registro", "registros")}</StatusBadge>}
           </div>
           <p>{answer.answer}</p>
           <ul className="rows compact-rows">
@@ -216,7 +212,7 @@ export function IntelligenceModule() {
               <span>Filtros</span>
               <strong>
                 {[
-                  answer.filters.days ? `${answer.filters.days} dia(s)` : null,
+                  answer.filters.days ? `${plural(answer.filters.days, "dia", "dias")}` : null,
                   answer.filters.from && answer.filters.to
                     ? `${formatDateBR(answer.filters.from)} a ${formatDateBR(answer.filters.to)}`
                     : null,
@@ -245,12 +241,12 @@ export function IntelligenceModule() {
             </DataTable>
           ) : (
             <p className="note">
-              Nenhum registro na resposta — zero real nos dados consultados.
+              Nenhum registro encontrado.
             </p>
           )}
           {answer.resultCount > answer.rows.length && (
             <p className="note">
-              Mostrando {answer.rows.length} de {answer.resultCount} registro(s).
+              Mostrando {answer.rows.length} de {plural(answer.resultCount, "registro", "registros")}.
             </p>
           )}
         </section>

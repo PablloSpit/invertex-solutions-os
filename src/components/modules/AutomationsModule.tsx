@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -75,6 +76,7 @@ export function AutomationsModule() {
   const [summaries, setSummaries] = useState<Summary[] | null>(null);
   const [summariesDryRun, setSummariesDryRun] = useState(false);
   const [confirmRun, setConfirmRun] = useState<RuleKey | "todas" | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   const { toast, showToast } = useToast();
 
   const applyData = useCallback((result: AutomationsData) => {
@@ -154,6 +156,7 @@ export function AutomationsModule() {
 
   async function run(dryRun: boolean, ruleKey?: RuleKey) {
     setBusy(dryRun ? `sim:${ruleKey ?? "todas"}` : `run:${ruleKey ?? "todas"}`);
+    setRunError(null);
     try {
       const result = await api<{ result: { summaries: Summary[] } }>(
         "/api/automations/run", {
@@ -165,12 +168,14 @@ export function AutomationsModule() {
       showToast(dryRun
         ? "Simulação concluída. Nenhuma ação foi executada."
         : "Execução concluída. Veja o resumo e o histórico.");
+      setConfirmRun(null);
       await reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha na execução.", "error");
+      const message = err instanceof Error ? err.message : "Falha na execução.";
+      if (dryRun) showToast(message, "error");
+      else setRunError(message);
     } finally {
       setBusy(null);
-      setConfirmRun(null);
     }
   }
 
@@ -179,9 +184,7 @@ export function AutomationsModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Automações"
-        help="Regras fixas A–I, sem ação externa automática. Monitoramento fica no InVertex Monitor; regras por evento, em Regras de automação."
         actions={(
           <>
             <Button variant="secondary" loading={busy === "sim:todas"}
@@ -228,10 +231,10 @@ export function AutomationsModule() {
                         <strong>{meta.letter} · {meta.name}</strong>
                         <br />
                         <small>
-                          {summary.evaluated} caso(s) encontrado(s)
+                          {plural(summary.evaluated, "caso encontrado", "casos encontrados")}
                           {summariesDryRun
-                            ? ` · ${summary.simulated} ação(ões) prevista(s), nada executado`
-                            : ` · ${summary.acted} executado(s) · ${summary.skipped} já existia(m) · ${summary.errors} erro(s)`}
+                            ? ` · ${plural(summary.simulated, "ação prevista", "ações previstas")}, nada executado`
+                            : ` · ${plural(summary.acted, "executado", "executados")} · ${plural(summary.skipped, "já existia", "já existiam")} · ${plural(summary.errors, "erro", "erros")}`}
                           {summary.note ? ` · ${summary.note}` : ""}
                         </small>
                       </span>
@@ -257,7 +260,7 @@ export function AutomationsModule() {
                   <p className="note">{rule?.description ?? meta.description}</p>
                   {!rule && (
                     <p className="alert alert-warn">
-                      Regra ainda não existe no banco (migration 035 pendente).
+                      Regra ainda não cadastrada.
                     </p>
                   )}
                   {rule && meta.configFields.map((field) => (
@@ -318,7 +321,7 @@ export function AutomationsModule() {
           <section className="card">
             <h2 className="section-title">Monitoramento de sites</h2>
             <p className="note">
-              Sites monitorados, verificação HTTP/SSL e incidentes ficam
+              Sites monitorados, verificações e incidentes ficam
               na tela própria:{" "}
               <Link href="/monitor">abrir InVertex Monitor</Link>. Regras
               por evento interno ficam em{" "}
@@ -365,12 +368,13 @@ export function AutomationsModule() {
         open={confirmRun !== null}
         title="Executar automação agora?"
         text={confirmRun === "todas"
-          ? "Executa as regras ligadas sobre os dados reais: cria tarefas, notificações internas e oportunidades de revisão. Nenhuma mensagem ou cobrança é enviada. Rodar de novo não duplica."
-          : `Executa a regra ${confirmRun ? ruleMeta(confirmRun).letter : ""} se ela estiver ligada, sobre os dados reais. Nenhuma ação externa. Rodar de novo não duplica.`}
+          ? "Executa as regras ligadas: cria tarefas, notificações internas e oportunidades de revisão. Nenhuma mensagem ou cobrança é enviada. Rodar de novo não duplica."
+          : `Executa a regra ${confirmRun ? ruleMeta(confirmRun).letter : ""} se ela estiver ligada. Nenhuma ação externa. Rodar de novo não duplica.`}
         confirmLabel="Executar"
         loading={busy?.startsWith("run:") ?? false}
         onConfirm={() => void run(false, confirmRun === "todas" ? undefined : confirmRun ?? undefined)}
-        onCancel={() => setConfirmRun(null)}
+        error={runError}
+        onCancel={() => { setConfirmRun(null); setRunError(null); }}
       />
     </div>
   );

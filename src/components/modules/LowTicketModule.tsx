@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checklistProgress, HOOK_LABELS, HOOK_TYPES, ideasForOffer, isEscalando,
@@ -268,7 +270,7 @@ export function LowTicketModule() {
           : createLowTicketSearch(client, form).then((r) => ({ error: r.error })),
         scheduled
           ? "Busca programada: todo dia às 07h a Muse espiona a Biblioteca e as ofertas caem aqui."
-          : "Espionagem criada na fila. A Muse procura na Biblioteca de Anúncios e as ofertas caem aqui — nada é inventado.",
+          : "Espionagem criada na fila. A Muse procura na Biblioteca de Anúncios e as ofertas caem aqui.",
         scheduled ? "schedule" : "search");
     }}>
       <div className="card-head">
@@ -318,12 +320,7 @@ export function LowTicketModule() {
     <section className="lt">
       <header className="lt-hero">
         <div>
-          <p className="dash-eyebrow">Biblioteca de Anúncios da Meta</p>
           <h1>Espião Ticket</h1>
-          <p className="dash-hero-sub">
-            Ninguém paga anúncio por 15 dias se não está vendendo.
-            Oferta antiga e ativa é oferta validada.
-          </p>
         </div>
         <div className="lt-stats">
           <div><strong>{data.offers.length}</strong><span>ofertas no banco</span></div>
@@ -334,7 +331,7 @@ export function LowTicketModule() {
       </header>
 
       {message ? <p className="alert alert-ok">{message}</p> : null}
-      {error ? <p className="alert alert-error">{error}</p> : null}
+      {error ? <p className="alert alert-error" role="alert">{friendlyError(error)}</p> : null}
       {data.runningTasks ? (
         <p className="alert alert-warn">
           Espionagem em andamento na fila da Muse ({data.runningTasks}) — esta tela atualiza sozinha.
@@ -388,7 +385,6 @@ export function LowTicketModule() {
         <div className="card">
           <div className="card-head">
             <h2>Nichos encontrados</h2>
-            <p className="card-sub">Toque num nicho para filtrar as ofertas.</p>
           </div>
           {niches.length ? (
             <>
@@ -398,7 +394,7 @@ export function LowTicketModule() {
                 <div key={row.niche} className="lt-idea">
                   <strong>{index + 1}. {row.niche}</strong>
                   <p className="lt-meta">
-                    {row.escalando} escalando · {row.offers} oferta(s) · nota média {row.avgScore.toFixed(1)}
+                    {row.escalando} escalando · {plural(row.offers, "oferta", "ofertas")} · nota média {row.avgScore.toFixed(1)}
                   </p>
                 </div>
               ))}
@@ -420,7 +416,6 @@ export function LowTicketModule() {
         <div className="card">
           <div className="card-head">
             <h2>Minhas ideias</h2>
-            <p className="card-sub">Favoritas primeiro, prontas para virar produto.</p>
           </div>
           {data.ideas.length ? data.ideas.map((idea) => (
             <div key={idea.id} className="lt-idea">
@@ -480,7 +475,6 @@ export function LowTicketModule() {
           <div className="card">
             <div className="card-head">
               <h2>Calculadora de viabilidade</h2>
-              <p className="card-sub">Preço e custos → CPA máximo que o anúncio pode custar.</p>
             </div>
             <div className="lt-form">
               {field("Preço de venda (R$)", "price")}
@@ -509,7 +503,6 @@ export function LowTicketModule() {
           }}>
             <div className="card-head">
               <h2>Swipe file</h2>
-              <p className="card-sub">Criativos e páginas de referência, por tipo de gancho.</p>
             </div>
             <div className="lt-form">
               <label>Título
@@ -566,7 +559,7 @@ export function LowTicketModule() {
                   <div className="lt-card-body">
                     <strong>{item.title}</strong>
                     <p className="lt-meta">
-                      {HOOK_LABELS[item.hookType as HookType] ?? item.hookType} · {item.kind}
+                      {HOOK_LABELS[item.hookType as HookType] ?? item.hookType} · {displayLabel(item.kind)}
                       {item.niche ? ` · ${item.niche}` : ""}
                     </p>
                     {item.notes ? <p className="lt-promise">{item.notes}</p> : null}

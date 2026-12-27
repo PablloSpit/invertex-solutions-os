@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader, Select,
@@ -74,8 +75,7 @@ export function SitesDomainsModule() {
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Produtos" title="Sites e Domínios"
-        help="Cadastro por cliente ligado ao monitoramento de disponibilidade e SSL." />
+      <PageHeader title="Sites e Domínios" />
       <LoadState {...state} text="Carregando sites e domínios…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -108,7 +108,7 @@ export function SitesDomainsModule() {
                     <TextInput value={domain} inputMode="url"
                       onChange={(e) => setDomain(e.target.value)} />
                   </Field>
-                  <Field label="Cliente" hint="Dono do site">
+                  <Field label="Cliente">
                     <Select value={domainClient}
                       onChange={(e) => setDomainClient(e.target.value)}>
                       <option value="">Sem cliente</option>
@@ -119,7 +119,7 @@ export function SitesDomainsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Projeto" hint="Vínculo opcional">
+                  <Field label="Projeto">
                     <Select value={domainProject}
                       onChange={(e) => setDomainProject(e.target.value)}>
                       <option value="">Sem projeto</option>
@@ -151,7 +151,7 @@ export function SitesDomainsModule() {
                     <TextInput value={registrar}
                       onChange={(e) => setRegistrar(e.target.value)} />
                   </Field>
-                  <Field label="Provedor DNS/hospedagem" hint="Registro manual">
+                  <Field label="Provedor DNS/hospedagem">
                     <TextInput value={provider}
                       onChange={(e) => setProvider(e.target.value)} />
                   </Field>
@@ -159,7 +159,7 @@ export function SitesDomainsModule() {
                     <TextInput value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)} />
                   </Field>
-                  <Field label="Responsável" hint="Quem acompanha a renovação">
+                  <Field label="Responsável">
                     <Select value={responsible}
                       onChange={(e) => setResponsible(e.target.value)}>
                       <option value="">Sem responsável</option>
@@ -236,7 +236,7 @@ export function SitesDomainsModule() {
                             : stateName === "vencido" ? "danger" : "warn"}>
                             {EXPIRY_LABEL[stateName] ?? stateName}
                             {expiry?.daysLeft !== null && expiry?.daysLeft !== undefined
-                              ? ` (${expiry.daysLeft} dia(s))` : ""}
+                              ? ` (${plural(Number(expiry.daysLeft), "dia", "dias")})` : ""}
                           </StatusBadge></td>
                           <td>{row.portal_visible ? "Liberado" : "Oculto"}</td>
                           <td><Button size="sm" variant="danger" loading={fb.busy}
@@ -270,12 +270,12 @@ export function SitesDomainsModule() {
                     <TextInput value={siteName}
                       onChange={(e) => setSiteName(e.target.value)} />
                   </Field>
-                  <Field label="URL https" hint="Endereço público monitorado">
+                  <Field label="URL https">
                     <TextInput value={siteUrl} inputMode="url"
                       placeholder="https://empresa.com.br"
                       onChange={(e) => setSiteUrl(e.target.value)} />
                   </Field>
-                  <Field label="Cliente" hint="Dono do site">
+                  <Field label="Cliente">
                     <Select value={siteClient}
                       onChange={(e) => setSiteClient(e.target.value)}>
                       <option value="">Sem cliente</option>
@@ -286,7 +286,7 @@ export function SitesDomainsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Projeto" hint="Vínculo opcional">
+                  <Field label="Projeto">
                     <Select value={siteProject}
                       onChange={(e) => setSiteProject(e.target.value)}>
                       <option value="">Sem projeto</option>
@@ -300,7 +300,7 @@ export function SitesDomainsModule() {
                         ))}
                     </Select>
                   </Field>
-                  <Field label="Domínio" hint="Liga vencimento e monitoramento">
+                  <Field label="Domínio">
                     <Select value={siteDomain}
                       onChange={(e) => setSiteDomain(e.target.value)}>
                       <option value="">Sem domínio</option>
@@ -319,11 +319,11 @@ export function SitesDomainsModule() {
                     <TextInput value={hosting}
                       onChange={(e) => setHosting(e.target.value)} />
                   </Field>
-                  <Field label="Modelo/base" hint="Template usado, se houver">
+                  <Field label="Modelo/base">
                     <TextInput value={template}
                       onChange={(e) => setTemplate(e.target.value)} />
                   </Field>
-                  <Field label="Publicação" hint="Estado real do site">
+                  <Field label="Publicação">
                     <Select value={publication}
                       onChange={(e) => setPublication(e.target.value)}>
                       <option value="rascunho">Rascunho</option>
@@ -354,10 +354,6 @@ export function SitesDomainsModule() {
                     Cadastrar site
                   </Button>
                 </div>
-                <p className="note">
-                  Website Builder não é simulado: esta tela cadastra o site,
-                  o estado de publicação e o monitoramento real.
-                </p>
               </section>
 
               <section className="card">
@@ -377,7 +373,8 @@ export function SitesDomainsModule() {
                           : site.last_status === "falha" ? "danger" : "neutral"}>
                           {site.last_status === "ok" ? "No ar"
                             : site.last_status === "falha" ? "Falha" : "Não verificado"}
-                          {site.last_http_status ? ` · HTTP ${site.last_http_status}` : ""}
+                          {site.last_status === "falha" && site.last_http_status
+                            ? ` · código ${site.last_http_status}` : ""}
                         </StatusBadge></td>
                         <td>{site.ssl_expires_at
                           ? formatDateBR(String(site.ssl_expires_at)) : "—"}</td>
@@ -387,7 +384,7 @@ export function SitesDomainsModule() {
                           <Button size="sm" loading={fb.busy}
                             onClick={() => void act(
                               { action: "check_now", id: site.id },
-                              "Verificação real concluída e registrada no histórico.")}>
+                              "Verificação concluída e registrada no histórico.")}>
                             Verificar agora
                           </Button>
                           <Button size="sm" variant="danger" loading={fb.busy}
@@ -415,7 +412,7 @@ export function SitesDomainsModule() {
                 ? <p className="note">Nenhuma verificação registrada ainda.</p>
                 : (
                   <DataTable caption="Histórico de monitoramento"
-                    columns={["Quando", "Site", "Resultado", "HTTP", "Tempo", "SSL"]}>
+                    columns={["Quando", "Site", "Resultado", "Código", "Tempo", "Certificado até"]}>
                     {data.checks.map((check) => (
                       <tr key={String(check.id)}>
                         <td>{formatDateTimeBR(String(check.checked_at ?? ""))}</td>

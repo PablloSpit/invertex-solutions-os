@@ -1,4 +1,6 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { canRedeem } from "@/lib/domain/comercio-fideliza";
 import { Logo } from "@/components/Logo";
@@ -113,7 +115,7 @@ export function FidelizaCardPage({ token }: { token: string }) {
     setReceipt(
       `${type === "earn" ? "Pontos adicionados" : "Recompensa resgatada"}: `
       + `${payload.transaction.pointsDelta > 0 ? "+" : ""}`
-      + `${payload.transaction.pointsDelta} ponto(s). Novo saldo: `
+      + `${plural(payload.transaction.pointsDelta, "ponto", "pontos")}. Novo saldo: `
       + `${payload.transaction.balanceAfter}. Carteira Google: `
       + `${payload.walletSync === "sincronizado" ? "atualizada"
         : payload.walletSync === "pendente" ? "pendente de sincronização"
@@ -180,10 +182,10 @@ export function FidelizaCardPage({ token }: { token: string }) {
         <h2>{data.canOperate ? card.customerName : `Olá, ${card.firstName}`}</h2>
         <p className="fid-balance"
           style={merchant.brandColor ? { color: merchant.brandColor } : undefined}>
-          {card.pointsBalance} ponto(s)</p>
+          {plural(card.pointsBalance, "ponto", "pontos")}</p>
         <p>
           {missing > 0
-            ? `Faltam ${missing} ponto(s) para resgatar ${reward}.`
+            ? `Faltam ${plural(missing, "ponto", "pontos")} para resgatar ${reward}.`
             : `Você já pode resgatar ${reward} no caixa.`}
         </p>
         {card.status !== "active" && (
@@ -196,7 +198,7 @@ export function FidelizaCardPage({ token }: { token: string }) {
       {data.canOperate ? (
         <section className="card">
           <h2>Operação de caixa</h2>
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
           {receipt && <p className="alert alert-ok" role="status">{receipt}</p>}
           <div className="form-grid">
             <label className="field">Pontos a adicionar
@@ -207,8 +209,8 @@ export function FidelizaCardPage({ token }: { token: string }) {
             <div role="alertdialog" aria-label="Revisar operação">
               <p>
                 Confirmar {confirming === "earn"
-                  ? `adicionar ${points} ponto(s)`
-                  : `resgatar ${reward} por ${program.rewardThreshold} ponto(s)`}
+                  ? `adicionar ${plural(points, "ponto", "pontos")}`
+                  : `resgatar ${reward} por ${plural(program.rewardThreshold, "ponto", "pontos")}`}
                 {" "}para {card.customerName}?
               </p>
               <span className="actions">

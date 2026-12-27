@@ -50,6 +50,7 @@ export function KnowledgeModule() {
   const [editing, setEditing] = useState<ArticleRow | null>(null);
   const [viewing, setViewing] = useState<ArticleRow | null>(null);
   const [toArchive, setToArchive] = useState<ArticleRow | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, showToast } = useToast();
 
@@ -165,8 +166,9 @@ export function KnowledgeModule() {
   async function archive() {
     if (!toArchive) return;
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setArchiveError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setArchiveError(null);
     try {
       const { data: auth } = await supabase.auth.getUser();
       const { error } = await supabase.from("knowledge_articles").update({
@@ -177,12 +179,12 @@ export function KnowledgeModule() {
       if (error) throw new Error(error.message);
       showToast("Artigo arquivado.");
       if (viewing?.id === toArchive.id) setViewing(null);
+      setToArchive(null);
       await reload(search);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao arquivar.", "error");
+    } catch {
+      setArchiveError("Não foi possível arquivar o artigo. Tente de novo.");
     } finally {
       setBusy(false);
-      setToArchive(null);
     }
   }
 
@@ -197,15 +199,13 @@ export function KnowledgeModule() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Inteligência"
         title="Base de conhecimento"
-        help="Procedimentos internos da equipe: busque, leia e edite com versão. Não é conteúdo do cliente."
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
 
       {!configured && (
         <EmptyState title="Sistema não conectado neste ambiente"
-          text="Nada é exibido nem salvo sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue." />
+          text="Nada é exibido nem salvo sem conexão. Fale com o administrador e recarregue a página." />
       )}
 
       {configured && (
@@ -233,13 +233,12 @@ export function KnowledgeModule() {
             title={editing
               ? `Editar artigo (versão ${editing.version} → ${editing.version + 1})`
               : "Novo artigo"}
-            hint="Procedimento interno pesquisável, com versão a cada edição"
             defaultOpen={Boolean(editing)}>
             <div className="form-grid">
               <Field label="Título"
                 hint={editing
-                  ? `Slug atual: ${editing.slug}`
-                  : `Slug gerado: ${slugify(form.title || "artigo")}`}>
+                  ? `Endereço do artigo: ${editing.slug}`
+                  : `Endereço do artigo: ${slugify(form.title || "artigo")}`}>
                 <TextInput value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })} />
               </Field>
@@ -352,12 +351,13 @@ export function KnowledgeModule() {
       <ConfirmDialog
         open={toArchive !== null}
         title="Arquivar artigo?"
-        text={`"${toArchive?.title ?? ""}" sai de circulação como arquivado (versão incrementada). Dá para reativar editando o status.`}
+        text={`"${toArchive?.title ?? ""}" sai de circulação. Para trazer de volta, edite o status.`}
         confirmLabel="Arquivar"
         danger
         loading={busy}
         onConfirm={() => void archive()}
-        onCancel={() => setToArchive(null)}
+        error={archiveError}
+        onCancel={() => { setToArchive(null); setArchiveError(null); }}
       />
     </div>
   );

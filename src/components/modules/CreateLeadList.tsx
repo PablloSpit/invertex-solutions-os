@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
   BRAZIL_MAP_VIEWBOX, BRAZIL_STATE_SHAPES, projectBrazil,
@@ -87,7 +88,6 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
           </span>
           <div>
             <h2 id="criar-lista-titulo">Criar nova lista</h2>
-            <p className="note">País, nicho e região juntos: Brasil mantém o mapa por estados; outro país busca lá fora e a mensagem/site saem no idioma do país. Nota mínima {LEAD_LIST_MIN_SCORE}, melhor nota primeiro.</p>
           </div>
         </div>
 
@@ -330,7 +330,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   </small>
                 </span>
                 <span className="lead-list-history-meta">
-                  <span className="badge badge-neutral">{entry.quantity} lead(s)</span>
+                  <span className="badge badge-neutral">{plural(entry.quantity, "lead", "leads")}</span>
                   <span className="badge">
                     Nota média {entry.averageScore ?? "—"}
                   </span>
