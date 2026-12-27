@@ -8,8 +8,9 @@
 import { createClient } from "@supabase/supabase-js";
 import qrcode from "qrcode-terminal";
 import {
-  bridgeDelayMs, classifyIncoming, decideAction, hourlyLimitReached,
-  humanDelayMs, isPanelJid, phoneFromJid, shouldHandleJid,
+  LidResolver, bridgeDelayMs, classifyIncoming, decideAction,
+  hourlyLimitReached, humanDelayMs, isExcludedJid, isLidJid,
+  isPanelJid, normalizePanelJid, phoneFromJid, shouldHandleJid,
   syncChatFromBaileys, syncMessageFromBaileys, timestampToIso,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
@@ -119,7 +120,7 @@ async function drainBridgeApproved(shared, bridge, log) {
       }
       shared.failedAt.delete(id);
       shared.awaitingConfirm.add(id);
-      log(`APROVADA ENVIADA id=${id} telefone=${telefone}`);
+      log(`APROVADA ENVIADA id=${id}`);
       const ok = await bridge.post({ type: "enviada", messageId: id });
       if (ok) shared.awaitingConfirm.delete(id);
     }
@@ -140,6 +141,10 @@ function ensureSync(shared) {
       chats: new Map(), messages: new Map(), receipts: [],
       flushing: false, retryTimer: null, contactNames: new Map(),
       avatarTried: new Set(), avatarQueue: [], avatarRunning: false,
+      // @lid -> número + fila pendente; sobrevive à reconexão.
+      lidResolver: new LidResolver(),
+      // Mensagem mais antiga conhecida por conversa (fetch histórico).
+      oldestByJid: new Map(),
     };
   }
   return shared.sync;
@@ -240,6 +245,239 @@ function queueAvatars(shared, bridge, log, jids) {
   })();
 }
 
+function timestampSeconds(value) {
+  let seconds = 0;
+  if (typeof value === "number") seconds = value;
+  else if (typeof value === "string") seconds = Number(value);
+  else if (value && typeof value === "object") {
+    seconds = Number(value.low ?? value.toNumber?.() ?? 0);
+  }
+  return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+}
+
+/** Guarda a mensagem mais antiga conhecida de cada conversa. */
+function trackOldest(shared, jid, msg) {
+  const sync = ensureSync(shared);
+  const seconds = timestampSeconds(msg?.messageTimestamp);
+  if (!jid || !msg?.key?.id || !seconds) return;
+  const current = sync.oldestByJid.get(jid);
+  if (current && current.timestamp <= seconds) return;
+  if (!current && sync.oldestByJid.size >= 500) return;
+  sync.oldestByJid.set(jid, {
+    key: {
+      remoteJid: msg.key.remoteJid, id: msg.key.id,
+      fromMe: Boolean(msg.key.fromMe),
+      ...(msg.key.participant
+        ? { participant: msg.key.participant } : {}),
+    },
+    timestamp: seconds,
+  });
+}
+
+/**
+ * Aprende lid->número e nome de um contato; devolve o JID do
+ * painel quando conhecido. Nome fica indexado pelo número e
+ * pelo @lid para casar com chat/mensagem em qualquer formato.
+ */
+function rememberContact(shared, contact) {
+  const sync = ensureSync(shared);
+  const resolver = sync.lidResolver;
+  resolver.learnContact(contact);
+  const panelJid = normalizePanelJid(contact?.jid)
+    || normalizePanelJid(contact?.id)
+    || resolver.resolve(contact?.lid ?? contact?.id);
+  const name = contact?.name || contact?.notify
+    || contact?.verifiedName;
+  if (name) {
+    if (panelJid) sync.contactNames.set(panelJid, name);
+    if (contact?.id) sync.contactNames.set(contact.id, name);
+    if (contact?.lid) sync.contactNames.set(contact.lid, name);
+  }
+  return panelJid;
+}
+
+/**
+ * Chats do Baileys -> painel. Individual @lid resolvido entra
+ * como número; @lid sem resolução espera na fila pendente;
+ * grupo/status/broadcast/newsletter ficam fora sempre.
+ * Retorna só contagens (log nunca leva nome/telefone/JID).
+ */
+function processChats(shared, bridge, log, chats) {
+  const sync = ensureSync(shared);
+  const resolver = sync.lidResolver;
+  const counts = { synced: 0, resolvedLid: 0, pending: 0, excluded: 0 };
+  const items = [];
+  for (const chat of chats ?? []) {
+    if (!chat?.id || isExcludedJid(chat.id)) {
+      counts.excluded += 1;
+      continue;
+    }
+    resolver.learnChat(chat);
+    const resolved = resolver.resolve(chat.id, [chat.jid, chat.pnJid]);
+    const name = (resolved && sync.contactNames.get(resolved))
+      || sync.contactNames.get(chat.id) || null;
+    const item = syncChatFromBaileys(chat, name, resolver);
+    if (item) {
+      if (!item.name) item.name = sync.contactNames.get(item.jid) || null;
+      items.push(item);
+      counts.synced += 1;
+      if (isLidJid(chat.id)) counts.resolvedLid += 1;
+    } else if (isLidJid(chat.id)) {
+      if (resolver.enqueuePending(chat.id, {
+        kind: "chat", chat, pendingKey: `chat:${chat.id}`,
+      })) counts.pending += 1;
+    } else {
+      counts.excluded += 1;
+    }
+  }
+  if (items.length) {
+    enqueueSync(shared, bridge, log, { chats: items });
+    queueAvatars(shared, bridge, log, items.map((i) => i.jid));
+  }
+  return counts;
+}
+
+/** Mensagens do Baileys -> painel, mesmo critério dos chats. */
+function processMessages(shared, bridge, log, messages, realtime) {
+  const sync = ensureSync(shared);
+  const resolver = sync.lidResolver;
+  const counts = { synced: 0, resolvedLid: 0, pending: 0, excluded: 0 };
+  const items = [];
+  for (const msg of messages ?? []) {
+    const remoteJid = msg?.key?.remoteJid;
+    if (!remoteJid || isExcludedJid(remoteJid)) {
+      counts.excluded += 1;
+      continue;
+    }
+    const item = syncMessageFromBaileys(msg, realtime, resolver);
+    if (item) {
+      if (!item.name) item.name = sync.contactNames.get(item.jid) || null;
+      items.push(item);
+      counts.synced += 1;
+      if (isLidJid(remoteJid)) counts.resolvedLid += 1;
+      trackOldest(shared, item.jid, msg);
+    } else if (isLidJid(remoteJid)) {
+      if (resolver.enqueuePending(remoteJid, {
+        kind: "message", msg, realtime,
+        pendingKey: msg.key.id ? `msg:${msg.key.id}` : null,
+      })) counts.pending += 1;
+    } else {
+      counts.excluded += 1;
+    }
+  }
+  if (items.length) {
+    enqueueSync(shared, bridge, log, { messages: items });
+    queueAvatars(shared, bridge, log, items.map((i) => i.jid));
+  }
+  return counts;
+}
+
+/** Reprocessa pendentes @lid cujo número o mapa acabou de aprender. */
+function drainPendingLid(shared, bridge, log) {
+  const sync = ensureSync(shared);
+  const resolver = sync.lidResolver;
+  const ready = resolver.drainResolved();
+  if (!ready.length) return 0;
+  const chats = [];
+  const messages = [];
+  for (const { item, jid } of ready) {
+    if (item.kind === "chat") {
+      const chat = syncChatFromBaileys(item.chat,
+        sync.contactNames.get(jid)
+          || sync.contactNames.get(item.chat.id) || null, resolver);
+      if (chat) chats.push(chat);
+    } else if (item.kind === "message") {
+      const msg = syncMessageFromBaileys(
+        item.msg, item.realtime, resolver);
+      if (msg) {
+        if (!msg.name) msg.name = sync.contactNames.get(msg.jid) || null;
+        messages.push(msg);
+        trackOldest(shared, msg.jid, item.msg);
+      }
+    }
+  }
+  if (chats.length || messages.length) {
+    enqueueSync(shared, bridge, log, { chats, messages });
+    queueAvatars(shared, bridge, log,
+      [...chats, ...messages].map((i) => i.jid));
+  }
+  log(`Pendentes @lid reprocessados: ${chats.length + messages.length} `
+    + `sincronizados, ${resolver.pendingCount} ainda pendentes.`);
+  return chats.length + messages.length;
+}
+
+const APP_STATE_COLLECTIONS = [
+  "critical_block", "critical_unblock_low",
+  "regular_high", "regular_low", "regular",
+];
+const HISTORY_FETCH_MAX_CHATS = 30;
+const HISTORY_FETCH_PAUSE_MS = 1500;
+
+/**
+ * Histórico mais antigo das conversas individuais conhecidas:
+ * 50 mensagens antes da mais antiga conhecida, com pausa entre
+ * chamadas e teto por conexão. A resposta chega pelo evento
+ * messaging-history.set e entra pelo mesmo caminho (com
+ * resolução @lid). Sem chave conhecida, nada é pedido.
+ */
+async function fetchOlderHistory(shared, sock, log) {
+  const sync = ensureSync(shared);
+  const entries = [...sync.oldestByJid.values()]
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, HISTORY_FETCH_MAX_CHATS);
+  if (!entries.length || typeof sock?.fetchMessageHistory !== "function") {
+    return;
+  }
+  shared.historyFetchDoneSock = sock;
+  let requested = 0;
+  let failed = 0;
+  for (const entry of entries) {
+    if (!shared.connected || shared.sock !== sock) break;
+    try {
+      await sock.fetchMessageHistory(50, entry.key, entry.timestamp);
+      requested += 1;
+    } catch {
+      failed += 1;
+    }
+    await sleepMs(HISTORY_FETCH_PAUSE_MS);
+  }
+  log(`Histórico antigo: ${requested} conversas solicitadas, `
+    + `${failed} falhas.`);
+}
+
+/** Agenda a busca de histórico antigo uma vez por conexão. */
+function scheduleHistoryFetch(shared, sock, log, delayMs = 15000) {
+  if (shared.historyFetchDoneSock === sock) return;
+  if (shared.historyFetchTimer) clearTimeout(shared.historyFetchTimer);
+  shared.historyFetchTimer = setTimeout(() => {
+    shared.historyFetchTimer = null;
+    if (!shared.connected || shared.sock !== sock) return;
+    void fetchOlderHistory(shared, sock, log)
+      .catch(() => log("Histórico antigo: falha ao solicitar."));
+  }, delayMs);
+}
+
+/**
+ * Ao conectar: resync do app-state de todas as coleções (traz
+ * chats/contatos atuais, incluindo pares lid->número) sem
+ * derrubar o worker se falhar, e agenda o histórico antigo.
+ * Histórico completo de conta nova continua vindo do
+ * syncFullHistory na conexão por QR; aqui é complemento.
+ */
+async function resyncOnConnect(shared, sock, log) {
+  if (shared.resyncSock === sock) return;
+  shared.resyncSock = sock;
+  try {
+    if (typeof sock.resyncAppState === "function") {
+      await sock.resyncAppState(APP_STATE_COLLECTIONS, false);
+      log(`Resync app-state: ${APP_STATE_COLLECTIONS.length} coleções.`);
+    }
+  } catch {
+    log("Resync app-state falhou; worker segue conectado.");
+  }
+  scheduleHistoryFetch(shared, sock, log);
+}
+
 /**
  * Ponte e teste local, sem banco direto. Modo ponte (ponte + chave,
  * sem WHATSAPP_LOCAL_TEST=1): eventos para a aba e aprovadas saem
@@ -294,10 +532,12 @@ async function localTestMain(shared = {
       shared.sock = sock;
       shared.connected = true;
       const phone = phoneFromJid(sock.user?.id) || "?";
-      log(`CONECTADO numero=${phone} modo=${bridgeMode ? "ponte" : "local-test sem-envio"}`);
+      log(`CONECTADO modo=${bridgeMode ? "ponte" : "local-test sem-envio"}`);
       if (postBridge && phone !== "?") {
         await postBridge({ type: "conectado", phone });
       }
+      void resyncOnConnect(shared, sock, log)
+        .catch(() => log("Resync ao conectar falhou; worker segue."));
       if (bridgeMode) {
         void drainBridgeApproved(shared, bridge, log)
           .catch((e) => log(`Ponte aprovadas erro: ${e.message}`));
@@ -322,61 +562,60 @@ async function localTestMain(shared = {
   // (incluindo as do dono pelo celular) e recibos para a aba.
   sock.ev.on("messaging-history.set", (history) => {
     const sync = ensureSync(shared);
+    // Contatos primeiro: pares lid->número resolvem o lote inteiro.
     for (const contact of history.contacts ?? []) {
-      const name = contact.name || contact.notify || contact.verifiedName;
-      if (contact.id && name) sync.contactNames.set(contact.id, name);
+      rememberContact(shared, contact);
     }
-    enqueueSync(shared, bridge, log, {
-      chats: (history.chats ?? []).map((chat) => syncChatFromBaileys(
-        chat, sync.contactNames.get(chat.id))),
-      messages: (history.messages ?? [])
-        .map((msg) => syncMessageFromBaileys(msg, false)),
-    });
-    queueAvatars(shared, bridge, log,
-      (history.chats ?? []).map((c) => c.id));
-    log(`Histórico recebido: ${(history.chats ?? []).length} conversas, `
-      + `${(history.messages ?? []).length} mensagens.`);
+    drainPendingLid(shared, bridge, log);
+    const chatCounts = processChats(
+      shared, bridge, log, history.chats ?? []);
+    const msgCounts = processMessages(
+      shared, bridge, log, history.messages ?? [], false);
+    drainPendingLid(shared, bridge, log);
+    log(`Histórico recebido: ${(history.chats ?? []).length} chats, `
+      + `${(history.messages ?? []).length} mensagens; `
+      + `lid resolvidos ${chatCounts.resolvedLid + msgCounts.resolvedLid}, `
+      + `pendentes ${sync.lidResolver.pendingCount}, `
+      + `sincronizados ${chatCounts.synced} conversas e `
+      + `${msgCounts.synced} mensagens.`);
+    scheduleHistoryFetch(shared, sock, log, 8000);
   });
   const onChats = (chats) => {
-    const sync = ensureSync(shared);
-    queueAvatars(shared, bridge, log, (chats ?? []).map((c) => c.id));
-    enqueueSync(shared, bridge, log, {
-      chats: (chats ?? []).map((chat) => syncChatFromBaileys(
-        chat, sync.contactNames.get(chat.id))),
-    });
+    processChats(shared, bridge, log, chats ?? []);
+    drainPendingLid(shared, bridge, log);
   };
   sock.ev.on("chats.upsert", onChats);
   sock.ev.on("chats.update", onChats);
+  // WhatsApp compartilhou o número de um @lid: aprende e reprocessa.
+  sock.ev.on("chats.phoneNumberShare", ({ lid, jid } = {}) => {
+    ensureSync(shared).lidResolver.learn(lid, jid);
+    drainPendingLid(shared, bridge, log);
+  });
   const onContacts = (contacts) => {
-    const sync = ensureSync(shared);
     const chats = [];
     for (const contact of contacts ?? []) {
-      const name = contact.name || contact.notify || contact.verifiedName;
-      if (!contact.id || !name) continue;
-      sync.contactNames.set(contact.id, name);
-      if (isPanelJid(contact.id)) {
-        chats.push({ jid: contact.id, name, unreadCount: null,
+      const panelJid = rememberContact(shared, contact);
+      const name = contact?.name || contact?.notify
+        || contact?.verifiedName;
+      if (panelJid && name) {
+        chats.push({ jid: panelJid, name, unreadCount: null,
           lastMessageAt: null, preview: null });
       }
     }
     if (chats.length) enqueueSync(shared, bridge, log, { chats });
+    drainPendingLid(shared, bridge, log);
   };
   sock.ev.on("contacts.upsert", onContacts);
   sock.ev.on("contacts.update", onContacts);
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     const realtime = type === "notify";
-    const items = [];
-    for (const msg of messages) {
-      const item = syncMessageFromBaileys(msg, realtime);
-      if (!item) continue;
-      items.push(item);
-      if (realtime && !item.fromMe) {
-        log(`RECEBIDA nome=${item.name || "?"} jid=${item.jid}`);
-      }
-    }
-    if (items.length) {
-      enqueueSync(shared, bridge, log, { messages: items });
-      queueAvatars(shared, bridge, log, items.map((i) => i.jid));
+    const counts = processMessages(
+      shared, bridge, log, messages ?? [], realtime);
+    drainPendingLid(shared, bridge, log);
+    if (counts.resolvedLid || counts.pending) {
+      log(`Mensagens: ${counts.synced} sincronizadas, `
+        + `lid resolvidos ${counts.resolvedLid}, `
+        + `pendentes ${ensureSync(shared).lidResolver.pendingCount}.`);
     }
   });
   sock.ev.on("messages.update", (updates) => {
@@ -534,8 +773,12 @@ async function drainApproved(sock) {
 }
 
 async function handleIncoming(sock, msg) {
-  const jid = msg.key.remoteJid;
-  if (!shouldHandleJid(jid) || msg.key.fromMe) return;
+  // Individual @lid com número alternativo entra pelo número;
+  // grupo/status/broadcast/newsletter seguem fora.
+  const jid = normalizePanelJid(msg.key.remoteJid)
+    ?? (isLidJid(msg.key.remoteJid)
+      ? normalizePanelJid(msg.key.remoteJidAlt) : null);
+  if (!jid || !shouldHandleJid(jid) || msg.key.fromMe) return;
   const phone = phoneFromJid(jid);
   const m = msg.message ?? {};
   let kind = "texto";

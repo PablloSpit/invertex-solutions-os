@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
-  bridgeDelayMs, canOfferNfcOrFideliza, classifyIncoming, decideAction,
-  hourlyLimitReached, humanDelayMs, isPanelJid, phoneFromJid,
-  shouldHandleJid, syncChatFromBaileys, syncMessageFromBaileys,
+  LidResolver, bridgeDelayMs, canOfferNfcOrFideliza, classifyIncoming,
+  decideAction, hourlyLimitReached, humanDelayMs, isExcludedJid,
+  isLidJid, isPanelJid, phoneFromJid, shouldHandleJid,
+  syncChatFromBaileys, syncMessageFromBaileys,
 } from "../worker/whatsapp-auto/src/rules.mjs";
 import {
   buildScriptsPrompt, buildSystemPrompt, generateReply,
@@ -206,4 +207,127 @@ test("painel: só individual, grupo e @lid fora, fromMe entra", () => {
   }, "Rafaela");
   assert.equal(chat.name, "Rafaela");
   assert.equal(chat.unreadCount, 2);
+});
+
+test("lid resolvido por contato vira número no chat e na mensagem", () => {
+  const resolver = new LidResolver();
+  const lid = "123456789012345@lid";
+  const jid = "5511999999999@s.whatsapp.net";
+  assert.equal(isLidJid(lid), true);
+  // Sem mapa, @lid não entra (não vira conversa fantasma).
+  assert.equal(syncChatFromBaileys({ id: lid, unreadCount: 1 },
+    null, resolver), null);
+  assert.equal(syncMessageFromBaileys({
+    key: { remoteJid: lid, id: "L1", fromMe: false },
+    messageTimestamp: 1797956460, message: { conversation: "oi" },
+  }, false, resolver), null);
+  resolver.learnContact({ id: lid, lid, jid, name: "Cliente" });
+  const chat = syncChatFromBaileys({ id: lid, unreadCount: 2,
+    conversationTimestamp: 1797956460 }, "Cliente", resolver);
+  assert.equal(chat.jid, jid);
+  assert.equal(chat.unreadCount, 2);
+  const msg = syncMessageFromBaileys({
+    key: { remoteJid: lid, id: "L2", fromMe: true },
+    messageTimestamp: 1797956520,
+    message: { conversation: "resposta" },
+  }, false, resolver);
+  assert.equal(msg.jid, jid);
+  assert.equal(msg.fromMe, true);
+});
+
+test("lid resolve por remoteJidAlt, participantAlt e chat.jid", () => {
+  const jid = "5511988887777@s.whatsapp.net";
+  const byAlt = syncMessageFromBaileys({
+    key: { remoteJid: "999888777666555@lid", remoteJidAlt: jid,
+      id: "L3", fromMe: false },
+    messageTimestamp: 1797956460, message: { conversation: "oi" },
+  }, true, new LidResolver());
+  assert.equal(byAlt.jid, jid);
+  const byParticipantAlt = syncMessageFromBaileys({
+    key: { remoteJid: "999888777666555@lid",
+      participant: "999888777666555@lid", participantAlt: jid,
+      id: "L4", fromMe: false },
+    messageTimestamp: 1797956460, message: { conversation: "oi" },
+  }, true, new LidResolver());
+  assert.equal(byParticipantAlt.jid, jid);
+  const chat = syncChatFromBaileys(
+    { id: "999888777666555@lid", jid, unreadCount: 0 },
+    null, new LidResolver());
+  assert.equal(chat.jid, jid);
+  // Sem resolver, o alternativo da própria mensagem também resolve.
+  const noResolver = syncMessageFromBaileys({
+    key: { remoteJid: "999888777666555@lid", remoteJidAlt: jid,
+      id: "L5", fromMe: false },
+    messageTimestamp: 1797956460, message: { conversation: "oi" },
+  });
+  assert.equal(noResolver.jid, jid);
+});
+
+test("grupo, status, broadcast e newsletter fora sempre", () => {
+  const resolver = new LidResolver();
+  resolver.learn("123456789012345@lid", "5511999999999@s.whatsapp.net");
+  for (const jid of ["120207123456@g.us", "status@broadcast",
+    "123456789@broadcast", "120207123456@newsletter"]) {
+    assert.equal(isExcludedJid(jid), true);
+    assert.equal(syncChatFromBaileys({ id: jid }, null, resolver), null);
+    assert.equal(syncMessageFromBaileys({
+      key: { remoteJid: jid, id: "X9", fromMe: false,
+        participant: "123456789012345@lid",
+        participantAlt: "5511999999999@s.whatsapp.net" },
+      messageTimestamp: 1797956460, message: { conversation: "oi" },
+    }, true, resolver), null);
+  }
+});
+
+test("pendente @lid reprocessa quando o mapa aprende, com teto", () => {
+  const resolver = new LidResolver();
+  const lid = "123456789012345@lid";
+  const jid = "5511999999999@s.whatsapp.net";
+  assert.equal(resolver.enqueuePending(lid, {
+    kind: "chat", chat: { id: lid }, pendingKey: `chat:${lid}`,
+  }), true);
+  // Dedupe pela chave do item.
+  assert.equal(resolver.enqueuePending(lid, {
+    kind: "chat", chat: { id: lid }, pendingKey: `chat:${lid}`,
+  }), false);
+  assert.equal(resolver.enqueuePending(lid, {
+    kind: "message", pendingKey: "msg:L6",
+    msg: { key: { remoteJid: lid, id: "L6" } },
+  }), true);
+  assert.equal(resolver.pendingCount, 2);
+  assert.deepEqual(resolver.drainResolved(), []);
+  resolver.learnContact({ id: lid, lid, jid });
+  const ready = resolver.drainResolved();
+  assert.equal(ready.length, 2);
+  assert.ok(ready.every((entry) => entry.jid === jid));
+  assert.equal(resolver.pendingCount, 0);
+  // Teto: o mais antigo sai e a perda é contada.
+  const capped = new LidResolver(2);
+  for (const n of [1, 2, 3]) {
+    capped.enqueuePending(`${100000000000000 + n}@lid`,
+      { kind: "chat", pendingKey: `chat:${n}` });
+  }
+  assert.equal(capped.pendingCount, 2);
+  assert.equal(capped.droppedPending, 1);
+});
+
+test("worker: resync completo, histórico antigo e log só com contagens", () => {
+  const worker = readFileSync(new URL(
+    "../worker/whatsapp-auto/src/index.mjs", import.meta.url), "utf8");
+  assert.match(worker, /syncFullHistory: true/);
+  for (const collection of ["critical_block", "critical_unblock_low",
+    "regular_high", "regular_low", "regular"]) {
+    assert.match(worker, new RegExp(`"${collection}"`));
+  }
+  assert.match(worker, /resyncAppState\(APP_STATE_COLLECTIONS, false\)/);
+  assert.match(worker, /fetchMessageHistory\(50, entry\.key, entry\.timestamp\)/);
+  assert.match(worker, /chats\.phoneNumberShare/);
+  assert.match(worker, /Histórico recebido:/);
+  assert.match(worker, /lid resolvidos/);
+  assert.match(worker, /pendentes/);
+  assert.match(worker, /sincronizados/);
+  // Log sem nome, telefone ou JID de cliente.
+  assert.doesNotMatch(worker, /RECEBIDA nome=/);
+  assert.doesNotMatch(worker, /CONECTADO numero=/);
+  assert.doesNotMatch(worker, /APROVADA ENVIADA id=\$\{id\} telefone=/);
 });
