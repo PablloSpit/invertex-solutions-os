@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CenterNotification } from "@/lib/domain/notification-center";
@@ -79,7 +80,7 @@ export function NotificationBell() {
         onClick={() => { setOpen(!open); if (!open) void load(); }}
         aria-expanded={open} aria-haspopup="true"
         aria-label={unread > 0
-          ? `Notificações: ${unread} não lida(s)`
+          ? `Notificações: ${plural(unread, "não lida", "não lidas")}`
           : "Notificações"}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">

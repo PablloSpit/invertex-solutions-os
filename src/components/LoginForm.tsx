@@ -101,22 +101,18 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
       <section className="login-brand" aria-hidden="true">
         <Logo />
         <div className="brand-line" />
-        <p className="brand-title">{portal ? "Seus projetos, entregas, documentos e chamados em um só lugar." : "Prospecção, Studio, financeiro e estoque em um só sistema."}</p>
-        <p className="brand-sub">{portal ? "Acesso somente por convite da InVertex Solutions." : "Dashboard primeiro. Buscar em segundo. Aprovação sempre manual."}</p>
+        <p className="brand-title">{portal ? "Seus projetos, entregas, documentos e chamados em um só lugar." : "Prospecção, projetos e financeiro em um só lugar."}</p>
+        <p className="brand-sub">{portal ? "Acesso somente por convite da InVertex Solutions." : "O sistema interno da InVertex Solutions."}</p>
       </section>
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-logo-mobile"><Logo /></div>
         <h1 id="login-title">{portal ? "Portal do Cliente" : "Entrar"}</h1>
-        <p className="login-sub">{portal ? "Entre com o e-mail que recebeu o convite." : "Acesso restrito a usuários convidados."}</p>
+        <p className="login-sub">{portal ? "Entre com o e-mail que recebeu o convite." : "Use a conta que recebeu o convite."}</p>
 
         {!isSupabaseConfigured && (
           <div className="alert alert-warn" role="status">
-            <strong>Ambiente ainda não conectado.</strong>
-            <span>
-              O login está indisponível neste ambiente
-              (NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).
-              Nenhum acesso é simulado nesta tela.
-            </span>
+            <strong>Acesso indisponível no momento.</strong>
+            <span>O sistema não está conectado. Fale com o administrador.</span>
           </div>
         )}
 
@@ -150,14 +146,20 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
         )}
 
         <form onSubmit={withEmail} noValidate>
-          <label htmlFor="email">E-mail autorizado</label>
-          <input id="email" name="email" type="email" autoComplete="email" inputMode="email"
-            placeholder="voce@empresa.com.br" value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={!isSupabaseConfigured || busy !== null} required />
+          {/* No portal, o e-mail é o mesmo campo do formulário de senha. */}
+          {!portal && (
+            <>
+              <label htmlFor="email">E-mail convidado</label>
+              <input id="email" name="email" type="email" autoComplete="email" inputMode="email"
+                placeholder="voce@empresa.com.br" value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={!isSupabaseConfigured || busy !== null} required />
+            </>
+          )}
           <button className="btn btn-secondary" type="submit"
             disabled={!isSupabaseConfigured || busy !== null || !email.trim()}>
-            {busy === "email" ? "Enviando…" : "Receber link de acesso"}
+            {busy === "email" ? "Enviando…"
+              : portal ? "Receber link por e-mail" : "Receber link de acesso"}
           </button>
         </form>
 
@@ -169,12 +171,23 @@ export function LoginForm({ next, hasError, variant = "interno" }: {
 
         <p className="login-note">
           {portal
-            ? "Não há cadastro público. O portal mostra somente os dados da sua empresa liberados pela InVertex Solutions."
-            : "Não há cadastro público. Uma conta Google ou e-mail desconhecido não ganha acesso automaticamente: é preciso convite de um ADM Master."}
-          {" "}{portal
-            ? "Primeiro acesso: use a senha provisória enviada pela InVertex; você cria a sua senha definitiva ao entrar. Perdeu a provisória? Peça o link de acesso no e-mail ou um reenvio à InVertex."
-            : "Perdeu o acesso? Não há senha para recuperar: entre com o Google ou peça o link de acesso no e-mail convidado. Se trocou de e-mail, um ADM Master precisa convidar o novo endereço."}
+            ? "Não há cadastro público. O portal mostra só o que a InVertex Solutions liberou para a sua empresa."
+            : "Não há cadastro público. O acesso é por convite."}
         </p>
+        <details className="login-help">
+          <summary>{portal ? "Primeiro acesso ou senha perdida" : "Não consegue entrar?"}</summary>
+          {portal ? (
+            <>
+              <p>No primeiro acesso, use a senha provisória que a InVertex enviou. Você cria a sua ao entrar.</p>
+              <p>Perdeu a senha? Digite seu e-mail e peça o link de acesso, ou fale com a InVertex.</p>
+            </>
+          ) : (
+            <>
+              <p>Não há senha para recuperar: entre com o Google ou peça o link no e-mail convidado.</p>
+              <p>Trocou de e-mail? Um ADM Master precisa convidar o novo endereço.</p>
+            </>
+          )}
+        </details>
       </section>
     </main>
   );

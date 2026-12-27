@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 import {
   disablePushNotifications, enablePushNotifications, fetchPushStatus,
@@ -83,7 +84,7 @@ export function NotificationsCard() {
         e cobrança de mensalidade vencendo. Ative em cada aparelho que
         você usa — inclusive neste computador, se estiver nele agora.
       </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       {supportReason && <p className="alert alert-warn" role="status">{supportReason}</p>}
       {status && !status.configured && (
