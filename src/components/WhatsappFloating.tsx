@@ -387,7 +387,7 @@ export function WhatsappFloating() {
           }}>
           {/* Ícone real da marca, PNG sem fundo em public/brand. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/whatsapp.png" alt="" width={36} height={36}
+          <img src="/brand/whatsapp.png?v=2" alt="" width={46} height={46}
             draggable={false} />
           {unread > 0 && (
             <span className="wa-fab-badge" aria-label={`${unread} não lidas`}>
@@ -405,7 +405,7 @@ export function WhatsappFloating() {
           role="dialog" aria-label="Conversas do WhatsApp">
           <header className="wa-float-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/whatsapp.png" alt="" width={26} height={26} />
+            <img src="/brand/whatsapp.png?v=2" alt="" width={26} height={26} />
             <strong>WhatsApp IA</strong>
             <span>{connected
               ? `conectado${data.session?.phone
@@ -451,7 +451,7 @@ export function WhatsappFloating() {
           {!connected ? (
             <div className="wa-float-connect">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+              <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
               <strong>WhatsApp IA</strong>
               {qrMarkup ? (
                 <>
@@ -596,7 +596,7 @@ export function WhatsappFloating() {
               {!selected ? (
                 <div className="wa-float-placeholder">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+                  <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
                   <p>Selecione uma conversa para responder por aqui.</p>
                 </div>
               ) : (

@@ -402,6 +402,10 @@ export async function POST(request: Request) {
     }
     for (const chat of chats) {
       const existing = existingByPhone.get(chat.phone);
+      // Contato sem conversa não cria linha: só entra chat com
+      // última mensagem/prévia (mensagem do lote já gera chat
+      // com hora acima). Avatar/nome só atualizam conversa real.
+      if (!existing && !chat.lastMessageAt && !chat.preview) continue;
       if (!existing) {
         const { data: created, error: err } = await db
           .from("whatsapp_conversations").insert({

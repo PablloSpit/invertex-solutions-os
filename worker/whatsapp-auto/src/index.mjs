@@ -716,17 +716,11 @@ async function localTestMain(shared = {
     drainPendingLid(shared, bridge, log);
   });
   const onContacts = (contacts) => {
-    const chats = [];
+    // Contato só ensina nome e par @lid->número. Nunca vira
+    // conversa: painel mostra só conversa que existe no WhatsApp.
     for (const contact of contacts ?? []) {
-      const panelJid = rememberContact(shared, contact);
-      const name = contact?.name || contact?.notify
-        || contact?.verifiedName;
-      if (panelJid && name) {
-        chats.push({ jid: panelJid, name, unreadCount: null,
-          lastMessageAt: null, preview: null });
-      }
+      rememberContact(shared, contact);
     }
-    if (chats.length) enqueueSync(shared, bridge, log, { chats });
     drainPendingLid(shared, bridge, log);
   };
   sock.ev.on("contacts.upsert", onContacts);

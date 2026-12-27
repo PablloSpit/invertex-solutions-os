@@ -1936,7 +1936,7 @@ html[data-theme="dark"] .wa-reply input{background:#2a3942;color:#e9edef}
 .wa-fab:active{cursor:grabbing}
 .wa-fab-dragging{box-shadow:0 14px 34px rgba(11,20,26,.45);transform:scale(1.06)}
 .wa-fab:focus-visible{outline:3px solid #0057FF;outline-offset:3px}
-.wa-fab img{width:36px;height:36px;object-fit:contain;pointer-events:none}
+.wa-fab img{width:46px;height:46px;object-fit:contain;pointer-events:none;display:block;flex:none}
 .wa-fab-badge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:999px;background:#ea0038;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .wa-float{position:fixed;right:14px;bottom:calc(152px + env(safe-area-inset-bottom));z-index:96;width:min(420px,calc(100vw - 16px));height:min(640px,calc(100dvh - 16px));background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(11,20,26,.4);display:flex;flex-direction:column;overflow:hidden;animation:wa-float-in .18s ease-out}
 @keyframes wa-float-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}

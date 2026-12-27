@@ -273,7 +273,15 @@ export function createWhatsappAutoData(
           // @lid antigos somem da aba mesmo antes da limpeza no banco.
           conversations: dedupeWhatsappConversations(
             ((conversations.data ?? []) as
-            WhatsappConversationRow[]).map((c) => ({
+            WhatsappConversationRow[])
+            // Só conversa real: com última mensagem, prévia ou
+            // mensagem gravada. Contato sem conversa sai da lista
+            // e das contagens.
+            .filter((c) => c.last_message_at
+              || c.last_message_preview
+              || ((messages.data ?? []) as WhatsappMessageRow[])
+                .some((m) => m.conversation_id === c.id))
+            .map((c) => ({
               ...c,
               external_jid: c.external_jid ?? null,
               is_group: c.is_group ?? false,
