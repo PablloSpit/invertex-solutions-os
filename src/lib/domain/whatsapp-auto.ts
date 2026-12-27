@@ -229,17 +229,17 @@ export function whatsappQrValido(
 }
 
 /**
- * Sincronização do painel completo (27/12/2026): worker posta em
- * lote conversas (individual e grupo), mensagens do histórico e em
- * tempo real (incluindo as que o dono mandou pelo celular) e
- * recibos. Validação pura com tetos; JID de status/broadcast/
- * newsletter nunca entra. Grupo só aparece no painel — a IA segue
- * ignorando grupo e só atende quem chamou primeiro/lead aprovado.
+ * Sincronização do painel (27/12/2026): worker posta em lote só
+ * conversas individuais reais (@s.whatsapp.net), mensagens do
+ * histórico e em tempo real (incluindo as que o dono mandou pelo
+ * celular) e recibos. Grupo, @lid, status, broadcast e newsletter
+ * nunca entram — pedido de Pabllo após a foto do painel com grupos
+ * e duplicadas. A IA só atende quem chamou primeiro/lead aprovado.
  */
 export interface WhatsappSyncChat {
   jid: string; phone: string; name: string | null; isGroup: boolean;
   unreadCount: number | null; lastMessageAt: string | null;
-  preview: string | null;
+  preview: string | null; avatarUrl: string | null;
 }
 export interface WhatsappSyncMessage {
   jid: string; phone: string; name: string | null; isGroup: boolean;
@@ -258,7 +258,7 @@ export const WHATSAPP_SYNC_MAX_CHATS = 200;
 export const WHATSAPP_SYNC_MAX_MESSAGES = 200;
 export const WHATSAPP_SYNC_MAX_RECEIPTS = 200;
 
-const JID_RE = /^[0-9][0-9-]{4,40}@(s\.whatsapp\.net|g\.us|lid)$/;
+const JID_RE = /^[0-9]{8,15}@s\.whatsapp\.net$/;
 
 export function parseWhatsappJid(value: unknown):
   { jid: string; phone: string; isGroup: boolean } | null {
@@ -266,7 +266,7 @@ export function parseWhatsappJid(value: unknown):
   const jid = value.trim().toLowerCase();
   if (!JID_RE.test(jid)) return null;
   const user = jid.split("@")[0].split(":")[0];
-  return { jid, phone: user, isGroup: jid.endsWith("@g.us") };
+  return { jid, phone: user, isGroup: false };
 }
 
 function cleanIso(value: unknown, fallback: string): string {
@@ -311,6 +311,9 @@ export function parseWhatsappSyncBatch(
       lastMessageAt: typeof c.lastMessageAt === "string"
         ? cleanIso(c.lastMessageAt, nowIso) : null,
       preview: cleanText(c.preview, 300),
+      avatarUrl: typeof c.avatarUrl === "string"
+        && /^https:\/\//.test(c.avatarUrl) && c.avatarUrl.length <= 1000
+        ? c.avatarUrl : null,
     });
   }
   const messages: WhatsappSyncMessage[] = [];

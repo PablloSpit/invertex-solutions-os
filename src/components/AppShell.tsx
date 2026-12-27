@@ -9,6 +9,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { InstallApp } from "@/components/InstallApp";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { NotificationBell } from "@/components/NotificationBell";
+import { WhatsappFloating } from "@/components/WhatsappFloating";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { canModule, type RolePermissionRow } from "@/lib/domain/permissions";
 import { ROLE_LABELS } from "@/lib/domain/roles";
@@ -649,6 +650,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {/* Pós-login: pop-up uma vez por aparelho p/ notificações + som */}
       <NotificationPrompt />
+      <WhatsappFloating />
     </div>
   );
 }

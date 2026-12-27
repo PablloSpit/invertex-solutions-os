@@ -89,7 +89,8 @@ export async function GET(request: Request) {
   if (!rows.length) return NextResponse.json({ ok: true, messages: [] });
   const { data: conversations, error: convError } = await db
     .from("whatsapp_conversations")
-    .select("id,contact_phone,external_jid").eq("owner_profile_id", owner)
+    .select("id,contact_phone,external_jid,is_group")
+    .eq("owner_profile_id", owner).eq("is_group", false)
     .in("id", rows.map((m) => m.conversation_id));
   if (convError) {
     return NextResponse.json(
@@ -169,10 +170,9 @@ export async function POST(request: Request) {
   }
 
 
-  // Painel completo: lote de conversas/mensagens/recibos do worker.
-  // Dono é sempre o da chave. Dedupe por external_id (índice único
-  // da 059 + conferência prévia); grupo só entra para visualização,
-  // sem notificação e sem atendimento automático.
+  // Painel: lote só de conversas individuais reais (grupo e @lid
+  // são recusados na validação do lote). Dono é sempre o da chave.
+  // Dedupe por telefone/JID e por external_id das mensagens.
   if ((body as Record<string, unknown> | null)?.type === "sincronizar") {
     const { batch, error: batchError } = parseWhatsappSyncBatch(body, now);
     if (!batch) {
@@ -188,7 +188,7 @@ export async function POST(request: Request) {
           jid: msg.jid, phone: msg.phone, name: msg.name,
           isGroup: msg.isGroup, unreadCount: null,
           lastMessageAt: msg.sentAt,
-          preview: whatsappPreview(msg.kind, msg.body),
+          preview: whatsappPreview(msg.kind, msg.body), avatarUrl: null,
         });
       }
     }
@@ -204,8 +204,19 @@ export async function POST(request: Request) {
         { status: 500 });
     }
     const idByJid = new Map<string, string>();
-    const existingByPhone = new Map(
-      (existingChats ?? []).map((c) => [c.contact_phone as string, c]));
+    const existingByPhone = new Map<string, NonNullable<
+      typeof existingChats>[number]>();
+    for (const c of existingChats ?? []) {
+      const phone = c.contact_phone as string;
+      const current = existingByPhone.get(phone);
+      const realJid = typeof c.external_jid === "string"
+        && c.external_jid.endsWith("@s.whatsapp.net");
+      const currentReal = typeof current?.external_jid === "string"
+        && current.external_jid.endsWith("@s.whatsapp.net");
+      if (!current || (realJid && !currentReal)) {
+        existingByPhone.set(phone, c);
+      }
+    }
     for (const chat of chats) {
       const existing = existingByPhone.get(chat.phone);
       if (!existing) {
@@ -215,9 +226,10 @@ export async function POST(request: Request) {
             external_jid: chat.jid, is_group: chat.isGroup,
             contact_name: chat.name,
             unread_count: chat.unreadCount ?? 0,
+            avatar_url: chat.avatarUrl,
             last_message_preview: chat.preview,
             last_message_at: chat.lastMessageAt,
-            waiting_owner: (chat.unreadCount ?? 0) > 0 && !chat.isGroup,
+            waiting_owner: (chat.unreadCount ?? 0) > 0,
           }).select("id").single();
         if (err || !created) {
           return NextResponse.json(
@@ -236,6 +248,7 @@ export async function POST(request: Request) {
         updated_at: now,
       };
       if (chat.name) patch.contact_name = chat.name;
+      if (chat.avatarUrl) patch.avatar_url = chat.avatarUrl;
       if (chat.unreadCount !== null) patch.unread_count = chat.unreadCount;
       if (newer && chat.lastMessageAt) {
         patch.last_message_at = chat.lastMessageAt;
@@ -297,7 +310,7 @@ export async function POST(request: Request) {
         await db.from("whatsapp_conversations").update({
           last_message_at: msg.sentAt,
           last_message_preview: whatsappPreview(msg.kind, msg.body),
-          waiting_owner: !msg.fromMe && !msg.isGroup,
+          waiting_owner: !msg.fromMe,
           waiting_client: msg.fromMe,
           resolved: false, updated_at: now,
           ...(msg.name ? { contact_name: msg.name } : {}),
@@ -305,7 +318,7 @@ export async function POST(request: Request) {
           .or(`last_message_at.is.null,last_message_at.lte.${msg.sentAt}`);
       }
       for (const msg of fresh) {
-        if (msg.realtime && !msg.fromMe && !msg.isGroup) {
+        if (msg.realtime && !msg.fromMe) {
           await notify("whatsapp_interessado", "Mensagem no WhatsApp",
             `${msg.name ?? msg.phone} chamou no seu número. `
             + "A conversa já está na aba WhatsApp Auto.");

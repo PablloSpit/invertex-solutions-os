@@ -227,16 +227,18 @@ test("migration 058 aditiva: scripts jsonb", () => {
   assert.doesNotMatch(sql, /drop table|delete from|drop column/i);
 });
 
-test("sincronização do painel: grupo, fromMe, recibo e tetos", () => {
+test("sincronização do painel: grupo e @lid recusados, fromMe e recibo entram", () => {
   const now = "2026-12-27T20:00:00.000Z";
   const { batch, error } = parseWhatsappSyncBatch({
     type: "sincronizar",
     chats: [
       { jid: "5511999999999@s.whatsapp.net", name: "Cliente",
-        unreadCount: 3, lastMessageAt: "2026-12-27T19:00:00.000Z" },
+        unreadCount: 3, lastMessageAt: "2026-12-27T19:00:00.000Z",
+        avatarUrl: "https://pps.whatsapp.net/foto.jpg" },
       { jid: "120207123456@g.us", name: "Grupo da família",
         unreadCount: 1 },
       { jid: "status@broadcast", name: "Status" },
+      { jid: "123456789012345@lid", name: "Duplicada" },
     ],
     messages: [
       { jid: "120207123456@g.us", externalId: "A1", fromMe: false,
@@ -250,10 +252,12 @@ test("sincronização do painel: grupo, fromMe, recibo e tetos", () => {
       at: "2026-12-27T19:03:00.000Z" }],
   }, now);
   assert.equal(error, undefined);
-  assert.equal(batch.chats.length, 2);
-  assert.equal(batch.chats[1].isGroup, true);
-  assert.equal(batch.messages[0].participantName, "Rafaela");
-  assert.equal(batch.messages[1].fromMe, true);
+  assert.equal(batch.chats.length, 1);
+  assert.equal(batch.chats[0].isGroup, false);
+  assert.equal(batch.chats[0].avatarUrl,
+    "https://pps.whatsapp.net/foto.jpg");
+  assert.equal(batch.messages.length, 1);
+  assert.equal(batch.messages[0].fromMe, true);
   assert.equal(batch.receipts[0].status, "lida");
   assert.ok(parseWhatsappSyncBatch(
     { type: "sincronizar", chats: [], messages: [] }, now).error);

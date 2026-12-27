@@ -139,6 +139,7 @@ function ensureSync(shared) {
     shared.sync = {
       chats: new Map(), messages: new Map(), receipts: [],
       flushing: false, retryTimer: null, contactNames: new Map(),
+      avatarTried: new Set(), avatarQueue: [], avatarRunning: false,
     };
   }
   return shared.sync;
@@ -187,6 +188,7 @@ function enqueueSync(shared, bridge, log, batch) {
       ...prev, ...chat,
       name: chat.name || prev?.name
         || sync.contactNames.get(chat.jid) || null,
+      avatarUrl: chat.avatarUrl || prev?.avatarUrl || null,
       unreadCount: chat.unreadCount ?? prev?.unreadCount ?? null,
       lastMessageAt: chat.lastMessageAt || prev?.lastMessageAt || null,
     });
@@ -200,6 +202,42 @@ function enqueueSync(shared, bridge, log, batch) {
   }
   void flushSync(shared, bridge, log)
     .catch((e) => log(`Sincronização erro: ${e.message}`));
+}
+
+
+/** Foto de perfil real: busca uma vez por contato individual. */
+function queueAvatars(shared, bridge, log, jids) {
+  const sync = ensureSync(shared);
+  for (const jid of jids ?? []) {
+    if (!isPanelJid(jid) || sync.avatarTried.has(jid)) continue;
+    sync.avatarTried.add(jid);
+    sync.avatarQueue.push(jid);
+  }
+  if (sync.avatarRunning || !bridge) return;
+  sync.avatarRunning = true;
+  void (async () => {
+    try {
+      while (sync.avatarQueue.length) {
+        const jid = sync.avatarQueue.shift();
+        if (!shared.sock || !shared.connected) {
+          sync.avatarTried.delete(jid);
+          continue;
+        }
+        try {
+          const avatarUrl = await shared.sock
+            .profilePictureUrl(jid, "image").catch(() => null);
+          if (avatarUrl) {
+            enqueueSync(shared, bridge, log, { chats: [{
+              jid, name: sync.contactNames.get(jid) || null,
+              unreadCount: null, lastMessageAt: null,
+              preview: null, avatarUrl,
+            }] });
+          }
+        } catch { /* sem foto: aba mostra a inicial */ }
+        await sleepMs(400);
+      }
+    } finally { sync.avatarRunning = false; }
+  })();
 }
 
 /**
@@ -294,11 +332,14 @@ async function localTestMain(shared = {
       messages: (history.messages ?? [])
         .map((msg) => syncMessageFromBaileys(msg, false)),
     });
+    queueAvatars(shared, bridge, log,
+      (history.chats ?? []).map((c) => c.id));
     log(`Histórico recebido: ${(history.chats ?? []).length} conversas, `
       + `${(history.messages ?? []).length} mensagens.`);
   });
   const onChats = (chats) => {
     const sync = ensureSync(shared);
+    queueAvatars(shared, bridge, log, (chats ?? []).map((c) => c.id));
     enqueueSync(shared, bridge, log, {
       chats: (chats ?? []).map((chat) => syncChatFromBaileys(
         chat, sync.contactNames.get(chat.id))),
@@ -333,7 +374,10 @@ async function localTestMain(shared = {
         log(`RECEBIDA nome=${item.name || "?"} jid=${item.jid}`);
       }
     }
-    if (items.length) enqueueSync(shared, bridge, log, { messages: items });
+    if (items.length) {
+      enqueueSync(shared, bridge, log, { messages: items });
+      queueAvatars(shared, bridge, log, items.map((i) => i.jid));
+    }
   });
   sock.ev.on("messages.update", (updates) => {
     const receipts = [];
