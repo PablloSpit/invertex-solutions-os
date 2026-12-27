@@ -1,15 +1,25 @@
 /**
- * QR Code (byte mode, correção M, versões 1–10) gerado no próprio sistema,
+ * QR Code (byte mode, correção M, versões 1–20) gerado no próprio sistema,
  * sem dependência externa e sem enviar a URL/token para terceiros.
- * Usado no QR imprimível da loja (inscrição) e no QR individual do cliente.
+ * Usado no QR imprimível da loja (inscrição), no QR individual do cliente
+ * e no QR de conexão do WhatsApp Auto (texto longo, versões maiores).
  */
 
 // Tabelas da especificação QR para nível M.
-const ECC_PER_BLOCK_M = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
-const NUM_BLOCKS_M = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+const ECC_PER_BLOCK_M = [
+  0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26,
+  30, 22, 22, 24, 24, 28, 28, 26, 26, 26,
+];
+const NUM_BLOCKS_M = [
+  0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5,
+  5, 8, 9, 9, 10, 10, 11, 13, 14, 16,
+];
 const ALIGNMENT_CENTERS: number[][] = [
   [], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
   [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50],
+  [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66],
+  [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78],
+  [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90],
 ];
 
 function totalCodewords(version: number): number {
@@ -304,7 +314,7 @@ export interface QrMatrix { size: number; modules: boolean[][]; version: number 
 export function qrMatrix(text: string): QrMatrix {
   const bytes = [...new TextEncoder().encode(text)];
   let version = 0;
-  for (let v = 1; v <= 10; v++) {
+  for (let v = 1; v <= 20; v++) {
     const needed = 4 + (v <= 9 ? 8 : 16) + bytes.length * 8;
     if (needed <= dataCapacityBits(v)) { version = v; break; }
   }

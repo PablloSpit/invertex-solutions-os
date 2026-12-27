@@ -32,6 +32,8 @@ function friendlyError(message: string): string {
 export interface WhatsappSessionRow {
   id: string; status: WhatsappSessionStatus; phone: string | null;
   connected_at: string | null; expires_at: string | null;
+  qr_code: string | null; qr_expires_at: string | null;
+  last_seen_at: string | null;
 }
 export interface WhatsappConversationRow {
   id: string; contact_name: string | null; contact_phone: string;
@@ -101,11 +103,25 @@ export function createWhatsappAutoData(
           error: "Sessão expirada. Entre de novo.",
         };
       }
-      const [session, settings, conversations, messages, audios] =
+      // QR na aba (migration 057). Antes dela, lê sem as colunas do QR
+      // em vez de derrubar a aba inteira.
+      let session = await client.from("whatsapp_sessions")
+        .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,last_seen_at")
+        .eq("owner_profile_id", owner).maybeSingle();
+      if (session.error) {
+        const basic = await client.from("whatsapp_sessions")
+          .select("id,status,phone,connected_at,expires_at")
+          .eq("owner_profile_id", owner).maybeSingle();
+        session = {
+          ...basic,
+          data: basic.data ? {
+            ...basic.data, qr_code: null, qr_expires_at: null,
+            last_seen_at: null,
+          } : null,
+        } as typeof session;
+      }
+      const [settings, conversations, messages, audios] =
         await Promise.all([
-          client.from("whatsapp_sessions")
-            .select("id,status,phone,connected_at,expires_at")
-            .eq("owner_profile_id", owner).maybeSingle(),
           client.from("whatsapp_settings")
             .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone")
             .eq("owner_profile_id", owner).maybeSingle(),

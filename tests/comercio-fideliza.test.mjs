@@ -111,7 +111,9 @@ test("qr: matriz válida, finder e SVG com margem", () => {
   const svg = qrSvg("https://exemplo.com/fideliza/loja", "QR da loja");
   assert.match(svg, /<svg/);
   assert.match(svg, /aria-label="QR da loja"/);
-  assert.throws(() => qrMatrix("x".repeat(500)));
+  // Gerador até a versão 20 (QR longo do WhatsApp Auto, 27/12/2026).
+  assert.ok(qrMatrix("x".repeat(500)).version > 10);
+  assert.throws(() => qrMatrix("x".repeat(2000)));
 });
 
 test("fideliza: migration multiempresa, RLS e ledger imutável", () => {
