@@ -1,6 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { Archivo } from "next/font/google";
 import "./globals.css";
+import "./visual.css";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+
+// Peso máximo 600: o que pede 700 ou 800 cai no semibold, sem negrito falso.
+const archivo = Archivo({
+  subsets: ["latin"], weight: ["400", "500", "600"],
+  variable: "--font-archivo", display: "swap",
+});
 
 export const metadata: Metadata = {
   title: { default: "InVertex Solutions", template: "%s · InVertex Solutions" },
@@ -30,7 +38,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={archivo.variable}>
       <body>
         {children}
         <ServiceWorkerRegister />
