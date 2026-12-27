@@ -59,7 +59,7 @@ test("Radar e Check-up: regras/metodologia recolhidas, foco no resultado", () =>
   const checkup = read("src/components/modules/CheckupModule.tsx");
   assert.match(checkup, /<Accordion title=\{`Metodologia e pesos/);
   assert.ok(
-    checkup.indexOf("Histórico de snapshots") < checkup.indexOf("Metodologia e pesos"),
+    checkup.indexOf("Histórico de check-ups") < checkup.indexOf("Metodologia e pesos"),
     "histórico antes da metodologia",
   );
 });
@@ -71,7 +71,7 @@ test("Inteligência organizada: pendência acionável, sem simular", () => {
   assert.doesNotMatch(intelligence, /type="date"/);
   const extras = read("src/components/modules/DiagnosticoExtrasModule.tsx");
   assert.match(extras, /Checklist \(\{checklist\.length\} itens\)/);
-  assert.match(extras, /Integrações e APIs/);
+  assert.match(extras, />\s*Integrações\s*</);
   assert.match(extras, /integration\.missing/);
   const marketing = read("src/components/modules/MarketingModule.tsx");
   assert.match(marketing, /Ads e Creative AI: pendente de configuração/);
