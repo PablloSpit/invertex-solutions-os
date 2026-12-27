@@ -1,11 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import {
-  DEFAULT_WHATSAPP_SETTINGS, clampTemperature, normalizeTags,
+  DEFAULT_WHATSAPP_SETTINGS, WHATSAPP_TAG_COLORS,
+  WHATSAPP_TAG_LABELS, clampTemperature, normalizeTags,
   normalizeWhatsappScripts,
-  type WhatsappMessageKind, type WhatsappMessageStatus,
+  type WhatsappLabelSyncState, type WhatsappMessageKind,
+  type WhatsappMessageStatus, type WhatsappScheduleStatus,
   type WhatsappSender, type WhatsappSessionStatus, type WhatsappSettings,
-  type WhatsappStage, type WhatsappTag,
+  type WhatsappStage, type WhatsappSyncRequestStatus,
+  type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 
 /**
@@ -65,16 +68,44 @@ export interface WhatsappAudioRow {
   file_url: string | null; duration_seconds: number | null;
   created_at: string;
 }
+export interface WhatsappLabelRow {
+  id: string; external_id: string; name: string;
+  color: number | null; deleted: boolean;
+  origin: "whatsapp" | "sistema"; system_tag: WhatsappTag | null;
+}
+export interface WhatsappConversationLabelRow {
+  id: string; conversation_id: string; label_id: string;
+  origin: string; sync_state: WhatsappLabelSyncState;
+}
+export interface WhatsappScheduleRow {
+  id: string; conversation_id: string; scheduled_for: string;
+  message_body: string; status: WhatsappScheduleStatus;
+  origin: "regras" | "dono"; client_authorized: boolean;
+  authorization_excerpt: string | null; created_at: string;
+}
+export interface WhatsappSyncRequestRow {
+  id: string; status: WhatsappSyncRequestStatus;
+  detail: string | null; conversations_analyzed: number;
+  requested_at: string; finished_at: string | null;
+}
 export interface WhatsappAutoData {
   session: WhatsappSessionRow | null;
   settings: WhatsappSettings;
   conversations: WhatsappConversationRow[];
   messages: WhatsappMessageRow[];
   audios: WhatsappAudioRow[];
+  labels: WhatsappLabelRow[];
+  conversationLabels: WhatsappConversationLabelRow[];
+  schedules: WhatsappScheduleRow[];
+  syncRequest: WhatsappSyncRequestRow | null;
+  /** Migration 060 aplicada (etiquetas/sync/agenda disponíveis). */
+  labelsReady: boolean;
 }
 export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   session: null, settings: DEFAULT_WHATSAPP_SETTINGS,
   conversations: [], messages: [], audios: [],
+  labels: [], conversationLabels: [], schedules: [],
+  syncRequest: null, labelsReady: false,
 };
 
 
@@ -192,6 +223,29 @@ export function createWhatsappAutoData(
             .eq("owner_profile_id", owner)
             .order("created_at", { ascending: false }).limit(200),
         ]);
+      // Etiquetas/sincronização/agenda (060): antes da migration a
+      // aba segue funcionando e a tela rotula como aguardando 060.
+      const [labels, conversationLabels, schedules, syncRequest] =
+        await Promise.all([
+          client.from("whatsapp_labels")
+            .select("id,external_id,name,color,deleted,origin,system_tag")
+            .eq("owner_profile_id", owner).eq("deleted", false)
+            .order("name").limit(200),
+          client.from("whatsapp_conversation_labels")
+            .select("id,conversation_id,label_id,origin,sync_state")
+            .eq("owner_profile_id", owner).limit(2000),
+          client.from("whatsapp_schedules")
+            .select("id,conversation_id,scheduled_for,message_body,status,origin,client_authorized,authorization_excerpt,created_at")
+            .eq("owner_profile_id", owner)
+            .order("scheduled_for", { ascending: true }).limit(200),
+          client.from("whatsapp_sync_requests")
+            .select("id,status,detail,conversations_analyzed,requested_at,finished_at")
+            .eq("owner_profile_id", owner)
+            .order("requested_at", { ascending: false }).limit(1)
+            .maybeSingle(),
+        ]);
+      const labelsReady = !labels.error && !conversationLabels.error
+        && !schedules.error && !syncRequest.error;
       const failed = [session, settings, conversations, messages, audios]
         .find((r) => r.error);
       if (failed?.error) {
@@ -238,6 +292,17 @@ export function createWhatsappAutoData(
               delivered_at: m.delivered_at ?? null,
             })),
           audios: (audios.data ?? []) as WhatsappAudioRow[],
+          labels: labelsReady
+            ? (labels.data ?? []) as WhatsappLabelRow[] : [],
+          conversationLabels: labelsReady
+            ? (conversationLabels.data ?? []) as
+              WhatsappConversationLabelRow[] : [],
+          schedules: labelsReady
+            ? (schedules.data ?? []) as WhatsappScheduleRow[] : [],
+          syncRequest: labelsReady
+            ? (syncRequest.data as WhatsappSyncRequestRow | null)
+              ?? null : null,
+          labelsReady,
         },
       };
     },
@@ -356,6 +421,135 @@ export function createWhatsappAutoData(
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, "resposta_manual",
         "Dono respondeu pela aba.", conversationId);
+      return {};
+    },
+
+    /** Botão Sincronizar: registra o pedido; worker executa. */
+    async requestSync(): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { data: open } = await client
+        .from("whatsapp_sync_requests").select("id")
+        .eq("owner_profile_id", owner)
+        .in("status", ["pendente", "em_execucao"]).limit(1)
+        .maybeSingle();
+      if (open) return {};
+      const { error } = await client
+        .from("whatsapp_sync_requests")
+        .insert({ owner_profile_id: owner });
+      if (error) {
+        return { error: /whatsapp_sync|relation|schema cache/i
+          .test(error.message)
+          ? "Sincronização aguarda a atualização 060 do banco."
+          : friendlyError(error.message) };
+      }
+      await audit(owner, "sincronizacao_pedida",
+        "Botão Sincronizar acionado na aba/flutuante.");
+      return {};
+    },
+
+    async cancelSchedule(id: string): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { error } = await client.from("whatsapp_schedules")
+        .update({ status: "cancelado",
+          updated_at: new Date().toISOString() })
+        .eq("id", id).eq("owner_profile_id", owner)
+        .in("status", ["agendado", "aguardando_aprovacao"]);
+      if (error) return { error: friendlyError(error.message) };
+      await audit(owner, "agendamento_cancelado",
+        "Dono cancelou o agendamento.");
+      return {};
+    },
+
+    /** Agendamento manual do dono (sem autorização do cliente). */
+    async createSchedule(input: {
+      conversationId: string; scheduledFor: string; messageBody: string;
+    }): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!input.messageBody.trim()) {
+        return { error: "Escreva a mensagem combinada." };
+      }
+      if (new Date(input.scheduledFor).getTime() <= Date.now()) {
+        return { error: "Escolha uma data/horário no futuro." };
+      }
+      const { error } = await client.from("whatsapp_schedules")
+        .insert({
+          owner_profile_id: owner,
+          conversation_id: input.conversationId,
+          scheduled_for: input.scheduledFor,
+          message_body: input.messageBody.trim(),
+          origin: "dono", client_authorized: false,
+        });
+      if (error) return { error: friendlyError(error.message) };
+      await audit(owner, "agendamento_criado",
+        "Dono criou agendamento manual.", input.conversationId);
+      return {};
+    },
+
+    /**
+     * Etiqueta oficial do sistema numa conversa: entra na fila de
+     * escrita ao WhatsApp (pendente até o worker confirmar).
+     */
+    async toggleSystemTag(
+      conversationId: string, tag: WhatsappTag, apply: boolean,
+    ): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      let { data: label } = await client.from("whatsapp_labels")
+        .select("id").eq("owner_profile_id", owner)
+        .eq("system_tag", tag).maybeSingle();
+      if (!label) {
+        const byName = await client.from("whatsapp_labels")
+          .select("id").eq("owner_profile_id", owner)
+          .ilike("name", WHATSAPP_TAG_LABELS[tag])
+          .eq("deleted", false).limit(1).maybeSingle();
+        label = byName.data;
+        if (label) {
+          await client.from("whatsapp_labels").update({
+            system_tag: tag,
+            updated_at: new Date().toISOString(),
+          }).eq("id", label.id).eq("owner_profile_id", owner);
+        }
+      }
+      if (!label) {
+        const created = await client.from("whatsapp_labels").insert({
+          owner_profile_id: owner, external_id: String(Date.now()),
+          name: WHATSAPP_TAG_LABELS[tag],
+          color: WHATSAPP_TAG_COLORS[tag],
+          origin: "sistema", system_tag: tag,
+        }).select("id").single();
+        if (created.error || !created.data) {
+          return { error: /whatsapp_labels|relation|schema cache/i
+            .test(created.error?.message ?? "")
+            ? "Etiquetas aguardam a atualização 060 do banco."
+            : friendlyError(created.error?.message ?? "") };
+        }
+        label = created.data;
+      }
+      const now = new Date().toISOString();
+      const { error } = apply
+        ? await client.from("whatsapp_conversation_labels").upsert({
+            owner_profile_id: owner,
+            conversation_id: conversationId, label_id: label.id,
+            origin: "dono", sync_state: "pendente_envio",
+            sync_detail: null, updated_at: now,
+          }, { onConflict: "conversation_id,label_id" })
+        : await client.from("whatsapp_conversation_labels")
+          .update({ sync_state: "pendente_remocao", origin: "dono",
+            sync_detail: null, updated_at: now })
+          .eq("owner_profile_id", owner)
+          .eq("conversation_id", conversationId)
+          .eq("label_id", label.id);
+      if (error) return { error: friendlyError(error.message) };
+      await audit(owner, apply ? "etiqueta_aplicada" : "etiqueta_removida",
+        `${WHATSAPP_TAG_LABELS[tag]} (aguardando o worker aplicar `
+        + "no WhatsApp).", conversationId);
       return {};
     },
 

@@ -9,7 +9,9 @@ import {
   type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
-  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, whatsappQrValido,
+  WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_SCHEDULE_LABELS,
+  WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
+  WHATSAPP_TAG_LABELS, whatsappQrValido,
   whatsappSessionExpired, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { qrSvg } from "@/lib/domain/qr-code";
@@ -23,7 +25,7 @@ import { qrSvg } from "@/lib/domain/qr-code";
  */
 
 type Mode = "closed" | "panel" | "full";
-type TagFilter = WhatsappTag | "todas";
+type TagFilter = string; // "todas" | etiqueta oficial | "label:<id>"
 
 const FAB_SIZE = 58;
 const POS_KEY = "invertex-wa-fab-pos";
@@ -210,10 +212,27 @@ export function WhatsappFloating() {
 
   // Mesmo mapeamento da aba (etiquetas), ampliado para etapa e
   // temperatura; conversa pessoal sem lead/cliente só em "Todas".
+  const labelById = new Map(data.labels.map((l) => [l.id, l]));
+  const labelsOf = (conversationId: string) =>
+    data.conversationLabels
+      .filter((cl) => cl.conversation_id === conversationId
+        && cl.sync_state !== "pendente_remocao")
+      .map((cl) => ({ link: cl, label: labelById.get(cl.label_id) }))
+      .filter((x) => x.label);
+  const schedulesOf = (conversationId: string) =>
+    data.schedules.filter((sc) => sc.conversation_id === conversationId
+      && ["agendado", "aguardando_aprovacao", "aprovado",
+        "notificado"].includes(sc.status));
   const matchesFilter = (c: WhatsappConversationRow) => {
     if (tagFilter === "todas") return true;
+    if (tagFilter.startsWith("label:")) {
+      const labelId = tagFilter.slice(6);
+      return data.conversationLabels.some((cl) =>
+        cl.conversation_id === c.id && cl.label_id === labelId
+        && cl.sync_state !== "pendente_remocao");
+    }
     if (!isLeadOrClient(c)) return false;
-    if (c.tags.includes(tagFilter)) return true;
+    if (c.tags.includes(tagFilter as WhatsappTag)) return true;
     if (tagFilter === "quente") return c.temperature >= 8;
     if (tagFilter === "fechado") return c.stage === "fechado" || c.resolved;
     return c.stage === tagFilter;
@@ -467,6 +486,25 @@ export function WhatsappFloating() {
                   value={search} placeholder="Buscar nome, número ou mensagem"
                   aria-label="Buscar conversa"
                   onChange={(e) => setSearch(e.target.value)} />
+                <div className="wa-float-chips">
+                  <button type="button" className="wa-float-chip"
+                    disabled={busy || !data.labelsReady
+                      || data.syncRequest?.status === "pendente"
+                      || data.syncRequest?.status === "em_execucao"}
+                    onClick={() => void act(() => db.requestSync())}>
+                    Sincronizar
+                  </button>
+                  {data.labelsReady && data.syncRequest && (
+                    <span role="status">
+                      {WHATSAPP_SYNC_REQUEST_LABELS[
+                        data.syncRequest.status]}
+                    </span>
+                  )}
+                  {!data.labelsReady && (
+                    <span>Etiquetas/sincronização aguardam a
+                      atualização 060 do banco.</span>
+                  )}
+                </div>
                 <div className="wa-float-chips" role="group"
                   aria-label="Filtrar conversas">
                   <button type="button"
@@ -482,6 +520,17 @@ export function WhatsappFloating() {
                         aria-pressed={tagFilter === tag}
                         onClick={() => setTagFilter(tag)}>
                         {WHATSAPP_TAG_LABELS[tag]}
+                      </button>
+                    ))}
+                  {data.labels.filter((l) => !l.system_tag)
+                    .map((label) => (
+                      <button key={label.id} type="button"
+                        className={`wa-float-chip${
+                          tagFilter === `label:${label.id}`
+                            ? " wa-float-chip-active" : ""}`}
+                        aria-pressed={tagFilter === `label:${label.id}`}
+                        onClick={() => setTagFilter(`label:${label.id}`)}>
+                        {label.name}
                       </button>
                     ))}
                 </div>
@@ -581,6 +630,35 @@ export function WhatsappFloating() {
                     </button>
                   </div>
 
+                  {data.labelsReady
+                    && labelsOf(selected.id).length > 0 && (
+                    <p className="wa-float-empty">
+                      {labelsOf(selected.id).map(({ link, label }) =>
+                        `${label!.name} (${WHATSAPP_LABEL_SYNC_LABELS[
+                          link.sync_state]})`).join(" · ")}
+                    </p>
+                  )}
+                  {data.labelsReady
+                    && schedulesOf(selected.id).map((sc) => (
+                    <p key={sc.id} className="wa-float-empty">
+                      Agendamento: {new Date(sc.scheduled_for)
+                        .toLocaleString("pt-BR", { timeZone: TZ })}
+                      {" · "}{WHATSAPP_SCHEDULE_LABELS[sc.status]}
+                      {sc.client_authorized
+                        ? " · cliente autorizou na conversa"
+                        : " · sem autorização do cliente"}
+                      {(sc.status === "agendado"
+                        || sc.status === "aguardando_aprovacao") && (
+                        <button type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          onClick={() => void act(
+                            () => db.cancelSchedule(sc.id))}>
+                          Cancelar
+                        </button>
+                      )}
+                    </p>
+                  ))}
                   <div className="wa-bubbles wa-float-bubbles"
                     ref={bubblesRef}
                     onScroll={(e) => {

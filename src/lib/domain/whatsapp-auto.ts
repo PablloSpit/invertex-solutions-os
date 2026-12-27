@@ -19,7 +19,8 @@ export type WhatsappStage =
   | "novo" | "qualificando" | "interessado" | "aguardando_pagamento"
   | "fechado" | "suporte" | "recusado" | "bloqueado";
 export type WhatsappTag =
-  | "quente" | "aguardando_pagamento" | "suporte" | "fechado";
+  | "quente" | "aguardando_pagamento" | "suporte" | "fechado"
+  | "interessado" | "comprou";
 export type WhatsappMessageDirection = "recebida" | "enviada";
 export type WhatsappMessageKind = "texto" | "audio" | "imagem" | "documento";
 export type WhatsappSender = "ia" | "humano" | "cliente";
@@ -34,6 +35,12 @@ export const WHATSAPP_STAGE_LABELS: Record<WhatsappStage, string> = {
 export const WHATSAPP_TAG_LABELS: Record<WhatsappTag, string> = {
   quente: "Quente", aguardando_pagamento: "Aguardando pagamento",
   suporte: "Suporte", fechado: "Fechado",
+  interessado: "Interessado", comprou: "Comprou",
+};
+/** Cor (0-19 do WhatsApp) de cada etiqueta oficial do sistema. */
+export const WHATSAPP_TAG_COLORS: Record<WhatsappTag, number> = {
+  quente: 3, aguardando_pagamento: 5, suporte: 8, fechado: 2,
+  interessado: 6, comprou: 1,
 };
 export const WHATSAPP_SESSION_LABELS: Record<WhatsappSessionStatus, string> = {
   aguardando_conexao: "Aguardando conexão", conectado: "Conectado",
@@ -250,13 +257,27 @@ export interface WhatsappSyncMessage {
 export interface WhatsappSyncReceipt {
   externalId: string; status: "entregue" | "lida"; at: string;
 }
+/** Etiqueta do WhatsApp Business (labels.edit do Baileys). */
+export interface WhatsappSyncLabel {
+  externalId: string; name: string; color: number | null;
+  predefinedId: string | null; deleted: boolean;
+}
+/** Etiqueta numa conversa (labels.association, tipo label_jid). */
+export interface WhatsappSyncLabelAssociation {
+  jid: string; phone: string; labelExternalId: string;
+  action: "add" | "remove";
+}
 export interface WhatsappSyncBatch {
   chats: WhatsappSyncChat[]; messages: WhatsappSyncMessage[];
   receipts: WhatsappSyncReceipt[];
+  labels: WhatsappSyncLabel[];
+  labelAssociations: WhatsappSyncLabelAssociation[];
 }
 export const WHATSAPP_SYNC_MAX_CHATS = 200;
 export const WHATSAPP_SYNC_MAX_MESSAGES = 200;
 export const WHATSAPP_SYNC_MAX_RECEIPTS = 200;
+export const WHATSAPP_SYNC_MAX_LABELS = 100;
+export const WHATSAPP_SYNC_MAX_LABEL_ASSOCIATIONS = 200;
 
 const JID_RE = /^[0-9]{8,15}@s\.whatsapp\.net$/;
 
@@ -293,9 +314,14 @@ export function parseWhatsappSyncBatch(
   const rawChats = Array.isArray(raw.chats) ? raw.chats : [];
   const rawMessages = Array.isArray(raw.messages) ? raw.messages : [];
   const rawReceipts = Array.isArray(raw.receipts) ? raw.receipts : [];
+  const rawLabels = Array.isArray(raw.labels) ? raw.labels : [];
+  const rawAssociations = Array.isArray(raw.labelAssociations)
+    ? raw.labelAssociations : [];
   if (rawChats.length > WHATSAPP_SYNC_MAX_CHATS
     || rawMessages.length > WHATSAPP_SYNC_MAX_MESSAGES
-    || rawReceipts.length > WHATSAPP_SYNC_MAX_RECEIPTS) {
+    || rawReceipts.length > WHATSAPP_SYNC_MAX_RECEIPTS
+    || rawLabels.length > WHATSAPP_SYNC_MAX_LABELS
+    || rawAssociations.length > WHATSAPP_SYNC_MAX_LABEL_ASSOCIATIONS) {
     return { error: "Lote grande demais." };
   }
   const chats: WhatsappSyncChat[] = [];
@@ -347,10 +373,40 @@ export function parseWhatsappSyncBatch(
       externalId, status: r.status, at: cleanIso(r.at, nowIso),
     });
   }
-  if (!chats.length && !messages.length && !receipts.length) {
+  const labels: WhatsappSyncLabel[] = [];
+  for (const item of rawLabels) {
+    if (!item || typeof item !== "object") continue;
+    const l = item as Record<string, unknown>;
+    const externalId = cleanText(l.externalId, 64);
+    const name = cleanText(l.name, 120);
+    if (!externalId || !name) continue;
+    labels.push({
+      externalId, name,
+      color: typeof l.color === "number" && Number.isFinite(l.color)
+        ? Math.min(19, Math.max(0, Math.round(l.color))) : null,
+      predefinedId: cleanText(l.predefinedId, 32),
+      deleted: l.deleted === true,
+    });
+  }
+  const labelAssociations: WhatsappSyncLabelAssociation[] = [];
+  for (const item of rawAssociations) {
+    if (!item || typeof item !== "object") continue;
+    const a = item as Record<string, unknown>;
+    const parsed = parseWhatsappJid(a.jid);
+    const labelExternalId = cleanText(a.labelExternalId, 64);
+    if (!parsed || !labelExternalId) continue;
+    if (a.action !== "add" && a.action !== "remove") continue;
+    labelAssociations.push({
+      jid: parsed.jid, phone: parsed.phone, labelExternalId,
+      action: a.action,
+    });
+  }
+  if (!chats.length && !messages.length && !receipts.length
+    && !labels.length && !labelAssociations.length) {
     return { error: "Lote vazio." };
   }
-  return { batch: { chats, messages, receipts } };
+  return { batch: { chats, messages, receipts, labels,
+    labelAssociations } };
 }
 
 /** Prévia da lista a partir da mensagem (mídia vira rótulo curto). */
@@ -515,4 +571,377 @@ export function whatsappSimReply(
   }
   return { reply: s.qualificacao, state: { ...state,
     nextAction: "Continuar qualificação" } };
+}
+
+/**
+ * Etiquetas, sincronização e agendamento (adendo 27/12/2026).
+ * Reanálise por regras locais rotuladas — sem chave de IA, nada
+ * generativo simulado. Cada sinal tem nome e entra no resumo para
+ * o dono conferir de onde veio a etapa/etiqueta.
+ */
+export type WhatsappLabelSyncState =
+  | "sincronizada" | "pendente_envio" | "pendente_remocao" | "falhou";
+export const WHATSAPP_LABEL_SYNC_LABELS: Record<
+  WhatsappLabelSyncState, string> = {
+  sincronizada: "no WhatsApp",
+  pendente_envio: "aguardando enviar ao WhatsApp",
+  pendente_remocao: "aguardando remover do WhatsApp",
+  falhou: "falhou ao sincronizar com o WhatsApp",
+};
+export type WhatsappSyncRequestStatus =
+  | "pendente" | "em_execucao" | "concluida" | "falhou";
+export const WHATSAPP_SYNC_REQUEST_LABELS: Record<
+  WhatsappSyncRequestStatus, string> = {
+  pendente: "Sincronização pedida — aguardando o worker conectar",
+  em_execucao: "Sincronizando conversas e histórico…",
+  concluida: "Sincronizado e reanalisado por regras locais",
+  falhou: "Sincronização falhou",
+};
+export type WhatsappScheduleStatus =
+  | "agendado" | "aguardando_aprovacao" | "aprovado" | "enviado"
+  | "cancelado" | "falhou" | "notificado";
+export const WHATSAPP_SCHEDULE_LABELS: Record<
+  WhatsappScheduleStatus, string> = {
+  agendado: "Agendado",
+  aguardando_aprovacao: "Mensagem pronta, aguardando sua aprovação",
+  aprovado: "Aprovado, na fila de envio",
+  enviado: "Enviado",
+  cancelado: "Cancelado",
+  falhou: "Falhou",
+  notificado: "Horário chegou; sem autorização do cliente, só você foi avisado",
+};
+
+/**
+ * No horário do agendamento: piloto ligado vira mensagem sugerida
+ * para aprovação; fora do piloto só dispara com autorização
+ * registrada do cliente; sem autorização, só notifica o dono.
+ * Emergência pausa tudo (só notifica).
+ */
+export function whatsappScheduleDueAction(input: {
+  pilotApproval: boolean; emergencyPaused: boolean;
+  clientAuthorized: boolean;
+}): "sugerir" | "enviar" | "notificar" {
+  if (input.emergencyPaused) return "notificar";
+  if (input.pilotApproval) return "sugerir";
+  return input.clientAuthorized ? "enviar" : "notificar";
+}
+
+/** Telefone comparável: só dígitos, sem DDI 55 quando presente. */
+export function whatsappPhoneKey(value: string | null | undefined):
+  string | null {
+  if (!value) return null;
+  const digits = value.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const local = digits.startsWith("55") && digits.length >= 12
+    ? digits.slice(2) : digits;
+  return local.slice(-11);
+}
+/** Mesmo telefone tolerando o nono dígito (10 vs 11 dígitos). */
+export function whatsappSamePhone(
+  a: string | null | undefined, b: string | null | undefined,
+): boolean {
+  const ka = whatsappPhoneKey(a);
+  const kb = whatsappPhoneKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  const strip9 = (k: string) => k.length === 11 && k[2] === "9"
+    ? k.slice(0, 2) + k.slice(3) : k;
+  return strip9(ka) === strip9(kb);
+}
+
+const fold = (text: string) => text.toLowerCase()
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+export interface WhatsappAnalysisMessage {
+  direction: "recebida" | "enviada";
+  body: string | null;
+}
+export interface WhatsappAnalysisContext {
+  /** Contrato fechado vinculado (lead/cliente) existe. */
+  contractClosed?: boolean;
+  /** Pagamento confirmado (Cakto/financeiro) vinculado. */
+  paymentConfirmed?: boolean;
+  /** Cobrança/pagamento pendente ou vencido vinculado. */
+  paymentPending?: boolean;
+  isClient?: boolean;
+  isLead?: boolean;
+}
+export interface WhatsappAnalysis {
+  stage: WhatsappStage | null;
+  tags: WhatsappTag[];
+  temperature: number;
+  objection: string | null;
+  nextStep: string;
+  signals: string[];
+}
+
+const SIGNALS: {
+  id: string; label: string; re: RegExp; from: "cliente" | "ambos";
+}[] = [
+  { id: "parar", label: "pediu para parar", from: "cliente",
+    re: /para de mandar|nao quero mais|me tira da lista|pare de enviar|nao me mande/ },
+  { id: "recusa", label: "recusou a oferta", from: "cliente",
+    re: /nao tenho interesse|nao quero|sem interesse|nao precisa|fica pra depois|outra hora/ },
+  { id: "compra", label: "disse que comprou/fechou", from: "cliente",
+    re: /fechei|comprei|ja paguei|paguei|pagamento feito|transferi|fiz o pix|comprovante/ },
+  { id: "pagamento_pendente", label: "pagamento a caminho/pendente",
+    from: "ambos",
+    re: /vou pagar|manda o link|link de pagamento|chave pix|aguardando pagamento|boleto|pago amanha|pago hoje/ },
+  { id: "suporte", label: "pediu suporte/relatou problema",
+    from: "cliente",
+    re: /nao funciona|nao esta funcionando|deu erro|parou de|preciso de ajuda|suporte|quebrou|caiu o site|nao abre/ },
+  { id: "objecao_preco", label: "objeção de preço", from: "cliente",
+    re: /achei caro|muito caro|ta caro|sem dinheiro|nao cabe|apertado|desconto/ },
+  { id: "objecao_tempo", label: "objeção de tempo", from: "cliente",
+    re: /sem tempo|muito ocupado|agora nao da|mais pra frente|mes que vem/ },
+  { id: "objecao_ja_tem", label: "já tem solução", from: "cliente",
+    re: /ja tenho site|ja tenho instagram|ja tenho quem|meu sobrinho|ja fiz/ },
+  { id: "interesse", label: "demonstrou interesse", from: "cliente",
+    re: /quanto custa|qual o valor|preco|como funciona|quero saber|tenho interesse|me interessa|quero fechar|como pago|manda proposta|orcamento/ },
+  { id: "quente", label: "urgência para fechar", from: "cliente",
+    re: /preciso urgente|o quanto antes|hoje ainda|fecha hoje|quero comecar|pode comecar/ },
+];
+
+/**
+ * Reanálise local de uma conversa: últimas mensagens do cliente
+ * (regras pt-BR) cruzadas com contrato/pagamento já gravados.
+ * Conversa sem vínculo e sem sinal comercial não ganha etapa nova
+ * (stage null) — pessoal não vira lead por regra.
+ */
+export function analyzeWhatsappConversation(
+  messages: WhatsappAnalysisMessage[],
+  context: WhatsappAnalysisContext = {},
+): WhatsappAnalysis {
+  const clientText = messages
+    .filter((m) => m.direction === "recebida" && m.body)
+    .slice(-30).map((m) => fold(m.body as string)).join("\n");
+  const allText = messages.filter((m) => m.body)
+    .slice(-30).map((m) => fold(m.body as string)).join("\n");
+  const found = SIGNALS.filter((s) =>
+    s.re.test(s.from === "cliente" ? clientText : allText));
+  const has = (id: string) => found.some((s) => s.id === id);
+  const signals = found.map((s) => s.label);
+  if (context.contractClosed) signals.push("contrato fechado no sistema");
+  if (context.paymentConfirmed) {
+    signals.push("pagamento confirmado no sistema/Cakto");
+  }
+  if (context.paymentPending) {
+    signals.push("cobrança/pagamento pendente no sistema");
+  }
+  const tags = new Set<WhatsappTag>();
+  let stage: WhatsappStage | null = null;
+  let temperature = 0;
+  let objection: string | null = null;
+  let nextStep = "Aguardar retorno do cliente";
+
+  if (has("parar")) {
+    stage = "bloqueado";
+    nextStep = "Cliente pediu para parar: nunca abordar de novo";
+  } else if (context.paymentConfirmed || has("compra")) {
+    stage = "fechado";
+    tags.add("comprou"); tags.add("fechado");
+    temperature = 10;
+    nextStep = "Confirmar entrega/início e pedir avaliação";
+  } else if (context.contractClosed) {
+    stage = context.paymentPending ? "aguardando_pagamento" : "fechado";
+    tags.add("fechado");
+    if (context.paymentPending) tags.add("aguardando_pagamento");
+    temperature = 9;
+    nextStep = context.paymentPending
+      ? "Cobrar pagamento pendente do contrato"
+      : "Acompanhar entrega do contrato fechado";
+  } else if (context.paymentPending || has("pagamento_pendente")) {
+    stage = "aguardando_pagamento";
+    tags.add("aguardando_pagamento"); tags.add("quente");
+    temperature = 9;
+    nextStep = "Aguardar/confirmar pagamento; follow-up se não cair";
+  } else if (has("suporte")) {
+    stage = "suporte";
+    tags.add("suporte");
+    temperature = 5;
+    nextStep = "Resolver o suporte e confirmar com o cliente";
+  } else if (has("recusa")) {
+    stage = "recusado";
+    temperature = 1;
+    nextStep = "Registrar recusa; reativar em 60 dias";
+  } else if (has("interesse") || has("quente")) {
+    stage = "interessado";
+    tags.add("interessado");
+    temperature = has("quente") ? 9 : 7;
+    if (has("quente")) tags.add("quente");
+    nextStep = "Apresentar, passar oferta oficial e conduzir ao fechamento";
+  } else if (context.isLead || context.isClient) {
+    stage = "qualificando";
+    temperature = 4;
+    nextStep = "Qualificar nicho, cidade e dor";
+  }
+  if (has("objecao_preco")) objection = "Preço";
+  else if (has("objecao_tempo")) objection = "Tempo";
+  else if (has("objecao_ja_tem")) objection = "Já tem solução";
+  if (objection && stage === "interessado") {
+    temperature = Math.max(5, temperature - 2);
+    nextStep = `Quebrar objeção (${objection.toLowerCase()}) e oferecer a opção que cabe`;
+  }
+  return {
+    stage, tags: normalizeTags([...tags]), temperature,
+    objection, nextStep, signals,
+  };
+}
+
+/** Fuso de referência dos agendamentos pedidos na conversa. */
+export const WHATSAPP_SCHEDULE_TIMEZONE = "America/Sao_Paulo";
+
+/** Offset (ms) do fuso numa data, via Intl (sem lib externa). */
+function timezoneOffsetMs(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"),
+    get("hour"), get("minute"), get("second"));
+  return asUtc - Math.floor(date.getTime() / 1000) * 1000;
+}
+/** Data/hora de parede no fuso -> instante UTC (ISO). */
+export function zonedTimeToIso(
+  year: number, month: number, day: number,
+  hour: number, minute: number,
+  timeZone = WHATSAPP_SCHEDULE_TIMEZONE,
+): string {
+  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  const offset = timezoneOffsetMs(new Date(guess), timeZone);
+  return new Date(guess - offset).toISOString();
+}
+/** Partes de parede (ano/mês/dia/dia-da-semana) no fuso. */
+function zonedParts(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, weekday: "short", year: "numeric", month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  const weekdays: Record<string, number> = {
+    Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
+  };
+  return {
+    year: Number(get("year")), month: Number(get("month")),
+    day: Number(get("day")), weekday: weekdays[get("weekday")] ?? 0,
+  };
+}
+
+export interface WhatsappScheduleRequest {
+  scheduledFor: string;
+  /** Trecho da mensagem do cliente que pediu (autorização). */
+  excerpt: string;
+  /** Mensagem combinada sugerida para o horário. */
+  messageBody: string;
+}
+
+const WEEKDAYS: Record<string, number> = {
+  domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4,
+  sexta: 5, sabado: 6,
+};
+
+/**
+ * Detecta pedido de contato com data/horário na mensagem do
+ * cliente (regras pt-BR): "me chama amanhã às 9h", "fala comigo
+ * sexta 14h", "me manda mensagem dia 5", "lembra de mim hoje à
+ * noite". Sem verbo de contato ou sem data/hora, não agenda.
+ * Horário no fuso America/Sao_Paulo; data passada rola para a
+ * próxima ocorrência. Só retorna horário futuro.
+ */
+export function detectWhatsappScheduleRequest(
+  text: string | null | undefined, nowIso: string,
+  contactName?: string | null,
+): WhatsappScheduleRequest | null {
+  if (!text) return null;
+  const t = fold(text);
+  const trigger = /\b(me chama|chama eu|me liga|liga pra mim|me manda mensagem|manda mensagem|me lembra|lembra de mim|fala comigo|me procura|retorna pra mim|me retorna|conversa comigo|me chama de novo|pode chamar|pode me chamar)\b/
+    .test(t);
+  if (!trigger) return null;
+
+  // Hora: 9h, 9h30, 9:30, 14 horas, meio-dia, períodos do dia.
+  let hour: number | null = null;
+  let minute = 0;
+  const timeMatch = /(?:as\s*)?(\d{1,2})(?:h(\d{2})?|:(\d{2})|\s*horas?\b)/
+    .exec(t);
+  if (timeMatch) {
+    hour = Number(timeMatch[1]);
+    minute = Number(timeMatch[2] ?? timeMatch[3] ?? 0);
+    if (hour > 23 || minute > 59) return null;
+  } else if (/meio[- ]dia/.test(t)) hour = 12;
+  else if (/de manha|pela manha|cedinho|bem cedo/.test(t)) hour = 9;
+  else if (/a tarde|de tarde|pela tarde/.test(t)) hour = 14;
+  else if (/a noite|de noite|pela noite/.test(t)) hour = 19;
+  const hasTime = hour !== null;
+  if (hour === null) hour = 9; // data sem hora: 9h, editável na aprovação
+
+  const now = new Date(nowIso);
+  if (Number.isNaN(now.getTime())) return null;
+  const base = zonedParts(now, WHATSAPP_SCHEDULE_TIMEZONE);
+  const addDays = (days: number) => {
+    const d = new Date(Date.UTC(base.year, base.month - 1,
+      base.day + days));
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1,
+      day: d.getUTCDate() };
+  };
+
+  let date: { year: number; month: number; day: number } | null = null;
+  let roll: "day" | "week" | "month" | null = null;
+  const explicit = /\bdia\s+(\d{1,2})(?:\s*\/\s*(\d{1,2}))?(?:\s*\/\s*(\d{2,4}))?\b/
+    .exec(t) ?? /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(t);
+  if (/depois de amanha/.test(t)) { date = addDays(2); roll = "day"; }
+  else if (/\bamanha\b/.test(t)) { date = addDays(1); roll = "day"; }
+  else if (/\bhoje\b/.test(t)) { date = addDays(0); roll = "day"; }
+  else if (explicit) {
+    const day = Number(explicit[1]);
+    const month = explicit[2] ? Number(explicit[2]) : base.month;
+    let year = explicit[3] ? Number(explicit[3]) : base.year;
+    if (year < 100) year += 2000;
+    if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    date = { year, month, day };
+    roll = explicit[3] ? null : "month";
+  } else {
+    const weekdayMatch = /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?\b/
+      .exec(t);
+    if (weekdayMatch) {
+      const target = WEEKDAYS[weekdayMatch[1]];
+      let delta = (target - base.weekday + 7) % 7;
+      if (delta === 0) delta = 7;
+      date = addDays(delta);
+      roll = "week";
+    }
+  }
+  if (!date) {
+    if (!hasTime) return null;
+    date = addDays(0); // só hora: hoje, ou amanhã se já passou
+    roll = "day";
+  }
+  let scheduledFor = zonedTimeToIso(
+    date.year, date.month, date.day, hour, minute);
+  if (new Date(scheduledFor).getTime() <= now.getTime()) {
+    if (!roll) return null;
+    const next = roll === "month"
+      ? { year: date.month === 12 ? date.year + 1 : date.year,
+          month: date.month === 12 ? 1 : date.month + 1, day: date.day }
+      : (() => {
+          const d = new Date(Date.UTC(date.year, date.month - 1,
+            date.day + (roll === "week" ? 7 : 1)));
+          return { year: d.getUTCFullYear(),
+            month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+        })();
+    scheduledFor = zonedTimeToIso(
+      next.year, next.month, next.day, hour, minute);
+    if (new Date(scheduledFor).getTime() <= now.getTime()) return null;
+  }
+  const firstName = contactName?.trim().split(/\s+/)[0];
+  return {
+    scheduledFor,
+    excerpt: text.trim().slice(0, 300),
+    messageBody: `${firstName ? `Oi, ${firstName}! ` : "Oi! "}`
+      + "Como combinamos, estou te chamando agora. "
+      + "Podemos continuar nossa conversa?",
+  };
 }

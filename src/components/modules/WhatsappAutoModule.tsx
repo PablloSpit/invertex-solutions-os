@@ -6,9 +6,11 @@ import {
 } from "@/lib/data/whatsappAuto";
 import {
   DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
-  WHATSAPP_PRODUCT_LABELS, WHATSAPP_SCRIPT_FIELDS,
+  WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_PRODUCT_LABELS,
+  WHATSAPP_SCHEDULE_LABELS, WHATSAPP_SCRIPT_FIELDS,
   WHATSAPP_SESSION_LABELS, WHATSAPP_SIM_SCENARIOS,
-  WHATSAPP_STAGE_LABELS, WHATSAPP_TAG_LABELS, temperatureLabel,
+  WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
+  WHATSAPP_TAG_LABELS, temperatureLabel,
   whatsappPanelCounts, whatsappQrValido, whatsappSessionExpired,
   whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
@@ -45,7 +47,11 @@ export function WhatsappAutoModule() {
 
   const [tab, setTab] = useState<Tab>("conversas");
   const [search, setSearch] = useState("");
-  const [tagFilter, setTagFilter] = useState<WhatsappTag | "todas">("todas");
+  // Filtro: "todas", etiqueta oficial do sistema ou etiqueta do
+  // WhatsApp Business sincronizada ("label:<id>").
+  const [tagFilter, setTagFilter] = useState<string>("todas");
+  const [scheduleForm, setScheduleForm] = useState(
+    { when: "", body: "" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -83,9 +89,26 @@ export function WhatsappAutoModule() {
       && c.closed_at.slice(0, 10) === todayKey()),
   })));
   const suggestions = data.messages.filter((m) => m.status === "sugerida");
+  const labelById = new Map(data.labels.map((l) => [l.id, l]));
+  const labelsOf = (conversationId: string) =>
+    data.conversationLabels
+      .filter((cl) => cl.conversation_id === conversationId
+        && cl.sync_state !== "pendente_remocao")
+      .map((cl) => ({ link: cl, label: labelById.get(cl.label_id) }))
+      .filter((x) => x.label);
+  const schedulesOf = (conversationId: string) =>
+    data.schedules.filter((sc) => sc.conversation_id === conversationId
+      && ["agendado", "aguardando_aprovacao", "aprovado",
+        "notificado"].includes(sc.status));
   const visible = data.conversations.filter((c) => {
     if (c.is_group) return false;
-    if (tagFilter !== "todas" && !c.tags.includes(tagFilter)) return false;
+    if (tagFilter.startsWith("label:")) {
+      const labelId = tagFilter.slice(6);
+      if (!data.conversationLabels.some((cl) =>
+        cl.conversation_id === c.id && cl.label_id === labelId
+        && cl.sync_state !== "pendente_remocao")) return false;
+    } else if (tagFilter !== "todas"
+      && !c.tags.includes(tagFilter as WhatsappTag)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return [c.contact_name, c.company_name, c.contact_phone, c.city,
@@ -235,6 +258,18 @@ export function WhatsappAutoModule() {
                   Conectar WhatsApp
                 </Button>
               )}
+              <Button variant="secondary"
+                loading={busy === "sincronizar"}
+                disabled={!data.labelsReady
+                  || data.syncRequest?.status === "pendente"
+                  || data.syncRequest?.status === "em_execucao"}
+                onClick={() => void run("sincronizar",
+                  () => db.requestSync(),
+                  "Sincronização pedida. O worker puxa conversas, "
+                  + "histórico e etiquetas e o sistema reanalisa "
+                  + "cada conversa.")}>
+                Sincronizar
+              </Button>
               <Button variant={settings.emergencyPaused
                 ? "primary" : "danger"} loading={busy === "emergencia"}
                 onClick={() => void run("emergencia", () => db.saveSettings({
@@ -246,6 +281,24 @@ export function WhatsappAutoModule() {
                   ? "Liberar atendimento" : "Pausar tudo (emergência)"}
               </Button>
             </div>
+            {!data.labelsReady ? (
+              <p className="note">
+                Etiquetas do WhatsApp, botão Sincronizar e
+                agendamentos aguardam a atualização 060 do banco.
+              </p>
+            ) : data.syncRequest ? (
+              <p className="note" role="status">
+                {WHATSAPP_SYNC_REQUEST_LABELS[data.syncRequest.status]}
+                {data.syncRequest.status === "concluida"
+                  ? ` (${data.syncRequest.conversations_analyzed} `
+                    + "conversas reanalisadas por regras locais, "
+                    + "sem IA generativa)"
+                  : ""}
+                {data.syncRequest.detail
+                  && data.syncRequest.status === "falhou"
+                  ? `: ${data.syncRequest.detail}` : ""}
+              </p>
+            ) : null}
           </section>
 
           <div className="grid stats-grid">
@@ -283,6 +336,16 @@ export function WhatsappAutoModule() {
                       variant={tagFilter === tag ? "secondary" : "ghost"}
                       onClick={() => setTagFilter(tag)}>
                       {WHATSAPP_TAG_LABELS[tag]}
+                    </Button>
+                  ))}
+                {data.labels
+                  .filter((l) => !l.system_tag)
+                  .map((label) => (
+                    <Button key={label.id} size="sm"
+                      variant={tagFilter === `label:${label.id}`
+                        ? "secondary" : "ghost"}
+                      onClick={() => setTagFilter(`label:${label.id}`)}>
+                      {label.name}
                     </Button>
                   ))}
               </div>
@@ -385,6 +448,99 @@ export function WhatsappAutoModule() {
                           Objeção: {selected.summary_objection ?? "—"} ·
                           Próximo passo: {selected.summary_next_step ?? "—"}
                         </p>
+                      )}
+                      {data.labelsReady && (
+                        <div className="paylink-filters">
+                          {labelsOf(selected.id).map(({ link, label }) => (
+                            <span key={link.id} className="note">
+                              {label!.name} (
+                              {WHATSAPP_LABEL_SYNC_LABELS[link.sync_state]})
+                            </span>
+                          ))}
+                          {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
+                            .map((tag) => {
+                            const active = selected.tags.includes(tag);
+                            return (
+                              <Button key={tag} size="sm"
+                                variant={active ? "secondary" : "ghost"}
+                                loading={busy === `tag-${tag}`}
+                                onClick={() => void run(`tag-${tag}`,
+                                  () => db.toggleSystemTag(
+                                    selected.id, tag, !active),
+                                  active
+                                    ? "Etiqueta removida aqui; o worker "
+                                      + "remove no WhatsApp e confirma."
+                                    : "Etiqueta aplicada aqui; o worker "
+                                      + "aplica no WhatsApp e confirma.")}>
+                                {active ? "✓ " : "+ "}
+                                {WHATSAPP_TAG_LABELS[tag]}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {data.labelsReady
+                        && schedulesOf(selected.id).length > 0 && (
+                        <div>
+                          {schedulesOf(selected.id).map((sc) => (
+                            <p key={sc.id} className="note">
+                              Agendamento: {new Date(sc.scheduled_for)
+                                .toLocaleString("pt-BR", {
+                                  timeZone: "America/Sao_Paulo",
+                                })} · {WHATSAPP_SCHEDULE_LABELS[sc.status]}
+                              {sc.client_authorized
+                                ? " · cliente autorizou na conversa"
+                                : " · sem autorização do cliente"}
+                              {" — "}{sc.message_body}
+                              {(sc.status === "agendado"
+                                || sc.status === "aguardando_aprovacao")
+                                && (
+                                <Button size="sm" variant="ghost"
+                                  loading={busy === `cancel-${sc.id}`}
+                                  onClick={() => void run(
+                                    `cancel-${sc.id}`,
+                                    () => db.cancelSchedule(sc.id),
+                                    "Agendamento cancelado.")}>
+                                  Cancelar
+                                </Button>
+                              )}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {data.labelsReady && (
+                        <div className="paylink-filters">
+                          <TextInput type="datetime-local"
+                            aria-label="Data e horário do agendamento"
+                            value={scheduleForm.when}
+                            onChange={(e) => setScheduleForm(
+                              { ...scheduleForm, when: e.target.value })} />
+                          <TextInput
+                            placeholder="Mensagem combinada para o horário"
+                            aria-label="Mensagem combinada"
+                            value={scheduleForm.body}
+                            onChange={(e) => setScheduleForm(
+                              { ...scheduleForm, body: e.target.value })} />
+                          <Button size="sm" variant="secondary"
+                            loading={busy === "agendar"}
+                            disabled={!scheduleForm.when
+                              || !scheduleForm.body.trim()}
+                            onClick={() => void run("agendar",
+                              () => db.createSchedule({
+                                conversationId: selected.id,
+                                scheduledFor: new Date(
+                                  scheduleForm.when).toISOString(),
+                                messageBody: scheduleForm.body,
+                              }),
+                              "Agendamento criado. No piloto vira "
+                              + "sugerida para aprovação; fora do "
+                              + "piloto, sem autorização do cliente, "
+                              + "só você é avisado.")
+                              .then(() => setScheduleForm(
+                                { when: "", body: "" }))}>
+                            Agendar
+                          </Button>
+                        </div>
                       )}
                       <div className="wa-bubbles">
                         {selectedMessages.length === 0 ? (

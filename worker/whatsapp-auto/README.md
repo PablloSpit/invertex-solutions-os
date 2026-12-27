@@ -44,3 +44,26 @@ liberar automático.
 
 - `.env` e pasta `session/` nunca sobem ao GitHub (gitignore).
 - Service role só neste servidor; a aba usa RLS por dono.
+
+## Etiquetas, Sincronizar e agendamento (060, 27/12/2026)
+
+- Leitura: eventos `labels.edit`/`labels.association` do Baileys
+  (6.7.x) vão para a API ponte no lote de sincronização; aba e
+  flutuante filtram por etiqueta do WhatsApp Business.
+- Escrita: etiquetas do sistema/regras (quente, interessado,
+  aguardando pagamento, suporte, fechado, comprou) ficam
+  `pendente_envio` até o worker aplicar com `addLabel` (cria a
+  etiqueta se preciso) + `addChatLabel`/`removeChatLabel` e
+  confirmar em `etiqueta_resultado`. Sem worker conectado, a tela
+  mostra "aguardando enviar ao WhatsApp" — nunca como aplicado.
+- Botão Sincronizar (aba/flutuante) registra pedido; o worker roda
+  `resyncAppState` + histórico antigo e confirma; o servidor
+  reanalisa cada conversa por regras locais rotuladas (sem IA
+  generativa), cruzando contratos/clientes/Cakto já gravados.
+- Agendamento pedido na conversa ("me chama amanhã às 9h") é
+  detectado por regras no servidor. No horário (poll do worker):
+  piloto vira mensagem sugerida para aprovação; fora do piloto só
+  dispara com autorização registrada do cliente; sem autorização
+  ou em emergência, só notifica o dono.
+- Ordem: aplicar migration 060 -> merge -> deploy -> reiniciar o
+  worker. Não desconecte a sessão existente ao reiniciar.

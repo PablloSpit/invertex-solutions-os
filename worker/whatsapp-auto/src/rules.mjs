@@ -342,3 +342,48 @@ export function syncChatFromBaileys(chat, contactName = null, resolver = null) {
     preview: null, avatarUrl: null,
   };
 }
+
+/**
+ * Etiquetas do WhatsApp Business (adendo 27/12/2026). Baileys
+ * 6.7.x: eventos 'labels.edit' (definição) e 'labels.association'
+ * (etiqueta numa conversa); escrita via addLabel (cria/edita a
+ * etiqueta), addChatLabel e removeChatLabel.
+ */
+export function syncLabelFromBaileys(label) {
+  if (!label || typeof label.id !== "string" || !label.id) return null;
+  const name = typeof label.name === "string" ? label.name.trim() : "";
+  if (!name) return null;
+  return {
+    externalId: label.id.slice(0, 64),
+    name: name.slice(0, 120),
+    color: typeof label.color === "number"
+      ? Math.min(19, Math.max(0, Math.round(label.color))) : null,
+    predefinedId: label.predefinedId != null
+      ? String(label.predefinedId).slice(0, 32) : null,
+    deleted: label.deleted === true,
+  };
+}
+
+/**
+ * Associação etiqueta->conversa do Baileys -> item da ponte.
+ * Só conversa individual resolvida (@s.whatsapp.net direto ou
+ * @lid pelo mapa); grupo/status/broadcast/newsletter e associação
+ * de mensagem ficam fora. @lid sem resolução retorna null e o
+ * chamador guarda pendente.
+ */
+export function syncLabelAssociationFromBaileys(event, resolver = null) {
+  const association = event?.association;
+  if (!association || association.type !== "label_jid") return null;
+  if (event.type !== "add" && event.type !== "remove") return null;
+  if (!association.labelId || !association.chatId) return null;
+  if (isExcludedJid(association.chatId)) return null;
+  const jid = resolver
+    ? resolver.resolve(association.chatId)
+    : normalizePanelJid(association.chatId);
+  if (!jid) return null;
+  return {
+    jid,
+    labelExternalId: String(association.labelId).slice(0, 64),
+    action: event.type,
+  };
+}
