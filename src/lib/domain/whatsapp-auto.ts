@@ -228,6 +228,139 @@ export function whatsappQrValido(
   return new Date(qrExpiresAt).getTime() > new Date(nowIso).getTime();
 }
 
+/**
+ * Sincronização do painel completo (27/12/2026): worker posta em
+ * lote conversas (individual e grupo), mensagens do histórico e em
+ * tempo real (incluindo as que o dono mandou pelo celular) e
+ * recibos. Validação pura com tetos; JID de status/broadcast/
+ * newsletter nunca entra. Grupo só aparece no painel — a IA segue
+ * ignorando grupo e só atende quem chamou primeiro/lead aprovado.
+ */
+export interface WhatsappSyncChat {
+  jid: string; phone: string; name: string | null; isGroup: boolean;
+  unreadCount: number | null; lastMessageAt: string | null;
+  preview: string | null;
+}
+export interface WhatsappSyncMessage {
+  jid: string; phone: string; name: string | null; isGroup: boolean;
+  externalId: string | null; fromMe: boolean; realtime: boolean;
+  kind: WhatsappMessageKind; body: string | null; sentAt: string;
+  participantName: string | null; participantPhone: string | null;
+}
+export interface WhatsappSyncReceipt {
+  externalId: string; status: "entregue" | "lida"; at: string;
+}
+export interface WhatsappSyncBatch {
+  chats: WhatsappSyncChat[]; messages: WhatsappSyncMessage[];
+  receipts: WhatsappSyncReceipt[];
+}
+export const WHATSAPP_SYNC_MAX_CHATS = 200;
+export const WHATSAPP_SYNC_MAX_MESSAGES = 200;
+export const WHATSAPP_SYNC_MAX_RECEIPTS = 200;
+
+const JID_RE = /^[0-9][0-9-]{4,40}@(s\.whatsapp\.net|g\.us|lid)$/;
+
+export function parseWhatsappJid(value: unknown):
+  { jid: string; phone: string; isGroup: boolean } | null {
+  if (typeof value !== "string") return null;
+  const jid = value.trim().toLowerCase();
+  if (!JID_RE.test(jid)) return null;
+  const user = jid.split("@")[0].split(":")[0];
+  return { jid, phone: user, isGroup: jid.endsWith("@g.us") };
+}
+
+function cleanIso(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return fallback;
+  // Relógio torto não joga conversa para o futuro distante.
+  const cap = new Date(fallback).getTime() + 24 * 60 * 60 * 1000;
+  return new Date(Math.min(time, cap)).toISOString();
+}
+function cleanCount(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(99999, Math.max(0, Math.round(value)));
+}
+
+export function parseWhatsappSyncBatch(
+  input: unknown, nowIso: string,
+): { batch?: WhatsappSyncBatch; error?: string } {
+  if (!input || typeof input !== "object") {
+    return { error: "Lote inválido." };
+  }
+  const raw = input as Record<string, unknown>;
+  if (raw.type !== "sincronizar") return { error: "Tipo desconhecido." };
+  const rawChats = Array.isArray(raw.chats) ? raw.chats : [];
+  const rawMessages = Array.isArray(raw.messages) ? raw.messages : [];
+  const rawReceipts = Array.isArray(raw.receipts) ? raw.receipts : [];
+  if (rawChats.length > WHATSAPP_SYNC_MAX_CHATS
+    || rawMessages.length > WHATSAPP_SYNC_MAX_MESSAGES
+    || rawReceipts.length > WHATSAPP_SYNC_MAX_RECEIPTS) {
+    return { error: "Lote grande demais." };
+  }
+  const chats: WhatsappSyncChat[] = [];
+  for (const item of rawChats) {
+    if (!item || typeof item !== "object") continue;
+    const c = item as Record<string, unknown>;
+    const parsed = parseWhatsappJid(c.jid);
+    if (!parsed) continue;
+    chats.push({
+      ...parsed,
+      name: cleanText(c.name, 160),
+      unreadCount: cleanCount(c.unreadCount),
+      lastMessageAt: typeof c.lastMessageAt === "string"
+        ? cleanIso(c.lastMessageAt, nowIso) : null,
+      preview: cleanText(c.preview, 300),
+    });
+  }
+  const messages: WhatsappSyncMessage[] = [];
+  for (const item of rawMessages) {
+    if (!item || typeof item !== "object") continue;
+    const m = item as Record<string, unknown>;
+    const parsed = parseWhatsappJid(m.jid);
+    if (!parsed) continue;
+    messages.push({
+      ...parsed,
+      name: cleanText(m.name, 160),
+      externalId: cleanText(m.externalId, 200),
+      fromMe: m.fromMe === true,
+      realtime: m.realtime === true,
+      kind: WORKER_KINDS.includes(m.kind as WhatsappMessageKind)
+        ? m.kind as WhatsappMessageKind : "texto",
+      body: cleanText(m.body, 10000),
+      sentAt: cleanIso(m.sentAt, nowIso),
+      participantName: cleanText(m.participantName, 160),
+      participantPhone: cleanPhone(m.participantPhone),
+    });
+  }
+  const receipts: WhatsappSyncReceipt[] = [];
+  for (const item of rawReceipts) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const externalId = cleanText(r.externalId, 200);
+    if (!externalId) continue;
+    if (r.status !== "entregue" && r.status !== "lida") continue;
+    receipts.push({
+      externalId, status: r.status, at: cleanIso(r.at, nowIso),
+    });
+  }
+  if (!chats.length && !messages.length && !receipts.length) {
+    return { error: "Lote vazio." };
+  }
+  return { batch: { chats, messages, receipts } };
+}
+
+/** Prévia da lista a partir da mensagem (mídia vira rótulo curto). */
+export function whatsappPreview(
+  kind: WhatsappMessageKind, body: string | null,
+): string {
+  if (body?.trim()) return body.trim().slice(0, 300);
+  if (kind === "audio") return "Áudio";
+  if (kind === "imagem") return "Foto";
+  if (kind === "documento") return "Documento";
+  return "Mensagem";
+}
+
 /** Regras da casa exibidas na aba e aplicadas na configuração. */
 export const WHATSAPP_HOUSE_RULES = [
   "Abordagem sem “oi, tudo bem”: nome do comércio, problema real que você viu e print com o erro circulado. Sem preço e sem link na abertura.",

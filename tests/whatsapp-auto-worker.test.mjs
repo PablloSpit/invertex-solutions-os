@@ -3,7 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   bridgeDelayMs, canOfferNfcOrFideliza, classifyIncoming, decideAction,
-  hourlyLimitReached, humanDelayMs, phoneFromJid, shouldHandleJid,
+  hourlyLimitReached, humanDelayMs, isPanelJid, phoneFromJid,
+  shouldHandleJid, syncChatFromBaileys, syncMessageFromBaileys,
 } from "../worker/whatsapp-auto/src/rules.mjs";
 import {
   buildScriptsPrompt, buildSystemPrompt, generateReply,
@@ -146,7 +147,8 @@ test("API ponte: GET aprovadas do dono e enviada só de aprovada dele", () => {
   assert.match(route, /authenticateWorker\(request\)/);
   assert.match(route, /requireAgentScope\(auth\.agent, "tasks:work"\)/);
   assert.match(route, /\.eq\("owner_profile_id", owner\)\.eq\("status", "aprovada"\)/);
-  assert.match(route, /telefone, corpo: m\.body/);
+  assert.match(route, /telefone: target\.telefone/);
+  assert.match(route, /parseWhatsappSyncBatch/);
   assert.match(route, /parseSentEvent\(body\)/);
   assert.match(route, /\.update\(\{ status: "enviada" \}\)/);
   assert.match(route, /\.eq\("id", sent\.messageId\)\.eq\("owner_profile_id", owner\)/);
@@ -160,8 +162,44 @@ test("worker ponte busca aprovadas a cada 15s; local-test não envia", () => {
   assert.match(worker, /drainBridgeApproved\(shared, bridge, log\)/);
   assert.match(worker, /\}, 15000\);/);
   assert.match(worker, /bridge\.approved\(\)/);
-  assert.match(worker, /sendMessage\(`\$\{telefone\}@s\.whatsapp\.net`/);
+  assert.match(worker, /sendMessage\(jid,/);
+  assert.match(worker, /messaging-history\.set/);
+  assert.match(worker, /chats\.upsert/);
+  assert.match(worker, /contacts\.upsert/);
+  assert.match(worker, /message-receipt\.update/);
   assert.match(worker, /bridge\.post\(\{ type: "enviada", messageId: id \}\)/);
   assert.match(worker, /awaitingConfirm\.has\(id\)/);
   assert.match(worker, /scripts: cfg\.scripts/);
+});
+
+test("painel: grupo e fromMe entram, status fica fora", () => {
+  assert.equal(isPanelJid("120207@g.us"), true);
+  assert.equal(isPanelJid("status@broadcast"), false);
+  const group = syncMessageFromBaileys({
+    key: { remoteJid: "120207123456@g.us", id: "X1", fromMe: false,
+      participant: "5511988887777@s.whatsapp.net" },
+    pushName: "Rafaela", messageTimestamp: 1797956460,
+    message: { conversation: "oi" },
+  }, true);
+  assert.equal(group.participantName, "Rafaela");
+  assert.equal(group.participantPhone, "5511988887777");
+  assert.equal(group.realtime, true);
+  const mine = syncMessageFromBaileys({
+    key: { remoteJid: "5511999999999@s.whatsapp.net", id: "X2",
+      fromMe: true },
+    messageTimestamp: { low: 1797956520 },
+    message: { extendedTextMessage: { text: "minha resposta" } },
+  });
+  assert.equal(mine.fromMe, true);
+  assert.equal(mine.body, "minha resposta");
+  assert.equal(syncMessageFromBaileys({
+    key: { remoteJid: "status@broadcast", id: "X3" },
+    message: { conversation: "status" },
+  }), null);
+  const chat = syncChatFromBaileys({
+    id: "120207123456@g.us", name: "Família", unreadCount: 2,
+    conversationTimestamp: 1797956460,
+  });
+  assert.equal(chat.name, "Família");
+  assert.equal(chat.unreadCount, 2);
 });

@@ -95,3 +95,78 @@ export const HOUSE_RULES_PROMPT = [
   "Estude o cliente antes do link: tamanho do comércio, urgência e orçamento, guiando para a oferta que cabe nele sem parecer desconto desesperado.",
   "Persuasão com urgência e escassez verdadeiras, quebrando objeções e mostrando por que importa para aquele cliente.",
 ].join("\n");
+
+/** Painel completo: JID que aparece na aba (individual, grupo, lid). */
+export function isPanelJid(jid) {
+  return typeof jid === "string"
+    && /^[0-9][0-9-]{4,40}@(s\.whatsapp\.net|g\.us|lid)$/.test(jid);
+}
+
+export function timestampToIso(value) {
+  let seconds = 0;
+  if (typeof value === "number") seconds = value;
+  else if (typeof value === "string") seconds = Number(value);
+  else if (value && typeof value === "object") {
+    seconds = Number(value.low ?? value.toNumber?.() ?? 0);
+  }
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return new Date().toISOString();
+  }
+  return new Date(seconds * 1000).toISOString();
+}
+
+function unwrapMessage(message) {
+  let m = message ?? {};
+  for (let i = 0; i < 4; i += 1) {
+    const inner = m.ephemeralMessage?.message
+      || m.viewOnceMessage?.message || m.viewOnceMessageV2?.message
+      || m.documentWithCaptionMessage?.message;
+    if (!inner) break;
+    m = inner;
+  }
+  return m;
+}
+
+/** Mensagem do Baileys -> item de sincronização do painel. */
+export function syncMessageFromBaileys(msg, realtime = false) {
+  const jid = msg?.key?.remoteJid;
+  if (!isPanelJid(jid)) return null;
+  const m = unwrapMessage(msg.message);
+  let kind = "texto";
+  let body = m.conversation || m.extendedTextMessage?.text || null;
+  if (m.audioMessage) { kind = "audio"; body = null; }
+  else if (m.imageMessage) { kind = "imagem"; body = m.imageMessage.caption || null; }
+  else if (m.videoMessage) { kind = "imagem"; body = m.videoMessage.caption || "[vídeo]"; }
+  else if (m.documentMessage) {
+    kind = "documento";
+    body = m.documentMessage.caption || m.documentMessage.fileName || null;
+  } else if (m.stickerMessage) body = "[figurinha]";
+  else if (m.locationMessage) body = "[localização]";
+  else if (m.contactMessage || m.contactsArrayMessage) body = "[contato]";
+  else if (m.reactionMessage) return null;
+  else if (!body) body = "[mensagem]";
+  const participant = msg.key.participant || msg.participant || null;
+  return {
+    jid, name: msg.pushName || null,
+    externalId: msg.key.id || null,
+    fromMe: Boolean(msg.key.fromMe), realtime,
+    kind, body, sentAt: timestampToIso(msg.messageTimestamp),
+    participantName: isGroupJid(jid) ? (msg.pushName || null) : null,
+    participantPhone: participant ? phoneFromJid(participant) : null,
+  };
+}
+
+/** Chat do Baileys -> conversa do painel. */
+export function syncChatFromBaileys(chat, contactName = null) {
+  const jid = chat?.id;
+  if (!isPanelJid(jid)) return null;
+  const ts = chat.conversationTimestamp;
+  return {
+    jid,
+    name: chat.name || chat.subject || contactName || null,
+    unreadCount: typeof chat.unreadCount === "number"
+      ? Math.max(0, chat.unreadCount) : null,
+    lastMessageAt: ts ? timestampToIso(ts) : null,
+    preview: null,
+  };
+}

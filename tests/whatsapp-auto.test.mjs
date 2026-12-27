@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DEFAULT_WHATSAPP_SETTINGS, canOfferNfcOrFideliza, clampTemperature,
-  normalizeTags, parseWhatsappWorkerEvent, temperatureLabel,
+  normalizeTags, parseWhatsappSyncBatch, parseWhatsappWorkerEvent, temperatureLabel,
   whatsappPanelCounts, whatsappQrValido, whatsappReplyMode,
   whatsappSessionExpired, whatsappSessionExpiresAt,
   DEFAULT_WHATSAPP_SCRIPTS, normalizeWhatsappScripts, whatsappSimReply,
@@ -225,4 +225,52 @@ test("migration 058 aditiva: scripts jsonb", () => {
     import.meta.url), "utf8");
   assert.match(sql, /add column if not exists scripts jsonb/);
   assert.doesNotMatch(sql, /drop table|delete from|drop column/i);
+});
+
+test("sincronização do painel: grupo, fromMe, recibo e tetos", () => {
+  const now = "2026-12-27T20:00:00.000Z";
+  const { batch, error } = parseWhatsappSyncBatch({
+    type: "sincronizar",
+    chats: [
+      { jid: "5511999999999@s.whatsapp.net", name: "Cliente",
+        unreadCount: 3, lastMessageAt: "2026-12-27T19:00:00.000Z" },
+      { jid: "120207123456@g.us", name: "Grupo da família",
+        unreadCount: 1 },
+      { jid: "status@broadcast", name: "Status" },
+    ],
+    messages: [
+      { jid: "120207123456@g.us", externalId: "A1", fromMe: false,
+        kind: "texto", body: "oi", sentAt: "2026-12-27T19:01:00.000Z",
+        participantName: "Rafaela", participantPhone: "5511988887777" },
+      { jid: "5511999999999@s.whatsapp.net", externalId: "A2",
+        fromMe: true, realtime: true, kind: "texto", body: "resposta minha",
+        sentAt: "2026-12-27T19:02:00.000Z" },
+    ],
+    receipts: [{ externalId: "A2", status: "lida",
+      at: "2026-12-27T19:03:00.000Z" }],
+  }, now);
+  assert.equal(error, undefined);
+  assert.equal(batch.chats.length, 2);
+  assert.equal(batch.chats[1].isGroup, true);
+  assert.equal(batch.messages[0].participantName, "Rafaela");
+  assert.equal(batch.messages[1].fromMe, true);
+  assert.equal(batch.receipts[0].status, "lida");
+  assert.ok(parseWhatsappSyncBatch(
+    { type: "sincronizar", chats: [], messages: [] }, now).error);
+  assert.ok(parseWhatsappSyncBatch({
+    type: "sincronizar",
+    messages: Array.from({ length: 201 }, () => ({})),
+  }, now).error);
+});
+
+test("migration 059: painel completo aditivo, sem apagar", () => {
+  const sql = readFileSync(new URL(
+    "../supabase/migrations/202612270059_whatsapp_auto_painel_completo.sql",
+    import.meta.url), "utf8");
+  for (const col of ["external_jid", "is_group", "unread_count",
+    "last_message_preview", "sent_at", "participant_name", "read_at"]) {
+    assert.match(sql, new RegExp(`add column if not exists ${col}`));
+  }
+  assert.match(sql, /whatsapp_messages_external_idx/);
+  assert.doesNotMatch(sql, /drop table|delete from/i);
 });
