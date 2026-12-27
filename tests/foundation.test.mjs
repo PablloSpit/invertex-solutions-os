@@ -30,23 +30,18 @@ test("Studio: geração de sites em massa dentro da aba, com aprovação", () =>
   assert.match(generation, /Ver mensagem/);
 });
 
-test("PWA: manifest instalável e service worker sem cache de dados", () => {
-  const manifest = JSON.parse(read("public/manifest.webmanifest"));
-  assert.equal(manifest.display, "standalone");
-  assert.ok(manifest.icons.some((i) => i.sizes === "512x512"));
+test("Sem PWA: sem manifest, service worker só para push", () => {
+  assert.ok(!existsSync(new URL("../public/manifest.webmanifest", import.meta.url)));
+  assert.doesNotMatch(read("src/app/layout.tsx"), /manifest/);
   const sw = read("public/sw.js");
   assert.match(sw, /Nunca cacheia HTML autenticado/);
-  // Ícone oficial (monograma circular) em arquivos estáticos versionados;
-  // nenhuma rota gerando quadrado "IN" por cima dos ícones oficiais.
   assert.ok(!existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));
-  for (const icon of ["public/favicon.ico", "public/brand/icon.png", "public/pwa-icons/favicon-32.png",
-    "public/pwa-icons/favicon-64.png", "public/pwa-icons/apple-touch-icon.png",
-    "public/pwa-icons/icon-192.png", "public/pwa-icons/icon-512.png",
-    "public/pwa-icons/icon-maskable-512.png"]) {
+  for (const icon of ["public/favicon.ico", "public/brand/icon.png"]) {
     assert.ok(existsSync(new URL(`../${icon}`, import.meta.url)), icon);
   }
-  assert.ok(manifest.icons.every((i) => i.src.includes("?v=4")));
   assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=4/);
+  assert.match(read("src/components/InstallApp.tsx"), /Instalar extensão/);
+  assert.match(read("src/app/api/app-version/route.ts"), /versionCode: 2/);
 });
 
 test("migration: RLS e tabelas centrais presentes", () => {
