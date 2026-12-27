@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { canRedeem } from "@/lib/domain/comercio-fideliza";
@@ -196,7 +197,7 @@ export function FidelizaCardPage({ token }: { token: string }) {
       {data.canOperate ? (
         <section className="card">
           <h2>Operação de caixa</h2>
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
           {receipt && <p className="alert alert-ok" role="status">{receipt}</p>}
           <div className="form-grid">
             <label className="field">Pontos a adicionar

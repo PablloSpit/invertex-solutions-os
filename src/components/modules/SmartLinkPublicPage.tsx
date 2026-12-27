@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -141,7 +142,7 @@ export function SmartLinkPublicPage({ slug, offerId }: {
 
   const captureForm = (
     <>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       <label className="field">Seu nome *
         <input value={name} onChange={(e) => setName(e.target.value)}
           placeholder="Nome completo" /></label>

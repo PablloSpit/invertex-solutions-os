@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, LOYALTY_MEMBER_STATUS_LABELS,
@@ -478,7 +479,7 @@ export function ComercioFidelizaModule() {
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -532,7 +533,7 @@ export function ComercioFidelizaModule() {
                     placeholder="Ex.: Padaria Teste" /></label>
                 <label className="field">Razão social (opcional)
                   <input value={newLegal} onChange={(e) => setNewLegal(e.target.value)} /></label>
-                <label className="field">Endereço público (slug)
+                <label className="field">Endereço da página pública
                   <input value={newSlug} onChange={(e) => setNewSlug(e.target.value)}
                     placeholder={normalizeSlug(newName) || "padaria-teste"} /></label>
                 <fieldset className="field">
@@ -569,7 +570,7 @@ export function ComercioFidelizaModule() {
               <p>{TAB_EMPTY_DESCRIPTIONS[tab]}</p>
               <p>
                 Esta área libera depois do primeiro cadastro. Escolha Teste
-                (fictício, só para testar) ou Real (cliente). Nenhum número é inventado.
+                (fictício, só para testar) ou Real (cliente).
               </p>
               {isSuper ? (
                 <button type="button" className="btn btn-secondary"

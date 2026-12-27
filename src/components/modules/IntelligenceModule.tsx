@@ -109,19 +109,15 @@ export function IntelligenceModule() {
   return (
     <div className="page">
       <PageHeader eyebrow="Inteligência" title="InVertex Intelligence"
-        help="Perguntas sobre dados reais, com fonte e limitações." />
+        help="Perguntas sobre os registros do sistema, com fonte e limites." />
 
       <section className="card compact-card" aria-label="Configuração da IA">
         <h2>IA generativa: {AI_PROVIDER_STATUS}</h2>
         <p className="note">
-          O que funciona hoje: perguntas fechadas calculadas no servidor
-          sobre os registros reais, com fonte e limitações — sem IA.
-          O que falta para IA generativa: os sócios escolherem um provedor
-          e conectarem a credencial dele (chave nunca vai no chat nem no
-          código). Registro da conexão em{" "}
-          <Link href="/usuarios">Usuários · Conexões IA</Link>. Enquanto
-          isso, nenhuma resposta é simulada e nenhuma ação externa é
-          executada por esta tela.
+          Hoje a tela responde às perguntas prontas abaixo, calculadas sobre
+          os registros do sistema, sem IA. O que falta para IA generativa: os
+          sócios escolherem um provedor em{" "}
+          <Link href="/usuarios">Usuários · Conexões IA</Link>.
         </p>
       </section>
 
@@ -180,7 +176,7 @@ export function IntelligenceModule() {
         </div>
         <div className="actions">
           <Button loading={loading} onClick={() => void ask()}>
-            Consultar dados reais
+            Consultar
           </Button>
         </div>
       </section>

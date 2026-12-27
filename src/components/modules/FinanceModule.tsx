@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
@@ -155,7 +156,7 @@ export function FinanceModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem a conexão real.</p>
+          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
         </section>
       )}
       {!state.loading && state.configured && state.error && (
@@ -168,7 +169,7 @@ export function FinanceModule() {
           </button>
         </section>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && summary && (

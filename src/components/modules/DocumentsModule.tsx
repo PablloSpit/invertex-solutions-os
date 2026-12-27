@@ -1,5 +1,8 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
+import { ROLE_LABELS } from "@/lib/domain/roles";
+import type { AppRole } from "@/lib/domain/types";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader,
@@ -206,7 +209,7 @@ export function DocumentsModule() {
                         .filter((c) => !clientId || String(c.client_id ?? "") === clientId)
                         .map((c) => (
                           <option key={String(c.id)} value={String(c.id)}>
-                            {String(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
+                            {displayLabel(c.status)} · {formatDateBR(String(c.created_at ?? ""))}
                           </option>
                         ))}
                     </Select>
@@ -350,13 +353,13 @@ export function DocumentsModule() {
                     ? <p className="note">Nenhuma versão pronta.</p>
                     : (
                       <DataTable caption="Versões do documento"
-                        columns={["Versão", "Arquivo", "Tamanho", "Status", "SHA-256"]}>
+                        columns={["Versão", "Arquivo", "Tamanho", "Status", "Código de conferência"]}>
                         {selectedVersions.map((v) => (
                           <tr key={String(v.id)}>
                             <td>v{String(v.version)}</td>
                             <td>{String(v.original_name)}</td>
                             <td>{Math.round(Number(v.size_bytes) / 1024)} KB</td>
-                            <td>{String(v.status)}</td>
+                            <td>{displayLabel(v.status)}</td>
                             <td><small>{String(v.sha256 ?? "—").slice(0, 16)}…</small></td>
                           </tr>
                         ))}
@@ -370,10 +373,10 @@ export function DocumentsModule() {
                     <Button variant="danger" loading={fb.busy}
                       onClick={() => {
                         const confirmTitle = window.prompt(
-                          "Confirmação reforçada: digite o título exato para excluir (exclusão lógica, arquivo preservado).");
+                          "Para excluir, digite o título exato do documento. O arquivo fica guardado, mas sai das listas.");
                         if (confirmTitle) void act({
                           action: "delete_document", id: selected.id, confirmTitle,
-                        }, "Documento excluído logicamente e ocultado do portal.");
+                        }, "Documento excluído e retirado do portal.");
                       }}>
                       Excluir documento
                     </Button>
@@ -484,7 +487,7 @@ export function DocumentsModule() {
                     <ul className="rows">
                       {selectedPermissions.map((perm) => (
                         <li className="row" key={String(perm.id)}>
-                          <span>{perm.role ? `Papel ${perm.role}`
+                          <span>{perm.role ? `Papel ${ROLE_LABELS[perm.role as AppRole] ?? displayLabel(perm.role)}`
                             : perm.portal_client_id
                               ? `Portal: ${clientName(perm.portal_client_id)}`
                               : "Pessoa específica"}
@@ -511,14 +514,14 @@ export function DocumentsModule() {
           {tab === "cofre" && (
             !data.vaultAllowed ? (
               <EmptyState title="Cofre restrito aos sócios"
-                text="Seu papel não tem documentos.admin. Nenhum metadado do cofre é mostrado." />
+                text="Só os sócios veem o que está guardado aqui." />
             ) : (
               <>
                 {!data.vaultConfigured && (
                   <p className="alert alert-warn" role="status">
                     <strong>Pendente de configuração.</strong>
-                    <span>Defina VAULT_ENCRYPTION_KEY (32 bytes em base64) na
-                    Vercel. Sem a chave, nenhum segredo é gravado nem revelado.</span>
+                    <span>Falta a chave de proteção do cofre. Até o administrador
+                    cadastrar, nenhum segredo é guardado nem revelado.</span>
                   </p>
                 )}
                 <section className="card">
@@ -551,7 +554,7 @@ export function DocumentsModule() {
                       <TextInput value={vaultUrl}
                         onChange={(e) => setVaultUrl(e.target.value)} />
                     </Field>
-                    <Field label="Segredo" hint="Cifrado AES-256-GCM no servidor">
+                    <Field label="Segredo" hint="Guardado com criptografia">
                       <TextInput type="password" value={vaultSecret}
                         autoComplete="new-password"
                         onChange={(e) => setVaultSecret(e.target.value)} />

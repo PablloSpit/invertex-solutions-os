@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -90,7 +91,7 @@ export function PermissionsMatrix() {
           </span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       <label className="field">Papel
         <select value={editRole}

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   manualMetricsToText, parseManualMetrics,
@@ -129,8 +130,8 @@ export function MarketingModule() {
     const metrics = parseManualMetrics(campaignForm.metrics);
     if (!metrics.ok) { showToast(metrics.error, "error"); return; }
     const budget = campaignForm.budget.trim()
-      ? Number(campaignForm.budget.replace(",", ".")) : null;
-    if (budget !== null && (!Number.isFinite(budget) || budget < 0)) {
+      ? parseReais(campaignForm.budget) : null;
+    if (campaignForm.budget.trim() && budget === null) {
       showToast("Orçamento inválido.", "error"); return;
     }
     const supabase = createClient();
@@ -241,7 +242,7 @@ export function MarketingModule() {
       status: campaign.status,
       startsOn: campaign.starts_on ?? "",
       endsOn: campaign.ends_on ?? "",
-      budget: campaign.budget_amount !== null ? String(campaign.budget_amount) : "",
+      budget: reaisInput(campaign.budget_amount === null ? null : Number(campaign.budget_amount)),
       metrics: manualMetricsToText(campaign.manual_metrics),
       notes: campaign.notes ?? "",
     });
@@ -275,19 +276,18 @@ export function MarketingModule() {
         <h2>Ads e Creative AI: pendente de configuração</h2>
         <ul className="rows compact-rows">
           {[
-            ["Google Ads", "Falta conectar a conta via OAuth para importar campanhas e métricas reais."],
-            ["Meta Ads", "Falta conectar a conta via OAuth para importar campanhas e métricas reais."],
+            ["Google Ads", "Falta conectar a conta para importar campanhas e métricas."],
+            ["Meta Ads", "Falta conectar a conta para importar campanhas e métricas."],
             ["Creative AI (generativa)", "Falta conectar um provedor. Nada é gerado nem publicado por aqui."],
           ].map(([title, text]) => (
             <li className="row" key={title}>
-              <span><strong>{title}</strong><small>{text} Sem métrica simulada.</small></span>
+              <span><strong>{title}</strong><small>{text}</small></span>
               <StatusBadge tone="warn">Pendente</StatusBadge>
             </li>
           ))}
         </ul>
         <p className="note">
-          Enquanto isso, campanha manual e biblioteca de criativos abaixo
-          funcionam com métrica manual rotulada.
+          Enquanto isso, registre abaixo as campanhas manuais e os criativos.
         </p>
       </section>
 
@@ -325,7 +325,7 @@ export function MarketingModule() {
             <Select value={campaignForm.channel}
               onChange={(e) => setCampaignForm({ ...campaignForm, channel: e.target.value })}>
               {CHANNELS.map((channel) => (
-                <option key={channel} value={channel}>{channel}</option>
+                <option key={channel} value={channel}>{displayLabel(channel)}</option>
               ))}
             </Select>
           </Field>
@@ -354,8 +354,8 @@ export function MarketingModule() {
             <TextInput type="date" value={campaignForm.endsOn}
               onChange={(e) => setCampaignForm({ ...campaignForm, endsOn: e.target.value })} />
           </Field>
-          <Field label="Métricas manuais (chave=valor, uma por linha)"
-            hint="Identificadas como manuais na tela. Ex.: cliques=120">
+          <Field label="Métricas manuais (uma por linha)"
+            hint="Escreva nome=valor. Ex.: cliques=120">
             <Textarea rows={3} value={campaignForm.metrics}
               onChange={(e) => setCampaignForm({ ...campaignForm, metrics: e.target.value })} />
           </Field>
@@ -381,7 +381,7 @@ export function MarketingModule() {
       <h2 className="section-title">Campanhas</h2>
       {campaigns.length === 0 && !state.loading ? (
         <EmptyState title="Nenhuma campanha manual"
-          text="Crie a primeira acima. Campanhas de Google/Meta Ads só aparecem após a conexão OAuth (pendente de configuração)." />
+          text="Crie a primeira acima. Campanhas de Google/Meta Ads só aparecem depois de conectar as contas." />
       ) : (
         <section className="card">
           <ul className="rows">
@@ -395,7 +395,7 @@ export function MarketingModule() {
                   <StatusBadge tone="info">manual</StatusBadge>
                   <br />
                   <small>
-                    {clientName(campaign.client_id)} · canal {campaign.channel}
+                    {clientName(campaign.client_id)} · canal {displayLabel(campaign.channel)}
                     {campaign.objective ? ` · ${campaign.objective}` : ""}
                     {` · ${fmtDate(campaign.starts_on)} a ${fmtDate(campaign.ends_on)}`}
                     {campaign.budget_amount !== null
@@ -461,7 +461,7 @@ export function MarketingModule() {
             <Select value={creativeForm.assetType}
               onChange={(e) => setCreativeForm({ ...creativeForm, assetType: e.target.value })}>
               {ASSET_TYPES.map((type) => (
-                <option key={type} value={type}>{type}</option>
+                <option key={type} value={type}>{displayLabel(type)}</option>
               ))}
             </Select>
           </Field>
@@ -508,7 +508,7 @@ export function MarketingModule() {
                 <span>
                   <strong>{creative.title}</strong>{" "}
                   <StatusBadge tone="neutral">
-                    {creative.asset_type} · v{creative.version}
+                    {displayLabel(creative.asset_type)} · v{creative.version}
                   </StatusBadge>
                   <br />
                   <small>
@@ -546,7 +546,7 @@ export function MarketingModule() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Excluir registro?"
-        text={`"${toDelete?.label ?? ""}" será excluído logicamente e sai das listas. Nada é publicado ou apagado de forma definitiva.`}
+        text={`"${toDelete?.label ?? ""}" sai das listas. O registro continua guardado no sistema.`}
         confirmLabel="Excluir"
         danger
         loading={busy}

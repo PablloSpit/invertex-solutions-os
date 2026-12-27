@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { awaitingReturnLeads, buildPartnerRanking, countContactsTodayBySource, DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadStage, leadsByStage, LEAD_STAGES, MAX_REFUSALS, stageMoveAction, type LeadStage } from "@/lib/domain/leads";
@@ -298,7 +299,7 @@ export function LeadsModule() {
         setFeedback({ kind: "error", text: `Não apagou: ${result.error}` });
       } else {
         setConfirmingDeleteCold(false);
-        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) frio(s) apagado(s) do sistema; remoção da planilha enfileirada. Chamados/enviados mantidos.` });
+        setFeedback({ kind: "ok", text: `${result.deleted} lead(s) frio(s) apagado(s) do sistema; a planilha será atualizada em seguida. Chamados e enviados foram mantidos.` });
         reload();
       }
     } finally { setDeletingCold(false); }
@@ -527,13 +528,13 @@ export function LeadsModule() {
         <p className={feedback.kind === "ok" ? "alert alert-ok" : "alert alert-error"} role="status">{feedback.text}</p>
       )}
 
-      {loading && <p className="loading-note" role="status">Carregando leads reais…</p>}
+      {loading && <p className="loading-note" role="status">Carregando leads…</p>}
 
       {!loading && !configured && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Sistema não conectado neste ambiente</h2>
-          <p>Nenhum lead é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+          <p>Os leads aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
@@ -541,7 +542,7 @@ export function LeadsModule() {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>Não foi possível ler os leads</h2>
-          <p>{error}</p>
+          <p>{friendlyError(error)}</p>
           <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
         </section>
       )}

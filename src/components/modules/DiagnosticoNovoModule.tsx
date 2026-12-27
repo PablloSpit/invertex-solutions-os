@@ -453,8 +453,7 @@ export function DiagnosticoNovoModule() {
             ))}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            Canal sem link nem material entra como não avaliado — nunca com
-            nota ou conclusão inventada.
+            Canal sem link nem material entra como não avaliado.
           </p>
         </section>
       )}

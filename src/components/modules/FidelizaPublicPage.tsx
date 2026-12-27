@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useEffect, useState } from "react";
 import { memberQrPayload, validateEnrollment } from "@/lib/domain/comercio-fideliza";
@@ -236,7 +237,7 @@ export function FidelizaPublicPage({ slug }: { slug: string }) {
             e toque no botão: recuperamos seu cartão para você adicionar na
             Carteira de novo, sem duplicar e sem perder os pontos.
           </p>
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
           <div className="form-grid">
             <label className="field">Seu nome completo
               <input value={name} autoComplete="name"

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -170,7 +171,8 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>{state.configured ? "Projeto não carregado" : "Sistema não conectado neste ambiente"}</h2>
-          <p>{state.error ?? "Nada é exibido nem salvo sem a conexão real."}</p>
+          <p>{state.error ? friendlyError(state.error)
+            : "Nada é exibido nem salvo sem conexão. Fale com o administrador."}</p>
           <button type="button" className="btn btn-secondary" onClick={state.reload}>
             Tentar de novo
           </button>
@@ -192,7 +194,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
         {data.lead && <StatusBadge status={data.lead.status} />}
       </header>
 
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       {!data.briefPersisted && (
         <p className="alert alert-warn" role="status">
@@ -220,7 +222,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
           <p className="note">
             Tudo que já existe do contrato e da busca que trouxe o cliente,
             para criar o site já com as informações dentro. O que falta está
-            listado para coletar — nada é inventado.
+            listado para coletar.
           </p>
           {dossier.sections.map((section) => (
             <div key={section.title}>
@@ -327,7 +329,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
               <label key={item.id} className="check-card">
                 <input type="checkbox" checked={item.status === "aprovado"}
                   onChange={() => void toggleChecklist(item)} />
-                <span>{item.label}<small>{item.status}</small></span>
+                <span>{item.label}<small>{displayLabel(item.status)}</small></span>
               </label>
             ))}
           </div>

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -227,19 +228,19 @@ export function DashboardModule() {
 
       <SalesPeriodFilter state={periodState} />
 
-      {sales.loading && <p className="dash-note" role="status">Carregando vendas reais…</p>}
+      {sales.loading && <p className="dash-note" role="status">Carregando vendas…</p>}
 
       {!sales.loading && !sales.configured && (
         <section className="dash-empty">
           <h3>Sistema não conectado neste ambiente</h3>
-          <p>Nenhum indicador é exibido sem a conexão real de dados. Recarregue a página ou fale com o administrador.</p>
+          <p>Os indicadores aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
       {!sales.loading && sales.configured && sales.error && (
         <section className="dash-empty" role="alert">
           <h3>Não foi possível ler as vendas</h3>
-          <p>{sales.error}</p>
+          <p>{friendlyError(sales.error)}</p>
           <button type="button" className="dash-btn"
             onClick={() => setNonce((n) => n + 1)}>
             Tentar de novo
@@ -255,7 +256,7 @@ export function DashboardModule() {
               <p>
                 Ao fechar o primeiro cliente em Contratos, o valor de vendas,
                 o ticket médio, o recebido e o a receber aparecem aqui
-                automaticamente. Nenhum número é inventado.
+                automaticamente.
               </p>
               <Link href="/contratos" className="dash-btn dash-btn-primary">Ir para Contratos</Link>
             </section>
@@ -473,8 +474,8 @@ export function DashboardModule() {
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                   <Accordion inline title={`Sem localização exata (${salesMap.unlocated.length})`}>
                     <p className="dash-note">
-                      Cidade fora da tabela local, ambígua ou não informada — sem
-                      ponto inventado.
+                      Cidade não informada, com nome repetido ou sem posição
+                      no mapa.
                     </p>
                     <ul className="dash-rows">
                       {salesMap.unlocated.slice(0, 50).map((entry) => (

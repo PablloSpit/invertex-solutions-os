@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   AUDIT_ANSWER_LABELS, AUDIT_CRITERIA, DRIVE_SUBFOLDERS, MONTHLY_PLAN_LABELS,
@@ -22,10 +23,12 @@ import {
 
 const dateBR = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("pt-BR") : "—";
-const moneyInput = (value: string) => {
-  const parsed = Number(value.replace(/\./g, "").replace(",", "."));
-  return value.trim() === "" || Number.isNaN(parsed) ? null : parsed;
-};
+// Ponto pode ser decimal: "297.5" lido como milhar virava 2975 ao regravar.
+const moneyInput = parseReais;
+/** Texto que não é número avisa antes de gravar, em vez de apagar o valor. */
+const invalidMoney = (...values: string[]) =>
+  values.some((value) => value.trim() !== "" && parseReais(value) === null)
+    ? "Confira os valores. Exemplo: 1.500,00." : null;
 
 function CopyButton({ text, label = "Copiar" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -343,9 +346,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
     mapsUrl: project.maps_url ?? "",
     status: project.status,
     paymentStatus: project.payment_status,
-    proposedAmount: project.proposed_amount?.toString() ?? "",
-    discountAmount: project.discount_amount?.toString() ?? "",
-    contractedAmount: project.contracted_amount?.toString() ?? "",
+    proposedAmount: reaisInput(project.proposed_amount),
+    discountAmount: reaisInput(project.discount_amount),
+    contractedAmount: reaisInput(project.contracted_amount),
     paymentMethod: project.payment_method ?? "",
     deadline: project.deadline?.slice(0, 10) ?? "",
     nextContact: project.next_contact_at?.slice(0, 10) ?? "",
@@ -380,12 +383,12 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
   const [newPendencia, setNewPendencia] = useState({ kind: "dados", description: "", fileUrl: "", urgency: "normal" });
   const [monthly, setMonthly] = useState({
     status: project.monthly_plan_status,
-    amount: project.monthly_amount?.toString() ?? "",
+    amount: reaisInput(project.monthly_amount),
     day: project.monthly_day?.toString() ?? "10",
     notes: project.monthly_notes ?? "",
   });
   const [charge, setCharge] = useState({
-    period, amount: project.monthly_amount?.toString() ?? "",
+    period, amount: reaisInput(project.monthly_amount),
     method: "", paymentLink: "", status: "pendente",
   });
 
@@ -497,7 +500,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 <span className={action.priority === "critica"
                   ? "badge badge-danger"
                   : action.priority === "alta" ? "badge badge-warn" : "badge badge-neutral"}>
-                  {action.priority}
+                  {displayLabel(action.priority)}
                 </span>{" "}
                 {action.label} <span className="badge badge-neutral">
                   {action.owner === "cliente" ? "depende do cliente" : "equipe"}
@@ -647,7 +650,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(async () => {
-              const invalid = validateOtimizacaoProject({
+              const invalid = invalidMoney(ficha.proposedAmount,
+                ficha.discountAmount, ficha.contractedAmount,
+              ) ?? validateOtimizacaoProject({
                 companyName: project.company_name,
                 contractedAmount: moneyInput(ficha.contractedAmount),
               });
@@ -676,7 +681,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 report_url: ficha.reportUrl || null,
                 notes: ficha.notes || null,
               });
-            }, "Ficha gravada e sincronização da planilha enfileirada.")}>
+            }, "Ficha gravada. A planilha será atualizada em seguida.")}>
             Salvar ficha
           </button>
         </span>
@@ -722,7 +727,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(
               () => db.saveOnboarding(project, answers, access.managerConfirmed),
-              "Onboarding gravado, ficha atualizada e linha da planilha enfileirada.")}>
+              "Onboarding gravado e ficha atualizada. A planilha será atualizada em seguida.")}>
             Salvar onboarding
           </button>
         </span>
@@ -781,7 +786,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
               suspended: access.suspended,
               pending_note: access.pendingNote || null,
               maps_url: project.maps_url,
-            }), "Acesso gravado e sincronização enfileirada.")}>
+            }), "Acesso gravado. A planilha será atualizada em seguida.")}>
             Salvar acesso
           </button>
         </span>
@@ -839,17 +844,22 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </label>
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
-            onClick={() => void run(() => db.saveAudit(project, {
-              criteria,
-              priorities: auditExtra.priorities,
-              competitors: auditExtra.competitors,
-              notes: auditExtra.notes,
-              metrics: {
-                fotos: moneyInput(auditExtra.fotos),
-                nota: moneyInput(auditExtra.nota),
-                avaliacoes: moneyInput(auditExtra.avaliacoes),
-              },
-            }), `Auditoria gravada (nota ${auditScore(criteria)}/100) e sincronização enfileirada.`)}>
+            onClick={() => void run(async () => {
+              if (invalidMoney(auditExtra.fotos, auditExtra.nota, auditExtra.avaliacoes)) {
+                return { error: "Confira fotos, nota e avaliações: use só números." };
+              }
+              return db.saveAudit(project, {
+                criteria,
+                priorities: auditExtra.priorities,
+                competitors: auditExtra.competitors,
+                notes: auditExtra.notes,
+                metrics: {
+                  fotos: moneyInput(auditExtra.fotos),
+                  nota: moneyInput(auditExtra.nota),
+                  avaliacoes: moneyInput(auditExtra.avaliacoes),
+                },
+              });
+            }, `Auditoria gravada (nota ${auditScore(criteria)}/100). A planilha será atualizada em seguida.`)}>
             Salvar auditoria
           </button>
         </span>
@@ -872,7 +882,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                         disabled={busy}
                         onChange={(e) => void run(
                           () => db.setChecklistItem(project, item, { status: e.target.value }),
-                          "Checklist atualizada e sincronização enfileirada.")}>
+                          "Checklist atualizada. A planilha será atualizada em seguida.")}>
                         {OTIMIZACAO_TASK_STATUSES.map((status) => (
                           <option key={status} value={status}>{OTIMIZACAO_TASK_LABELS[status]}</option>
                         ))}
@@ -901,7 +911,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
           <ul className="rows">
             {files.map((file) => (
               <li key={file.id} className="row">
-                <span><strong>{file.title}</strong> · {file.kind}
+                <span><strong>{file.title}</strong> · {displayLabel(file.kind)}
                   {file.note ? ` · ${file.note}` : ""} · {dateBR(file.created_at)}</span>
                 <a className="btn btn-ghost btn-sm" href={file.url}
                   target="_blank" rel="noreferrer">Abrir</a>
@@ -954,7 +964,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
       </Accordion>
 
       <Accordion title="Textos-base e relatório final"
-        hint="Gerados só de dados reais, para revisão humana; Markdown versionado">
+        hint="Montados com os dados da ficha, para você revisar antes de enviar">
         <span className="actions">
           <button type="button" className="btn btn-secondary" disabled={busy}
             onClick={() => {
@@ -1013,9 +1023,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
               <li key={pendencia.id} className="row">
                 <span>
                   <span className={pendencia.status === "aberta" ? "badge badge-warn" : "badge badge-ok"}>
-                    {pendencia.status}
+                    {displayLabel(pendencia.status)}
                   </span>{" "}
-                  {pendencia.description} · {pendencia.kind} · urgência {pendencia.urgency}
+                  {pendencia.description} · {displayLabel(pendencia.kind)} · urgência {displayLabel(pendencia.urgency).toLowerCase()}
                 </span>
                 {pendencia.status === "aberta" && (
                   <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
@@ -1099,7 +1109,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         <span className="actions">
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void run(async () => {
-              const invalid = validateOtimizacaoProject({
+              const invalid = invalidMoney(monthly.amount) ?? validateOtimizacaoProject({
                 companyName: project.company_name,
                 monthlyAmount: moneyInput(monthly.amount),
                 monthlyDay: monthly.day ? Number(monthly.day) : null,
@@ -1188,7 +1198,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                 period: charge.period, amount, method: charge.method,
                 paymentLink: charge.paymentLink, status: charge.status,
                 dueDate: `${charge.period}-${String(Math.min(project.monthly_day ?? 10, 28)).padStart(2, "0")}`,
-              }), "Cobrança mensal registrada e job financeiro enfileirado.");
+              }), "Cobrança mensal registrada. A planilha será atualizada em seguida.");
             }}>
             Registrar cobrança do mês
           </button>
@@ -1202,7 +1212,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
                   {item.paid_at ? ` · pago em ${dateBR(item.paid_at)}` : ""}</span>
                 <span className={item.status === "pago" ? "badge badge-ok"
                   : item.status === "vencido" ? "badge badge-danger" : "badge badge-warn"}>
-                  {item.status}
+                  {displayLabel(item.status)}
                 </span>
               </li>
             ))}

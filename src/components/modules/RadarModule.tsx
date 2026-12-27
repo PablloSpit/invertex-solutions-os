@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -204,7 +205,7 @@ export function RadarModule() {
                         : <small>Nenhuma regra aplicada aos dados registrados.</small>}
                     </td>
                     <td>
-                      {classification.source ?? "sem fonte registrada"}
+                      {classification.source ? displayLabel(classification.source) : "Sem fonte registrada"}
                       <br /><small>{formatDate(classification.collectedAt)}</small>
                     </td>
                     <td>{classification.confidenceLabel}</td>
@@ -260,7 +261,7 @@ export function RadarModule() {
                 columns={["Fonte", "Leads", "Coleta mais recente"]}>
                 {sources.map((item) => (
                   <tr key={item.source}>
-                    <td>{item.source}</td>
+                    <td>{displayLabel(item.source)}</td>
                     <td>{item.count}</td>
                     <td>{formatDate(item.latestCollectedAt)}</td>
                   </tr>
@@ -288,7 +289,7 @@ export function RadarModule() {
                       ? ` · ${Number(offer.price).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
                       : " · preço não conferido"}
                     <br /><small>
-                      Fonte: {offer.source} · coleta {formatDate(offer.collectedAt)}
+                      Fonte: {displayLabel(offer.source)} · coleta {formatDate(offer.collectedAt)}
                       {" "}· confiança {offer.confidenceLabel}
                     </small>
                     <br /><small>Critério: {offer.criterion}</small>

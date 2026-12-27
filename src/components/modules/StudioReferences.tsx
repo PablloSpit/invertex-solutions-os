@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   nicheCoverage, PERMISSIVE_LICENSES, searchReferences, type StudioReference,
@@ -70,9 +71,9 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
       <p className="card-sub">
         Estrutura dos 266 nichos do Studio antigo. Repositório só entra registrado
         manualmente, com licença permissiva verificada na fonte. Nicho sem registro
-        fica como “sem referência verificada” — nada é inventado nem importado em massa.
+        fica como “sem referência verificada”.
       </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <div className="form-grid">

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, EmptyState, Field, PageHeader, Select, StatCard,
@@ -346,12 +347,12 @@ export function NfcQrModule() {
                         <tr key={String(item.id)}>
                           <td>{formatDateTimeBR(String(item.created_at ?? ""))}</td>
                           <td>{String(link?.label ?? "Placa/QR")}</td>
-                          <td>{String(item.action)}</td>
+                          <td>{displayLabel(item.action)}</td>
                           <td><small>
                             {item.previous_destination
                               ? `${item.previous_destination} → ${item.new_destination}`
                               : item.previous_status
-                                ? `${item.previous_status} → ${item.new_status}`
+                                ? `${displayLabel(item.previous_status)} → ${displayLabel(item.new_status)}`
                                 : String(item.new_destination ?? "—")}
                           </small></td>
                         </tr>

@@ -205,7 +205,7 @@ export function KnowledgeModule() {
 
       {!configured && (
         <EmptyState title="Sistema não conectado neste ambiente"
-          text="Nada é exibido nem salvo sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue." />
+          text="Nada é exibido nem salvo sem conexão. Fale com o administrador e recarregue a página." />
       )}
 
       {configured && (
@@ -238,8 +238,8 @@ export function KnowledgeModule() {
             <div className="form-grid">
               <Field label="Título"
                 hint={editing
-                  ? `Slug atual: ${editing.slug}`
-                  : `Slug gerado: ${slugify(form.title || "artigo")}`}>
+                  ? `Endereço do artigo: ${editing.slug}`
+                  : `Endereço do artigo: ${slugify(form.title || "artigo")}`}>
                 <TextInput value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })} />
               </Field>
@@ -352,7 +352,7 @@ export function KnowledgeModule() {
       <ConfirmDialog
         open={toArchive !== null}
         title="Arquivar artigo?"
-        text={`"${toArchive?.title ?? ""}" sai de circulação como arquivado (versão incrementada). Dá para reativar editando o status.`}
+        text={`"${toArchive?.title ?? ""}" sai de circulação. Para trazer de volta, edite o status.`}
         confirmLabel="Arquivar"
         danger
         loading={busy}

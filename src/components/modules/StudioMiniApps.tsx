@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -147,7 +148,7 @@ export function StudioMiniApps() {
         calculadora, cardápio, ganhos e checklist. Link público no
         próprio sistema; registros ficam salvos aqui, nunca públicos.
       </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       <Accordion title="Gerar mini app para um comércio"

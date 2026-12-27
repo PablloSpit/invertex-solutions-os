@@ -318,7 +318,7 @@ export function AutomationsModule() {
           <section className="card">
             <h2 className="section-title">Monitoramento de sites</h2>
             <p className="note">
-              Sites monitorados, verificação HTTP/SSL e incidentes ficam
+              Sites monitorados, verificações e incidentes ficam
               na tela própria:{" "}
               <Link href="/monitor">abrir InVertex Monitor</Link>. Regras
               por evento interno ficam em{" "}
@@ -365,8 +365,8 @@ export function AutomationsModule() {
         open={confirmRun !== null}
         title="Executar automação agora?"
         text={confirmRun === "todas"
-          ? "Executa as regras ligadas sobre os dados reais: cria tarefas, notificações internas e oportunidades de revisão. Nenhuma mensagem ou cobrança é enviada. Rodar de novo não duplica."
-          : `Executa a regra ${confirmRun ? ruleMeta(confirmRun).letter : ""} se ela estiver ligada, sobre os dados reais. Nenhuma ação externa. Rodar de novo não duplica.`}
+          ? "Executa as regras ligadas: cria tarefas, notificações internas e oportunidades de revisão. Nenhuma mensagem ou cobrança é enviada. Rodar de novo não duplica."
+          : `Executa a regra ${confirmRun ? ruleMeta(confirmRun).letter : ""} se ela estiver ligada. Nenhuma ação externa. Rodar de novo não duplica.`}
         confirmLabel="Executar"
         loading={busy?.startsWith("run:") ?? false}
         onConfirm={() => void run(false, confirmRun === "todas" ? undefined : confirmRun ?? undefined)}

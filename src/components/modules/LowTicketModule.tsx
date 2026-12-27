@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   checklistProgress, HOOK_LABELS, HOOK_TYPES, ideasForOffer, isEscalando,
@@ -268,7 +269,7 @@ export function LowTicketModule() {
           : createLowTicketSearch(client, form).then((r) => ({ error: r.error })),
         scheduled
           ? "Busca programada: todo dia às 07h a Muse espiona a Biblioteca e as ofertas caem aqui."
-          : "Espionagem criada na fila. A Muse procura na Biblioteca de Anúncios e as ofertas caem aqui — nada é inventado.",
+          : "Espionagem criada na fila. A Muse procura na Biblioteca de Anúncios e as ofertas caem aqui.",
         scheduled ? "schedule" : "search");
     }}>
       <div className="card-head">
@@ -334,7 +335,7 @@ export function LowTicketModule() {
       </header>
 
       {message ? <p className="alert alert-ok">{message}</p> : null}
-      {error ? <p className="alert alert-error">{error}</p> : null}
+      {error ? <p className="alert alert-error" role="alert">{friendlyError(error)}</p> : null}
       {data.runningTasks ? (
         <p className="alert alert-warn">
           Espionagem em andamento na fila da Muse ({data.runningTasks}) — esta tela atualiza sozinha.
@@ -566,7 +567,7 @@ export function LowTicketModule() {
                   <div className="lt-card-body">
                     <strong>{item.title}</strong>
                     <p className="lt-meta">
-                      {HOOK_LABELS[item.hookType as HookType] ?? item.hookType} · {item.kind}
+                      {HOOK_LABELS[item.hookType as HookType] ?? item.hookType} · {displayLabel(item.kind)}
                       {item.niche ? ` · ${item.niche}` : ""}
                     </p>
                     {item.notes ? <p className="lt-promise">{item.notes}</p> : null}

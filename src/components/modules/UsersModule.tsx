@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AGENT_PROVIDERS, AGENT_SCOPES, AI_CONNECTION_STATUSES,
@@ -216,7 +217,7 @@ export function UsersModule() {
         setKeysError(known.includes(rpcError.message)
           ? rpcError.message
           : `Não foi possível gerar a chave (erro ${rpcError.code || "desconhecido"}). ` +
-            "Se persistir, aplique a migration 055 no Supabase e tente de novo.");
+            "Tente de novo; se continuar, avise o administrador.");
         return;
       }
       setGeneratedKey(key);
@@ -346,7 +347,7 @@ export function UsersModule() {
         <p className="lead">Acesso só por convite.</p>
       </header>
       <LocalModeBanner />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {myRole === "admin_master" && (
@@ -457,7 +458,7 @@ export function UsersModule() {
         </section>
       )}
 
-      {keysError && <p className="alert alert-error" role="alert">{keysError}</p>}
+      {keysError && <p className="alert alert-error" role="alert">{friendlyError(keysError)}</p>}
       {generatedKey && (
         <div id="chave-gerada-ia" className="alert alert-ok" role="status">
           <strong>
@@ -575,7 +576,7 @@ export function UsersModule() {
           <ul className="rows compact-rows">{invites.map((inviteItem) => (
             <li key={inviteItem.id} className="row">
               <span>{inviteItem.email}
-                <small> · {ROLE_LABELS[inviteItem.role]} · {inviteItem.status}
+                <small> · {ROLE_LABELS[inviteItem.role]} · {displayLabel(inviteItem.status)}
                   {" · expira "}{new Date(inviteItem.expires_at).toLocaleDateString("pt-BR")}</small>
               </span>
               {inviteItem.status === "pending" && (
@@ -666,7 +667,7 @@ export function UsersModule() {
                   <li key={attempt.id} className="row">
                     <span>
                       <strong>{attempt.email ?? "sem e-mail"}</strong>
-                      <small> · IP {attempt.ip} · {attempt.method} · {attempt.reason}</small>
+                      <small> · endereço {attempt.ip} · {displayLabel(attempt.method)} · {displayLabel(attempt.reason)}</small>
                     </span>
                     <span className="badge badge-neutral">
                       {new Date(attempt.created_at).toLocaleString("pt-BR")}
@@ -678,7 +679,7 @@ export function UsersModule() {
         </Accordion>
       )}
 
-      <Accordion title="Papéis e permissões" hint="Permissão por módulo e ação, validada no servidor.">
+      <Accordion title="Papéis e permissões" hint="O que cada papel pode ver e fazer em cada tela.">
         {myRole === "admin_master"
           ? <PermissionsMatrix />
           : (

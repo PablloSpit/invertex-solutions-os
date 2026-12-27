@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useEffect, useState } from "react";
 import type { MiniAppField } from "@/lib/domain/studio-mini-apps";
@@ -120,7 +121,7 @@ export function MiniAppPublicPage({ slug }: { slug: string }) {
       ) : (
         <section className="card" aria-label={data.template.publicAction}>
           <h2>{data.template.publicAction}</h2>
-          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
           {data.template.fields.map((field) => (
             <label key={field.key} className="field">
               {field.label}{field.required ? " *" : ""}

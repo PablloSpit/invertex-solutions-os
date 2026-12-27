@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -152,7 +153,7 @@ export function TodayModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Sistema não conectado neste ambiente</h2>
-          <p>Nenhum dado do dia é exibido sem a conexão real. Configure as variáveis NEXT_PUBLIC_SUPABASE_* e recarregue.</p>
+          <p>Os dados do dia aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
         </section>
       )}
 
@@ -160,7 +161,7 @@ export function TodayModule() {
         <section className="empty-state" role="alert">
           <div className="empty-line" aria-hidden="true" />
           <h2>Não foi possível ler os dados do dia</h2>
-          <p>{error}</p>
+          <p>{friendlyError(error)}</p>
           <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
         </section>
       )}
@@ -313,8 +314,8 @@ export function TodayModule() {
                 </svg>
                 <p className="note">
                   Ponto maior e mais vermelho = mais leads, respostas e vendas
-                  na cidade. Cidade fora da tabela de coordenadas aparece na
-                  lista abaixo, sem ponto inventado.
+                  na cidade. Cidade sem posição no mapa aparece
+                  só na lista abaixo.
                 </p>
                 <ul className="heat-map">
                   {heatMap.slice(0, 24).map((entry) => (

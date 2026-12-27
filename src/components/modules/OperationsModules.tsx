@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   createModulesData, type ContractRow, type PersonOption,
@@ -39,7 +40,7 @@ function useFeedback() {
 function Feedback({ fb }: { fb: ReturnType<typeof useFeedback> }) {
   return (
     <>
-      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
     </>
   );
@@ -168,7 +169,7 @@ export function OnboardingModule() {
                     .filter((c) => !clientId || c.client_id === clientId)
                     .map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.status} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}
+                        {displayLabel(c.status)} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}
                       </option>
                     ))}
                 </select></label>
@@ -221,7 +222,7 @@ export function OnboardingModule() {
                         <span>
                           <strong>{item.label}</strong>
                           <small>
-                            {" · "}{item.kind}
+                            {" · "}{displayLabel(item.kind)}
                             {item.required ? " · obrigatório" : " · opcional"}
                             {" · prazo "}{dateBr(item.due_on)}
                             {" · "}{personName(item.owner_person_id)}
@@ -1184,7 +1185,7 @@ export function ApprovalsModule() {
                 .map((project) => (
                   <li key={project.id} className="row">
                     <span><strong>{project.name}</strong>
-                      <small> · {project.status}</small></span>
+                      <small> · {displayLabel(project.status)}</small></span>
                     <button type="button" className="btn btn-secondary"
                       disabled={fb.busy}
                       onClick={() => void closeProject(project)}>

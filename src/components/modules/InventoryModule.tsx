@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useRef, useState } from "react";
 import { summarizeStock } from "@/lib/domain/modules";
 import {
@@ -116,7 +117,7 @@ export function InventoryModule() {
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -142,7 +143,7 @@ export function InventoryModule() {
             <section className="empty-state">
               <div className="empty-line" aria-hidden="true" />
               <h2>Nenhum produto em estoque ainda</h2>
-              <p>Cadastre a placa NFC acima e registre a primeira entrada. Nenhum saldo é inventado.</p>
+              <p>Cadastre a placa NFC acima e registre a primeira entrada.</p>
             </section>
           ) : (
             <>

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { plural, pluralWord } from "@/lib/domain/plural";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -209,7 +210,7 @@ export function ContractsModule() {
       `Contrato de ${lead.companyName} fechado: cliente e projeto criados, ` +
       `${plural(plan.value.payments.length, "pagamento lançado", "pagamentos lançados")} no Financeiro` +
       (items.length > 0 ? ", estoque baixado" : "") +
-      ` e job na fila da planilha.${shortfallText}` +
+      ` e planilha na fila de atualização.${shortfallText}` +
       (result.warning
         ? ` Aviso: ${result.warning} Clique em fechar de novo para completar sem duplicar.`
         : ""),
@@ -255,7 +256,7 @@ export function ContractsModule() {
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem a conexão real.</p>
+          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
         </section>
       )}
       {!state.loading && state.configured && state.error && (
@@ -268,7 +269,7 @@ export function ContractsModule() {
           </button>
         </section>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (

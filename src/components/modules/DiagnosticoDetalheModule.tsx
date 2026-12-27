@@ -479,8 +479,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
             ))}
           </ul>
           <p className="note">
-            Preço nunca é inventado aqui: valores entram na proposta em
-            rascunho, revisados por você.
+            Os valores entram na proposta em rascunho, para você revisar.
           </p>
         </section>
       )}

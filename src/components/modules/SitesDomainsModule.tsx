@@ -355,8 +355,8 @@ export function SitesDomainsModule() {
                   </Button>
                 </div>
                 <p className="note">
-                  Website Builder não é simulado: esta tela cadastra o site,
-                  o estado de publicação e o monitoramento real.
+                  Aqui você cadastra o site, a situação da publicação e o
+                  monitoramento.
                 </p>
               </section>
 
@@ -377,7 +377,8 @@ export function SitesDomainsModule() {
                           : site.last_status === "falha" ? "danger" : "neutral"}>
                           {site.last_status === "ok" ? "No ar"
                             : site.last_status === "falha" ? "Falha" : "Não verificado"}
-                          {site.last_http_status ? ` · HTTP ${site.last_http_status}` : ""}
+                          {site.last_status === "falha" && site.last_http_status
+                            ? ` · código ${site.last_http_status}` : ""}
                         </StatusBadge></td>
                         <td>{site.ssl_expires_at
                           ? formatDateBR(String(site.ssl_expires_at)) : "—"}</td>
@@ -387,7 +388,7 @@ export function SitesDomainsModule() {
                           <Button size="sm" loading={fb.busy}
                             onClick={() => void act(
                               { action: "check_now", id: site.id },
-                              "Verificação real concluída e registrada no histórico.")}>
+                              "Verificação concluída e registrada no histórico.")}>
                             Verificar agora
                           </Button>
                           <Button size="sm" variant="danger" loading={fb.busy}
@@ -415,7 +416,7 @@ export function SitesDomainsModule() {
                 ? <p className="note">Nenhuma verificação registrada ainda.</p>
                 : (
                   <DataTable caption="Histórico de monitoramento"
-                    columns={["Quando", "Site", "Resultado", "HTTP", "Tempo", "SSL"]}>
+                    columns={["Quando", "Site", "Resultado", "Código", "Tempo", "Certificado até"]}>
                     {data.checks.map((check) => (
                       <tr key={String(check.id)}>
                         <td>{formatDateTimeBR(String(check.checked_at ?? ""))}</td>

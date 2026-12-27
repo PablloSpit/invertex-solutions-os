@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   createModulesData, type ContractRow, type PaymentRow, type ProjectRow,
@@ -15,7 +16,9 @@ import {
   proposalTotals, validateProposal, PROPOSAL_STATUS_LABELS,
   PROPOSAL_TRANSITIONS, type ProposalStatus, type TimelineEvent,
 } from "@/lib/domain/operations";
-import { Accordion, brl, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, brl, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
+
+const leadStatus = (status: string) => STATUS_LABELS[status] ?? displayLabel(status);
 
 const dateBr = (iso: string | null) => {
   if (!iso) return "—";
@@ -224,7 +227,7 @@ export function ClientsModule() {
         <p className="lead">Um cliente, uma ficha, todo o histórico.</p>
       </header>
       <ModuleState {...state} />
-      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -285,7 +288,7 @@ export function ClientsModule() {
                 {selected.email ? ` · ${selected.email}` : ""}
                 {selected.phone ? ` · ${selected.phone}` : ""}
                 {related.lead
-                  ? ` · lead de origem: ${related.lead.company_name} (${related.lead.status})`
+                  ? ` · lead de origem: ${related.lead.company_name} (${leadStatus(related.lead.status)})`
                   : " · sem lead de origem"}
               </p>
               <p className="note">
@@ -331,12 +334,12 @@ export function ClientsModule() {
                 ))}
                 {related.contracts.map((c) => (
                   <li key={c.id} className="row"><span>
-                    <strong>Contrato</strong><small> · {c.status} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}</small>
+                    <strong>Contrato</strong><small> · {displayLabel(c.status)} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}</small>
                   </span></li>
                 ))}
                 {related.projects.map((p) => (
                   <li key={p.id} className="row"><span>
-                    <strong>{p.name}</strong><small> · projeto · {p.status}</small>
+                    <strong>{p.name}</strong><small> · projeto · {displayLabel(p.status)}</small>
                   </span></li>
                 ))}
               </ul>
@@ -344,18 +347,18 @@ export function ClientsModule() {
               <ul className="rows">
                 {related.tickets.map((t) => (
                   <li key={t.id} className="row"><span>
-                    <strong>{t.number}</strong><small> · {t.subject} · {t.status}</small>
+                    <strong>{t.number}</strong><small> · {t.subject} · {displayLabel(t.status)}</small>
                   </span></li>
                 ))}
                 {related.payments.map((p) => (
                   <li key={p.id} className="row"><span>
                     <strong>{brl(Number(p.amount))}</strong>
-                    <small> · {p.status} · vencimento {dateBr(p.due_date)}</small>
+                    <small> · {displayLabel(p.status)} · vencimento {dateBr(p.due_date)}</small>
                   </span></li>
                 ))}
                 {related.opportunities.map((o) => (
                   <li key={o.id} className="row"><span>
-                    <strong>{o.title}</strong><small> · {o.kind} · {o.status}</small>
+                    <strong>{o.title}</strong><small> · {displayLabel(o.kind)} · {displayLabel(o.status)}</small>
                   </span></li>
                 ))}
               </ul>
@@ -370,7 +373,7 @@ export function ClientsModule() {
                 {related.deliverables.map((d) => (
                   <li key={d.id} className="row"><span>
                     <strong>{d.title} v{d.version}</strong>
-                    <small> · {d.status}</small>
+                    <small> · {displayLabel(d.status)}</small>
                   </span>
                   {d.url && <a className="btn btn-ghost" href={d.url}
                     target="_blank" rel="noreferrer">Abrir</a>}
@@ -403,7 +406,7 @@ export function ClientsModule() {
                 <option value="">Selecione…</option>
                 {data.leads.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.company_name} — {l.status}
+                    {l.company_name} — {leadStatus(l.status)}
                   </option>
                 ))}
               </select></label>
@@ -571,7 +574,7 @@ export function ProposalsModule() {
 
   async function changeStatus(proposal: ProposalRow, status: ProposalStatus) {
     if (!canTransitionProposal(proposal.status, status)) {
-      fb.setError(`Transição não permitida: ${proposal.status} → ${status}.`);
+      fb.setError(`Uma proposta ${displayLabel(proposal.status).toLowerCase()} não pode passar para ${displayLabel(status).toLowerCase()}.`);
       return;
     }
     if (["aprovada", "recusada", "cancelada"].includes(status)
@@ -660,7 +663,7 @@ export function ProposalsModule() {
         <p className="lead">Proposta aprovada vira contrato sem redigitar.</p>
       </header>
       <ModuleState {...state} />
-      {fb.error && <p className="alert alert-error" role="alert">{fb.error}</p>}
+      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
 
       {!state.loading && state.configured && !state.error && (

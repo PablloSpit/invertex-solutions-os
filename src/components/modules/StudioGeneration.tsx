@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   GENERATION_EXECUTOR_LABELS, GENERATION_MODE_LABELS,
@@ -243,7 +244,7 @@ export function StudioGeneration() {
         do kit e o comando oficial montado das especificações do cliente.
         Preview aprovado fica em um endereço só, com o nome do comércio no link.
       </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       <ScrollableTabRow label="Modo de geração" activeKey={mode}>
@@ -280,7 +281,7 @@ export function StudioGeneration() {
 
       {mode === "final" && (
         <Accordion title="Especificações do cliente (comando do Claude Code)"
-          hint="O que o cliente precisa. Vira o comando oficial de cada site, com as skills selecionadas em passo a passo. Campo vazio não é inventado.">
+          hint="O que o cliente precisa. Vira o comando de cada site, em passo a passo. Campo vazio vira pendência no comando.">
           <div className="form-grid">
             <label className="field">Objetivo do site
               <input value={specs.objective}
@@ -353,7 +354,7 @@ export function StudioGeneration() {
                     {candidate.niche ? ` · ${candidate.niche}` : ""}
                     {candidate.city ? ` · ${candidate.city}` : ""}
                     {candidate.state ? `/${candidate.state}` : ""}
-                    {candidate.status ? ` · ${candidate.status}` : ""}
+                    {candidate.status ? ` · ${displayLabel(candidate.status)}` : ""}
                   </small>
                 </label>
               </li>

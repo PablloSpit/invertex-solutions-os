@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -19,13 +20,13 @@ const EMPTY: StudioHomeData = {
 function StudioState({ loading, configured, error, reload }: {
   loading: boolean; configured: boolean; error: string | null; reload: () => void;
 }) {
-  if (loading) return <p className="loading-note" role="status">Carregando dados reais…</p>;
+  if (loading) return <p className="loading-note" role="status">Carregando…</p>;
   if (!configured) {
     return (
       <section className="empty-state">
         <div className="empty-line" aria-hidden="true" />
         <h2>Sistema não conectado neste ambiente</h2>
-        <p>Nada é exibido nem salvo sem a conexão real. Recarregue depois de conectar.</p>
+        <p>Nada é exibido nem salvo sem conexão. Fale com o administrador e recarregue a página.</p>
       </section>
     );
   }
@@ -34,7 +35,7 @@ function StudioState({ loading, configured, error, reload }: {
       <section className="empty-state" role="alert">
         <div className="empty-line" aria-hidden="true" />
         <h2>Não foi possível carregar</h2>
-        <p>{error}</p>
+        <p>{friendlyError(error)}</p>
         <button type="button" className="btn btn-secondary" onClick={reload}>Tentar de novo</button>
       </section>
     );
@@ -95,7 +96,7 @@ export function StudioModule() {
       </header>
 
       <StudioState {...state} />
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>

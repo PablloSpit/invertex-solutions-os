@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -198,7 +199,7 @@ export function OtimizacaoSearchModule() {
           <span>Nenhuma busca de otimização é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       <section className="card" aria-labelledby="otim-nova">

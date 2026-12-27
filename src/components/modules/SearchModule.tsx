@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_NICHE_ROTATION,
@@ -230,8 +231,8 @@ export function SearchModule() {
     setBusy(null);
     if (result.error) { setError(result.error); return; }
     setMessage(
-      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads/Puxar leads e foram enfileirados ` +
-      `para a planilha; ${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s) (já existiam no sistema)` +
+      `Lote aprovado: ${result.approved ?? 0} lead(s) entraram como frios em Leads, aba Puxar leads, e na fila ` +
+      `da planilha; ${result.discarded ?? 0} inelegível(is), ${result.duplicates ?? 0} repetido(s) (já existiam no sistema)` +
       `${belowMin > 0 ? ` e ${belowMin} abaixo da nota ${LEAD_LIST_MIN_SCORE}` : ""} descartado(s).${result.warning ? ` ${result.warning}` : ""}`,
     );
     await reload(true);
@@ -682,7 +683,7 @@ export function SearchModule() {
           <span>Nenhuma busca é criada nem lida aqui.</span>
         </p>
       )}
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {pendingBatchCards(data.tasks, data.batches, data.pendingLeads).map((card) => {

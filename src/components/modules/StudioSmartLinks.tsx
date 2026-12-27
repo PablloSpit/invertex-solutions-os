@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -210,7 +211,7 @@ export function StudioSmartLinks() {
         com detalhe, agendamento e métricas de clique e conversão.
         Concierge por regras; IA generativa só quando conectar.
       </p>
-      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       <Accordion title="Criar link inteligente para um comércio"
