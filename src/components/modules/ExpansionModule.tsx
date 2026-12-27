@@ -8,6 +8,8 @@ import {
 import {
   caktoSellerLabel, formatCaktoAmount, summarizeCaktoBySeller,
 } from "@/lib/domain/cakto";
+import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
+import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
 import {
   OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
 } from "@/lib/domain/pricing";
@@ -139,6 +141,9 @@ export function ExpansionModule({ section = "pendencias" }: {
   const [panel, setPanel] = useState<Row>({});
   const [rows, setRows] = useState<Row[]>([]);
   const [extra, setExtra] = useState<Row[]>([]);
+  const [servicePrices, setServicePrices] = useState<Row[]>([]);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const closeQuote = useCallback(() => setQuoteOpen(false), []);
   const [caktoPayments, setCaktoPayments] = useState<Row[]>([]);
   const [form, setForm] = useState<Row>({});
   const [busySite, setBusySite] = useState<string | null>(null);
@@ -174,10 +179,15 @@ export function ExpansionModule({ section = "pendencias" }: {
             : tab === "google" ? "conexoes"
               : tab === "regras" ? "regra_execucoes" : null;
       if (extraResource) {
-        const extraList = await list(extraResource, "&por_pagina=25")
+        const extraList = await list(extraResource,
+          tab === "orcamentos" ? "&por_pagina=100" : "&por_pagina=25")
           .catch(() => ({ items: [] }));
         setExtra((extraList.items as Row[]) ?? []);
       } else setExtra([]);
+      if (tab === "orcamentos") {
+        const prices = await list("servico_precos", "&por_pagina=100");
+        setServicePrices((prices.items as Row[]) ?? []);
+      }
       if (tab === "financeiro") {
         const payments = await list("pagamentos", "&por_pagina=100")
           .catch(() => ({ items: [] }));
@@ -209,6 +219,17 @@ export function ExpansionModule({ section = "pendencias" }: {
       setError(err instanceof Error ? err.message : "Falha na operação.");
       return null;
     }
+  };
+
+  // Erro sobe para a caixa, que mostra o aviso sem perder o preenchido.
+  const saveQuote = async (body: Row) => {
+    const result = await act(body);
+    setError(null);
+    setNotice(result.needsPartnerApproval
+      ? "Orçamento salvo. Aguarda aprovação de sócio."
+      : "Orçamento salvo como rascunho.");
+    if (page === 1 && !search) await load();
+    else { setSearch(""); setPage(1); }
   };
 
   // Ações do ativo monitorado (antes ficavam em Automações).
@@ -569,6 +590,11 @@ export function ExpansionModule({ section = "pendencias" }: {
         </>
       )}
 
+      {tab === "orcamentos" && (
+        <QuoteCreateModal open={quoteOpen} onClose={closeQuote}
+          clients={clients} contracts={contracts}
+          services={quoteServices(extra, servicePrices)} onSubmit={saveQuote} />
+      )}
       {!loading && tab === "orcamentos" && (
         <>
           <section className="card">
@@ -625,16 +651,19 @@ export function ExpansionModule({ section = "pendencias" }: {
           </section>
           <section className="card">
             <h2 className="section-title">Orçamentos</h2>
+            <Button onClick={() => { setNotice(null); setQuoteOpen(true); }}>
+              Adicionar orçamento
+            </Button>
             {rows.length === 0
               ? <EmptyState title="Nenhum orçamento"
-                  text="Monte o orçamento pela API/tela a partir do catálogo; custo e margem nunca aparecem para o cliente." />
+                  text="Use Adicionar orçamento para montar o primeiro a partir do catálogo." />
               : (
                 <DataTable caption="Orçamentos"
                   columns={["Nº", "Estado", "Único", "Recorrente", "Total", "Ação"]}>
                   {rows.map((row) => (
                     <tr key={String(row.id)}>
                       <td>{text(row, "number")}</td>
-                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
+                      <td><StatusBadge tone="neutral">{quoteStateLabel(row.state)}</StatusBadge></td>
                       <td>{cents(row.one_time_cents)}</td>
                       <td>{cents(row.recurring_cents)}</td>
                       <td>{cents(row.total_cents)}</td>
