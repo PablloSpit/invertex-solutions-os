@@ -17,7 +17,8 @@ const PUBLIC_PATHS = [
  * pelo segredo interno. Sem este desvio, o proxy redirecionava a ponte
  * para a tela de login (HTML) e a chave nunca era validada.
  */
-const TOKEN_API_PREFIXES = ["/api/agent/", "/api/cron/"];
+const TOKEN_API_PREFIXES = ["/api/agent/", "/api/cron/",
+  "/api/whatsapp-auto/worker"];
 const TOKEN_API_PATHS = ["/api/sync/process", "/api/auth/attempt", "/api/mcp",
   "/api/documents/share-download"];
 

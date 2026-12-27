@@ -176,6 +176,8 @@ test("API ponte exige chave de agente e dono vem da chave", () => {
   assert.match(route, /requireAgentScope\(auth\.agent, "tasks:work"\)/);
   assert.match(route, /const owner = auth\.agent\.profileId/);
   assert.doesNotMatch(route, /sendMessage|sendText/);
+  const proxy = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+  assert.match(proxy, /"\/api\/whatsapp-auto\/worker"/);
 });
 
 test("worker ponte lê chave de arquivo local e não envia mensagem", () => {
