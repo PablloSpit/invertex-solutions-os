@@ -94,6 +94,7 @@ export function MarketingModule() {
   const [toDelete, setToDelete] = useState<
     { table: "marketing_campaigns" | "creative_assets"; id: string; label: string } | null
   >(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const { toast, showToast } = useToast();
 
   const clientName = useMemo(() => {
@@ -215,19 +216,20 @@ export function MarketingModule() {
   async function confirmDelete() {
     if (!toDelete) return;
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setDeleteError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setDeleteError(null);
     try {
       const { error } = await supabase.from(toDelete.table)
         .update({ deleted_at: new Date().toISOString() }).eq("id", toDelete.id);
       if (error) throw new Error(error.message);
       showToast("Registro excluído (exclusão lógica).");
+      setToDelete(null);
       state.reload();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao excluir.", "error");
+    } catch {
+      setDeleteError("Não foi possível excluir o registro. Tente de novo.");
     } finally {
       setBusy(false);
-      setToDelete(null);
     }
   }
 
@@ -551,7 +553,8 @@ export function MarketingModule() {
         danger
         loading={busy}
         onConfirm={() => void confirmDelete()}
-        onCancel={() => setToDelete(null)}
+        error={deleteError}
+        onCancel={() => { setToDelete(null); setDeleteError(null); }}
       />
     </div>
   );

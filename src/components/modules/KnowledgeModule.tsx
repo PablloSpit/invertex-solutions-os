@@ -50,6 +50,7 @@ export function KnowledgeModule() {
   const [editing, setEditing] = useState<ArticleRow | null>(null);
   const [viewing, setViewing] = useState<ArticleRow | null>(null);
   const [toArchive, setToArchive] = useState<ArticleRow | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, showToast } = useToast();
 
@@ -165,8 +166,9 @@ export function KnowledgeModule() {
   async function archive() {
     if (!toArchive) return;
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setArchiveError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setArchiveError(null);
     try {
       const { data: auth } = await supabase.auth.getUser();
       const { error } = await supabase.from("knowledge_articles").update({
@@ -177,12 +179,12 @@ export function KnowledgeModule() {
       if (error) throw new Error(error.message);
       showToast("Artigo arquivado.");
       if (viewing?.id === toArchive.id) setViewing(null);
+      setToArchive(null);
       await reload(search);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao arquivar.", "error");
+    } catch {
+      setArchiveError("Não foi possível arquivar o artigo. Tente de novo.");
     } finally {
       setBusy(false);
-      setToArchive(null);
     }
   }
 
@@ -357,7 +359,8 @@ export function KnowledgeModule() {
         danger
         loading={busy}
         onConfirm={() => void archive()}
-        onCancel={() => setToArchive(null)}
+        error={archiveError}
+        onCancel={() => { setToArchive(null); setArchiveError(null); }}
       />
     </div>
   );

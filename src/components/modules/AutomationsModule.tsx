@@ -75,6 +75,7 @@ export function AutomationsModule() {
   const [summaries, setSummaries] = useState<Summary[] | null>(null);
   const [summariesDryRun, setSummariesDryRun] = useState(false);
   const [confirmRun, setConfirmRun] = useState<RuleKey | "todas" | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   const { toast, showToast } = useToast();
 
   const applyData = useCallback((result: AutomationsData) => {
@@ -154,6 +155,7 @@ export function AutomationsModule() {
 
   async function run(dryRun: boolean, ruleKey?: RuleKey) {
     setBusy(dryRun ? `sim:${ruleKey ?? "todas"}` : `run:${ruleKey ?? "todas"}`);
+    setRunError(null);
     try {
       const result = await api<{ result: { summaries: Summary[] } }>(
         "/api/automations/run", {
@@ -165,12 +167,14 @@ export function AutomationsModule() {
       showToast(dryRun
         ? "Simulação concluída. Nenhuma ação foi executada."
         : "Execução concluída. Veja o resumo e o histórico.");
+      setConfirmRun(null);
       await reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha na execução.", "error");
+      const message = err instanceof Error ? err.message : "Falha na execução.";
+      if (dryRun) showToast(message, "error");
+      else setRunError(message);
     } finally {
       setBusy(null);
-      setConfirmRun(null);
     }
   }
 
@@ -370,7 +374,8 @@ export function AutomationsModule() {
         confirmLabel="Executar"
         loading={busy?.startsWith("run:") ?? false}
         onConfirm={() => void run(false, confirmRun === "todas" ? undefined : confirmRun ?? undefined)}
-        onCancel={() => setConfirmRun(null)}
+        error={runError}
+        onCancel={() => { setConfirmRun(null); setRunError(null); }}
       />
     </div>
   );
