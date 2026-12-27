@@ -14,6 +14,7 @@ import {
   WHATSAPP_TAG_LABELS, whatsappQrValido,
   whatsappSessionExpired, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
@@ -84,10 +85,6 @@ function dayLabel(iso: string): string {
   if (dayKey(d) === dayKey(new Date(Date.now() - 86_400_000))) return "Ontem";
   return d.toLocaleDateString("pt-BR", { timeZone: TZ });
 }
-
-const KIND_LABEL: Record<string, string> = {
-  audio: "Áudio", imagem: "Imagem", documento: "Documento",
-};
 
 function AiWorking() {
   return (
@@ -387,7 +384,7 @@ export function WhatsappFloating() {
           }}>
           {/* Ícone real da marca, PNG sem fundo em public/brand. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/whatsapp.png" alt="" width={36} height={36}
+          <img src="/brand/whatsapp.png?v=2" alt="" width={46} height={46}
             draggable={false} />
           {unread > 0 && (
             <span className="wa-fab-badge" aria-label={`${unread} não lidas`}>
@@ -405,7 +402,7 @@ export function WhatsappFloating() {
           role="dialog" aria-label="Conversas do WhatsApp">
           <header className="wa-float-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/whatsapp.png" alt="" width={26} height={26} />
+            <img src="/brand/whatsapp.png?v=2" alt="" width={26} height={26} />
             <strong>WhatsApp IA</strong>
             <span>{connected
               ? `conectado${data.session?.phone
@@ -451,7 +448,7 @@ export function WhatsappFloating() {
           {!connected ? (
             <div className="wa-float-connect">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+              <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
               <strong>WhatsApp IA</strong>
               {qrMarkup ? (
                 <>
@@ -596,7 +593,7 @@ export function WhatsappFloating() {
               {!selected ? (
                 <div className="wa-float-placeholder">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/whatsapp.png" alt="" width={72} height={72} />
+                  <img src="/brand/whatsapp.png?v=2" alt="" width={72} height={72} />
                   <p>Selecione uma conversa para responder por aqui.</p>
                 </div>
               ) : (
@@ -686,8 +683,7 @@ export function WhatsappFloating() {
                           <div className={`wa-bubble ${
                             m.direction === "recebida" ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-                            <p>{m.body ?? m.transcription
-                              ?? KIND_LABEL[m.kind] ?? m.kind}</p>
+<WhatsappMessageContent m={m} />
                             <small>
                               {new Date(when).toLocaleTimeString("pt-BR", {
                                 hour: "2-digit", minute: "2-digit",

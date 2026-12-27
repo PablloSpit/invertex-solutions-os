@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DEFAULT_WHATSAPP_SETTINGS, canOfferNfcOrFideliza, clampTemperature,
-  normalizeTags, parseWhatsappSyncBatch, parseWhatsappWorkerEvent, temperatureLabel,
+  normalizeTags, parseWhatsappSyncBatch, parseWhatsappWorkerEvent, temperatureLabel, whatsappLinkKind,
   whatsappPanelCounts, whatsappQrValido, whatsappReplyMode,
   whatsappSessionExpired, whatsappSessionExpiresAt,
   DEFAULT_WHATSAPP_SCRIPTS, normalizeWhatsappScripts, whatsappSimReply,
@@ -288,4 +288,12 @@ test("flutuante: desconectado conecta via QR, conectado mostra conversas", () =>
   assert.match(src, /whatsappQrValido/);
   assert.match(src, /qrSvg\(qrCode/);
   assert.match(src, /!connected \? \(/);
+});
+
+test("link de referência entra, spam de terceiro é ignorado", () => {
+  assert.equal(whatsappLinkKind(
+    "gostei desse visual https://exemplo.com/site"), "referencia");
+  assert.equal(whatsappLinkKind(
+    "cadastre-se e ganhe https://spam.example"), "ignorar");
+  assert.equal(whatsappLinkKind("sem link"), null);
 });

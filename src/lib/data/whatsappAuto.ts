@@ -61,6 +61,8 @@ export interface WhatsappMessageRow {
   sender: WhatsappSender; status: WhatsappMessageStatus;
   sent_at: string | null; participant_name: string | null;
   read_at: string | null; delivered_at: string | null;
+  media_path?: string | null; media_mime?: string | null;
+  media_name?: string | null; media_signed_url?: string | null;
   created_at: string;
 }
 export interface WhatsappAudioRow {
@@ -208,7 +210,7 @@ export function createWhatsappAutoData(
                 .limit(500)
               : r),
           client.from("whatsapp_messages")
-            .select("id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,created_at")
+            .select("id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,media_path,media_mime,media_name,created_at")
             .eq("owner_profile_id", owner)
             .order("sent_at", { ascending: false, nullsFirst: false })
             .limit(3000)
@@ -246,6 +248,21 @@ export function createWhatsappAutoData(
         ]);
       const labelsReady = !labels.error && !conversationLabels.error
         && !schedules.error && !syncRequest.error;
+      // URL assinada da mídia (bucket privado, só dono via RLS).
+      const mediaPaths = [...new Set(((messages.data ?? []) as
+        WhatsappMessageRow[]).map((m) => m.media_path)
+        .filter(Boolean) as string[])];
+      const signedByPath = new Map<string, string>();
+      if (mediaPaths.length) {
+        const { data: signed } = await client.storage
+          .from("whatsapp-media")
+          .createSignedUrls(mediaPaths, 3600);
+        for (const item of signed ?? []) {
+          if (item.path && item.signedUrl) {
+            signedByPath.set(item.path, item.signedUrl);
+          }
+        }
+      }
       const failed = [session, settings, conversations, messages, audios]
         .find((r) => r.error);
       if (failed?.error) {
@@ -273,7 +290,15 @@ export function createWhatsappAutoData(
           // @lid antigos somem da aba mesmo antes da limpeza no banco.
           conversations: dedupeWhatsappConversations(
             ((conversations.data ?? []) as
-            WhatsappConversationRow[]).map((c) => ({
+            WhatsappConversationRow[])
+            // Só conversa real: com última mensagem, prévia ou
+            // mensagem gravada. Contato sem conversa sai da lista
+            // e das contagens.
+            .filter((c) => c.last_message_at
+              || c.last_message_preview
+              || ((messages.data ?? []) as WhatsappMessageRow[])
+                .some((m) => m.conversation_id === c.id))
+            .map((c) => ({
               ...c,
               external_jid: c.external_jid ?? null,
               is_group: c.is_group ?? false,
@@ -290,6 +315,11 @@ export function createWhatsappAutoData(
               participant_name: m.participant_name ?? null,
               read_at: m.read_at ?? null,
               delivered_at: m.delivered_at ?? null,
+              media_path: m.media_path ?? null,
+              media_mime: m.media_mime ?? null,
+              media_name: m.media_name ?? null,
+              media_signed_url: m.media_path
+                ? signedByPath.get(m.media_path) ?? null : null,
             })),
           audios: (audios.data ?? []) as WhatsappAudioRow[],
           labels: labelsReady

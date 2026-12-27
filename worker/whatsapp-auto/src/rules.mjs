@@ -297,7 +297,7 @@ export function syncMessageFromBaileys(msg, realtime = false, resolver = null) {
   let body = m.conversation || m.extendedTextMessage?.text || null;
   if (m.audioMessage) { kind = "audio"; body = null; }
   else if (m.imageMessage) { kind = "imagem"; body = m.imageMessage.caption || null; }
-  else if (m.videoMessage) { kind = "imagem"; body = m.videoMessage.caption || "[vídeo]"; }
+  else if (m.videoMessage) { kind = "documento"; body = m.videoMessage.caption || "[vídeo]"; }
   else if (m.documentMessage) {
     kind = "documento";
     body = m.documentMessage.caption || m.documentMessage.fileName || null;
@@ -333,6 +333,11 @@ export function syncChatFromBaileys(chat, contactName = null, resolver = null) {
         : null));
   if (!jid) return null;
   const ts = chat.conversationTimestamp;
+  // Só conversa que existe no WhatsApp: chat real tem hora da
+  // última mensagem. Contato sem conversa não entra no painel.
+  const tsSeconds = typeof ts === "object" && ts !== null
+    ? Number(ts.low ?? ts.toNumber?.() ?? 0) : Number(ts);
+  if (!Number.isFinite(tsSeconds) || tsSeconds <= 0) return null;
   return {
     jid,
     name: chat.name || chat.subject || contactName || null,

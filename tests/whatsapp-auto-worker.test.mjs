@@ -205,6 +205,10 @@ test("painel: só individual, grupo e @lid fora, fromMe entra", () => {
     id: "5511988887777@s.whatsapp.net", unreadCount: 2,
     conversationTimestamp: 1797956460,
   }, "Rafaela");
+  // Contato sem conversa (sem hora de última mensagem) não entra.
+  assert.equal(syncChatFromBaileys({
+    id: "5511977776666@s.whatsapp.net", unreadCount: 0,
+  }, "Contato"), null);
   assert.equal(chat.name, "Rafaela");
   assert.equal(chat.unreadCount, 2);
 });
@@ -251,7 +255,8 @@ test("lid resolve por remoteJidAlt, participantAlt e chat.jid", () => {
   }, true, new LidResolver());
   assert.equal(byParticipantAlt.jid, jid);
   const chat = syncChatFromBaileys(
-    { id: "999888777666555@lid", jid, unreadCount: 0 },
+    { id: "999888777666555@lid", jid, unreadCount: 0,
+      conversationTimestamp: 1797956460 },
     null, new LidResolver());
   assert.equal(chat.jid, jid);
   // Sem resolver, o alternativo da própria mensagem também resolve.
