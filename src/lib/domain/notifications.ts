@@ -320,3 +320,32 @@ export function offerStoppedPayload(input: {
     tag: `oferta-parou:${input.offerId}`,
   };
 }
+
+/** APK Android: WebView não tem Push API; o app busca avisos novos. */
+export function isInVertexApk(userAgent: string | null | undefined): boolean {
+  return /InVertexApp\//.test(userAgent ?? "");
+}
+
+const APK_DEVICE_ID = /^[A-Za-z0-9_-]{8,80}$/;
+
+/** Valida o registro de aparelho do APK (id gerado no próprio aparelho). */
+export function validateApkDevice(raw: unknown):
+  | { ok: true; value: { deviceId: string; deviceLabel: string } }
+  | { ok: false; error: string } {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const deviceId = typeof body.deviceId === "string" ? body.deviceId.trim() : "";
+  if (!APK_DEVICE_ID.test(deviceId)) {
+    return { ok: false, error: "Aparelho inválido. Atualize o aplicativo e tente de novo." };
+  }
+  const deviceLabel = typeof body.deviceLabel === "string"
+    ? body.deviceLabel.trim().slice(0, 80) || "Celular Android (app)"
+    : "Celular Android (app)";
+  return { ok: true, value: { deviceId, deviceLabel } };
+}
+
+/** Cursor `since` do APK: ISO válido ou null (primeira busca). */
+export function parseApkSince(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const time = Date.parse(raw);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}

@@ -27,7 +27,6 @@ async function sendToProfiles(
   client: SupabaseClient, profileIds: string[], payload: PushPayload, eventKey: string,
 ): Promise<NotifyResult> {
   const config = vapidConfigFromEnv();
-  if (!config) return { sent: 0, skipped: VAPID_ENV_HINT };
   const targets = [...new Set(profileIds.filter(Boolean))];
   if (!targets.length) return { sent: 0, skipped: "Sem destinatário para notificar." };
 
@@ -48,6 +47,10 @@ async function sendToProfiles(
     profile_id: profileId, kind: payload.type, title: payload.title,
     body: payload.body, link: payload.url, event_key: eventKey,
   }))).then(() => undefined, () => undefined);
+
+  // Sem VAPID o Web Push não sai, mas o aviso já ficou na central:
+  // sino e APK Android (busca periódica) recebem do mesmo jeito.
+  if (!config) return { sent: 0, skipped: VAPID_ENV_HINT };
 
   const { data: subscriptions, error } = await client
     .from("push_subscriptions")

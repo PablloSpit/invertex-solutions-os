@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 10, versionName: "2.8",
+      versionCode: 11, versionName: "2.9",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "Lotes 4, 5 e 6: menu, mapas, gráficos e caixas Adicionar em todas as abas. App sempre abre no Dashboard.",
+      notes: "Notificações dentro do aplicativo: ative em Configurações → Notificações, sem precisar do Chrome.",
     },
     extension: { version: "2.4.0", notes: "Bolinha no canto: clicar abre o painelzinho WhatsApp IA na própria página, sem janela. Minimizar/fechar volta a bolinha." },
     desktop: {

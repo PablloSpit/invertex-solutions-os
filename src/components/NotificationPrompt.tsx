@@ -64,15 +64,9 @@ export function NotificationPrompt() {
 
   async function activate() {
     setBusy(true); setError(null);
-    const native = (window as unknown as { InVertexNative?: { requestNotifications?: () => void } }).InVertexNative;
-    if (native?.requestNotifications || navigator.userAgent.includes("InVertexApp")) {
-      // O app pede a permissão, mas ainda não recebe aviso do sistema:
-      // liga o som e diz a verdade, sem marcar o aparelho como ativado.
-      try { native?.requestNotifications?.(); } catch { /* permissão nativa pedida pelo app */ }
-      setSaleSoundOn(true); await playCashSound(); setBusy(false);
-      setError("Som ligado. Para receber avisos neste celular, ative também pelo Chrome.");
-      return;
-    }
+    // No APK, enablePushNotifications registra o aparelho e liga a busca
+    // nativa dentro do próprio app (sem Chrome). APK antigo devolve o
+    // erro pedindo atualização, sem marcar como ativado.
     // Som liga junto e já testa, no mesmo toque que o navegador exige.
     setSaleSoundOn(true);
     try {
