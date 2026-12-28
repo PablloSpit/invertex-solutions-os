@@ -4,14 +4,14 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 9, versionName: "2.7",
+      versionCode: 10, versionName: "2.8",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "App sempre abre no Dashboard. Bolinha abre painel isolado estilo WhatsApp, só conversas.",
+      notes: "Lotes 4, 5 e 6: menu, mapas, gráficos e caixas Adicionar em todas as abas. App sempre abre no Dashboard.",
     },
-    extension: { version: "2.1.0", notes: "Caixinha do WhatsApp IA com QR ou código quando desconectado." },
+    extension: { version: "2.2.0", notes: "Lotes 4, 5 e 6 no sistema. Caixinha do WhatsApp IA com QR ou código." },
     desktop: {
-      version: "1.2.0",
-      notes: "Windows: bolinha abre só a caixinha do WhatsApp IA, com QR ou código.",
+      version: "1.3.0",
+      notes: "Windows: lotes 4, 5 e 6 no sistema. Bolinha abre só a caixinha do WhatsApp IA.",
       downloads: { windows: "/downloads/invertex-windows.exe" },
     },
   }, { headers: { "Cache-Control": "public, max-age=300" } });
