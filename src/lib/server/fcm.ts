@@ -2,7 +2,7 @@ import { createSign } from "node:crypto";
 import {
   fcmErrorMessage, fcmStatus, fcmTokenGone, type FcmStatus,
 } from "@/lib/domain/fcm";
-import type { PushPayload } from "@/lib/domain/notifications";
+import { isSaleOrPayment, type PushPayload } from "@/lib/domain/notifications";
 
 /**
  * Firebase Cloud Messaging (HTTP v1) — somente servidor.
@@ -127,9 +127,13 @@ export async function sendFcm(
           message: {
             token,
             notification: { title: payload.title, body: payload.body },
-            data: { link: payload.url, type: payload.type, tag: payload.tag },
+            data: { link: payload.url, type: payload.type, tag: payload.tag,
+              sound: isSaleOrPayment(payload.type) ? "caixa" : "normal" },
             android: {
               priority: "high",
+              // Canal "invertex" é o que o APK atual conhece; o canal de
+              // vendas com som de caixa entra na próxima versão do APK
+              // (canal inexistente no aparelho derrubaria o aviso).
               notification: { channel_id: "invertex", tag: payload.tag },
             },
           },

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { parseApkSince, validateApkDevice } from "@/lib/domain/notifications";
+import {
+  parseApkSince, pushSilenced, validateApkDevice, type PushEventType,
+} from "@/lib/domain/notifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,11 +61,15 @@ export async function GET(request: Request) {
       .eq("profile_id", auth.profileId)
       .gt("created_at", since)
       .order("created_at", { ascending: true }).limit(20);
-    items = (rows ?? []).map((row) => ({
+    // Silêncio 22h–7h também na busca do APK: aviso fica na Central,
+    // mas não toca de noite (venda/pagamento sempre toca).
+    items = (rows ?? [])
+      .filter((row) => !pushSilenced(row.kind as PushEventType))
+      .map((row) => ({
       id: row.id, kind: row.kind, title: row.title,
       body: row.body ?? "", link: row.link ?? "/dashboard",
-      createdAt: row.created_at,
-    }));
+        createdAt: row.created_at,
+      }));
     await auth.supabase.from("apk_notification_devices")
       .update({ last_seen_at: serverTime, updated_at: serverTime })
       .eq("profile_id", auth.profileId).eq("device_id", deviceId);

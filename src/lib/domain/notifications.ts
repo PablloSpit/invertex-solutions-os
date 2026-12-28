@@ -14,6 +14,26 @@
 
 export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade" | "whatsapp_ia" | "whatsapp_autorizacao" | "aviso";
 
+/** Configuração definida pelo Pabllo em 28/12/2026: os dois sócios
+ * recebem tudo; venda/pagamento com som de caixa e sempre toca;
+ * silêncio das 22h às 7h (America/Sao_Paulo) para o restante. */
+export function isSaleOrPayment(type: PushEventType): boolean {
+  return type === "venda" || type === "pagamento_cakto";
+}
+
+export function saoPauloHour(now = new Date()): number {
+  return Number(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23",
+  }).format(now));
+}
+
+/** Silêncio 22h–7h: só venda/pagamento (e aviso manual da Central) toca. */
+export function pushSilenced(type: PushEventType, now = new Date()): boolean {
+  if (isSaleOrPayment(type) || type === "aviso") return false;
+  const hour = saoPauloHour(now);
+  return hour >= 22 || hour < 7;
+}
+
 export interface PushPayload {
   type: PushEventType;
   title: string;

@@ -22,7 +22,7 @@ export function ServiceWorkerRegister() {
 
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; payload?: { type?: string } } | null;
-      if (data?.type === "PUSH_RECEIVED" && data.payload?.type === "venda"
+      if (data?.type === "PUSH_RECEIVED" && (data.payload?.type === "venda" || data.payload?.type === "pagamento_cakto")
         && isSaleSoundOn()) {
         void playCashSound();
       }
