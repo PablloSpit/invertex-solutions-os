@@ -114,6 +114,18 @@ export const INTEGRATIONS: IntegrationCard[] = [
     reconnect: "Ativar notificações no sistema instalado no celular.",
   },
   {
+    id: "firebase-fcm", name: "Notificações push do aplicativo (Firebase)",
+    provider: "Google Firebase Cloud Messaging",
+    purpose: "Aviso nativo no APK Android mesmo com o aplicativo fechado, além do push do navegador e da busca periódica do app.",
+    data: "Token do aparelho por usuário e histórico de envios da Central de Notificações; a credencial privada fica só no servidor.",
+    scopes: "Somente ADM Master ativa, testa e envia pela Central; cada usuário só recebe os próprios avisos.",
+    owner: "Sócios",
+    status: "pendente de configuração",
+    lastSync: "Aguardando o projeto Firebase e a credencial no servidor; o estado real aparece no cartão abaixo.",
+    reconnect: "Criar o projeto no Firebase, cadastrar a conta de serviço na Vercel e testar a conexão no cartão abaixo.",
+    docsUrl: "https://firebase.google.com/docs/cloud-messaging",
+  },
+  {
     id: "cakto", name: "Cakto (pagamento por cartão)",
     provider: "Cakto",
     purpose: "Link de pagamento por cartão do contrato, com taxa repassada ao cliente.",
