@@ -24,7 +24,7 @@ const (
 	systemURL  = "https://invertex-solutions-os.vercel.app/?app=desktop"
 	panelURL   = "https://invertex-solutions-os.vercel.app/whatsapp-ia?app=desktop"
 	versionURL = "https://invertex-solutions-os.vercel.app/api/app-version"
-	version    = "1.2.0"
+	version    = "1.3.0"
 )
 
 var (
