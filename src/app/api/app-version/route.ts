@@ -8,7 +8,7 @@ export async function GET() {
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
       notes: "Lotes 4, 5 e 6: menu, mapas, gráficos e caixas Adicionar em todas as abas. App sempre abre no Dashboard.",
     },
-    extension: { version: "2.3.0", notes: "Ícone com a logo InVertex. Minimizar fecha o painel e volta a bolinha do WhatsApp." },
+    extension: { version: "2.4.0", notes: "Bolinha no canto: clicar abre o painelzinho WhatsApp IA na própria página, sem janela. Minimizar/fechar volta a bolinha." },
     desktop: {
       version: "1.4.0",
       notes: "Windows: instalador .exe com a logo InVertex, atalho na Área de Trabalho e Menu Iniciar.",
