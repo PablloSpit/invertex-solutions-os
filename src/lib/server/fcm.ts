@@ -1,5 +1,7 @@
 import { createSign } from "node:crypto";
-import { fcmStatus, fcmTokenGone, type FcmStatus } from "@/lib/domain/fcm";
+import {
+  fcmErrorMessage, fcmStatus, fcmTokenGone, type FcmStatus,
+} from "@/lib/domain/fcm";
 import type { PushPayload } from "@/lib/domain/notifications";
 
 /**
@@ -144,7 +146,7 @@ export async function sendFcm(
     return {
       ok: false,
       gone: fcmTokenGone(response.status, errorCode),
-      error: data.error?.message ?? `FCM respondeu ${response.status}.`,
+      error: fcmErrorMessage(response.status, errorCode),
     };
   } catch (error) {
     return {

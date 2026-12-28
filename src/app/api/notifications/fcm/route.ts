@@ -179,12 +179,19 @@ async function broadcast(
     title: input.title, body: input.body, link: input.link,
     audience: isTest ? "teste" : input.audience,
     sent_by: auth.profileId, recipients: ids.length,
-    web_sent: result.sent, fcm_sent: 0, fcm_failed: 0,
-    error: result.error ?? result.skipped ?? null,
+    web_sent: result.webSent ?? 0,
+    fcm_sent: result.fcmSent ?? 0, fcm_failed: result.fcmFailed ?? 0,
+    error: result.error ?? result.fcmError ?? result.skipped ?? null,
   });
+  const failure = result.error
+    ?? ((result.fcmFailed ?? 0) > 0 && !(result.fcmSent ?? 0)
+      ? result.fcmError : undefined)
+    ?? (result.sent === 0 ? result.skipped : undefined);
   return NextResponse.json({
-    ok: !result.error, recipients: ids.length, sent: result.sent,
-    skipped: result.skipped ?? null, error: result.error ?? null,
+    ok: !failure, recipients: ids.length, sent: result.sent,
+    webSent: result.webSent ?? 0,
+    fcmSent: result.fcmSent ?? 0, fcmFailed: result.fcmFailed ?? 0,
+    skipped: result.skipped ?? null, error: failure ?? null,
   });
 }
 

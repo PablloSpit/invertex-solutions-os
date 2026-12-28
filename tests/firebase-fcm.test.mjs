@@ -53,3 +53,30 @@ test("FCM entra na estrutura existente, sem segundo painel", () => {
   assert.match(read("src/lib/server/pushNotifications.ts"), /sendFcm/);
   assert.match(read("src/app/api/notifications/fcm/route.ts"), /admin_master|isMaster/);
 });
+
+test("erro do Firebase vira aviso curto em português, sem segredo", async () => {
+  const { fcmErrorMessage } = await import("../src/lib/domain/fcm.ts");
+  assert.match(fcmErrorMessage(404, "UNREGISTERED"), /token deste aparelho/);
+  assert.match(fcmErrorMessage(403, "SENDER_ID_MISMATCH"), /não confere/);
+  assert.match(fcmErrorMessage(503, "UNAVAILABLE"), /indisponível/);
+  assert.doesNotMatch(fcmErrorMessage(400, "INVALID_ARGUMENT"), /private_key|BEGIN/);
+});
+
+test("log de push aceita todos os tipos e não bloqueia o envio", () => {
+  const migration = read("supabase/migrations/202612280073_push_log_tipos.sql");
+  for (const type of ["aviso", "whatsapp_ia", "lead_followup",
+    "pagamento_cakto", "cobranca_mensalidade", "oferta_escalando"]) {
+    assert.match(migration, new RegExp(`'${type}'`));
+  }
+  const sender = read("src/lib/server/pushNotifications.ts");
+  assert.match(sender, /23514/);
+  assert.match(sender, /fcmFailed/);
+  const route = read("src/app/api/notifications/fcm/route.ts");
+  assert.match(route, /fcm_sent: result\.fcmSent/);
+  assert.doesNotMatch(route, /fcm_sent: 0, fcm_failed: 0/);
+});
+
+test("lista de integrações mostra o estado real do Firebase", () => {
+  const settings = read("src/components/modules/SettingsModule.tsx");
+  assert.match(settings, /firebase-fcm" && fcmStatus/);
+});
