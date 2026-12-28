@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
-/** Instalador desktop hospedado na release oficial do GitHub (gratuito). */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 export async function GET() {
-  return NextResponse.redirect(
-    "https://github.com/PablloSpit/invertex-solutions-os/releases/download/desktop-v1.0.0/InVertex-Solutions-Windows-1.0.0.exe",
-    302,
-  );
+  const parts = await Promise.all([1, 2, 3, 4].map((i) =>
+    readFile(path.join(process.cwd(), `src/lib/downloads/invertex-windows.exe.b64.part${i}`), "utf8")));
+  return new Response(Buffer.from(parts.join(""), "base64"), { headers: {
+    "Content-Type": "application/vnd.microsoft.portable-executable",
+    "Content-Disposition": 'attachment; filename="InVertex-Windows.exe"' } });
 }
