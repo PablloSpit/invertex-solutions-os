@@ -136,9 +136,6 @@ export function IntelligenceModule() {
           ))}
         </div>
         <p>{question.description}</p>
-        <p className="note">
-          Fonte: {question.source}. {question.limitations}
-        </p>
         <div className="filters">
           {question.filters.includes("days") && (
             <Field label="Dias">

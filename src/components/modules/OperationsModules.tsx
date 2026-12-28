@@ -1,4 +1,6 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
@@ -129,7 +131,7 @@ export function OnboardingModule() {
   }
 
   async function complete(onboarding: OnboardingRow) {
-    if (!window.confirm(
+    if (!await confirmar(
       "Concluir onboarding e criar projeto e tarefas vinculados?")) return;
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.completeOnboarding(onboarding.id);
@@ -315,9 +317,12 @@ export function TasksModule() {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [boxOpen, setBoxOpen] = useState(false);
   const [form, setForm] = useState({
-    title: "", description: "", priority: "normal", assignee: "",
+    title: "", description: "", priority: "normal", assignee: null as string | null,
     clientId: "", projectId: "", parentId: "", due: "",
   });
+  const account = useAccount();
+  const assignee = form.assignee ?? state.data.people.find((p) =>
+    p.profileId && p.profileId === account.profileId)?.id ?? "";
   const [commentDraft, setCommentDraft] = useState<Record<string, string>>({});
   const [attachmentDraft, setAttachmentDraft] =
     useState<Record<string, string>>({});
@@ -377,7 +382,7 @@ export function TasksModule() {
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.createTask({
       title: form.title, description: form.description,
-      priority: form.priority, assigneePersonId: form.assignee || null,
+      priority: form.priority, assigneePersonId: assignee || null,
       clientId: form.clientId || null, projectId: form.projectId || null,
       parentTaskId: form.parentId || null,
       dueAt: form.due ? new Date(form.due).toISOString() : null,
@@ -918,7 +923,7 @@ export function TasksModule() {
                   ))}
                 </select></label>
               <label className="field">Responsável
-                <select value={form.assignee}
+                <select value={assignee}
                   onChange={(e) => setForm({ ...form, assignee: e.target.value })}>
                   {personOptions(data.people)}
                 </select></label>
@@ -1021,7 +1026,7 @@ export function ApprovalsModule() {
     if (decision !== "aprovado" && !comment) {
       fb.setError("Comente o motivo da alteração/rejeição."); return;
     }
-    if (!window.confirm(
+    if (!await confirmar(
       `${DELIVERABLE_STATUS_LABELS[decision]}: ${deliverable.title} v${deliverable.version}?`)) {
       return;
     }
@@ -1038,7 +1043,7 @@ export function ApprovalsModule() {
   }
 
   async function closeProject(project: ProjectRow) {
-    if (!window.confirm(
+    if (!await confirmar(
       `Encerrar ${project.name} e iniciar o pós-venda (tarefa + oportunidade de renovação)?`)) {
       return;
     }
@@ -1218,8 +1223,11 @@ export function SupportModule() {
   const [tab, setTab] = useState<"chamados" | "oportunidades">("chamados");
   const [form, setForm] = useState({
     clientId: "", projectId: "", serviceLabel: "", category: "suporte",
-    priority: "normal", subject: "", description: "", assignee: "",
+    priority: "normal", subject: "", description: "", assignee: null as string | null,
   });
+  const account = useAccount();
+  const assignee = form.assignee ?? state.data.people.find((p) =>
+    p.profileId && p.profileId === account.profileId)?.id ?? "";
   const [oppForm, setOppForm] = useState({
     clientId: "", kind: "novo_servico", title: "", justification: "",
     estimated: "", owner: "", dueOn: "",
@@ -1249,7 +1257,7 @@ export function SupportModule() {
       clientId: form.clientId, projectId: form.projectId || null,
       serviceLabel: form.serviceLabel, category: form.category,
       priority: form.priority, subject: form.subject,
-      description: form.description, assigneePersonId: form.assignee || null,
+      description: form.description, assigneePersonId: assignee || null,
       slaHours,
     });
     fb.setBusy(false);
@@ -1348,7 +1356,7 @@ export function SupportModule() {
                       ))}
                     </select></label>
                   <label className="field">Responsável
-                    <select value={form.assignee}
+                    <select value={assignee}
                       onChange={(e) => setForm({ ...form, assignee: e.target.value })}>
                       {personOptions(data.people)}
                     </select></label>

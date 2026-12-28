@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
@@ -283,8 +284,8 @@ export function ReviewsModule() {
                           </Button>
                           <Button loading={fb.busy}
                             disabled={!data.configured || !review.reply_draft}
-                            onClick={() => {
-                              if (window.confirm(
+                            onClick={async () => {
+                              if (await confirmar(
                                 "Aprovar e publicar esta resposta no Google agora?")) {
                                 void act("/api/reviews/reply",
                                   { id, approved: true },

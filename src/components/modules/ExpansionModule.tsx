@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { displayLabel, friendlyError, reaisToCents } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
@@ -87,18 +88,18 @@ const connectionStateLabel = (value: unknown) =>
 const CONNECT_GUIDES: Record<string, { steps: string[]; href: string; label: string }> = {
   assinatura_eletronica: {
     steps: ["A assinatura interna por link de 15 minutos já está ativa em Assinatura de contratos.",
-      "Para provedor externo: escolha o fornecedor, contrate e cadastre a credencial dele nas configurações do servidor.",
-      "Depois cadastre o webhook do provedor apontando para o sistema e faça um contrato de teste."],
+      "Para usar outro provedor, os sócios escolhem e contratam o fornecedor.",
+      "Com a conta contratada, a conexão é ligada e testada com um contrato."],
     href: "/assinatura-contratos", label: "Abrir assinatura de contratos",
   },
   google_calendar: {
-    steps: ["Entre com a conta Google dona da agenda.", "Autorize somente leitura da Agenda no Google Cloud (OAuth).",
-      "Cadastre a credencial no servidor e volte aqui para conferir a sincronização."],
+    steps: ["Separe a conta Google dona da agenda.", "Autorize a leitura da agenda.",
+      "Volte aqui para conferir a conexão."],
     href: "/google-connect", label: "Conectar Google Agenda",
   },
   google_connect: {
-    steps: ["Entre com a conta Google dona dos acessos.", "No Google Cloud, crie o projeto e autorize GA4, Search Console, Ads e Perfil da Empresa somente leitura.",
-      "Cadastre a credencial no servidor e confira cada conexão aqui."],
+    steps: ["Separe a conta Google dona dos acessos.", "Autorize a leitura de Analytics, Search Console, Ads e Perfil da Empresa.",
+      "Volte aqui para conferir cada conexão."],
     href: "/google-connect", label: "Conectar Google",
   },
 };
@@ -381,9 +382,9 @@ export function ExpansionModule({ section = "pendencias" }: {
                     {enabled ? "Ativo" : "Aguardando configuração"}
                   </StatusBadge>
                   {enabled && flag.module === "cakto"
-                    ? <><br /><small>Webhook conectado e recebendo vendas automaticamente.</small></>
+                    ? <><br /><small>Recebendo vendas automaticamente.</small></>
                     : null}
-                  {!enabled && flag.pending_reason
+                  {!enabled && !guide && flag.pending_reason
                     ? <><br /><small>{String(flag.pending_reason)}</small></>
                     : null}
                   {!enabled && guide ? (
@@ -608,16 +609,16 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
                       <td>{dateBr(row.created_at)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => {
-                          if (window.confirm("Enviar o link de aprovação?")) {
+                        <Button size="sm" variant="ghost" onClick={async () => {
+                          if (await confirmar("Enviar o link de aprovação?")) {
                             void run({
                               action: "enviar_aprovacao", approval_id: row.id,
                               validity_days: 7,
                             }, "Links gerados.");
                           }
                         }}>Enviar link</Button>
-                        <Button size="sm" variant="ghost" onClick={() => {
-                          if (window.confirm("Revogar esta aprovação?")) {
+                        <Button size="sm" variant="ghost" onClick={async () => {
+                          if (await confirmar("Revogar esta aprovação?")) {
                             void run({
                               action: "revogar_aprovacao", approval_id: row.id,
                             }, "Aprovação revogada.");
@@ -727,8 +728,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{cents(row.recurring_cents)}</td>
                       <td>{cents(row.total_cents)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => {
-                          if (window.confirm("Emitir este orçamento?")) {
+                        <Button size="sm" variant="ghost" onClick={async () => {
+                          if (await confirmar("Emitir este orçamento?")) {
                             void run({
                               action: "emitir_orcamento", quote_id: row.id,
                             }, "Orçamento emitido.");
@@ -1012,8 +1013,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                         </Button>
                         <Button size="sm" variant="danger"
                           loading={busySite === String(row.id)}
-                          onClick={() => {
-                            if (window.confirm(
+                          onClick={async () => {
+                            if (await confirmar(
                               `Excluir "${text(row, "name")}" do monitoramento?`)) {
                               void updateSite(row, {
                                 deleted_at: new Date().toISOString(),
@@ -1097,8 +1098,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                 setNotice(simulationText(result.planos));
               }
             }}>Simular nova solicitação</Button>
-            <Button variant="danger" onClick={() => {
-              if (window.confirm("Ativar a parada geral das automações?")) {
+            <Button variant="danger" onClick={async () => {
+              if (await confirmar("Ativar a parada geral das automações?")) {
                 void run({
                   action: "parada_geral_automacoes", parada_geral: true,
                 }, "Parada geral ativa.");

@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
@@ -332,8 +333,8 @@ export function SitesDomainsModule() {
                           </StatusBadge></td>
                           <td>{row.portal_visible ? "Liberado" : "Oculto"}</td>
                           <td><Button size="sm" variant="danger" loading={fb.busy}
-                            onClick={() => {
-                              if (window.confirm("Remover este cadastro de domínio?")) {
+                            onClick={async () => {
+                              if (await confirmar("Remover este cadastro de domínio?")) {
                                 void act({ action: "delete_domain", id: row.id },
                                   "Cadastro de domínio removido.");
                               }
@@ -387,8 +388,8 @@ export function SitesDomainsModule() {
                             Verificar agora
                           </Button>
                           <Button size="sm" variant="danger" loading={fb.busy}
-                            onClick={() => {
-                              if (window.confirm("Remover este site do monitoramento?")) {
+                            onClick={async () => {
+                              if (await confirmar("Remover este site do monitoramento?")) {
                                 void act({ action: "delete_site", id: site.id },
                                   "Site removido do monitoramento.");
                               }

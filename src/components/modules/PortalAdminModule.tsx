@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
@@ -264,8 +265,8 @@ export function PortalAdminModule() {
                           )}
                           {user.status !== "revoked" && (
                             <Button size="sm" variant="danger" loading={fb.busy}
-                              onClick={() => {
-                                if (window.confirm("Revogar este acesso ao portal?")) {
+                              onClick={async () => {
+                                if (await confirmar("Revogar este acesso ao portal?")) {
                                   void act({
                                     action: "set_user_status", id: user.id,
                                     status: "revoked",

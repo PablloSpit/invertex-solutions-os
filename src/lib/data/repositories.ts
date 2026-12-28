@@ -1,3 +1,5 @@
+import { withAccountNames } from "./personNames.ts";
+import { isGenericPersonName, personDisplayName } from "../domain/partner.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Lead, LeadStatus, SearchBatch, SearchSource } from "@/lib/domain/types";
 import type { MuseTask } from "@/lib/domain/search";
@@ -143,7 +145,17 @@ export function createRepositories(client: SupabaseClient | null) {
     const { data: existing, error: readError } = await client
       .from("people").select("id,full_name,profile_id").eq("profile_id", user.id).maybeSingle();
     if (readError) return { error: readError.message };
-    if (existing) return { person: { id: existing.id, fullName: existing.full_name, profileId: existing.profile_id }, profileId: user.id };
+    if (existing) {
+      let fullName: string = existing.full_name;
+      if (isGenericPersonName(fullName)) {
+        // Pessoa gravada sem nome próprio: recebe o nome da conta dona dela.
+        const named = personDisplayName(null, user.user_metadata?.full_name, user.email);
+        const { error: nameError } = await client.from("people")
+          .update({ full_name: named }).eq("id", existing.id);
+        if (!nameError) fullName = named;
+      }
+      return { person: { id: existing.id, fullName, profileId: existing.profile_id }, profileId: user.id };
+    }
     const { data: profile } = await client.from("profiles").select("full_name,email").eq("id", user.id).maybeSingle();
     const fullName = profile?.full_name || user.user_metadata?.full_name || profile?.email || user.email || "Equipe";
     const { data: created, error: insertError } = await client
@@ -281,7 +293,9 @@ export function createRepositories(client: SupabaseClient | null) {
       if (!client) return { data: [], configured: false };
       const { data, error } = await client.from("people").select("id,full_name,profile_id").order("full_name");
       if (error) return { data: [], configured: true, error: error.message };
-      return { data: (data ?? []).map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })), configured: true };
+      return { data: (await withAccountNames(client, (data ?? []) as {
+        id: string; full_name: string; profile_id: string | null;
+      }[])).map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })), configured: true };
     },
     claimLead: claimLeadReal,
     /** Papel do usuário logado (para mostrar ações só de ADM Master). */

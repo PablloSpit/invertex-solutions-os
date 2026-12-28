@@ -1,4 +1,5 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
 import { plural } from "@/lib/domain/plural";
 import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -37,7 +38,9 @@ export function NfcSearchModule() {
     website: "qualquer", onlyWhatsapp: true,
   });
   const [customReviews, setCustomReviews] = useState(false);
-  const [sender, setSender] = useState("Pablo");
+  const account = useAccount();
+  const [senderChoice, setSender] = useState<string | null>(null);
+  const sender = senderChoice ?? account.partner ?? "Pablo";
   const [preview, setPreview] = useState<string | null>(null);
   const [data, setData] = useState<SearchState>({ tasks: [], batches: [], pendingLeads: [], configured: true });
   const [loading, setLoading] = useState(true);

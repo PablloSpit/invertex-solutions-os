@@ -1,7 +1,9 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { friendlyError } from "@/lib/domain/display-text";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildApproachScript, destinationFromFilters, formatKm, googleMapsRouteUrl,
   idealProduct, IDEAL_PRODUCT_LABELS, parseGeocodeResult, planRoute,
@@ -122,13 +124,25 @@ function RouteMap({ origin, live, stops, currentIndex, visited, destination }: {
  * (parada mais perto primeiro) com script de abordagem por Perfil Google.
  * Foco: plaquinha NFC de avaliação; perfil precário, NFC + Otimização.
  */
+/** 1: sem permissão; 2: aparelho sem posição; 3: demorou demais. */
+function locationErrorText(code: number): string {
+  if (code === 1) {
+    return navigator.userAgent.includes("InVertexApp")
+      ? "Esta versão do aplicativo não libera a localização. Abra o Próximo Lead pelo Chrome do celular."
+      : "Localização não liberada. Permita a localização para este site e tente de novo.";
+  }
+  return "O aparelho não encontrou a sua posição. Ligue a localização do celular e tente de novo.";
+}
+
 export function ProximoLeadModule() {
   const [origin, setOrigin] = useState<GeoPoint | null>(null);
   const [locating, setLocating] = useState(false);
   const [niche, setNiche] = useState("");
   const [radiusKm, setRadiusKm] = useState(5);
   const [quantity, setQuantity] = useState(30);
-  const [sender, setSender] = useState("Pablo");
+  const account = useAccount();
+  const [senderChoice, setSender] = useState<string | null>(null);
+  const sender = senderChoice ?? account.partner ?? "Pablo";
   const [savedDestinations, setSavedDestinations] = useState<SavedDestination[]>([]);
   const [destination, setDestination] = useState<FinalDestination | null>(null);
   const [destLabel, setDestLabel] = useState("");
@@ -148,6 +162,8 @@ export function ProximoLeadModule() {
   const [client] = useState(() => createClient());
   const [live, setLive] = useState<GeoPoint | null>(null);
   const [gpsOn, setGpsOn] = useState(false);
+  const [routeNotice, setRouteNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const routeRef = useRef<HTMLElement>(null);
   const [visitedByBatch, setVisitedByBatch] = useState<Record<string, number[]>>(() => {
     try { return JSON.parse(localStorage.getItem("proximo-lead-visitadas") ?? "{}"); }
     catch { return {}; }
@@ -160,7 +176,10 @@ export function ProximoLeadModule() {
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         setLive(point); setOrigin(point);
       },
-      () => setError("GPS ao vivo não liberado. Permita a localização e tente de novo."),
+      (failure) => {
+        setError(locationErrorText(failure.code));
+        if (failure.code === 1) setGpsOn(false);
+      },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
@@ -209,7 +228,9 @@ export function ProximoLeadModule() {
 
   const pendingByBatch = useMemo(() => groupPendingByBatch(data.pendingLeads), [data.pendingLeads]);
   const batches = useMemo(
-    () => data.batches.filter((b) => b.origin === "proximo_lead"),
+    // Rota aprovada ou descartada sai da lista: só fica o que espera decisão.
+    () => data.batches.filter((b) => b.origin === "proximo_lead"
+      && ["em_execucao", "aguardando_aprovacao"].includes(b.status)),
     [data.batches],
   );
 
@@ -220,18 +241,21 @@ export function ProximoLeadModule() {
       return;
     }
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
+    // Dentro de casa o GPS preciso pode não responder: tenta de novo pela rede.
+    const ask = (precise: boolean) => navigator.geolocation.getCurrentPosition(
       (position) => {
         setLocating(false);
         setOrigin({ lat: position.coords.latitude, lng: position.coords.longitude });
         setMessage("Localização atual ativada. Agora escolha o nicho e o raio e busque.");
       },
-      () => {
+      (failure) => {
+        if (precise && failure.code !== 1) { ask(false); return; }
         setLocating(false);
-        setError("Localização não liberada. Toque em permitir quando o aparelho perguntar e tente de novo.");
+        setError(locationErrorText(failure.code));
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+      { enableHighAccuracy: precise, timeout: 15000, maximumAge: 60000 },
     );
+    ask(true);
   }
 
   function applyDestination(saved: SavedDestination) {
@@ -393,14 +417,21 @@ export function ProximoLeadModule() {
   }
 
   async function discard(batchId: string) {
+    if (!await confirmar("Descartar esta rota? Os leads dela são arquivados e não entram em Leads.")) return;
     setBusy(`discard-${batchId}`);
     setError(null);
     setMessage(null);
+    setRouteNotice(null);
     const result = await discardSearchBatch(client, batchId, data.tasks);
     setBusy(null);
-    if (result.error) { setError(result.error); return; }
-    setMessage(`Rota descartada: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}.`);
+    // O aviso aparece junto da rota: no topo da página ele ficava fora da tela.
+    if (result.error) { setRouteNotice({ ok: false, text: result.error }); return; }
+    setRouteNotice({
+      ok: true,
+      text: `Rota descartada: ${plural(result.discarded ?? 0, "lead arquivado", "leads arquivados")}.`,
+    });
     await reload(true);
+    routeRef.current?.scrollIntoView({ block: "start" });
   }
 
   async function copyScript(leadId: string, script: string) {
@@ -633,8 +664,9 @@ export function ProximoLeadModule() {
         )}
       </section>
 
-      <section className="card" aria-labelledby="proximo-rota">
+      <section className="card" aria-labelledby="proximo-rota" ref={routeRef}>
         <h2 id="proximo-rota">Rota estratégica</h2>
+        {routeNotice?.ok && <p className="alert alert-ok" role="status">{routeNotice.text}</p>}
         {loading ? <p>Carregando rotas…</p> : batches.length === 0 ? (
           <p>Nenhuma rota aguardando. Quando a busca terminar, as paradas aparecem aqui na ordem de visita, com distância e script.</p>
         ) : batches.map((batch) => {
@@ -808,13 +840,16 @@ export function ProximoLeadModule() {
                 </button>
                 <button
                   type="button" className="btn btn-ghost"
-                  disabled={running || busy !== null}
+                  disabled={busy !== null}
                   onClick={() => void discard(batch.id)}
                 >
                   {busy === `discard-${batch.id}` ? "Descartando…" : "Descartar rota"}
                 </button>
               </div>
-              {running && <p className="note">Aprovação bloqueada enquanto a busca estiver na fila ou em execução.</p>}
+              {routeNotice && !routeNotice.ok && (
+                <p className="alert alert-error" role="alert">{friendlyError(routeNotice.text)}</p>
+              )}
+              {running && <p className="note">Dá para aprovar ou descartar quando a busca terminar.</p>}
             </div>
           );
         })}

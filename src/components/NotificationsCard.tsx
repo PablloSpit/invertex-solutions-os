@@ -79,19 +79,15 @@ export function NotificationsCard() {
     <section className="card compact-card">
       <h2>Notificações</h2>
       <p className="note">
-        Avisos no celular e no computador/notebook: busca pronta para
-        aprovação, venda fechada (dizendo quem vendeu), lead que respondeu
-        e cobrança de mensalidade vencendo. Ative em cada aparelho que
-        você usa — inclusive neste computador, se estiver nele agora.
+        Busca pronta, venda fechada com o nome de quem vendeu, lead que
+        respondeu e cobrança de mensalidade vencendo. Ative em cada aparelho.
       </p>
       {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       {supportReason && <p className="alert alert-warn" role="status">{supportReason}</p>}
       {status && !status.configured && (
         <p className="alert alert-warn" role="status">
-          Notificações ainda não configuradas no servidor. Assim que as
-          chaves forem colocadas na Vercel, o botão abaixo passa a funcionar
-          sem precisar reinstalar o aplicativo.
+          Notificações ainda não ligadas no sistema.
         </p>
       )}
       {status?.permission === "denied" && !active && (
@@ -139,9 +135,7 @@ export function NotificationsCard() {
         </button>
       </div>
       <p className="note">
-        No iPhone, as notificações funcionam com o aplicativo instalado na
-        tela inicial (iOS 16.4 ou mais novo). O som toca com o aplicativo
-        aberto; com ele fechado, quem apita é o aviso do celular/computador.
+        No iPhone, instale o aplicativo na tela inicial antes de ativar.
       </p>
     </section>
   );

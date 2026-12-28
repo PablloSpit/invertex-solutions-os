@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
@@ -179,7 +180,7 @@ export function ClientsModule() {
     if (!form.companyName.trim()) {
       fb.setError("Informe o nome da empresa."); return;
     }
-    if (formDuplicates.length > 0 && !window.confirm(
+    if (formDuplicates.length > 0 && !await confirmar(
       `Possível duplicidade: ${formDuplicates.map((d) =>
         `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}. `
       + "Criar mesmo assim?")) return;
@@ -447,8 +448,8 @@ export function ClientsModule() {
                   {leadDuplicates.map((d) => (
                     <button key={d.clientId} type="button"
                       className="btn btn-secondary" disabled={fb.busy}
-                      onClick={() => {
-                        if (window.confirm(
+                      onClick={async () => {
+                        if (await confirmar(
                           `Vincular o lead ao cliente ${d.companyName}?`)) {
                           void convert(d.clientId, true);
                         }
@@ -457,8 +458,8 @@ export function ClientsModule() {
                     </button>
                   ))}
                   <button type="button" className="btn btn-ghost" disabled={fb.busy}
-                    onClick={() => {
-                      if (window.confirm("Criar cliente novo mesmo com duplicidade possível?")) {
+                    onClick={async () => {
+                      if (await confirmar("Criar cliente novo mesmo com duplicidade possível?")) {
                         void convert(undefined, true);
                       }
                     }}>
@@ -616,7 +617,7 @@ export function ProposalsModule() {
       return;
     }
     if (["aprovada", "recusada", "cancelada"].includes(status)
-      && !window.confirm(
+      && !await confirmar(
         `Marcar a proposta ${proposal.number} como ${PROPOSAL_STATUS_LABELS[status]}?`)) {
       return;
     }
@@ -643,7 +644,7 @@ export function ProposalsModule() {
   }
 
   async function convert(proposal: ProposalRow) {
-    if (!window.confirm(
+    if (!await confirmar(
       `Converter a proposta ${proposal.number} em contrato, preservando itens e valores?`)) {
       return;
     }

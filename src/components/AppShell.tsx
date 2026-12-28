@@ -18,6 +18,7 @@ import type { AppRole } from "@/lib/domain/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { GuidedTour } from "@/components/GuidedTour";
 import { UserAvatar } from "@/components/UserAvatar";
+import { ConfirmHost } from "@/components/ui/confirm";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
 
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
@@ -655,6 +656,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {/* Pós-login: pop-up uma vez por aparelho p/ notificações + som */}
       <NotificationPrompt />
+      <ConfirmHost />
       <WhatsappFloating />
     </div>
   );

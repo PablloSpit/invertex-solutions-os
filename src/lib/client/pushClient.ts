@@ -18,7 +18,9 @@ export function pushSupport(): PushSupport {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     return {
       supported: false,
-      reason: isIos && !installed
+      reason: navigator.userAgent.includes("InVertexApp")
+        ? "Esta versão do aplicativo Android ainda não recebe avisos. Ative pelo Chrome do celular para receber neste aparelho."
+        : isIos && !installed
         ? "No iPhone, instale o aplicativo na tela inicial primeiro (Compartilhar → Adicionar à Tela de Início) e abra por ele para ativar as notificações."
         : "Este navegador não suporta notificações push. Use Chrome, Edge, Firefox ou Safari atualizado.",
     };
