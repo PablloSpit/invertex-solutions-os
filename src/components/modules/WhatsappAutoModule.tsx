@@ -79,6 +79,8 @@ export function WhatsappAutoModule() {
   const [slot, setSlot] = useState(1);
   const [pairingPhone, setPairingPhone] = useState("");
   const [pairingRequested, setPairingRequested] = useState(false);
+  const [proxyForm, setProxyForm] = useState(
+    { proxyType: "http", host: "", port: "", username: "", password: "" });
   const [mobileChat, setMobileChat] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
@@ -343,6 +345,57 @@ export function WhatsappAutoModule() {
                 )}
               </div>
             )}
+            <div style={{ marginTop: 14, paddingTop: 14,
+              borderTop: "1px solid var(--border, #d7dee8)" }}>
+              <strong>IP próprio do painel {slot}</strong>
+              <p className="note" style={{ margin: "2px 0 8px" }}>
+                {data.slotProxy
+                  ? `Proxy configurado: ${data.slotProxy.proxyType}://${data.slotProxy.host}:${data.slotProxy.port}. Vale na próxima reconexão do painel.`
+                  : "Sem proxy próprio: este painel usa o IP do servidor, igual aos outros sem proxy. Vários números no mesmo IP aumentam risco de bloqueio. IP diferente confiável por número normalmente exige proxy ou servidor próprio; proxy público gratuito é risco de bloqueio e roubo de sessão, não use."}
+              </p>
+              <div className="paylink-filters" style={{ alignItems: "center" }}>
+                <select aria-label="Tipo do proxy" value={proxyForm.proxyType}
+                  onChange={(e) => setProxyForm({ ...proxyForm, proxyType: e.target.value })}
+                  style={{ padding: "10px", borderRadius: 10 }}>
+                  <option value="http">HTTP</option>
+                  <option value="https">HTTPS</option>
+                  <option value="socks5">SOCKS5</option>
+                </select>
+                <input aria-label="Endereço do proxy" placeholder="Endereço do proxy"
+                  value={proxyForm.host}
+                  onChange={(e) => setProxyForm({ ...proxyForm, host: e.target.value })}
+                  style={{ flex: "1 1 160px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, #d7dee8)" }} />
+                <input aria-label="Porta do proxy" placeholder="Porta" inputMode="numeric"
+                  value={proxyForm.port}
+                  onChange={(e) => setProxyForm({ ...proxyForm, port: e.target.value.replace(/\D/g, "") })}
+                  style={{ width: 90, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, #d7dee8)" }} />
+                <input aria-label="Usuário do proxy" placeholder="Usuário (se tiver)"
+                  value={proxyForm.username}
+                  onChange={(e) => setProxyForm({ ...proxyForm, username: e.target.value })}
+                  style={{ flex: "1 1 130px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, #d7dee8)" }} />
+                <input aria-label="Senha do proxy" placeholder="Senha (não é exibida)" type="password"
+                  value={proxyForm.password}
+                  onChange={(e) => setProxyForm({ ...proxyForm, password: e.target.value })}
+                  style={{ flex: "1 1 130px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, #d7dee8)" }} />
+                <Button variant="secondary" loading={busy === "proxy"}
+                  disabled={!proxyForm.host.trim() || !proxyForm.port}
+                  onClick={() => void run("proxy", () => db.saveSlotProxy(slot, {
+                    proxyType: proxyForm.proxyType, host: proxyForm.host,
+                    port: Number(proxyForm.port), username: proxyForm.username,
+                    password: proxyForm.password,
+                  }), "Proxy do painel salvo. Vale na próxima reconexão.")}>
+                  Salvar IP do painel
+                </Button>
+                {data.slotProxy && (
+                  <Button variant="secondary" loading={busy === "proxy-remover"}
+                    onClick={() => void run("proxy-remover",
+                      () => db.saveSlotProxy(slot, null),
+                      "Proxy removido. Painel volta ao IP do servidor.")}>
+                    Remover proxy
+                  </Button>
+                )}
+              </div>
+            </div>
             {bubbleNative !== null && (
               <div style={{ display: "flex", alignItems: "center",
                 justifyContent: "space-between", gap: 12,

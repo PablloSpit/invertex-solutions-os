@@ -105,13 +105,14 @@ export interface WhatsappAutoData {
   labelsReady: boolean;
   slotSessions: { slot: number; status: string; phone: string | null }[];
   slotOrder: number[];
+  slotProxy: { proxyType: string; host: string; port: number; username: string | null; hasPassword: boolean } | null;
 }
 export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   session: null, settings: DEFAULT_WHATSAPP_SETTINGS,
   conversations: [], messages: [], audios: [],
   labels: [], conversationLabels: [], schedules: [],
   syncRequest: null, labelsReady: false, slotSessions: [],
-  slotOrder: [1,2,3,4,5,6,7,8,9,10],
+  slotOrder: [1,2,3,4,5,6,7,8,9,10], slotProxy: null,
 };
 
 
@@ -277,6 +278,12 @@ export function createWhatsappAutoData(
         .select("slot,status,phone").eq("owner_profile_id", owner)
         .order("slot").limit(10);
       const slotSessions = (slotSessionsRes.data ?? []) as { slot: number; status: string; phone: string | null }[];
+      const proxyRes = await client.from("whatsapp_slot_proxies")
+        .select("proxy_type,host,port,username,password")
+        .eq("owner_profile_id", owner).eq("slot", slot).maybeSingle()
+        .then((r) => r, () => ({ data: null }));
+      const pr = proxyRes.data as { proxy_type: string; host: string; port: number; username: string | null; password: string | null } | null;
+      const slotProxy = pr ? { proxyType: pr.proxy_type, host: pr.host, port: pr.port, username: pr.username, hasPassword: Boolean(pr.password) } : null;
       // URL assinada da mídia (bucket privado, só dono via RLS).
       const mediaPaths = [...new Set(((messages.data ?? []) as
         WhatsappMessageRow[]).map((m) => m.media_path)
@@ -361,7 +368,7 @@ export function createWhatsappAutoData(
           syncRequest: labelsReady
             ? (syncRequest.data as WhatsappSyncRequestRow | null)
               ?? null : null,
-          labelsReady, slotSessions,
+          labelsReady, slotSessions, slotProxy,
           slotOrder: normalizeSlotOrderValue(
             (s as { slot_order?: unknown } | null)?.slot_order),
         },
@@ -430,6 +437,34 @@ export function createWhatsappAutoData(
       if (error) return { error: /slot_order|schema cache/i.test(error.message)
         ? "Ordem salva neste aparelho; sincroniza após a atualização 064 do banco."
         : friendlyError(error.message) };
+      return {};
+    },
+
+    async saveSlotProxy(slot: number, proxy: { proxyType: string; host: string; port: number; username: string; password: string } | null): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!proxy) {
+        const { error } = await client.from("whatsapp_slot_proxies").delete()
+          .eq("owner_profile_id", owner).eq("slot", slot);
+        return error ? { error: friendlyError(error.message) } : {};
+      }
+      const host = proxy.host.trim();
+      if (!host || !(proxy.port >= 1 && proxy.port <= 65535))
+        return { error: "Informe endereço e porta válidos do proxy." };
+      const row: Record<string, unknown> = {
+        owner_profile_id: owner, slot,
+        proxy_type: ["http","https","socks5"].includes(proxy.proxyType) ? proxy.proxyType : "http",
+        host, port: Math.round(proxy.port),
+        username: proxy.username.trim() || null,
+        updated_at: new Date().toISOString(),
+      };
+      if (proxy.password) row.password = proxy.password;
+      const { error } = await client.from("whatsapp_slot_proxies")
+        .upsert(row, { onConflict: "owner_profile_id,slot" });
+      if (error) return { error: /whatsapp_slot_proxies|schema cache/i.test(error.message)
+        ? "Proxy aguarda a atualização 065 do banco." : friendlyError(error.message) };
+      await audit(owner, "proxy_painel_salvo", `Painel ${slot}: proxy configurado.`);
       return {};
     },
 

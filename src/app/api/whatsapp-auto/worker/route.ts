@@ -83,7 +83,9 @@ export async function GET(request: Request) {
   // sugerida; fora do piloto só com autorização do cliente.
   await processDueWhatsappSchedules(db, owner)
     .catch(() => undefined);
-  const extras = await workerExtras(db, owner);
+  const slot = Math.min(10, Math.max(1, Math.round(
+    Number(new URL(request.url).searchParams.get("slot")) || 1)));
+  const extras = await workerExtras(db, owner, slot);
   const { data: approved, error } = await db.from("whatsapp_messages")
     .select("id,body,conversation_id")
     .eq("owner_profile_id", owner).eq("status", "aprovada")
@@ -128,7 +130,7 @@ export async function GET(request: Request) {
  * sem derrubar a fila de mensagens aprovadas.
  */
 async function workerExtras(
-  db: WorkerAuth["client"], owner: string,
+  db: WorkerAuth["client"], owner: string, slot = 1,
 ): Promise<{
   etiquetas: {
     id: string; acao: "adicionar" | "remover"; jid: string;
@@ -137,6 +139,7 @@ async function workerExtras(
   }[];
   sincronizacao: { id: string } | null;
   pareamento: { telefone: string } | null;
+  proxyUrl: string | null;
 }> {
   const etiquetas: {
     id: string; acao: "adicionar" | "remover"; jid: string;
@@ -145,10 +148,21 @@ async function workerExtras(
   }[] = [];
   let sincronizacao: { id: string } | null = null;
   let pareamento: { telefone: string } | null = null;
+  let proxyUrl: string | null = null;
+  try {
+    const { data: px } = await db.from("whatsapp_slot_proxies")
+      .select("proxy_type,host,port,username,password")
+      .eq("owner_profile_id", owner).eq("slot", slot).maybeSingle();
+    if (px?.host) {
+      const auth = px.username
+        ? `${encodeURIComponent(px.username as string)}${px.password ? `:${encodeURIComponent(px.password as string)}` : ""}@` : "";
+      proxyUrl = `${px.proxy_type}://${auth}${px.host}:${px.port}`;
+    }
+  } catch { proxyUrl = null; }
   try {
     const { data: sess } = await db.from("whatsapp_sessions")
       .select("status,pairing_phone,pairing_requested_at,pairing_code")
-      .eq("owner_profile_id", owner).maybeSingle();
+      .eq("owner_profile_id", owner).eq("slot", slot).maybeSingle();
     const reqAt = sess?.pairing_requested_at
       ? new Date(sess.pairing_requested_at as string).getTime() : 0;
     if (sess && sess.status !== "conectado" && sess.pairing_phone
@@ -211,7 +225,7 @@ async function workerExtras(
       .maybeSingle();
     if (sync) sincronizacao = { id: sync.id as string };
   } catch { /* pré-060: sem extras, fila segue */ }
-  return { etiquetas, sincronizacao, pareamento };
+  return { etiquetas, sincronizacao, pareamento, proxyUrl };
 }
 
 export async function POST(request: Request) {
