@@ -307,3 +307,20 @@ test("Dashboard e Financeiro: filtro de período, sem contagem de leads", () => 
     assert.ok(overview.includes(label), `SalesOverview sem "${label}"`);
   }
 });
+
+test("contrato com services/items em texto puro não derruba o dashboard", () => {
+  // Regressão 28/12: dado de demonstração gravou services como
+  // ["Site profissional (demonstração)"]; summarizeSales lia service.name
+  // (undefined) e addProduct quebrava em label.trim(), caindo a tela
+  // inteira em "A página não carregou" logo após "Carregando vendas…".
+  const summary = summarize("30d", {
+    contracts: [contract({
+      services: ["Site profissional (demonstração)"],
+      items: ["Placa NFC (demonstração)"],
+    })],
+    payments: [payment()],
+  });
+  assert.equal(summary.salesCount, 1);
+  assert.ok(summary.byProduct.some(
+    (p) => p.label === "Site profissional (demonstração)"));
+});
