@@ -28,12 +28,12 @@ test("salvando não fecha, e arrastar para fora não conta como clique fora", ()
 test("toda janela com gravação mostra o erro dentro da caixa", () => {
   assert.match(ui, /modal-error" role="alert"/);
   for (const [file, count] of [
-    ["AutomationsModule.tsx", 1], ["KnowledgeModule.tsx", 1],
-    ["MarketingModule.tsx", 1], ["DiagnosticoDetalheModule.tsx", 5],
+    ["AutomationsModule.tsx", 1], ["KnowledgeModule.tsx", 2],
+    ["MarketingModule.tsx", 3], ["DiagnosticoDetalheModule.tsx", 5],
     ["QuoteCreateModal.tsx", 1],
   ]) {
     const source = read(`${modules}${file}`);
-    const windows = source.match(/<(?:Modal|ConfirmDialog)\b/g).length;
+    const windows = source.match(/<(?:Modal|CreateBox|ConfirmDialog)\b/g).length;
     const errors = source.match(/error=\{(?:\w*Error|error)\}/g).length;
     assert.equal(windows, count, file);
     assert.equal(errors, count, file);
