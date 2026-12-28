@@ -79,6 +79,28 @@ export function WhatsappAutoModule() {
   const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
     useState<WhatsappProduct>("sites");
+  // Interruptor da bolinha: só existe dentro do aplicativo Android,
+  // que expõe a ponte nativa InVertexNative.
+  const [bubbleNative, setBubbleNative] = useState<boolean | null>(null);
+  useEffect(() => {
+    const native = (window as unknown as {
+      InVertexNative?: { isBubbleEnabled?: () => boolean };
+    }).InVertexNative;
+    if (native?.isBubbleEnabled) {
+      try { setBubbleNative(Boolean(native.isBubbleEnabled())); }
+      catch { setBubbleNative(false); }
+    }
+  }, []);
+  function toggleBubble(next: boolean) {
+    const native = (window as unknown as {
+      InVertexNative?: { setBubbleEnabled?: (v: boolean) => void };
+    }).InVertexNative;
+    native?.setBubbleEnabled?.(next);
+    setBubbleNative(next);
+    setNotice(next
+      ? "Bolinha ligada. Se o Android pedir permissão, permita e volte."
+      : "Bolinha desligada.");
+  }
 
   const data = state.data;
   const settings = settingsForm ?? data.settings;
@@ -282,6 +304,34 @@ export function WhatsappAutoModule() {
                   ? "Liberar atendimento" : "Pausar tudo (emergência)"}
               </Button>
             </div>
+            {bubbleNative !== null && (
+              <div style={{ display: "flex", alignItems: "center",
+                justifyContent: "space-between", gap: 12,
+                marginTop: 14, paddingTop: 14,
+                borderTop: "1px solid var(--border, #d7dee8)" }}>
+                <div>
+                  <strong>Bolinha sobre outros aplicativos</strong>
+                  <p className="note" style={{ margin: "2px 0 0" }}>
+                    Ligada, ela fica na tela ao minimizar e abre só
+                    as conversas do WhatsApp IA.
+                  </p>
+                </div>
+                <button type="button" role="switch"
+                  aria-checked={bubbleNative}
+                  aria-label="Bolinha sobre outros aplicativos"
+                  onClick={() => toggleBubble(!bubbleNative)}
+                  style={{ flex: "0 0 auto", width: 56, height: 32,
+                    borderRadius: 999, border: "none", cursor: "pointer",
+                    padding: 3, transition: "background .2s",
+                    background: bubbleNative ? "#0057FF" : "#c3ccd8" }}>
+                  <span style={{ display: "block", width: 26, height: 26,
+                    borderRadius: "50%", background: "#ffffff",
+                    transition: "transform .2s",
+                    transform: bubbleNative
+                      ? "translateX(24px)" : "translateX(0)" }} />
+                </button>
+              </div>
+            )}
             {!data.labelsReady ? (
               <p className="note">
                 Etiquetas do WhatsApp, botão Sincronizar e
