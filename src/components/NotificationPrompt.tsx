@@ -65,9 +65,12 @@ export function NotificationPrompt() {
     setBusy(true); setError(null);
     const native = (window as unknown as { InVertexNative?: { requestNotifications?: () => void } }).InVertexNative;
     if (native?.requestNotifications || navigator.userAgent.includes("InVertexApp")) {
+      // O app pede a permissão, mas ainda não recebe aviso do sistema:
+      // liga o som e diz a verdade, sem marcar o aparelho como ativado.
       try { native?.requestNotifications?.(); } catch { /* permissão nativa pedida pelo app */ }
-      try { window.localStorage.setItem(NOTIF_PROMPT_ACTIVATED_KEY, String(Date.now())); } catch {}
-      setSaleSoundOn(true); await playCashSound(); setDone(true); setBusy(false); return;
+      setSaleSoundOn(true); await playCashSound(); setBusy(false);
+      setError("Som ligado. Para receber avisos neste celular, ative também pelo Chrome: esta versão do aplicativo ainda não recebe avisos.");
+      return;
     }
     // Som liga junto e já testa, no mesmo toque que o navegador exige.
     setSaleSoundOn(true);
