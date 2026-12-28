@@ -15,7 +15,6 @@ import {
   whatsappSessionExpired, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
-import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
@@ -124,8 +123,9 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [insideApp, setInsideApp] = useState(false);
   useEffect(() => {
     const w = window as unknown as { InVertexNative?: unknown };
-    setInsideApp(Boolean(w.InVertexNative)
-      || /InVertexApp\//.test(window.navigator.userAgent));
+    const timer = setTimeout(() => setInsideApp(Boolean(w.InVertexNative)
+      || /InVertexApp\//.test(window.navigator.userAgent)), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const dragRef = useRef<{
@@ -139,18 +139,16 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("c");
-    if (c) { setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full"); }
+    if (!c) return;
+    const timer = setTimeout(() => {
+      setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full");
+    }, 0);
+    return () => clearTimeout(timer);
   }, [standalone]);
 
   const load = useCallback(() => {
     void db.load(slot).then((r) => {
-      if (!r.error) {
-        let local: number[] | null = null;
-        try { local = JSON.parse(localStorage.getItem("wa-slot-order") ?? "null"); } catch {}
-        const isDefault = r.data.slotOrder.every((n, i) => n === i + 1);
-        setData(isDefault && Array.isArray(local)
-          ? { ...r.data, slotOrder: local } : r.data);
-      }
+      if (!r.error) setData(r.data);
     }).catch(() => undefined);
   }, [db, slot]);
 
@@ -217,7 +215,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     new Date().toISOString()) ? data.session?.qr_code ?? null : null;
   const pairingCode = !connected && data.session?.pairing_code
     && data.session?.pairing_code_expires_at
-    && new Date(data.session.pairing_code_expires_at).getTime() > Date.now()
+    && new Date(data.session.pairing_code_expires_at).getTime() > new Date().getTime()
     ? data.session.pairing_code : null;
   const qrMarkup = useMemo(() => {
     if (!qrCode) return "";
@@ -503,16 +501,25 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               </svg>
             </button>)}
           </header>
-          <WhatsappSlotStrip order={data.slotOrder} slot={slot}
-            sessions={data.slotSessions}
-            onSelect={(n) => { setSlot(n); setSelectedId(null);
-              setMobileChat(false); setQrRequested(false);
-              setPairingRequested(false); }}
-            onOrder={(order) => {
-              setData((d) => ({ ...d, slotOrder: order }));
-              try { localStorage.setItem("wa-slot-order", JSON.stringify(order)); } catch {}
-              void db.saveSlotOrder(order);
-            }} />
+          <nav className="wa-slot-strip" aria-label="Telinhas do WhatsApp, números 1 a 10">
+            <span className="wa-slot-strip-label">Números</span>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+              const sess = data.slotSessions.find((x) => x.slot === n);
+              const on = sess?.status === "conectado";
+              return (
+                <button key={n} type="button"
+                  className={`wa-slot-btn${n === slot ? " wa-slot-btn-active" : ""}`}
+                  aria-pressed={n === slot}
+                  aria-label={`Telinha ${n}${on ? ", conectado" : ", conectar"}`}
+                  title={on ? `Número ${n} conectado` : `Conectar número ${n}`}
+                  onClick={() => { setSlot(n); setSelectedId(null);
+                    setMobileChat(false); setQrRequested(false);
+                    setPairingRequested(false); }}>
+                  {n}{on && <i className="wa-slot-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </nav>
 
           {error && <p className="wa-float-error" role="alert">{error}</p>}
 
