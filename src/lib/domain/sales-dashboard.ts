@@ -151,8 +151,8 @@ export interface SaleContractLike {
   created_at: string;
   sold_by?: string | null;
   payment_method?: string | null;
-  services?: { name: string; amount: number }[] | null;
-  items?: { name: string; quantity: number; unitAmount: number }[] | null;
+  services?: ({ name: string; amount: number } | string)[] | null;
+  items?: ({ name: string; quantity: number; unitAmount: number } | string)[] | null;
   domain_additional_amount?: number | null;
 }
 
@@ -287,7 +287,8 @@ export function summarizeSales(input: {
 
   // O que mais vendeu / quem vendeu / método — só das vendas do período.
   const products = new Map<string, { label: string; quantity: number; amount: number }>();
-  const addProduct = (label: string, quantity: number, amount: number) => {
+  const addProduct = (label: unknown, quantity: number, amount: number) => {
+    if (typeof label !== "string") return;
     const key = label.trim().toLowerCase();
     if (!key) return;
     const entry = products.get(key) ?? { label: label.trim(), quantity: 0, amount: 0 };
@@ -299,10 +300,16 @@ export function summarizeSales(input: {
   const methods = new Map<string, { label: string; quantity: number; amount: number }>();
   for (const contract of periodSales) {
     const total = Number(contract.total_amount) || 0;
+    // services/items podem vir como texto puro (ex.: dado de demonstração
+    // gravado como ["Site profissional"]) em vez de objeto {name, amount}.
+    // Normalizar aqui: texto vira nome sem valor, nunca derruba a tela.
     for (const service of contract.services ?? []) {
-      addProduct(service.name, 1, Number(service.amount) || 0);
+      if (typeof service === "string") addProduct(service, 1, 0);
+      else if (service) addProduct(service.name, 1, Number(service.amount) || 0);
     }
     for (const item of contract.items ?? []) {
+      if (typeof item === "string") { addProduct(item, 1, 0); continue; }
+      if (!item) continue;
       const quantity = Number(item.quantity) || 0;
       addProduct(item.name, quantity, quantity * (Number(item.unitAmount) || 0));
     }

@@ -243,8 +243,28 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     },
     listClients: () => list<ClientRow>("clients",
       "id,lead_id,company_name,email,phone,city,state,status,created_at"),
-    listContracts: () => list<ContractRow>("contracts",
-      "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status"),
+    listContracts: async (): Promise<ModuleResult<ContractRow[]>> => {
+      const result = await list<ContractRow>("contracts",
+        "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status");
+      // services/items gravados como texto puro (ex.: demonstração) viram
+      // objeto {name,...} aqui, para nenhuma tela quebrar lendo .name.
+      const normService = (s: unknown) => typeof s === "string"
+        ? { name: s, amount: 0 }
+        : { name: String((s as { name?: unknown })?.name ?? ""),
+            amount: Number((s as { amount?: unknown })?.amount) || 0 };
+      const normItem = (i: unknown) => typeof i === "string"
+        ? { name: i, quantity: 1, unitAmount: 0 }
+        : i as ContractItem;
+      return {
+        ...result,
+        data: result.data.map((row) => ({
+          ...row,
+          services: Array.isArray(row.services)
+            ? row.services.map(normService).filter((s) => s.name) : [],
+          items: Array.isArray(row.items) ? row.items.map(normItem) : row.items,
+        })),
+      };
+    },
     listContractSignatures: () => list<ContractSignatureRow>(
       "contract_signatures",
       "id,contract_id,signer_name,signed_at,accepted_contract_at,accepted_privacy_at,privacy_version,revoked_at,expires_at,created_at"),
