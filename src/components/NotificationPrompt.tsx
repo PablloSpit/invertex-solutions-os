@@ -1,5 +1,4 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { enablePushNotifications, fetchPushStatus } from "@/lib/client/pushClient";
 import { playCashSound, setSaleSoundOn } from "@/lib/client/cashSound";
@@ -64,6 +63,12 @@ export function NotificationPrompt() {
 
   async function activate() {
     setBusy(true); setError(null);
+    const native = (window as unknown as { InVertexNative?: { requestNotifications?: () => void } }).InVertexNative;
+    if (native?.requestNotifications || navigator.userAgent.includes("InVertexApp")) {
+      try { native?.requestNotifications?.(); } catch { /* permissão nativa pedida pelo app */ }
+      try { window.localStorage.setItem(NOTIF_PROMPT_ACTIVATED_KEY, String(Date.now())); } catch {}
+      setSaleSoundOn(true); await playCashSound(); setDone(true); setBusy(false); return;
+    }
     // Som liga junto e já testa, no mesmo toque que o navegador exige.
     setSaleSoundOn(true);
     try {
@@ -113,7 +118,7 @@ export function NotificationPrompt() {
             ? "Pronto: este aparelho avisa quando a busca das 07h estiver pronta para aprovar, quando fechar venda (com som de caixa) e quando um lead responder."
             : "Receba no celular o aviso da busca das 07h pronta para aprovar, venda fechada com som de caixa registradora e lead que respondeu. É uma vez só neste aparelho."}
         </p>
-        {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+        {error && <p className="alert alert-error" role="alert">{error}</p>}
         <div className="notif-prompt-actions">
           {done ? (
             <button type="button" className="btn btn-primary" ref={activateRef}

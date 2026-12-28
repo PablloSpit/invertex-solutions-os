@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 3, versionName: "2.1",
-      apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "/downloads/invertex-android.apk",
-      notes: "Ícone com a logo InVertex + sistema completo e bolinha WhatsApp IA.",
+      versionCode: 4, versionName: "2.2",
+      apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
+      notes: "Ícone corrigido, atualização dentro do app, notificações nativas e abertura com a logo.",
     },
     extension: { version: "2.0.0", notes: "Só WhatsApp IA: ícone flutuante, painel de conversas e Alt+W." },
     desktop: {
