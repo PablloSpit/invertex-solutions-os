@@ -125,13 +125,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("c");
-    if (!c) return;
-    const timer = setTimeout(() => {
-      setSelectedId(c);
-      setMobileChat(true);
-      if (!standalone) setMode("full");
-    }, 0);
-    return () => clearTimeout(timer);
+    if (c) { setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full"); }
   }, [standalone]);
 
   const load = useCallback(() => {
@@ -395,7 +389,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
           }}>
           {/* Ícone real da marca, PNG sem fundo em public/brand. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/whatsapp.png?v=3" alt="" width={46} height={46}
+          <img src="/brand/whatsapp-icon.png?v=4" alt="" width={46} height={46}
             draggable={false} />
           {unread > 0 && (
             <span className="wa-fab-badge" aria-label={`${unread} não lidas`}>
@@ -413,7 +407,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
           role="dialog" aria-label="Conversas do WhatsApp">
           <header className="wa-float-head">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/whatsapp.png?v=3" alt="" width={26} height={26} />
+            <img src="/brand/whatsapp-icon.png?v=4" alt="" width={26} height={26} />
             <strong>WhatsApp IA</strong>
             <span>{connected
               ? `conectado${data.session?.phone
@@ -459,7 +453,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
           {!connected ? (
             <div className="wa-float-connect">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/whatsapp.png?v=3" alt="" width={72} height={72} />
+              <img src="/brand/whatsapp-icon.png?v=4" alt="" width={72} height={72} />
               <strong>WhatsApp IA</strong>
               {qrMarkup ? (
                 <>
@@ -604,7 +598,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               {!selected ? (
                 <div className="wa-float-placeholder">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/whatsapp.png?v=3" alt="" width={72} height={72} />
+                  <img src="/brand/whatsapp-icon.png?v=4" alt="" width={72} height={72} />
                   <p>Selecione uma conversa para responder por aqui.</p>
                 </div>
               ) : (
