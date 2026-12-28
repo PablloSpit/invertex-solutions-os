@@ -2056,3 +2056,18 @@ html[data-theme="dark"] .wa-float-connect strong{color:#e9edef}
 .wa-slot-list button{text-align:left;padding:9px 10px;border:0;background:transparent;border-radius:8px;cursor:pointer;font:inherit;color:inherit}
 .wa-slot-list button:hover{background:rgba(0,87,255,.08)}
 .wa-slot-active{font-weight:700;color:#0057FF}
+.wa-slot-strip{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#f0f2f5;border-bottom:1px solid #d9dee6;flex:none;overflow-x:auto}
+.wa-slot-strip-label{font-size:12px;font-weight:700;color:#008069;margin-right:2px;flex:none}
+.wa-slot-btn{position:relative;flex:none;width:34px;height:34px;border-radius:50%;border:2px solid #c3ccd8;background:#fff;color:#111b21;font:inherit;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.wa-slot-btn:hover{border-color:#25d366}
+.wa-slot-btn-active{background:#008069;border-color:#008069;color:#fff}
+.wa-slot-dot{position:absolute;right:-1px;top:-1px;width:10px;height:10px;border-radius:50%;background:#25d366;border:2px solid #fff}
+.wa-slot-strip-module{border:1px solid #d9dee6;border-radius:12px;margin:10px 0}
+html[data-theme="dark"] .wa-slot-strip{background:#202c33;border-color:#2a3942}
+html[data-theme="dark"] .wa-slot-btn{background:#2a3942;color:#e9edef;border-color:#3b4a54}
+html[data-theme="dark"] .wa-slot-btn-active{background:#008069;color:#fff}
+/* Telinhas na lateral esquerda do painel (desenho do Pabllo) */
+.wa-float .wa-slot-strip{position:absolute;left:0;top:58px;bottom:0;width:54px;flex-direction:column;align-items:center;padding:10px 6px;overflow-y:auto;overflow-x:hidden;z-index:6;border-right:1px solid #d9dee6;border-bottom:0}
+.wa-float .wa-slot-strip-label{writing-mode:vertical-rl;font-size:11px;margin:0 0 4px}
+.wa-float .wa-float-body,.wa-float .wa-float-connect{margin-left:54px}
+.wa-float .wa-float-error{margin-left:54px}

@@ -116,7 +116,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [pairingPhone, setPairingPhone] = useState("");
   const [pairingRequested, setPairingRequested] = useState(false);
   const [slot, setSlot] = useState(1);
-  const [slotMenu, setSlotMenu] = useState(false);
   // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
   // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
   // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
@@ -431,30 +430,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               ? `conectado${data.session?.phone
                 ? ` · ${formatPhone(data.session.phone)}` : ""}`
               : "desconectado"}</span>
-            <span className="wa-slot-menu">
-              <button type="button" className="wa-float-icon-btn"
-                aria-label={`Número ${slot} de 10. Trocar número`}
-                title="Trocar número" onClick={() => setSlotMenu(!slotMenu)}>
-                {slot} ▾</button>
-              {slotMenu && (
-                <span className="wa-slot-list" role="menu">
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
-                    const sess = data.slotSessions.find((x) => x.slot === n);
-                    return (
-                      <button key={n} type="button" role="menuitem"
-                        className={n === slot ? "wa-slot-active" : ""}
-                        onClick={() => { setSlot(n); setSlotMenu(false);
-                          setSelectedId(null); setMobileChat(false);
-                          setQrRequested(false); setPairingRequested(false); }}>
-                        {n}{sess?.status === "conectado"
-                          ? ` · ${sess.phone ? formatPhone(sess.phone) : "conectado"}`
-                          : " · conectar"}
-                      </button>
-                    );
-                  })}
-                </span>
-              )}
-            </span>
             {standalone && (<>
               <button type="button" className="wa-float-icon-btn"
                 aria-label="Expandir painel" title="Expandir"
@@ -521,6 +496,25 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               </svg>
             </button>)}
           </header>
+          <nav className="wa-slot-strip" aria-label="Telinhas do WhatsApp, números 1 a 10">
+            <span className="wa-slot-strip-label">Números</span>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+              const sess = data.slotSessions.find((x) => x.slot === n);
+              const on = sess?.status === "conectado";
+              return (
+                <button key={n} type="button"
+                  className={`wa-slot-btn${n === slot ? " wa-slot-btn-active" : ""}`}
+                  aria-pressed={n === slot}
+                  aria-label={`Telinha ${n}${on ? ", conectado" : ", conectar"}`}
+                  title={on ? `Número ${n} conectado` : `Conectar número ${n}`}
+                  onClick={() => { setSlot(n); setSelectedId(null);
+                    setMobileChat(false); setQrRequested(false);
+                    setPairingRequested(false); }}>
+                  {n}{on && <i className="wa-slot-dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </nav>
 
           {error && <p className="wa-float-error" role="alert">{error}</p>}
 
@@ -554,7 +548,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                 Conectar WhatsApp via QR Code
               </button>
               <div className="wa-float-pairing">
-                <p>Ou conecte por código, sem escanear:</p>
+                <p>Ou conecte por código, sem escanear: preencha o número, clique em Conectar por código e digite o código no WhatsApp desse número, em Aparelhos conectados. SMS só existe na ativação do chip, se o WhatsApp oferecer; o sistema não envia SMS.</p>
                 {pairingCode ? (
                   <>
                     <strong className="wa-float-pairing-code">

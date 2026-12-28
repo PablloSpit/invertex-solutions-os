@@ -75,6 +75,9 @@ export function WhatsappAutoModule() {
     presented: false, priced: false,
   });
   const [qrRequested, setQrRequested] = useState(false);
+  const [slot, setSlot] = useState(1);
+  const [pairingPhone, setPairingPhone] = useState("");
+  const [pairingRequested, setPairingRequested] = useState(false);
   const [mobileChat, setMobileChat] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
@@ -167,12 +170,12 @@ export function WhatsappAutoModule() {
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.hidden) return;
-      void db.load().then((result) => {
+      void db.load(slot).then((result) => {
         if (!result.error) setData(result.data);
       }).catch(() => undefined);
     }, 4000);
     return () => clearInterval(timer);
-  }, [db, setData]);
+  }, [db, setData, slot]);
 
   async function run(key: string, action: () => Promise<{ error?: string }>,
     okMessage: string) {
@@ -245,6 +248,26 @@ export function WhatsappAutoModule() {
                 {data.session?.phone ?? "Nenhum número conectado"}
               </StatusBadge>
             </div>
+            <nav className="wa-slot-strip wa-slot-strip-module" aria-label="Telinhas do WhatsApp, números 1 a 10">
+              <span className="wa-slot-strip-label">Números</span>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+                const sess = data.slotSessions.find((x) => x.slot === n);
+                const on = sess?.status === "conectado";
+                return (
+                  <button key={n} type="button"
+                    className={`wa-slot-btn${n === slot ? " wa-slot-btn-active" : ""}`}
+                    aria-pressed={n === slot}
+                    aria-label={`Telinha ${n}${on ? ", conectado" : ", conectar"}`}
+                    title={on ? `Número ${n} conectado` : `Conectar número ${n}`}
+                    onClick={() => { setSlot(n); setSelectedId(null);
+                      setMobileChat(false); setQrRequested(false);
+                      setPairingRequested(false);
+                      void db.load(n).then((r) => { if (!r.error) setData(r.data); }); }}>
+                    {n}{on && <i className="wa-slot-dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </nav>
             {sessionStatus === "conectado" && !expired ? (
               <p className="note">
                 Número conectado{expiresLabel
@@ -276,7 +299,7 @@ export function WhatsappAutoModule() {
               {!(sessionStatus === "conectado" && !expired) && (
                 <Button loading={busy === "conectar"}
                   onClick={() => { setQrRequested(true);
-                    void run("conectar", () => db.requestConnection(),
+                    void run("conectar", () => db.requestConnection(slot),
                       "Gerando QR Code."); }}>
                   Conectar WhatsApp
                 </Button>
@@ -304,6 +327,30 @@ export function WhatsappAutoModule() {
                   ? "Liberar atendimento" : "Pausar tudo (emergência)"}
               </Button>
             </div>
+            {!(sessionStatus === "conectado" && !expired) && (
+              <div className="paylink-filters" style={{ marginTop: 10, alignItems: "center" }}>
+                <input type="tel" inputMode="tel" value={pairingPhone}
+                  placeholder="Número com DDD: o código é digitado no WhatsApp desse número (SMS só na ativação do chip)"
+                  aria-label="Número do WhatsApp com DDD"
+                  onChange={(e) => setPairingPhone(e.target.value)}
+                  style={{ flex: "1 1 220px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border, #d7dee8)" }} />
+                <Button variant="secondary" loading={busy === "codigo"}
+                  disabled={pairingPhone.replace(/\D/g, "").length < 10}
+                  onClick={() => { setPairingRequested(true);
+                    void run("codigo", () => db.requestPairingCode(pairingPhone, slot),
+                      "Gerando código de pareamento."); }}>
+                  Conectar por código
+                </Button>
+                {data.session?.pairing_code && (
+                  <strong aria-label="Código de pareamento">
+                    {data.session.pairing_code.slice(0, 4)}-{data.session.pairing_code.slice(4)}
+                  </strong>
+                )}
+                {pairingRequested && !data.session?.pairing_code && (
+                  <span role="status">Gerando código…</span>
+                )}
+              </div>
+            )}
             {bubbleNative !== null && (
               <div style={{ display: "flex", alignItems: "center",
                 justifyContent: "space-between", gap: 12,
