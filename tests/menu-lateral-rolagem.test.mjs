@@ -88,7 +88,8 @@ test("instalações compactas e só no navegador (27/12)", () => {
   assert.match(install, /InVertexApp\|Electron/);
   assert.match(install, /display-mode: standalone/);
   assert.match(install, />Celular</);
-  assert.match(install, />Windows</);
+  assert.doesNotMatch(install, />Windows</);
+  assert.doesNotMatch(install, />Extensão</);
   assert.doesNotMatch(install, /Mac \(\.dmg\)|Linux \(\.AppImage\)/);
   assert.match(css, /\.install-compact-help\{[^}]*overflow-y:auto/);
 });
