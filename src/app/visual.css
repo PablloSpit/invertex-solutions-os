@@ -377,3 +377,5 @@ html[data-theme="dark"] .login-card form .btn-secondary:disabled{background:#172
 /* Janela aberta: a tela de trás não rola. */
 html:has(.modal-overlay) .shell-main{overflow-y:hidden;scrollbar-gutter:stable}
 @media (min-width:1025px){.shell.sidebar-collapsed .sidebar-foot>*{max-width:100%}}
+.agenda-head{align-items:center}
+.agenda-head>div:first-child{flex:1 1 280px}
