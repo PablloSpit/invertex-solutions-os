@@ -24,7 +24,7 @@ const (
 	systemURL  = "https://invertex-solutions-os.vercel.app/?app=desktop"
 	panelURL   = "https://invertex-solutions-os.vercel.app/whatsapp-ia?app=desktop"
 	versionURL = "https://invertex-solutions-os.vercel.app/api/app-version"
-	version    = "1.1.0"
+	version    = "1.2.0"
 )
 
 var (
@@ -212,7 +212,7 @@ func showMenu() {
 	case 1:
 		openApp(systemURL, 1280, 820)
 	case 2:
-		openApp(panelURL, 1100, 780)
+		openApp(panelURL, 460, 680)
 	case 3:
 		go checkUpdate()
 	case 4:
@@ -258,7 +258,7 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmLButtonUp:
 		if dragging && !dragMoved {
-			openApp(panelURL, 1100, 780)
+			openApp(panelURL, 460, 680)
 		}
 		dragging = false
 		return 0
@@ -267,7 +267,7 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmUser + 1: // clique no ícone da bandeja
 		if lParam == wmLButtonUp {
-			openApp(panelURL, 1100, 780)
+			openApp(panelURL, 460, 680)
 		} else if lParam == wmRButtonUp {
 			showMenu()
 		}

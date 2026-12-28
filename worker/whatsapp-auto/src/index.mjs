@@ -86,7 +86,7 @@ function bridgeClient(log) {
         const res = await fetch(url, { method: "GET", headers });
         if (!res.ok) {
           log(`Ponte aprovadas: HTTP ${res.status}`);
-          return { messages: [], etiquetas: [], sincronizacao: null };
+          return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
         }
         const data = await res.json().catch(() => null);
         return {
@@ -94,10 +94,11 @@ function bridgeClient(log) {
           etiquetas: Array.isArray(data?.etiquetas)
             ? data.etiquetas : [],
           sincronizacao: data?.sincronizacao ?? null,
+          pareamento: data?.pareamento ?? null,
         };
       } catch (e) {
         log(`Ponte aprovadas falhou: ${e.message}`);
-        return { messages: [], etiquetas: [], sincronizacao: null };
+        return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
       }
     },
   };
@@ -112,6 +113,36 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
  * confirmação é repetida no ciclo seguinte. Falha de envio não
  * marca nada e tenta de novo após 60s, sem martelar o número.
  */
+/**
+ * Código de pareamento: enquanto não registrado, consulta a ponte
+ * a cada 10s; se a caixinha pediu código para um número, gera pelo
+ * Baileys e posta de volta. Conectado/registrado nunca pede de novo
+ * (sessão vale 90 dias). Código nunca vai para o log.
+ */
+function startPairingPoll(shared, bridge, log, isRegistered) {
+  if (!bridge || shared.pairingTimer) return;
+  let busy = false;
+  shared.pairingTimer = setInterval(async () => {
+    if (busy || shared.connected || isRegistered() || !shared.sock) return;
+    busy = true;
+    try {
+      const queue = await bridge.approved();
+      const phone = typeof queue.pareamento?.telefone === "string"
+        ? queue.pareamento.telefone.replace(/\D/g, "") : "";
+      if (phone.length < 12 || phone.length > 15) return;
+      if (shared.pairingPhone === phone
+        && Date.now() - (shared.pairingAt ?? 0) < 120_000) return;
+      const code = await shared.sock.requestPairingCode(phone);
+      shared.pairingPhone = phone;
+      shared.pairingAt = Date.now();
+      await bridge.post({ type: "pairing_code", pairingCode: code });
+      log("Código de pareamento gerado e enviado à caixinha.");
+    } catch (e) {
+      log(`Pareamento falhou: ${e.message}`);
+    } finally { busy = false; }
+  }, 10_000);
+}
+
 async function drainBridgeApproved(shared, bridge, log) {
   if (shared.draining || !shared.connected || !shared.sock) return;
   shared.draining = true;
@@ -720,6 +751,9 @@ async function localTestMain(shared = {
     browser: ["InVertex Solutions", "Chrome", "1.0"],
   });
   sock.ev.on("creds.update", saveCreds);
+  shared.sock = sock;
+  startPairingPoll(shared, bridge, log,
+    () => Boolean(state.creds?.registered));
   sock.ev.on("connection.update", async ({ connection, qr, lastDisconnect }) => {
     if (qr) {
       await QRCode.toFile(qrPath, qr, { width: 512, margin: 2 });

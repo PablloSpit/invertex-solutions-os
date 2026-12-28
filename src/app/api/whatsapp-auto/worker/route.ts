@@ -136,6 +136,7 @@ async function workerExtras(
     labelColor: number | null; criarEtiqueta: boolean;
   }[];
   sincronizacao: { id: string } | null;
+  pareamento: { telefone: string } | null;
 }> {
   const etiquetas: {
     id: string; acao: "adicionar" | "remover"; jid: string;
@@ -143,6 +144,18 @@ async function workerExtras(
     labelColor: number | null; criarEtiqueta: boolean;
   }[] = [];
   let sincronizacao: { id: string } | null = null;
+  let pareamento: { telefone: string } | null = null;
+  try {
+    const { data: sess } = await db.from("whatsapp_sessions")
+      .select("status,pairing_phone,pairing_requested_at,pairing_code")
+      .eq("owner_profile_id", owner).maybeSingle();
+    const reqAt = sess?.pairing_requested_at
+      ? new Date(sess.pairing_requested_at as string).getTime() : 0;
+    if (sess && sess.status !== "conectado" && sess.pairing_phone
+      && !sess.pairing_code && Date.now() - reqAt < 10 * 60_000) {
+      pareamento = { telefone: sess.pairing_phone as string };
+    }
+  } catch { pareamento = null; }
   try {
     const { data: pending } = await db
       .from("whatsapp_conversation_labels")
@@ -198,7 +211,7 @@ async function workerExtras(
       .maybeSingle();
     if (sync) sincronizacao = { id: sync.id as string };
   } catch { /* pré-060: sem extras, fila segue */ }
-  return { etiquetas, sincronizacao };
+  return { etiquetas, sincronizacao, pareamento };
 }
 
 export async function POST(request: Request) {
@@ -635,6 +648,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, status: "aguardando_conexao" });
   }
 
+  if (event.type === "pairing_code") {
+    const { error: err } = await db.from("whatsapp_sessions").update({
+      pairing_code: event.pairingCode,
+      pairing_code_expires_at: event.pairingExpiresAt,
+      last_seen_at: now, updated_at: now,
+    }).eq("owner_profile_id", owner);
+    if (err) {
+      return NextResponse.json(
+        { ok: false, error: "Não deu para gravar o código agora." },
+        { status: 500 });
+    }
+    return NextResponse.json({ ok: true, status: "aguardando_conexao" });
+  }
+
   if (event.type === "conectado") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
       owner_profile_id: owner, status: "conectado", phone: event.phone,
@@ -647,6 +674,10 @@ export async function POST(request: Request) {
         { ok: false, error: "Não deu para gravar a conexão agora." },
         { status: 500 });
     }
+    await db.from("whatsapp_sessions").update({
+      pairing_code: null, pairing_code_expires_at: null,
+      pairing_phone: null, pairing_requested_at: null,
+    }).eq("owner_profile_id", owner).then(() => undefined, () => undefined);
     await audit("conectado", `Número ${event.phone} conectado.`);
     await notify("whatsapp_conectado", "WhatsApp conectado",
       "Seu número conectou no WhatsApp Auto. Reconexão em 90 dias.");
