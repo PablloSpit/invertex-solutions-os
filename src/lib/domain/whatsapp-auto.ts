@@ -160,6 +160,7 @@ export function whatsappReplyMode(input: {
  */
 export type WhatsappWorkerEvent =
   | { type: "qr"; qrCode: string; qrExpiresAt: string }
+  | { type: "pairing_code"; pairingCode: string; pairingExpiresAt: string }
   | { type: "conectado"; phone: string }
   | { type: "desconectado" }
   | {
@@ -202,6 +203,16 @@ export function parseWhatsappWorkerEvent(
           new Date(nowIso).getTime() + seconds * 1000).toISOString(),
       },
     };
+  }
+  if (raw.type === "pairing_code") {
+    const code = typeof raw.pairingCode === "string"
+      ? raw.pairingCode.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "";
+    if (code.length < 6 || code.length > 12) {
+      return { error: "Código de pareamento inválido." };
+    }
+    return { event: { type: "pairing_code", pairingCode: code,
+      pairingExpiresAt: new Date(
+        new Date(nowIso).getTime() + 180_000).toISOString() } };
   }
   if (raw.type === "conectado") {
     const phone = cleanPhone(raw.phone);

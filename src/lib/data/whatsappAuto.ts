@@ -37,6 +37,7 @@ export interface WhatsappSessionRow {
   id: string; status: WhatsappSessionStatus; phone: string | null;
   connected_at: string | null; expires_at: string | null;
   qr_code: string | null; qr_expires_at: string | null;
+  pairing_code: string | null; pairing_code_expires_at: string | null;
   last_seen_at: string | null;
 }
 export interface WhatsappConversationRow {
@@ -170,8 +171,18 @@ export function createWhatsappAutoData(
       // QR na aba (migration 057). Antes dela, lê sem as colunas do QR
       // em vez de derrubar a aba inteira.
       let session = await client.from("whatsapp_sessions")
-        .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,last_seen_at")
+        .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,pairing_code,pairing_code_expires_at,last_seen_at")
         .eq("owner_profile_id", owner).maybeSingle();
+      if (session.error) {
+        const qrOnly = await client.from("whatsapp_sessions")
+          .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,last_seen_at")
+          .eq("owner_profile_id", owner).maybeSingle();
+        if (!qrOnly.error) {
+          session = { ...qrOnly, data: qrOnly.data ? {
+            ...qrOnly.data, pairing_code: null,
+            pairing_code_expires_at: null } : null } as unknown as typeof session;
+        }
+      }
       if (session.error) {
         const basic = await client.from("whatsapp_sessions")
           .select("id,status,phone,connected_at,expires_at")
@@ -180,6 +191,7 @@ export function createWhatsappAutoData(
           ...basic,
           data: basic.data ? {
             ...basic.data, qr_code: null, qr_expires_at: null,
+            pairing_code: null, pairing_code_expires_at: null,
             last_seen_at: null,
           } : null,
         } as typeof session;
@@ -352,6 +364,37 @@ export function createWhatsappAutoData(
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, "conexao_solicitada",
         "Aguardando o QR Code do worker.");
+      return {};
+    },
+
+    /** Pede código de pareamento: worker gera e posta de volta. */
+    async requestPairingCode(phone: string): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const digits = phone.replace(/\D/g, "");
+      const full = digits.length === 10 || digits.length === 11
+        ? `55${digits}` : digits;
+      if (full.length < 12 || full.length > 15) {
+        return { error: "Digite o número com DDD, ex.: 12 98852-6733." };
+      }
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const current = await client.from("whatsapp_sessions")
+        .select("status").eq("owner_profile_id", owner).maybeSingle();
+      if (current.data?.status === "conectado") return {};
+      const { error } = await client.from("whatsapp_sessions").upsert({
+        owner_profile_id: owner, status: "aguardando_conexao",
+        pairing_phone: full, pairing_code: null,
+        pairing_code_expires_at: null,
+        pairing_requested_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "owner_profile_id" });
+      if (error) {
+        return { error: /pairing|schema cache/i.test(error.message)
+          ? "Código de pareamento aguarda a atualização 062 do banco."
+          : friendlyError(error.message) };
+      }
+      await audit(owner, "pareamento_solicitado",
+        "Aguardando o código do worker.");
       return {};
     },
 

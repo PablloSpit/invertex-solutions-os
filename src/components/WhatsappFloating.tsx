@@ -113,6 +113,8 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [dragging, setDragging] = useState(false);
   const [qrRequested, setQrRequested] = useState(false);
+  const [pairingPhone, setPairingPhone] = useState("");
+  const [pairingRequested, setPairingRequested] = useState(false);
   // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
   // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
   // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
@@ -205,6 +207,10 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const qrCode = !connected && whatsappQrValido(
     data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
     new Date().toISOString()) ? data.session?.qr_code ?? null : null;
+  const pairingCode = !connected && data.session?.pairing_code
+    && data.session?.pairing_code_expires_at
+    && new Date(data.session.pairing_code_expires_at).getTime() > Date.now()
+    ? data.session.pairing_code : null;
   const qrMarkup = useMemo(() => {
     if (!qrCode) return "";
     try { return qrSvg(qrCode, "QR Code para conectar o WhatsApp"); }
@@ -423,6 +429,38 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               ? `conectado${data.session?.phone
                 ? ` · ${formatPhone(data.session.phone)}` : ""}`
               : "desconectado"}</span>
+            {standalone && (<>
+              <button type="button" className="wa-float-icon-btn"
+                aria-label="Expandir painel" title="Expandir"
+                onClick={() => {
+                  const w = window as unknown as { InVertexNative?: {
+                    expandPanel?: () => void } };
+                  if (w.InVertexNative?.expandPanel) {
+                    w.InVertexNative.expandPanel();
+                  } else {
+                    window.resizeTo(screen.availWidth, screen.availHeight);
+                    window.moveTo(0, 0);
+                  }
+                }}>⛶</button>
+              <button type="button" className="wa-float-icon-btn"
+                aria-label="Minimizar painel" title="Minimizar"
+                onClick={() => {
+                  const w = window as unknown as { InVertexNative?: {
+                    minimizePanel?: () => void } };
+                  if (w.InVertexNative?.minimizePanel) {
+                    w.InVertexNative.minimizePanel();
+                  } else window.close();
+                }}>–</button>
+              <button type="button" className="wa-float-icon-btn"
+                aria-label="Fechar painel" title="Fechar"
+                onClick={() => {
+                  const w = window as unknown as { InVertexNative?: {
+                    closePanel?: () => void } };
+                  if (w.InVertexNative?.closePanel) {
+                    w.InVertexNative.closePanel();
+                  } else window.close();
+                }}>✕</button>
+            </>)}
             {!standalone && (<button type="button" className="wa-float-icon-btn"
               aria-label={mode === "full"
                 ? "Sair da tela cheia" : "Expandir para tela cheia"}
@@ -489,6 +527,33 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                   void act(() => db.requestConnection()); }}>
                 Conectar WhatsApp via QR Code
               </button>
+              <div className="wa-float-pairing">
+                <p>Ou conecte por código, sem escanear:</p>
+                {pairingCode ? (
+                  <>
+                    <strong className="wa-float-pairing-code">
+                      {pairingCode.slice(0, 4)}-{pairingCode.slice(4)}
+                    </strong>
+                    <p className="wa-float-connect-note">No celular:
+                      WhatsApp, Aparelhos conectados, Conectar aparelho,
+                      Conectar com número de telefone. Digite o código.
+                      Ele expira em minutos.</p>
+                  </>
+                ) : pairingRequested ? (
+                  <p role="status">Gerando código… ele aparece aqui
+                    sozinho em segundos.</p>
+                ) : null}
+                <input type="tel" inputMode="tel" value={pairingPhone}
+                  placeholder="Seu número com DDD"
+                  aria-label="Número do WhatsApp com DDD"
+                  onChange={(e) => setPairingPhone(e.target.value)} />
+                <button type="button" className="wa-float-connect-btn"
+                  disabled={busy || pairingPhone.replace(/\D/g, "").length < 10}
+                  onClick={() => { setPairingRequested(true);
+                    void act(() => db.requestPairingCode(pairingPhone)); }}>
+                  Conectar por código
+                </button>
+              </div>
             </div>
           ) : (
           <div className="wa-float-body">
