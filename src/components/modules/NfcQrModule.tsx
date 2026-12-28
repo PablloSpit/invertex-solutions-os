@@ -9,6 +9,7 @@ import {
 import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
+import { AddBox } from "./shared";
 import { qrSvg } from "@/lib/domain/qr-code";
 import { formatDateTimeBR, normalizeDynamicCode } from "@/lib/domain/products";
 
@@ -66,7 +67,7 @@ export function NfcQrModule() {
   const previewUrl = `${data.baseUrl || "https://invertex-solutions-os.vercel.app"}/r/${previewCode}`;
 
   async function create() {
-    await fb.run(async () => {
+    return fb.run(async () => {
       const result = await apiPost("/api/nfc-qr", {
         action: "create", code, kind, label, destinationUrl: destination,
         clientId: clientId || undefined, merchantId: merchantId || undefined,
@@ -92,29 +93,11 @@ export function NfcQrModule() {
 
   return (
     <div className="page">
-      <PageHeader title="NFC e QR Dinâmico" />
-      <LoadState {...state} text="Carregando placas e QR Codes…" />
-      <Feedback fb={fb} />
-      {!state.loading && !state.error && (
-        <>
-          <div className="grid stats-grid">
-            <StatCard label="Ativos"
-              value={data.links.filter((l) => l.status === "active").length} />
-            <StatCard label="Pausados"
-              value={data.links.filter((l) => l.status === "paused").length} />
-            <StatCard label="Acessos registrados"
-              value={data.links.reduce(
-                (sum, l) => sum + Number(l.access_count ?? 0), 0)} />
-          </div>
-          <Tabs label="NFC e QR" value={tab} onChange={setTab} tabs={[
-            { id: "placas", label: "Placas e QR", count: data.links.length },
-            { id: "historico", label: "Histórico" },
-          ]} />
-
-          {tab === "placas" && (
-            <>
-              <section className="card">
-                <h2>Nova placa / QR</h2>
+      <PageHeader title="NFC e QR Dinâmico" actions={!state.loading && !state.error && (
+              <AddBox label="Adicionar placa ou QR" submitLabel="Salvar placa ou QR"
+                onSubmit={create} error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                wide canSubmit={Boolean(code.trim() && label.trim() && destination.trim())}>
                 <div className="form-grid">
                   <Field label="Código curto" hint="Letras minúsculas, números e hífen">
                     <TextInput value={code} placeholder="padaria-centro"
@@ -179,20 +162,33 @@ export function NfcQrModule() {
                   <code>{previewUrl}</code>
                   <span className="note">Grave esta URL na placa NFC ou imprima o QR dela.</span>
                 </div>
-                <div className="actions">
-                  <Button loading={fb.busy}
-                    disabled={!code.trim() || !label.trim() || !destination.trim()}
-                    onClick={() => void create()}>
-                    Criar placa/QR
-                  </Button>
-                </div>
-              </section>
+              </AddBox>
+      )} />
+      <LoadState {...state} text="Carregando placas e QR Codes…" />
+      <Feedback fb={fb} />
+      {!state.loading && !state.error && (
+        <>
+          <div className="grid stats-grid">
+            <StatCard label="Ativos"
+              value={data.links.filter((l) => l.status === "active").length} />
+            <StatCard label="Pausados"
+              value={data.links.filter((l) => l.status === "paused").length} />
+            <StatCard label="Acessos registrados"
+              value={data.links.reduce(
+                (sum, l) => sum + Number(l.access_count ?? 0), 0)} />
+          </div>
+          <Tabs label="NFC e QR" value={tab} onChange={setTab} tabs={[
+            { id: "placas", label: "Placas e QR", count: data.links.length },
+            { id: "historico", label: "Histórico" },
+          ]} />
 
+          {tab === "placas" && (
+            <>
               <section className="card">
                 <h2>Cadastrados</h2>
                 {data.links.length === 0 ? (
                   <EmptyState title="Nenhuma placa/QR ainda"
-                    text="Crie o primeiro código curto acima." />
+                    text="Use Adicionar placa ou QR para criar a primeira." />
                 ) : (
                   <DataTable caption="Placas e QR Codes dinâmicos"
                     columns={["Nome", "Código", "Destino", "Acessos", "Status", "Ações"]}>

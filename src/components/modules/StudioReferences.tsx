@@ -6,7 +6,7 @@ import {
 } from "@/lib/domain/studio";
 import { STUDIO_NICHE_CATEGORIES, STUDIO_NICHES } from "@/lib/domain/studio-niches";
 import type { StudioData } from "@/lib/data/studio";
-import { Accordion } from "./shared";
+import { AddBox } from "./shared";
 
 /**
  * Referências de repositório por nicho: estrutura dos 266 nichos do Studio
@@ -29,7 +29,6 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
   const [showGaps, setShowGaps] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     niche: initialNiche, repoUrl: "", license: "MIT", licenseVerified: false,
     demoUrl: "", tech: "", notes: "",
@@ -48,16 +47,16 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
     : STUDIO_NICHES;
 
   async function register() {
-    setBusy(true); setError(null); setMessage(null);
+    setError(null); setMessage(null);
     const result = await db.registerReference(form);
-    setBusy(false);
     if (result.error || !result.data) {
       setError(result.error ?? "Falha ao registrar referência.");
-      return;
+      return false;
     }
     onRegistered(result.data);
     setMessage(`Referência registrada para ${result.data.niche} com licença ${result.data.license} verificada.`);
     setForm({ ...form, repoUrl: "", licenseVerified: false, demoUrl: "", tech: "", notes: "" });
+    return true;
   }
 
   return (
@@ -67,6 +66,41 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
         <span className="badge">
           {covered} de {coverage.length} nichos com referência verificada
         </span>
+      <AddBox label="Adicionar referência" submitLabel="Salvar referência"
+        onSubmit={register} error={error}
+        onToggle={() => { setError(null); setMessage(null); }}
+        variant="secondary" small>
+        <div className="form-grid">
+          <label className="field">Nicho
+            <select value={form.niche} onChange={(e) => setForm({ ...form, niche: e.target.value })}>
+              <option value="">Selecione o nicho…</option>
+              {STUDIO_NICHE_CATEGORIES.map((c) => (
+                <optgroup key={c.category} label={c.category}>
+                  {c.niches.map((n) => <option key={`${c.category}-${n}`} value={n}>{n}</option>)}
+                </optgroup>
+              ))}
+            </select></label>
+          <label className="field">Repositório (dono/repositorio ou URL)
+            <input value={form.repoUrl} onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
+              placeholder="dono/repositorio" /></label>
+          <label className="field">Licença permissiva
+            <select value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })}>
+              {PERMISSIVE_LICENSES.map((l) => <option key={l} value={l}>{l}</option>)}
+            </select></label>
+          <label className="field">Tecnologia (opcional)
+            <input value={form.tech} onChange={(e) => setForm({ ...form, tech: e.target.value })} /></label>
+          <label className="field">Demo (opcional)
+            <input value={form.demoUrl} onChange={(e) => setForm({ ...form, demoUrl: e.target.value })}
+              placeholder="https://" /></label>
+          <label className="field">Observação (opcional)
+            <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
+        </div>
+        <label className="check-inline">
+          <input type="checkbox" checked={form.licenseVerified}
+            onChange={(e) => setForm({ ...form, licenseVerified: e.target.checked })} />
+          <span>Confirmei a licença no repositório (arquivo LICENSE ou página do repo).</span>
+        </label>
+      </AddBox>
       </div>
       {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
@@ -138,44 +172,6 @@ export function StudioReferences({ db, references, initialNiche = "", onRegister
         </p>
       )}
 
-      <Accordion inline title="Registrar referência manualmente">
-        <div className="form-grid">
-          <label className="field">Nicho
-            <select value={form.niche} onChange={(e) => setForm({ ...form, niche: e.target.value })}>
-              <option value="">Selecione o nicho…</option>
-              {STUDIO_NICHE_CATEGORIES.map((c) => (
-                <optgroup key={c.category} label={c.category}>
-                  {c.niches.map((n) => <option key={`${c.category}-${n}`} value={n}>{n}</option>)}
-                </optgroup>
-              ))}
-            </select></label>
-          <label className="field">Repositório (dono/repositorio ou URL)
-            <input value={form.repoUrl} onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
-              placeholder="dono/repositorio" /></label>
-          <label className="field">Licença permissiva
-            <select value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })}>
-              {PERMISSIVE_LICENSES.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select></label>
-          <label className="field">Tecnologia (opcional)
-            <input value={form.tech} onChange={(e) => setForm({ ...form, tech: e.target.value })} /></label>
-          <label className="field">Demo (opcional)
-            <input value={form.demoUrl} onChange={(e) => setForm({ ...form, demoUrl: e.target.value })}
-              placeholder="https://" /></label>
-          <label className="field">Observação (opcional)
-            <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
-        </div>
-        <label className="check-inline">
-          <input type="checkbox" checked={form.licenseVerified}
-            onChange={(e) => setForm({ ...form, licenseVerified: e.target.checked })} />
-          <span>Confirmei a licença no repositório (arquivo LICENSE ou página do repo).</span>
-        </label>
-        <div className="actions">
-          <button type="button" className="btn btn-secondary" disabled={busy}
-            onClick={() => void register()}>
-            {busy ? "Registrando…" : "Registrar referência"}
-          </button>
-        </div>
-      </Accordion>
     </section>
   );
 }

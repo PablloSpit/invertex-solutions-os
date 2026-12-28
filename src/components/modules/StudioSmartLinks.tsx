@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type {
   ConciergeConfig, SmartLinkMetrics,
 } from "@/lib/domain/studio-smart-link";
-import { Accordion, StatusBadge, brl } from "./shared";
+import { AddBox, StatusBadge, brl } from "./shared";
 
 interface Offer {
   id: string; title: string; description: string | null;
@@ -87,7 +87,7 @@ export function StudioSmartLinks() {
   async function create() {
     if (!businessName.trim()) {
       setError("Informe o nome do comércio.");
-      return;
+      return false;
     }
     setBusy("create"); setError(null); setNotice(null);
     try {
@@ -104,8 +104,10 @@ export function StudioSmartLinks() {
       setNotice(`Link criado e ativo em ${data.link.path}. Adicione ofertas na vitrine abaixo.`);
       setBusinessName(""); setHeadline("");
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao criar link.");
+      return false;
     } finally {
       setBusy(null);
     }
@@ -205,11 +207,10 @@ export function StudioSmartLinks() {
       <div className="list-toolbar">
         <h2 id="studio-link-inteligente">Link inteligente</h2>
         <span className="list-count">{plural(links.length, "link", "links")}</span>
-      </div>
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
-      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
-
-      <Accordion title="Criar link inteligente para um comércio">
+      <AddBox label="Adicionar link" submitLabel="Salvar link"
+        onSubmit={create} error={error}
+        onToggle={() => { setError(null); setNotice(null); }}
+        small>
         <div className="form-grid">
           <label className="field">Nome do comércio
             <input value={businessName}
@@ -239,16 +240,15 @@ export function StudioSmartLinks() {
               ))}
             </select></label>
         </div>
-        <button type="button" className="btn btn-primary"
-          disabled={busy === "create"} onClick={() => void create()}>
-          {busy === "create" ? "Criando…" : "Criar link inteligente"}
-        </button>
-      </Accordion>
+      </AddBox>
+      </div>
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       {loading ? (
         <p className="loading-note" role="status">Carregando links…</p>
       ) : links.length === 0 ? (
-        <p className="note">Nenhum link ainda. Crie o primeiro acima.</p>
+        <p className="note">Nenhum link ainda. </p>
       ) : (
         <ul className="rows">
           {links.map((link) => (

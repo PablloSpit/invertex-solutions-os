@@ -22,7 +22,7 @@ import {
   TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_STATUSES,
   TICKET_STATUS_LABELS,
 } from "@/lib/domain/operations";
-import { Accordion, brl, CreateBox, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, AddBox, brl, CreateBox, ModuleState, useModuleLoad } from "./shared";
 import { ScrollableTabRow } from "@/components/ui";
 
 const dateBr = (iso: string | null) => {
@@ -101,7 +101,7 @@ export function OnboardingModule() {
     const template = data.templates.find((t) => t.id === templateId)
       ?? data.templates[0];
     if (!clientId || !template) {
-      fb.setError("Selecione cliente e tipo de serviço."); return;
+      fb.setError("Selecione cliente e tipo de serviço."); return false;
     }
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.startOnboarding({
@@ -111,11 +111,10 @@ export function OnboardingModule() {
       ownerPersonId: ownerId || null,
     });
     fb.setBusy(false);
-    if (result.error) fb.setError(result.error);
-    else {
-      fb.setMessage("Onboarding iniciado com checklist do modelo.");
-      state.reload();
-    }
+    if (result.error) { fb.setError(result.error); return false; }
+    fb.setMessage("Onboarding iniciado com checklist do modelo.");
+    state.reload();
+    return true;
   }
 
   async function setItem(item: OnboardingItemRow, status: string) {
@@ -144,14 +143,12 @@ export function OnboardingModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Onboarding</h1>
-      </header>
-      <ModuleState {...state} />
-      <Feedback fb={fb} />
-      {!state.loading && state.configured && !state.error && (
-        <>
-          <Accordion title="Iniciar onboarding" defaultOpen>
+        {state.configured && !state.error && (
+          <AddBox label="Adicionar onboarding" submitLabel="Salvar onboarding"
+            onSubmit={start} error={fb.error}
+            onToggle={() => { fb.setError(null); fb.setMessage(null); }}>
             <div className="form-grid">
               <label className="field">Cliente
                 <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
@@ -186,12 +183,13 @@ export function OnboardingModule() {
                   {personOptions(data.people)}
                 </select></label>
             </div>
-            <button type="button" className="btn btn-primary" disabled={fb.busy}
-              onClick={() => void start()}>
-              Iniciar com checklist
-            </button>
-          </Accordion>
-
+          </AddBox>
+        )}
+      </header>
+      <ModuleState {...state} />
+      <Feedback fb={fb} />
+      {!state.loading && state.configured && !state.error && (
+        <>
           <section className="card">
             <h2>Onboardings ({data.onboardings.length})</h2>
             {data.onboardings.length === 0 && (
@@ -995,10 +993,10 @@ export function ApprovalsModule() {
   async function create() {
     const project = data.projects.find((p) => p.id === form.projectId);
     if (!project || !form.title.trim()) {
-      fb.setError("Selecione o projeto e informe o entregável."); return;
+      fb.setError("Selecione o projeto e informe o entregável."); return false;
     }
     if (form.url && !form.url.startsWith("https://")) {
-      fb.setError("Link do entregável precisa começar com https://"); return;
+      fb.setError("Link do entregável precisa começar com https://"); return false;
     }
     const version = Math.max(0, ...data.deliverables
       .filter((d) => d.project_id === project.id && d.title === form.title)
@@ -1011,12 +1009,11 @@ export function ApprovalsModule() {
       dueOn: form.dueOn || null,
     });
     fb.setBusy(false);
-    if (result.error) fb.setError(result.error);
-    else {
-      fb.setMessage(`Entregável enviado para revisão (v${version}).`);
-      setForm({ ...form, title: "", description: "", url: "" });
-      state.reload();
-    }
+    if (result.error) { fb.setError(result.error); return false; }
+    fb.setMessage(`Entregável enviado para revisão (v${version}).`);
+    setForm({ ...form, title: "", description: "", url: "" });
+    state.reload();
+    return true;
   }
 
   async function decide(deliverable: DeliverableRow, decision: string) {
@@ -1057,8 +1054,39 @@ export function ApprovalsModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Aprovações</h1>
+        {state.configured && !state.error && (
+          <AddBox label="Adicionar entregável" submitLabel="Enviar para revisão"
+            onSubmit={create} error={fb.error}
+            onToggle={() => { fb.setError(null); fb.setMessage(null); }}>
+            <div className="form-grid">
+              <label className="field">Projeto
+                <select value={form.projectId}
+                  onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
+                  <option value="">Selecione…</option>
+                  {data.projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} — {p.status}</option>
+                  ))}
+                </select></label>
+              <label className="field">Entregável
+                <input value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  placeholder="Ex.: Home do site" /></label>
+              <label className="field">Link (https://…)
+                <input value={form.url}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
+              <label className="field">Prazo de revisão
+                <input type="date" value={form.dueOn}
+                  onChange={(e) => setForm({ ...form, dueOn: e.target.value })} /></label>
+              <label className="field">Responsável
+                <select value={form.ownerId}
+                  onChange={(e) => setForm({ ...form, ownerId: e.target.value })}>
+                  {personOptions(data.people)}
+                </select></label>
+            </div>
+          </AddBox>
+        )}
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
@@ -1133,38 +1161,6 @@ export function ApprovalsModule() {
               })}
             </ul>
           </section>
-
-          <Accordion title="Enviar entregável para revisão" defaultOpen>
-            <div className="form-grid">
-              <label className="field">Projeto
-                <select value={form.projectId}
-                  onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
-                  <option value="">Selecione…</option>
-                  {data.projects.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} — {p.status}</option>
-                  ))}
-                </select></label>
-              <label className="field">Entregável
-                <input value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="Ex.: Home do site" /></label>
-              <label className="field">Link (https://…)
-                <input value={form.url}
-                  onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
-              <label className="field">Prazo de revisão
-                <input type="date" value={form.dueOn}
-                  onChange={(e) => setForm({ ...form, dueOn: e.target.value })} /></label>
-              <label className="field">Responsável
-                <select value={form.ownerId}
-                  onChange={(e) => setForm({ ...form, ownerId: e.target.value })}>
-                  {personOptions(data.people)}
-                </select></label>
-            </div>
-            <button type="button" className="btn btn-primary" disabled={fb.busy}
-              onClick={() => void create()}>
-              Enviar para revisão
-            </button>
-          </Accordion>
 
           <Accordion title="Encerrar projeto e iniciar pós-venda">
             <ul className="rows">
@@ -1246,7 +1242,7 @@ export function SupportModule() {
 
   async function createTicket() {
     if (!form.clientId || !form.subject.trim()) {
-      fb.setError("Selecione o cliente e informe o assunto."); return;
+      fb.setError("Selecione o cliente e informe o assunto."); return false;
     }
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.createTicket({
@@ -1257,12 +1253,11 @@ export function SupportModule() {
       slaHours,
     });
     fb.setBusy(false);
-    if (result.error) fb.setError(result.error);
-    else {
-      fb.setMessage(`Chamado ${result.data?.number ?? ""} aberto com SLA.`);
-      setForm({ ...form, subject: "", description: "" });
-      state.reload();
-    }
+    if (result.error) { fb.setError(result.error); return false; }
+    fb.setMessage(`Chamado ${result.data?.number ?? ""} aberto com SLA.`);
+    setForm({ ...form, subject: "", description: "" });
+    state.reload();
+    return true;
   }
 
   async function setTicketStatus(ticket: TicketRow, status: string) {
@@ -1284,7 +1279,7 @@ export function SupportModule() {
   async function createOpportunity() {
     if (!oppForm.clientId || !oppForm.title.trim()
       || !oppForm.justification.trim()) {
-      fb.setError("Cliente, título e justificativa são obrigatórios."); return;
+      fb.setError("Cliente, título e justificativa são obrigatórios."); return false;
     }
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.createOpportunity({
@@ -1294,22 +1289,124 @@ export function SupportModule() {
       ownerPersonId: oppForm.owner || null, dueOn: oppForm.dueOn || null,
     });
     fb.setBusy(false);
-    if (result.error) fb.setError(result.error);
-    else {
-      fb.setMessage("Oportunidade registrada para revisão humana.");
-      setOppForm({ ...oppForm, title: "", justification: "", estimated: "" });
-      state.reload();
-    }
+    if (result.error) { fb.setError(result.error); return false; }
+    fb.setMessage("Oportunidade registrada para revisão humana.");
+    setOppForm({ ...oppForm, title: "", justification: "", estimated: "" });
+    state.reload();
+    return true;
   }
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>Atendimento</h1>
+      <header className="page-head page-head-row">
+        <div>
+          <h1>Atendimento</h1>
         {breached > 0 && (
           <p className="page-meta">{breached === 1
             ? "1 chamado fora do prazo" : `${breached} chamados fora do prazo`}</p>
         )}
+        </div>
+        {state.configured && !state.error && (tab === "chamados" ? (
+              <AddBox label="Adicionar chamado" submitLabel="Abrir chamado"
+                onSubmit={createTicket} error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                key="chamado">
+                <div className="form-grid">
+                  <label className="field">Cliente
+                    <select value={form.clientId}
+                      onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
+                      <option value="">Selecione…</option>
+                      {data.clients.map((c) => (
+                        <option key={c.id} value={c.id}>{c.company_name}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Projeto
+                    <select value={form.projectId}
+                      onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
+                      <option value="">Sem projeto</option>
+                      {data.projects.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Serviço
+                    <input value={form.serviceLabel}
+                      onChange={(e) => setForm({ ...form, serviceLabel: e.target.value })} /></label>
+                  <label className="field">Categoria
+                    <select value={form.category}
+                      onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                      {TICKET_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {TICKET_CATEGORY_LABELS[c]}
+                        </option>
+                      ))}
+                    </select></label>
+                  <label className="field">Prioridade
+                    <select value={form.priority}
+                      onChange={(e) => setForm({ ...form, priority: e.target.value })}>
+                      {PRIORITIES.map((p) => (
+                        <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Responsável
+                    <select value={form.assignee}
+                      onChange={(e) => setForm({ ...form, assignee: e.target.value })}>
+                      {personOptions(data.people)}
+                    </select></label>
+                  <label className="field">Assunto
+                    <input value={form.subject}
+                      onChange={(e) => setForm({ ...form, subject: e.target.value })} /></label>
+                  <label className="field">Descrição
+                    <input value={form.description}
+                      onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+                </div>
+              </AddBox>
+        ) : (
+              <AddBox label="Adicionar oportunidade" submitLabel="Salvar oportunidade"
+                onSubmit={createOpportunity} error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                key="oportunidade">
+                <div className="form-grid">
+                  <label className="field">Cliente
+                    <select value={oppForm.clientId}
+                      onChange={(e) => setOppForm({ ...oppForm, clientId: e.target.value })}>
+                      <option value="">Selecione…</option>
+                      {data.clients.map((c) => (
+                        <option key={c.id} value={c.id}>{c.company_name}</option>
+                      ))}
+                    </select></label>
+                  <label className="field">Tipo
+                    <select value={oppForm.kind}
+                      onChange={(e) => setOppForm({ ...oppForm, kind: e.target.value })}>
+                      {Object.entries(OPPORTUNITY_KIND_LABELS)
+                        .map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                    </select></label>
+                  <label className="field">Título
+                    <input value={oppForm.title}
+                      onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })} /></label>
+                  <label className="field">Justificativa
+                    <input value={oppForm.justification}
+                      onChange={(e) => setOppForm({
+                        ...oppForm, justification: e.target.value,
+                      })} /></label>
+                  <label className="field">Valor estimado (R$)
+                    <input type="number" min={0} step="0.01"
+                      value={oppForm.estimated}
+                      onChange={(e) => setOppForm({
+                        ...oppForm, estimated: e.target.value,
+                      })} /></label>
+                  <label className="field">Responsável
+                    <select value={oppForm.owner}
+                      onChange={(e) => setOppForm({ ...oppForm, owner: e.target.value })}>
+                      {personOptions(data.people)}
+                    </select></label>
+                  <label className="field">Prazo
+                    <input type="date" value={oppForm.dueOn}
+                      onChange={(e) => setOppForm({ ...oppForm, dueOn: e.target.value })} /></label>
+                </div>
+              </AddBox>
+        ))}
       </header>
       <ModuleState {...state} />
       <Feedback fb={fb} />
@@ -1447,60 +1544,6 @@ export function SupportModule() {
                 </ul>
               </section>
 
-              <Accordion title="Abrir chamado" defaultOpen>
-                <div className="form-grid">
-                  <label className="field">Cliente
-                    <select value={form.clientId}
-                      onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-                      <option value="">Selecione…</option>
-                      {data.clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.company_name}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Projeto
-                    <select value={form.projectId}
-                      onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
-                      <option value="">Sem projeto</option>
-                      {data.projects.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Serviço
-                    <input value={form.serviceLabel}
-                      onChange={(e) => setForm({ ...form, serviceLabel: e.target.value })} /></label>
-                  <label className="field">Categoria
-                    <select value={form.category}
-                      onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                      {TICKET_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {TICKET_CATEGORY_LABELS[c]}
-                        </option>
-                      ))}
-                    </select></label>
-                  <label className="field">Prioridade
-                    <select value={form.priority}
-                      onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-                      {PRIORITIES.map((p) => (
-                        <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Responsável
-                    <select value={form.assignee}
-                      onChange={(e) => setForm({ ...form, assignee: e.target.value })}>
-                      {personOptions(data.people)}
-                    </select></label>
-                  <label className="field">Assunto
-                    <input value={form.subject}
-                      onChange={(e) => setForm({ ...form, subject: e.target.value })} /></label>
-                  <label className="field">Descrição
-                    <input value={form.description}
-                      onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-                </div>
-                <button type="button" className="btn btn-primary"
-                  disabled={fb.busy} onClick={() => void createTicket()}>
-                  Abrir chamado
-                </button>
-              </Accordion>
             </>
           )}
 
@@ -1562,52 +1605,6 @@ export function SupportModule() {
                 )}
               </section>
 
-              <Accordion title="Registrar oportunidade" defaultOpen>
-                <div className="form-grid">
-                  <label className="field">Cliente
-                    <select value={oppForm.clientId}
-                      onChange={(e) => setOppForm({ ...oppForm, clientId: e.target.value })}>
-                      <option value="">Selecione…</option>
-                      {data.clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.company_name}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Tipo
-                    <select value={oppForm.kind}
-                      onChange={(e) => setOppForm({ ...oppForm, kind: e.target.value })}>
-                      {Object.entries(OPPORTUNITY_KIND_LABELS)
-                        .map(([value, label]) => (
-                          <option key={value} value={value}>{label}</option>
-                        ))}
-                    </select></label>
-                  <label className="field">Título
-                    <input value={oppForm.title}
-                      onChange={(e) => setOppForm({ ...oppForm, title: e.target.value })} /></label>
-                  <label className="field">Justificativa
-                    <input value={oppForm.justification}
-                      onChange={(e) => setOppForm({
-                        ...oppForm, justification: e.target.value,
-                      })} /></label>
-                  <label className="field">Valor estimado (R$)
-                    <input type="number" min={0} step="0.01"
-                      value={oppForm.estimated}
-                      onChange={(e) => setOppForm({
-                        ...oppForm, estimated: e.target.value,
-                      })} /></label>
-                  <label className="field">Responsável
-                    <select value={oppForm.owner}
-                      onChange={(e) => setOppForm({ ...oppForm, owner: e.target.value })}>
-                      {personOptions(data.people)}
-                    </select></label>
-                  <label className="field">Prazo
-                    <input type="date" value={oppForm.dueOn}
-                      onChange={(e) => setOppForm({ ...oppForm, dueOn: e.target.value })} /></label>
-                </div>
-                <button type="button" className="btn btn-primary"
-                  disabled={fb.busy} onClick={() => void createOpportunity()}>
-                  Registrar
-                </button>
-              </Accordion>
             </>
           )}
         </>

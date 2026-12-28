@@ -12,7 +12,7 @@ import {
 } from "@/lib/domain/billing-reminders";
 import { caktoSellerLabel, type CaktoSellerKey } from "@/lib/domain/cakto";
 import { DEFAULT_PRICING, formatPriceCents } from "@/lib/domain/pricing";
-import { ModuleState, useModuleLoad } from "./shared";
+import { AddBox, ModuleState, useModuleLoad } from "./shared";
 
 const FILTERS = [
   { id: "abertos", label: "Abertos" },
@@ -64,7 +64,6 @@ export function BillingRemindersModule() {
   const [filter, setFilter] = useState<Filter>("abertos");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     service: "otimizacao_google" as BillingService,
     clientId: "", customerName: "", customerPhone: "",
@@ -118,8 +117,10 @@ export function BillingRemindersModule() {
     else state.reload();
   }
 
-  async function submitManual(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitManual() {
+    if (!form.customerName.trim() || !form.customerPhone.trim() || !form.soldOn) {
+      setActionError("Informe nome, WhatsApp e data da venda."); return false;
+    }
     setBusyId("manual");
     setActionError(null);
     const result = await db.createBillingReminder({
@@ -133,19 +134,79 @@ export function BillingRemindersModule() {
     });
     setBusyId(null);
     if (result.error) {
-      setActionError(result.error);
-    } else {
-      setShowForm(false);
-      state.reload();
+      setActionError(result.error); return false;
     }
+    setForm({ ...form, clientId: "", customerName: "", customerPhone: "", customerEmail: "" });
+    state.reload();
+    return true;
   }
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>Cobranças</h1>
+      <header className="page-head page-head-row">
+        <div>
+          <h1>Cobranças</h1>
         {overdueCount > 0 && (
           <p className="page-meta">{overdueCount === 1 ? "1 vencido" : `${overdueCount} vencidos`}</p>
+        )}
+        </div>
+        {state.configured && !state.error && (
+          <AddBox label="Adicionar mensalidade" submitLabel="Salvar mensalidade"
+            onSubmit={submitManual} error={actionError}
+            onToggle={() => setActionError(null)}>
+            <div className="form-grid">
+              <label className="field">Serviço
+                <select value={form.service}
+                  onChange={(e) => setForm({
+                    ...form, service: e.target.value as BillingService,
+                  })}>
+                  {BILLING_SERVICES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} — {formatPriceCents(
+                        monthlyCentsForService(s.id, state.data.pricing))}/mês
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">Cliente já cadastrado (opcional)
+                <select value={form.clientId} onChange={(e) => {
+                  const client = state.data.clients
+                    .find((c) => c.id === e.target.value);
+                  setForm({
+                    ...form, clientId: e.target.value,
+                    customerName: client?.company_name ?? form.customerName,
+                    customerPhone: client?.phone ?? form.customerPhone,
+                    customerEmail: client?.email ?? form.customerEmail,
+                  });
+                }}>
+                  <option value="">Sem vínculo</option>
+                  {state.data.clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.company_name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">Nome do cliente
+                <input value={form.customerName}
+                  onChange={(e) => setForm(
+                    { ...form, customerName: e.target.value })} />
+              </label>
+              <label className="field">WhatsApp (com DDD)
+                <input inputMode="tel" value={form.customerPhone}
+                  onChange={(e) => setForm(
+                    { ...form, customerPhone: e.target.value })} />
+              </label>
+              <label className="field">E-mail (opcional)
+                <input type="email" value={form.customerEmail}
+                  onChange={(e) => setForm(
+                    { ...form, customerEmail: e.target.value })} />
+              </label>
+              <label className="field">Data da venda/entrada
+                <input type="date" value={form.soldOn}
+                  onChange={(e) => setForm(
+                    { ...form, soldOn: e.target.value })} />
+              </label>
+            </div>
+          </AddBox>
         )}
       </header>
 
@@ -187,73 +248,7 @@ export function BillingRemindersModule() {
                 {f.label}
               </button>
             ))}
-            <button type="button" className="btn btn-primary"
-              onClick={() => setShowForm((v) => !v)}>
-              {showForm ? "Fechar cadastro" : "Cadastrar venda manual"}
-            </button>
           </div>
-
-          {showForm && (
-            <form className="card compact-card" onSubmit={submitManual}>
-              <h2>Nova mensalidade manual</h2>
-              <label className="field">Serviço
-                <select value={form.service}
-                  onChange={(e) => setForm({
-                    ...form, service: e.target.value as BillingService,
-                  })}>
-                  {BILLING_SERVICES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} — {formatPriceCents(
-                        monthlyCentsForService(s.id, state.data.pricing))}/mês
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">Cliente já cadastrado (opcional)
-                <select value={form.clientId} onChange={(e) => {
-                  const client = state.data.clients
-                    .find((c) => c.id === e.target.value);
-                  setForm({
-                    ...form, clientId: e.target.value,
-                    customerName: client?.company_name ?? form.customerName,
-                    customerPhone: client?.phone ?? form.customerPhone,
-                    customerEmail: client?.email ?? form.customerEmail,
-                  });
-                }}>
-                  <option value="">Sem vínculo</option>
-                  {state.data.clients.map((c) => (
-                    <option key={c.id} value={c.id}>{c.company_name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">Nome do cliente
-                <input required value={form.customerName}
-                  onChange={(e) => setForm(
-                    { ...form, customerName: e.target.value })} />
-              </label>
-              <label className="field">WhatsApp (com DDD)
-                <input required inputMode="tel" value={form.customerPhone}
-                  onChange={(e) => setForm(
-                    { ...form, customerPhone: e.target.value })} />
-              </label>
-              <label className="field">E-mail (opcional)
-                <input type="email" value={form.customerEmail}
-                  onChange={(e) => setForm(
-                    { ...form, customerEmail: e.target.value })} />
-              </label>
-              <label className="field">Data da venda/entrada
-                <input type="date" required value={form.soldOn}
-                  onChange={(e) => setForm(
-                    { ...form, soldOn: e.target.value })} />
-              </label>
-              <span className="actions">
-                <button type="submit" className="btn btn-primary"
-                  disabled={busyId === "manual"}>
-                  Criar lembrete (+30 dias)
-                </button>
-              </span>
-            </form>
-          )}
 
           <div className="paylink-grid">
             {visible.map((reminder) => {
@@ -351,8 +346,8 @@ export function BillingRemindersModule() {
           {visible.length === 0 && (
             <p className="note">
               Nenhuma cobrança neste filtro. Venda de entrada/assinatura
-              na Cakto cria o lembrete sozinha; ou cadastre a venda
-              manual acima.
+              na Cakto cria o lembrete sozinha. Para venda manual, use
+              Adicionar mensalidade.
             </p>
           )}
         </>

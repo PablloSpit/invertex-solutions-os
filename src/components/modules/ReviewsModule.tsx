@@ -9,6 +9,7 @@ import {
 import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
+import { AddBox } from "./shared";
 import { formatDateTimeBR } from "@/lib/domain/products";
 
 /** Reviews Google por OAuth oficial; resposta só com aprovação humana. */
@@ -64,7 +65,7 @@ export function ReviewsModule() {
   async function act(
     url: string, body: Record<string, unknown>, success: string,
   ) {
-    await fb.run(async () => {
+    return fb.run(async () => {
       await apiPost(url, body);
       await state.reload();
       return success;
@@ -73,43 +74,23 @@ export function ReviewsModule() {
 
   return (
     <div className="page">
-      <PageHeader title="Reviews Google" />
-      <LoadState {...state} text="Carregando Reviews Google…" />
-      <Feedback fb={fb} />
-      {!state.loading && !state.error && (
-        <>
-          {!data.configured && (
-            <section className="card">
-              <p className="alert alert-warn" role="status">
-                <strong>Pendente de configuração.</strong>
-                <span>Faltam: {data.missing.join(", ")}.</span>
-              </p>
-              <h2>Passo a passo exato</h2>
-              <ol>
-                {data.setupSteps.map((step) => <li key={step}>{step}</li>)}
-              </ol>
-              <div className="copy-row">
-                <code>{data.redirectUri}</code>
-                <Button variant="secondary"
-                  onClick={() => void copyText(data.redirectUri)
-                    .then(() => fb.setMessage("Redirect URI copiado."))}>
-                  Copiar redirect URI
-                </Button>
-              </div>
-            </section>
-          )}
-
-          <div className="grid stats-grid">
-            <StatCard label="Conexões" value={data.connections.length} />
-            <StatCard label="Conectadas"
-              value={data.connections.filter((c) => c.status === "conectado").length} />
-            <StatCard label="Avaliações sincronizadas" value={data.reviews.length} />
-            <StatCard label="Sem resposta"
-              value={data.reviews.filter((r) => !r.reply_comment).length} />
-          </div>
-
-          <section className="card">
-            <h2>Nova conexão</h2>
+      <PageHeader title="Reviews Google" actions={!state.loading && !state.error && (
+          <AddBox label="Adicionar conexão" submitLabel="Salvar conexão"
+            onSubmit={async () => {
+                    const ok = await act("/api/reviews", {
+                      action: "create_connection", displayName,
+                      clientId: clientId || undefined,
+                      projectId: projectId || undefined,
+                      locationId, locationName, reviewLink,
+                    }, data.configured
+                      ? "Conexão criada. Autorize com a conta do dono/gerente do perfil."
+                      : "Conexão registrada como pendente de configuração.");
+                    if (ok) setDisplayName("");
+                    return ok;
+                  }
+          } error={fb.error}
+            onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+            canSubmit={Boolean(displayName.trim())}>
             <div className="form-grid">
               <Field label="Nome do perfil">
                 <TextInput value={displayName}
@@ -149,25 +130,45 @@ export function ReviewsModule() {
                   onChange={(e) => setReviewLink(e.target.value)} />
               </Field>
             </div>
-            <div className="actions">
-              <Button loading={fb.busy} disabled={!displayName.trim()}
-                onClick={() => void act("/api/reviews", {
-                  action: "create_connection", displayName,
-                  clientId: clientId || undefined,
-                  projectId: projectId || undefined,
-                  locationId, locationName, reviewLink,
-                }, data.configured
-                  ? "Conexão criada. Autorize com a conta do dono/gerente do perfil."
-                  : "Conexão registrada como pendente de configuração.")
-                  .then(() => setDisplayName(""))}>
-                Criar conexão
-              </Button>
-            </div>
             <p className="note">
               Nunca peça a senha Google do cliente. Ele autoriza na página
               do Google e pode cancelar quando quiser.
             </p>
-          </section>
+          </AddBox>
+      )} />
+      <LoadState {...state} text="Carregando Reviews Google…" />
+      <Feedback fb={fb} />
+      {!state.loading && !state.error && (
+        <>
+          {!data.configured && (
+            <section className="card">
+              <p className="alert alert-warn" role="status">
+                <strong>Pendente de configuração.</strong>
+                <span>Faltam: {data.missing.join(", ")}.</span>
+              </p>
+              <h2>Passo a passo exato</h2>
+              <ol>
+                {data.setupSteps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
+              <div className="copy-row">
+                <code>{data.redirectUri}</code>
+                <Button variant="secondary"
+                  onClick={() => void copyText(data.redirectUri)
+                    .then(() => fb.setMessage("Redirect URI copiado."))}>
+                  Copiar redirect URI
+                </Button>
+              </div>
+            </section>
+          )}
+
+          <div className="grid stats-grid">
+            <StatCard label="Conexões" value={data.connections.length} />
+            <StatCard label="Conectadas"
+              value={data.connections.filter((c) => c.status === "conectado").length} />
+            <StatCard label="Avaliações sincronizadas" value={data.reviews.length} />
+            <StatCard label="Sem resposta"
+              value={data.reviews.filter((r) => !r.reply_comment).length} />
+          </div>
 
           <section className="card">
             <h2>Conexões</h2>

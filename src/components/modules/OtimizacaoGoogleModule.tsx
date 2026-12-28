@@ -19,7 +19,7 @@ import {
   type OtimizacaoBundle, type OtimizacaoProjectRow,
 } from "@/lib/data/otimizacaoGoogle";
 import {
-  Accordion, ModuleState, brl, downloadText, useModuleLoad,
+  Accordion, AddBox, ModuleState, brl, downloadText, useModuleLoad,
 } from "./shared";
 
 const dateBR = (iso?: string | null) =>
@@ -53,6 +53,12 @@ function statusTone(status: string): string {
   return "badge";
 }
 
+const EMPTY_INTEREST = {
+  companyName: "", contactName: "", whatsapp: "", email: "", city: "",
+  state: "", niche: "", mainService: "", mapsUrl: "", attendanceType: "",
+  website: "", instagram: "", objective: "", howFound: "",
+};
+
 export function OtimizacaoGoogleModule() {
   const db = useMemo(() => createOtimizacaoData(createClient()), []);
   const state = useModuleLoad<OtimizacaoBundle>(
@@ -61,14 +67,9 @@ export function OtimizacaoGoogleModule() {
   const [statusFilter, setStatusFilter] = useState("todos");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
 
   // Formulário de interesse/diagnóstico (manual, fora da busca).
-  const [interest, setInterest] = useState({
-    companyName: "", contactName: "", whatsapp: "", email: "", city: "",
-    state: "", niche: "", mainService: "", mapsUrl: "", attendanceType: "",
-    website: "", instagram: "", objective: "", howFound: "",
-  });
+  const [interest, setInterest] = useState(EMPTY_INTEREST);
 
   const bundle = state.data;
   const summary = useMemo(() => summarizeOtimizacao(
@@ -90,60 +91,35 @@ export function OtimizacaoGoogleModule() {
 
   async function createInterest() {
     const invalid = validateOtimizacaoProject({ companyName: interest.companyName });
-    if (invalid) { setFeedback({ kind: "error", text: invalid }); return; }
+    if (invalid) { setFeedback({ kind: "error", text: invalid }); return false; }
     if (!interest.whatsapp.trim()) {
       setFeedback({ kind: "error", text: "Informe o WhatsApp do estabelecimento." });
-      return;
+      return false;
     }
-    setBusy(true);
     const result = await db.createFromInterest(interest);
-    setBusy(false);
     if (result.error) {
       setFeedback({ kind: "error", text: result.error });
-      return;
+      return false;
     }
     setFeedback({
       kind: result.warning ? "error" : "ok",
       text: `Ficha ${result.data?.code ?? ""} criada e ligada ao CRM/planilha.${result.warning ? ` ${result.warning}` : ""}`,
     });
     if (result.data) setSelectedId(result.data.id);
+    setInterest(EMPTY_INTEREST);
     state.reload();
+    return true;
   }
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Otimização Google</h1>
-      </header>
-
-      {feedback && (
-        <p className={`alert ${feedback.kind === "ok" ? "alert-ok" : "alert-error"}`} role="status">
-          {feedback.text}
-        </p>
-      )}
-      <ModuleState loading={state.loading} configured={state.configured}
-        error={state.error} reload={state.reload} />
-
-      {!state.loading && state.configured && !state.error && (
-        <>
-          <section className="grid stats-grid" aria-label="Números da operação">
-            {[
-              { label: "Clientes na operação", value: String(summary.total), hint: `${plural(summary.interessados, "interessado", "interessados")} em diagnóstico/proposta` },
-              { label: "Em onboarding", value: String(summary.emOnboarding), hint: `${summary.aguardandoAcesso} aguardando acesso Google` },
-              { label: "Em execução", value: String(summary.emExecucao), hint: summary.atrasados ? `${summary.atrasados} com prazo vencido` : "nenhum prazo vencido" },
-              { label: "Concluídos no mês", value: String(summary.concluidosNoMes), hint: `vendido no mês: ${brl(summary.vendidoNoMes)}` },
-              { label: "Ticket médio", value: summary.ticketMedio != null ? brl(summary.ticketMedio) : "—", hint: "só contratos com valor real" },
-              { label: "Plano mensal", value: `${plural(summary.mensalAtivos, "ativo", "ativos")}`, hint: `recorrente: ${brl(summary.mensalRecorrente)}/mês` },
-            ].map((metric) => (
-              <article key={metric.label} className="card metric-card">
-                <p className="metric-label">{metric.label}</p>
-                <p className="metric-value">{metric.value}</p>
-                <p className="metric-hint">{metric.hint}</p>
-              </article>
-            ))}
-          </section>
-
-          <Accordion title="Novo interessado / diagnóstico">
+        {state.configured && !state.error && (
+          <AddBox label="Adicionar interessado" submitLabel="Salvar interessado"
+            onSubmit={createInterest} error={feedback?.kind === "error" ? feedback.text : null}
+            onToggle={() => setFeedback(null)}
+            wide>
             <div className="form-grid">
               <label className="field">Nome da empresa *
                 <input value={interest.companyName}
@@ -214,13 +190,36 @@ export function OtimizacaoGoogleModule() {
                   onChange={(e) => setInterest({ ...interest, howFound: e.target.value })} />
               </label>
             </div>
-            <span className="actions">
-              <button type="button" className="btn btn-primary" disabled={busy}
-                onClick={() => void createInterest()}>
-                {busy ? "Criando…" : "Criar ficha do interessado"}
-              </button>
-            </span>
-          </Accordion>
+          </AddBox>
+        )}
+      </header>
+
+      {feedback && (
+        <p className={`alert ${feedback.kind === "ok" ? "alert-ok" : "alert-error"}`} role="status">
+          {feedback.text}
+        </p>
+      )}
+      <ModuleState loading={state.loading} configured={state.configured}
+        error={state.error} reload={state.reload} />
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          <section className="grid stats-grid" aria-label="Números da operação">
+            {[
+              { label: "Clientes na operação", value: String(summary.total), hint: `${plural(summary.interessados, "interessado", "interessados")} em diagnóstico/proposta` },
+              { label: "Em onboarding", value: String(summary.emOnboarding), hint: `${summary.aguardandoAcesso} aguardando acesso Google` },
+              { label: "Em execução", value: String(summary.emExecucao), hint: summary.atrasados ? `${summary.atrasados} com prazo vencido` : "nenhum prazo vencido" },
+              { label: "Concluídos no mês", value: String(summary.concluidosNoMes), hint: `vendido no mês: ${brl(summary.vendidoNoMes)}` },
+              { label: "Ticket médio", value: summary.ticketMedio != null ? brl(summary.ticketMedio) : "—", hint: "só contratos com valor real" },
+              { label: "Plano mensal", value: `${plural(summary.mensalAtivos, "ativo", "ativos")}`, hint: `recorrente: ${brl(summary.mensalRecorrente)}/mês` },
+            ].map((metric) => (
+              <article key={metric.label} className="card metric-card">
+                <p className="metric-label">{metric.label}</p>
+                <p className="metric-value">{metric.value}</p>
+                <p className="metric-hint">{metric.hint}</p>
+              </article>
+            ))}
+          </section>
 
           <section className="card" aria-label="Clientes de otimização">
             <div className="card-head">
@@ -242,8 +241,8 @@ export function OtimizacaoGoogleModule() {
             </div>
             {filtered.length === 0 ? (
               <p>Nenhum cliente aqui ainda. Quando um lead do Otimização Buscar
-                mostrar interesse ou fechar, a ficha aparece automaticamente —
-                ou cadastre pelo formulário de interesse acima.</p>
+                mostrar interesse ou fechar, a ficha aparece automaticamente.
+                Você também pode usar Adicionar interessado.</p>
             ) : (
               <ul className="lead-list">
                 {filtered.map((project) => {
