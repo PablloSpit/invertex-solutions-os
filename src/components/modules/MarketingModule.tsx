@@ -9,7 +9,7 @@ import {
   Button, ConfirmDialog, EmptyState, Field, PageHeader, SearchInput,
   Select, StatusBadge, TextInput, Textarea, Toast, useToast,
 } from "@/components/ui";
-import { Accordion, ModuleState, brl, useModuleLoad } from "./shared";
+import { CreateBox, ModuleState, brl, useModuleLoad } from "./shared";
 
 /**
  * Tela /marketing (mínimo honesto da Fase 3): campanhas manuais e
@@ -92,6 +92,8 @@ export function MarketingModule() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  const [box, setBox] = useState<"campanha" | "criativo" | null>(null);
+  const [boxError, setBoxError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<
     { table: "marketing_campaigns" | "creative_assets"; id: string; label: string } | null
   >(null);
@@ -122,22 +124,23 @@ export function MarketingModule() {
 
   async function saveCampaign() {
     if (!campaignForm.name.trim()) {
-      showToast("Informe o nome da campanha.", "error"); return;
+      setBoxError("Informe o nome da campanha."); return;
     }
     if (campaignForm.startsOn && campaignForm.endsOn
       && campaignForm.endsOn < campaignForm.startsOn) {
-      showToast("A data final não pode ser antes da inicial.", "error"); return;
+      setBoxError("A data final não pode ser antes da inicial."); return;
     }
     const metrics = parseManualMetrics(campaignForm.metrics);
-    if (!metrics.ok) { showToast(metrics.error, "error"); return; }
+    if (!metrics.ok) { setBoxError(metrics.error); return; }
     const budget = campaignForm.budget.trim()
       ? parseReais(campaignForm.budget) : null;
     if (campaignForm.budget.trim() && budget === null) {
-      showToast("Orçamento inválido.", "error"); return;
+      setBoxError("Orçamento inválido."); return;
     }
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setBoxError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setBoxError(null);
     try {
       const { data: auth } = await supabase.auth.getUser();
       const payload = {
@@ -162,9 +165,10 @@ export function MarketingModule() {
       showToast(editingCampaign ? "Campanha atualizada." : "Campanha manual criada.");
       setCampaignForm(EMPTY_CAMPAIGN);
       setEditingCampaign(null);
+      setBox(null);
       state.reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao salvar a campanha.", "error");
+      setBoxError(err instanceof Error ? err.message : "Falha ao salvar a campanha.");
     } finally {
       setBusy(false);
     }
@@ -172,19 +176,20 @@ export function MarketingModule() {
 
   async function saveCreative() {
     if (!creativeForm.title.trim()) {
-      showToast("Informe o título do criativo.", "error"); return;
+      setBoxError("Informe o título do criativo."); return;
     }
     const url = creativeForm.url.trim();
     if (url && !url.startsWith("https://")) {
-      showToast("A URL do criativo precisa ser https.", "error"); return;
+      setBoxError("A URL do criativo precisa ser https."); return;
     }
     const version = Number(creativeForm.version);
     if (!Number.isInteger(version) || version < 1) {
-      showToast("Versão deve ser um número inteiro a partir de 1.", "error"); return;
+      setBoxError("Versão deve ser um número inteiro a partir de 1."); return;
     }
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setBoxError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setBoxError(null);
     try {
       const { data: auth } = await supabase.auth.getUser();
       const payload = {
@@ -206,9 +211,10 @@ export function MarketingModule() {
       showToast(editingCreative ? "Criativo atualizado." : "Criativo adicionado à biblioteca.");
       setCreativeForm(EMPTY_CREATIVE);
       setEditingCreative(null);
+      setBox(null);
       state.reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao salvar o criativo.", "error");
+      setBoxError(err instanceof Error ? err.message : "Falha ao salvar o criativo.");
     } finally {
       setBusy(false);
     }
@@ -234,7 +240,18 @@ export function MarketingModule() {
     }
   }
 
+  function openBox(next: "campanha" | "criativo") {
+    setBoxError(null); setBox(next);
+  }
+
+  function closeBox() {
+    setBox(null); setBoxError(null);
+    if (editingCampaign) { setEditingCampaign(null); setCampaignForm(EMPTY_CAMPAIGN); }
+    if (editingCreative) { setEditingCreative(null); setCreativeForm(EMPTY_CREATIVE); }
+  }
+
   function editCampaign(campaign: CampaignRow) {
+    openBox("campanha");
     setEditingCampaign(campaign.id);
     setCampaignForm({
       name: campaign.name,
@@ -251,6 +268,7 @@ export function MarketingModule() {
   }
 
   function editCreative(creative: CreativeRow) {
+    openBox("criativo");
     setEditingCreative(creative.id);
     setCreativeForm({
       title: creative.title,
@@ -300,9 +318,10 @@ export function MarketingModule() {
         </Select>
       </div>
 
-      <Accordion key={editingCampaign ?? "nova-campanha"}
-        title={editingCampaign ? "Editar campanha manual" : "Nova campanha manual"}
-        defaultOpen={Boolean(editingCampaign)}>
+      <CreateBox open={box === "campanha"} wide
+        title={editingCampaign ? "Editar campanha" : "Adicionar campanha"}
+        submitLabel="Salvar campanha" onSubmit={() => void saveCampaign()}
+        onClose={closeBox} busy={busy} error={boxError}>
         <div className="form-grid">
           <Field label="Nome">
             <TextInput value={campaignForm.name}
@@ -360,24 +379,17 @@ export function MarketingModule() {
               onChange={(e) => setCampaignForm({ ...campaignForm, notes: e.target.value })} />
           </Field>
         </div>
-        <div className="actions">
-          <Button loading={busy} onClick={() => void saveCampaign()}>
-            {editingCampaign ? "Salvar campanha" : "Criar campanha manual"}
-          </Button>
-          {editingCampaign && (
-            <Button variant="ghost" onClick={() => {
-              setEditingCampaign(null); setCampaignForm(EMPTY_CAMPAIGN);
-            }}>
-              Cancelar edição
-            </Button>
-          )}
-        </div>
-      </Accordion>
+      </CreateBox>
 
-      <h2 className="section-title">Campanhas</h2>
+      <div className="card-head">
+        <h2 className="section-title">Campanhas</h2>
+        {state.configured && !state.error && (
+          <Button onClick={() => openBox("campanha")}>Adicionar campanha</Button>
+        )}
+      </div>
       {campaigns.length === 0 && !state.loading ? (
         <EmptyState title="Nenhuma campanha manual"
-          text="Crie a primeira acima. Campanhas de Google/Meta Ads só aparecem depois de conectar as contas." />
+          text="Campanhas de Google/Meta Ads só aparecem depois de conectar as contas." />
       ) : (
         <section className="card">
           <ul className="rows">
@@ -425,10 +437,16 @@ export function MarketingModule() {
         </section>
       )}
 
-      <h2 className="section-title">Biblioteca de criativos</h2>
-      <Accordion key={editingCreative ?? "novo-criativo"}
+      <div className="card-head">
+        <h2 className="section-title">Biblioteca de criativos</h2>
+        {state.configured && !state.error && (
+          <Button onClick={() => openBox("criativo")}>Adicionar criativo</Button>
+        )}
+      </div>
+      <CreateBox open={box === "criativo"} wide
         title={editingCreative ? "Editar criativo" : "Adicionar criativo"}
-        defaultOpen={Boolean(editingCreative)}>
+        submitLabel="Salvar criativo" onSubmit={() => void saveCreative()}
+        onClose={closeBox} busy={busy} error={boxError}>
         <div className="form-grid">
           <Field label="Título">
             <TextInput value={creativeForm.title}
@@ -478,19 +496,7 @@ export function MarketingModule() {
               onChange={(e) => setCreativeForm({ ...creativeForm, rightsNotes: e.target.value })} />
           </Field>
         </div>
-        <div className="actions">
-          <Button loading={busy} onClick={() => void saveCreative()}>
-            {editingCreative ? "Salvar criativo" : "Adicionar criativo"}
-          </Button>
-          {editingCreative && (
-            <Button variant="ghost" onClick={() => {
-              setEditingCreative(null); setCreativeForm(EMPTY_CREATIVE);
-            }}>
-              Cancelar edição
-            </Button>
-          )}
-        </div>
-      </Accordion>
+      </CreateBox>
 
       {creatives.length === 0 && !state.loading ? (
         <EmptyState title="Nenhum criativo na biblioteca"

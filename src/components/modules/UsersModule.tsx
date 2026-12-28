@@ -15,7 +15,7 @@ import {
 } from "@/lib/data/modules";
 import type { AppRole } from "@/lib/domain/types";
 import { createClient } from "@/lib/supabase/client";
-import { Accordion, LocalModeBanner } from "./shared";
+import { Accordion, AddBox, LocalModeBanner } from "./shared";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PermissionsMatrix } from "./PermissionsMatrix";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
@@ -169,7 +169,7 @@ export function UsersModule() {
     const owner = keyOwner || me?.id || "";
     if (!client || !owner) {
       setKeysError("Não foi possível gerar a chave. Atualize a página e tente de novo.");
-      return;
+      return false;
     }
     setKeysBusy(true);
     setKeysError(null);
@@ -219,7 +219,7 @@ export function UsersModule() {
           ? rpcError.message
           : `Não foi possível gerar a chave (erro ${rpcError.code || "desconhecido"}). ` +
             "Tente de novo; se continuar, avise o administrador.");
-        return;
+        return false;
       }
       setGeneratedKey(key);
       setGeneratedProvider(agentProviderLabel(provider));
@@ -228,9 +228,11 @@ export function UsersModule() {
         document.getElementById("chave-gerada-ia")
           ?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
+      return true;
     } catch (err) {
       console.error("[agent-keys] geração local falhou", err);
       setKeysError("Não foi possível gerar a chave. Tente de novo.");
+      return false;
     } finally {
       setKeysBusy(false);
     }
@@ -278,7 +280,7 @@ export function UsersModule() {
 
   async function invite() {
     const valid = validateInvite(email, role, myRole ?? "somente_leitura");
-    if (!valid.ok) { setError(valid.error); setMessage(null); return; }
+    if (!valid.ok) { setError(valid.error); setMessage(null); return false; }
     setUsersBusy(true); setError(null); setMessage(null);
     try {
       // Servidor registra o convite e, com service_role configurada, envia
@@ -303,8 +305,10 @@ export function UsersModule() {
           `o papel e a ativação são aplicados na entrada.` +
           (payload.warning ? ` (${payload.warning})` : ""));
       await loadKeys();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao registrar convite.");
+      return false;
     } finally {
       setUsersBusy(false);
     }
@@ -342,8 +346,20 @@ export function UsersModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Usuários</h1>
+      <AddBox label="Adicionar pessoa" submitLabel="Enviar convite"
+        onSubmit={invite} error={error}
+        onToggle={() => { setError(null); setMessage(null); }}>
+        <div className="form-grid">
+          <label className="field">E-mail Google autorizado
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="pessoa@exemplo.com" /></label>
+          <label className="field">Papel
+            <select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
+              {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+        </div>
+      </AddBox>
       </header>
       <LocalModeBanner />
       {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
@@ -479,6 +495,10 @@ export function UsersModule() {
             A chave só pega as buscas da fila do dono e devolve os leads
             dele. Ela aparece uma única vez; no banco fica só o hash.
           </p>
+        <AddBox label="Adicionar chave" submitLabel="Gerar chave"
+          onSubmit={() => createKey()} error={keysError}
+          onToggle={() => setKeysError(null)}
+          variant="secondary" canSubmit={Boolean(!keysBusy && keyOwner && keyScopes.length > 0)}>
           <div className="form-grid">
             <label className="field">Dono da chave
               <select value={keyOwner} onChange={(e) => setKeyOwner(e.target.value)}>
@@ -527,11 +547,7 @@ export function UsersModule() {
               ))}
             </fieldset>
           </div>
-          <button type="button" id="gerar-chave-ia" className="btn btn-secondary"
-            disabled={keysBusy || !keyOwner || keyScopes.length === 0}
-            onClick={() => void createKey()}>
-            {keysBusy ? "Gerando…" : "Gerar chave de agente"}
-          </button>
+        </AddBox>
           {keys.length > 0 && (
             <ul className="rows compact-rows">{keys.map((key) => (
               <li key={key.id} className="row">
@@ -558,19 +574,8 @@ export function UsersModule() {
         </Accordion>
       )}
 
-      <Accordion title="Convidar pessoa">
-        <div className="form-grid">
-          <label className="field">E-mail Google autorizado
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="pessoa@exemplo.com" /></label>
-          <label className="field">Papel
-            <select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
-              {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
-        </div>
-        <button type="button" className="btn btn-secondary" disabled={usersBusy}
-          onClick={() => void invite()}>
-          {usersBusy ? "Registrando…" : "Convidar"}
-        </button>
+      <Accordion title="Convites">
+        {invites.length === 0 && <p className="note">Nenhum convite registrado.</p>}
         {invites.length > 0 && (
           <ul className="rows compact-rows">{invites.map((inviteItem) => (
             <li key={inviteItem.id} className="row">

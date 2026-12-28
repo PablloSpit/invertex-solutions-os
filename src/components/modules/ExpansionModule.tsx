@@ -12,6 +12,7 @@ import {
 } from "@/lib/domain/cakto";
 import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
 import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
+import { AddBox } from "./shared";
 import {
   OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
 } from "@/lib/domain/pricing";
@@ -367,8 +368,14 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "solicitacoes" && (
         <>
           <section className="card">
-            <h2 className="section-title">Nova solicitação</h2>
-            <div className="grid">
+            <div className="card-head">
+              <h2 className="section-title">Solicitações</h2>
+          <AddBox label="Adicionar solicitação" submitLabel="Salvar solicitação"
+            onSubmit={async () => Boolean(await run({
+                        action: "criar_solicitacao", ...form,
+                      }, "Solicitação criada."))} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
+            <div className="form-grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -402,15 +409,11 @@ export function ExpansionModule({ section = "pendencias" }: {
               <Textarea value={String(form.description ?? "")}
                 onChange={set("description")} />
             </Field>
-            <Button onClick={() => void run({
-              action: "criar_solicitacao", ...form,
-            }, "Solicitação criada.")}>Criar solicitação</Button>
-          </section>
-          <section className="card">
-            <h2 className="section-title">Solicitações</h2>
+          </AddBox>
+            </div>
             {rows.length === 0
               ? <EmptyState title="Nenhuma solicitação"
-                  text="Crie a primeira solicitação acima; cliente também pode abrir pelo Portal." />
+                  text="O cliente também pode abrir pelo Portal." />
               : (
                 <DataTable caption="Solicitações"
                   columns={["Nº", "Título", "Tipo", "Estado", "Criada", "Ação"]}>
@@ -457,8 +460,20 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "escopo" && (
         <>
           <section className="card">
-            <h2 className="section-title">Nova versão de escopo</h2>
-            <div className="grid">
+            <div className="card-head">
+              <h2 className="section-title">Versões de escopo</h2>
+          <AddBox label="Adicionar escopo" submitLabel="Salvar escopo"
+            onSubmit={async () => Boolean(await run({
+                        action: "criar_escopo", contract_id: form.contract_id,
+                        vigente: true,
+                        itens: [{
+                          description: form.scope_item,
+                          quantity: Number(form.scope_qty ?? 1),
+                          unit: form.scope_unit ?? "unidade",
+                        }],
+                      }, "Versão de escopo criada."))} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
+            <div className="form-grid">
               <Field label="Contrato">
                 <Select value={String(form.contract_id ?? "")}
                   onChange={set("contract_id")}>
@@ -483,21 +498,11 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("scope_unit")} />
               </Field>
             </div>
-            <Button onClick={() => void run({
-              action: "criar_escopo", contract_id: form.contract_id,
-              vigente: true,
-              itens: [{
-                description: form.scope_item,
-                quantity: Number(form.scope_qty ?? 1),
-                unit: form.scope_unit ?? "unidade",
-              }],
-            }, "Versão de escopo criada.")}>Criar versão vigente</Button>
-          </section>
-          <section className="card">
-            <h2 className="section-title">Versões de escopo</h2>
+          </AddBox>
+            </div>
             {rows.length === 0
               ? <EmptyState title="Nenhum escopo cadastrado"
-                  text="Cadastre o escopo do contrato acima, inclusive de contratos antigos." />
+                  text="Vale também para contratos antigos." />
               : (
                 <DataTable caption="Versões de escopo"
                   columns={["Versão", "Origem", "Estado", "Vigência", "Criada"]}>
@@ -521,8 +526,18 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("client_approval")}
           <section className="card">
-            <h2 className="section-title">Nova aprovação formal</h2>
-            <div className="grid">
+            <div className="card-head">
+              <h2 className="section-title">Aprovações</h2>
+          <AddBox label="Adicionar aprovação" submitLabel="Salvar rascunho"
+            onSubmit={async () => Boolean(await run({
+                        action: "criar_aprovacao", client_id: form.client_id,
+                        title: form.title,
+                        aprovadores: [{
+                          name: form.approver_name, email: form.approver_email,
+                        }],
+                      }, "Aprovação criada em rascunho."))} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
+            <div className="form-grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -540,19 +555,11 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("approver_email")} />
               </Field>
             </div>
-            <Button onClick={() => void run({
-              action: "criar_aprovacao", client_id: form.client_id,
-              title: form.title,
-              aprovadores: [{
-                name: form.approver_name, email: form.approver_email,
-              }],
-            }, "Aprovação criada em rascunho.")}>Criar rascunho</Button>
-          </section>
-          <section className="card">
-            <h2 className="section-title">Aprovações</h2>
+          </AddBox>
+            </div>
             {rows.length === 0
               ? <EmptyState title="Nenhuma aprovação"
-                  text="Crie o rascunho acima e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
+                  text="Crie o rascunho e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
               : (
                 <DataTable caption="Aprovações formais"
                   columns={["Título", "Versão", "Valor", "Estado", "Criada", "Ação"]}>
@@ -596,25 +603,26 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "orcamentos" && (
         <>
           <section className="card">
-            <h2 className="section-title">Catálogo (sócios cadastram preço)</h2>
-            {extra.length === 0
-              ? <EmptyState title="Catálogo vazio"
-                  text="Cadastre o primeiro serviço abaixo. Sem preço, ele aparece como “Preço não configurado”." />
-              : (
-                <DataTable caption="Catálogo de serviços"
-                  columns={["Código", "Serviço", "Categoria", "Cobrança", "Ativo"]}>
-                  {extra.map((row) => (
-                    <tr key={String(row.id)}>
-                      <td>{text(row, "code")}</td>
-                      <td>{text(row, "name")}</td>
-                      <td>{displayLabel(row.category)}</td>
-                      <td>{displayLabel(row.billing_model)}</td>
-                      <td>{row.active ? "Sim" : "Não"}</td>
-                    </tr>
-                  ))}
-                </DataTable>
-              )}
-            <div className="grid">
+            <div className="card-head">
+              <h2 className="section-title">Catálogo (sócios cadastram preço)</h2>
+          <AddBox label="Adicionar serviço" submitLabel="Salvar serviço"
+            onSubmit={async () => {
+                        const typed = String(form.price_reais ?? "").trim();
+                        const priceCents = reaisToCents(typed);
+                        if (typed && priceCents === null) {
+                          setNotice(null);
+                          setError("Confira o preço. Exemplo: 1.500,00.");
+                          return false;
+                        }
+                        return Boolean(await run({
+                          action: "cadastrar_servico", code: form.code,
+                          name: form.service_name, category: form.category,
+                          ...(priceCents !== null ? { price_cents: priceCents } : {}),
+                        }, "Serviço cadastrado."));
+                      }} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}
+            variant="secondary">
+            <div className="form-grid">
               <Field label="Código">
                 <TextInput value={String(form.code ?? "")} onChange={set("code")} />
               </Field>
@@ -641,26 +649,33 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("price_reais")} />
               </Field>
             </div>
-            <Button onClick={() => {
-              const typed = String(form.price_reais ?? "").trim();
-              const priceCents = reaisToCents(typed);
-              if (typed && priceCents === null) {
-                setNotice(null);
-                setError("Confira o preço. Exemplo: 1.500,00.");
-                return;
-              }
-              void run({
-                action: "cadastrar_servico", code: form.code,
-                name: form.service_name, category: form.category,
-                ...(priceCents !== null ? { price_cents: priceCents } : {}),
-              }, "Serviço cadastrado.");
-            }}>Cadastrar serviço</Button>
+          </AddBox>
+            </div>
+            {extra.length === 0
+              ? <EmptyState title="Catálogo vazio"
+                  text="Use Adicionar serviço para começar. Sem preço, ele aparece como “Preço não configurado”." />
+              : (
+                <DataTable caption="Catálogo de serviços"
+                  columns={["Código", "Serviço", "Categoria", "Cobrança", "Ativo"]}>
+                  {extra.map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{text(row, "code")}</td>
+                      <td>{text(row, "name")}</td>
+                      <td>{displayLabel(row.category)}</td>
+                      <td>{displayLabel(row.billing_model)}</td>
+                      <td>{row.active ? "Sim" : "Não"}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
           </section>
           <section className="card">
-            <h2 className="section-title">Orçamentos</h2>
-            <Button onClick={() => { setNotice(null); setQuoteOpen(true); }}>
-              Adicionar orçamento
-            </Button>
+            <div className="card-head">
+              <h2 className="section-title">Orçamentos</h2>
+              <Button onClick={() => { setNotice(null); setQuoteOpen(true); }}>
+                Adicionar orçamento
+              </Button>
+            </div>
             {rows.length === 0
               ? <EmptyState title="Nenhum orçamento"
                   text="Use Adicionar orçamento para montar o primeiro a partir do catálogo." />
@@ -695,8 +710,27 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("cakto")}
           <section className="card">
-            <h2 className="section-title">Lançamento manual — Infinity Pay</h2>
-            <div className="grid">
+            <div className="card-head">
+              <h2 className="section-title">Lançamentos Infinity</h2>
+          <AddBox label="Adicionar recebimento" submitLabel="Salvar recebimento"
+            onSubmit={async () => {
+                        const grossCents = reaisToCents(String(form.gross_reais ?? ""));
+                        if (!grossCents) {
+                          setNotice(null);
+                          setError("Informe o valor recebido. Exemplo: 1.500,00.");
+                          return false;
+                        }
+                        return Boolean(await run({
+                          action: "registrar_infinity", client_id: form.client_id,
+                          service_description: form.service_description,
+                          gross_cents: grossCents,
+                          received_on: form.received_on,
+                          payment_method: form.payment_method ?? "cartao",
+                          transaction_id: form.transaction_id || null,
+                        }, "Lançamento registrado para conferência."));
+                      }} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
+            <div className="form-grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -728,34 +762,16 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("transaction_id")} />
               </Field>
             </div>
-            <Button onClick={() => {
-              const grossCents = reaisToCents(String(form.gross_reais ?? ""));
-              if (!grossCents) {
-                setNotice(null);
-                setError("Informe o valor recebido. Exemplo: 1.500,00.");
-                return;
-              }
-              void run({
-                action: "registrar_infinity", client_id: form.client_id,
-                service_description: form.service_description,
-                gross_cents: grossCents,
-                received_on: form.received_on,
-                payment_method: form.payment_method ?? "cartao",
-                transaction_id: form.transaction_id || null,
-              }, "Lançamento registrado para conferência.");
-            }}>
-              Registrar recebimento
-            </Button>
+
             <p className="note">
               O registro é manual. Para liberar a execução, é preciso
               comprovante e conferência por uma segunda pessoa.
             </p>
-          </section>
-          <section className="card">
-            <h2 className="section-title">Lançamentos Infinity</h2>
+          </AddBox>
+            </div>
             {rows.length === 0
               ? <EmptyState title="Nenhum lançamento manual"
-                  text="Registre o recebimento acima." />
+                  text="Use Adicionar recebimento para registrar o primeiro." />
               : (
                 <DataTable caption="Infinity Pay manual"
                   columns={["Serviço", "Origem", "Valor", "Data", "Estado", "Ação"]}>
@@ -857,29 +873,6 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "monitor" && (
         <>
           <section className="card">
-            <h2 className="section-title">Novo ativo monitorado</h2>
-            <div className="grid">
-              <Field label="Nome">
-                <TextInput value={String(form.asset_name ?? "")}
-                  onChange={set("asset_name")} />
-              </Field>
-              <Field label="Endereço do site">
-                <TextInput inputMode="url" placeholder="https://empresa.com.br"
-                  value={String(form.asset_url ?? "")} onChange={set("asset_url")} />
-              </Field>
-              <Field label="Cliente">
-                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
-                  {clientOptions}
-                </Select>
-              </Field>
-            </div>
-            <Button onClick={() => void run({
-              action: "criar_ativo_monitor", name: form.asset_name,
-              url: form.asset_url, client_id: form.client_id || null,
-              monitoring_authorized: true,
-            }, "Ativo cadastrado.")}>Cadastrar ativo</Button>
-          </section>
-          <section className="card">
             <h2 className="section-title">Incidentes</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum incidente"
@@ -910,10 +903,35 @@ export function ExpansionModule({ section = "pendencias" }: {
               )}
           </section>
           <section className="card">
-            <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
+            <div className="card-head">
+              <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
+          <AddBox label="Adicionar ativo" submitLabel="Salvar ativo"
+            onSubmit={async () => Boolean(await run({
+                        action: "criar_ativo_monitor", name: form.asset_name,
+                        url: form.asset_url, client_id: form.client_id || null,
+                        monitoring_authorized: true,
+                      }, "Ativo cadastrado."))} error={error}
+            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
+            <div className="form-grid">
+              <Field label="Nome">
+                <TextInput value={String(form.asset_name ?? "")}
+                  onChange={set("asset_name")} />
+              </Field>
+              <Field label="Endereço do site">
+                <TextInput inputMode="url" placeholder="https://empresa.com.br"
+                  value={String(form.asset_url ?? "")} onChange={set("asset_url")} />
+              </Field>
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+            </div>
+          </AddBox>
+            </div>
             {extra.filter((r) => !r.deleted_at).length === 0
               ? <EmptyState title="Nenhum ativo monitorado"
-                  text="Cadastre o primeiro site acima." />
+                  text="Use Adicionar ativo para acompanhar o primeiro site." />
               : (
                 <ul className="rows">
                   {extra.filter((r) => !r.deleted_at).map((row) => (

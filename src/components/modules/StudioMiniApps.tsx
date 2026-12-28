@@ -6,7 +6,7 @@ import {
   MINI_APP_STATUS_LABELS, templatesForNiche,
   type MiniAppTemplate,
 } from "@/lib/domain/studio-mini-apps";
-import { Accordion, StatusBadge, brl } from "./shared";
+import { Accordion, AddBox, StatusBadge, brl } from "./shared";
 
 interface Entry {
   id: string; title: string; data: Record<string, unknown>;
@@ -46,6 +46,7 @@ export function StudioMiniApps() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [templateKey, setTemplateKey] = useState("");
+  const [boxRun, setBoxRun] = useState(0);
   const [businessName, setBusinessName] = useState("");
   const [niche, setNiche] = useState("");
   const [description, setDescription] = useState("");
@@ -85,7 +86,7 @@ export function StudioMiniApps() {
   async function create() {
     if (!templateKey || !businessName.trim()) {
       setError("Escolha o modelo e informe o nome do comércio.");
-      return;
+      return false;
     }
     setBusy("create"); setError(null); setNotice(null);
     try {
@@ -102,8 +103,10 @@ export function StudioMiniApps() {
       setNotice(`Mini app criado e ativo em ${data.app.path}. Envie o link ao comércio.`);
       setBusinessName(""); setDescription("");
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao criar mini app.");
+      return false;
     } finally {
       setBusy(null);
     }
@@ -143,11 +146,10 @@ export function StudioMiniApps() {
       <div className="list-toolbar">
         <h2 id="studio-mini-apps">Fábrica de mini apps</h2>
         <span className="list-count">{plural(apps.length, "mini app", "mini apps")}</span>
-      </div>
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
-      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
-
-      <Accordion title="Gerar mini app para um comércio">
+      <AddBox key={boxRun} defaultOpen={boxRun > 0} label="Adicionar mini app" submitLabel="Gerar mini app"
+        onSubmit={create} error={error}
+        onToggle={() => { setError(null); setNotice(null); }}
+        small>
         <div className="form-grid">
           <label className="field">Nicho (sugere modelos)
             <input value={niche} onChange={(e) => setNiche(e.target.value)}
@@ -185,11 +187,10 @@ export function StudioMiniApps() {
             {" "}Campos: {selectedTemplate.fields.map((f) => f.label).join(", ")}.
           </p>
         )}
-        <button type="button" className="btn btn-primary"
-          disabled={busy === "create"} onClick={() => void create()}>
-          {busy === "create" ? "Gerando…" : "Gerar mini app"}
-        </button>
-      </Accordion>
+      </AddBox>
+      </div>
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
 
       <Accordion title={`Catálogo de modelos (${templates.length})`}>
         <div className="grid">
@@ -200,7 +201,7 @@ export function StudioMiniApps() {
               <p className="note">Nichos: {t.niches.join(", ")}</p>
               <div className="actions">
                 <button type="button" className="btn btn-ghost btn-sm"
-                  onClick={() => setTemplateKey(t.key)}>
+                  onClick={() => { setTemplateKey(t.key); setBoxRun((n) => n + 1); }}>
                   Usar este modelo
                 </button>
               </div>
@@ -212,7 +213,7 @@ export function StudioMiniApps() {
       {loading ? (
         <p className="loading-note" role="status">Carregando mini apps…</p>
       ) : apps.length === 0 ? (
-        <p className="note">Nenhum mini app ainda. Gere o primeiro acima.</p>
+        <p className="note">Nenhum mini app ainda. Use Adicionar mini app para gerar o primeiro.</p>
       ) : (
         <ul className="rows">
           {apps.map((app) => (

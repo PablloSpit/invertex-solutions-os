@@ -10,6 +10,7 @@ import { Logo } from "@/components/Logo";
 import {
   Feedback, LoadState, apiPost, useFeedback,
 } from "./productsShared";
+import { AddBox } from "./shared";
 import { createClient } from "@/lib/supabase/client";
 import { appOrigin } from "@/lib/supabase/config";
 import {
@@ -208,7 +209,7 @@ export function PortalClientModule() {
   }, []);
 
   async function act(body: Record<string, unknown>, success: string) {
-    await fb.run(async () => {
+    return fb.run(async () => {
       await apiPost("/api/portal/action", body);
       await load();
       return success;
@@ -552,8 +553,21 @@ export function PortalClientModule() {
 
           {tab === "chamados" && (
             <>
-              <section className="card">
-                <h2>Abrir chamado</h2>
+              <div className="actions">
+              <AddBox label="Abrir chamado" submitLabel="Enviar chamado"
+                onSubmit={async () => {
+                        const ok = await act({
+                          action: "create_ticket", subject: ticketSubject,
+                          description: ticketDescription,
+                          category: ticketCategory, priority: ticketPriority,
+                          projectId: ticketProject || undefined,
+                        }, "Chamado aberto. A equipe acompanha por aqui.");
+                        if (ok) { setTicketSubject(""); setTicketDescription(""); }
+                        return ok;
+                      }
+              } error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                canSubmit={Boolean(ticketSubject.trim())}>
                 <div className="form-grid">
                   <Field label="Assunto" hint="Resumo do que você precisa">
                     <TextInput value={ticketSubject}
@@ -595,21 +609,8 @@ export function PortalClientModule() {
                   <Textarea value={ticketDescription}
                     onChange={(e) => setTicketDescription(e.target.value)} />
                 </Field>
-                <div className="actions">
-                  <Button loading={fb.busy} disabled={!ticketSubject.trim()}
-                    onClick={() => void act({
-                      action: "create_ticket", subject: ticketSubject,
-                      description: ticketDescription,
-                      category: ticketCategory, priority: ticketPriority,
-                      projectId: ticketProject || undefined,
-                    }, "Chamado aberto. A equipe acompanha por aqui.")
-                      .then(() => {
-                        setTicketSubject(""); setTicketDescription("");
-                      })}>
-                    Abrir chamado
-                  </Button>
-                </div>
-              </section>
+              </AddBox>
+              </div>
               {dashboard.tickets.map((ticket) => {
                 const id = String(ticket.id);
                 const messages = (ticket.messages as Row[] | undefined) ?? [];

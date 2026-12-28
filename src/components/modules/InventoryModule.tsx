@@ -5,7 +5,7 @@ import { summarizeStock } from "@/lib/domain/modules";
 import {
   createModulesData, type MovementRow, type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
-import { Accordion, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, AddBox, ModuleState, useModuleLoad } from "./shared";
 
 interface InventoryData {
   products: ProductRow[]; units: UnitRow[]; movements: MovementRow[];
@@ -57,47 +57,50 @@ export function InventoryModule() {
     : [];
 
   async function createProduct() {
-    if (!newName.trim()) { setError("Informe o nome do produto."); return; }
+    if (!newName.trim()) { setError("Informe o nome do produto."); return false; }
     setBusy(true); setError(null);
     const result = await db.createProduct({
       name: newName.trim(), sku: newSku || undefined, kind: "nfc",
       minStock: newMinStock,
     });
     setBusy(false);
-    if (result.error || !result.data) { setError(result.error ?? "Falha ao criar produto."); return; }
+    if (result.error || !result.data) { setError(result.error ?? "Falha ao criar produto."); return false; }
     setMessage(`Produto ${result.data.name} criado.`);
     setNewName(""); setNewSku("");
     setProductId(result.data.id);
     state.reload();
+    return true;
   }
 
   async function addMovement() {
-    if (!product) { setError("Cadastre um produto antes de movimentar."); return; }
+    if (!product) { setError("Cadastre um produto antes de movimentar."); return false; }
     setBusy(true); setError(null); setMessage(null);
     const result = await db.createMovement({
       product, movementType: kind, quantity, note: note || undefined,
       idempotencyKey: `movement:${movementKey.current}`,
     });
     setBusy(false);
-    if (result.error) { setError(result.error); return; }
+    if (result.error) { setError(result.error); return false; }
     movementKey.current = crypto.randomUUID();
     setMessage(`${KIND_LABELS[kind]} de ${quantity} gravada em ${product.name}.`);
     setNote("");
     state.reload();
+    return true;
   }
 
   async function addUnit() {
-    if (!product) return;
+    if (!product) return false;
     setBusy(true); setError(null);
     const result = await db.createUnit({
       productId: product.id, serial: unitSerial || undefined,
       batch: unitBatch || undefined,
     });
     setBusy(false);
-    if (result.error) { setError(result.error); return; }
+    if (result.error) { setError(result.error); return false; }
     setMessage("Unidade cadastrada em estoque.");
     setUnitSerial("");
     state.reload();
+    return true;
   }
 
   async function transition(unit: UnitRow, toStatus: string) {
@@ -110,64 +113,13 @@ export function InventoryModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Estoque</h1>
-      </header>
-
-      <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
-      {message && <p className="alert alert-ok" role="status">{message}</p>}
-
-      {!state.loading && state.configured && !state.error && (
-        <>
-          <Accordion title="Novo produto">
-            <div className="form-grid">
-              <label className="field">Nome
-                <input value={newName} onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Ex.: Placa NFC Google" /></label>
-              <label className="field">SKU
-                <input value={newSku} onChange={(e) => setNewSku(e.target.value)} /></label>
-              <label className="field">Estoque mínimo (alerta)
-                <input type="number" min={0} value={newMinStock}
-                  onChange={(e) => setNewMinStock(Number(e.target.value))} /></label>
-            </div>
-            <button type="button" className="btn btn-secondary" disabled={busy}
-              onClick={() => void createProduct()}>
-              Criar produto
-            </button>
-          </Accordion>
-
-          {state.data.products.length === 0 ? (
-            <section className="empty-state">
-              <div className="empty-line" aria-hidden="true" />
-              <h2>Nenhum produto em estoque ainda</h2>
-              <p>Cadastre a placa NFC acima e registre a primeira entrada.</p>
-            </section>
-          ) : (
-            <>
-              <section className="grid" aria-label="Saldo por produto">
-                {state.data.products.map((p) => {
-                  const s = summarizeStock(p, state.data.movements, state.data.units);
-                  return (
-                    <article key={p.id} className="card">
-                      <p className="metric-label">{p.name}{p.sku ? ` · ${p.sku}` : ""}</p>
-                      <p className="metric-value">{s.available} disponível</p>
-                      <small>
-                        saldo físico {s.balance} · reservado {s.reserved}
-                        {" · "}unidades cadastradas em estoque {s.unitsInStock}
-                      </small>
-                      {s.shortfall > 0
-                        ? <span className="badge badge-danger">
-                            Saldo negativo: faltam {s.shortfall} para repor
-                          </span>
-                        : s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
-                    </article>
-                  );
-                })}
-              </section>
-
-              <section className="card">
-                <h2>Novo movimento</h2>
+        {state.configured && !state.error && (<div className="actions">
+{state.data.products.length > 0 && (
+              <AddBox label="Adicionar movimento" submitLabel="Salvar movimento"
+                variant="secondary" onSubmit={addMovement} error={error}
+                onToggle={() => { setError(null); setMessage(null); }}>
                 <div className="form-grid">
                   <label className="field">Produto
                     <select value={product?.id ?? ""}
@@ -198,23 +150,72 @@ export function InventoryModule() {
                     contrato pode negativar.
                   </p>
                 )}
-                <button type="button" className="btn btn-secondary" disabled={busy}
-                  onClick={() => void addMovement()}>
-                  {busy ? "Gravando…" : "Registrar movimento"}
-                </button>
+              </AddBox>
+)}
+          <AddBox label="Adicionar produto" submitLabel="Salvar produto"
+            onSubmit={createProduct} error={error}
+            onToggle={() => { setError(null); setMessage(null); }}>
+            <div className="form-grid">
+              <label className="field">Nome
+                <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Ex.: Placa NFC Google" /></label>
+              <label className="field">SKU
+                <input value={newSku} onChange={(e) => setNewSku(e.target.value)} /></label>
+              <label className="field">Estoque mínimo (alerta)
+                <input type="number" min={0} value={newMinStock}
+                  onChange={(e) => setNewMinStock(Number(e.target.value))} /></label>
+            </div>
+          </AddBox>
+        </div>)}
+      </header>
+
+      <ModuleState {...state} />
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
+          {state.data.products.length === 0 ? (
+            <section className="empty-state">
+              <div className="empty-line" aria-hidden="true" />
+              <h2>Nenhum produto em estoque ainda</h2>
+              <p>Adicione um produto para registrar a primeira entrada.</p>
+            </section>
+          ) : (
+            <>
+              <section className="grid" aria-label="Saldo por produto">
+                {state.data.products.map((p) => {
+                  const s = summarizeStock(p, state.data.movements, state.data.units);
+                  return (
+                    <article key={p.id} className="card">
+                      <p className="metric-label">{p.name}{p.sku ? ` · ${p.sku}` : ""}</p>
+                      <p className="metric-value">{s.available} disponível</p>
+                      <small>
+                        saldo físico {s.balance} · reservado {s.reserved}
+                        {" · "}unidades cadastradas em estoque {s.unitsInStock}
+                      </small>
+                      {s.shortfall > 0
+                        ? <span className="badge badge-danger">
+                            Saldo negativo: faltam {s.shortfall} para repor
+                          </span>
+                        : s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
+                    </article>
+                  );
+                })}
               </section>
 
               <Accordion title={`Unidades de ${product?.name ?? ""} (${productUnits.length})`}>
+              <AddBox label="Adicionar unidade" submitLabel="Salvar unidade"
+                onSubmit={addUnit} error={error}
+                onToggle={() => { setError(null); setMessage(null); }}
+                variant="secondary">
                 <div className="form-grid">
                   <label className="field">Série/QR da placa
                     <input value={unitSerial} onChange={(e) => setUnitSerial(e.target.value)} /></label>
                   <label className="field">Lote
                     <input value={unitBatch} onChange={(e) => setUnitBatch(e.target.value)} /></label>
                 </div>
-                <button type="button" className="btn btn-ghost" disabled={busy}
-                  onClick={() => void addUnit()}>
-                  Cadastrar unidade
-                </button>
+              </AddBox>
                 {productUnits.length > 0 && (
                   <ul className="rows">
                     {productUnits.map((unit) => (
