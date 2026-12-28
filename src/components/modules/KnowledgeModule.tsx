@@ -7,7 +7,7 @@ import {
   PageHeader, SearchInput, Select, StatusBadge, TextInput, Textarea,
   Toast, useToast,
 } from "@/components/ui";
-import { Accordion } from "./shared";
+import { CreateBox } from "./shared";
 
 /**
  * Tela /conhecimento: procedimentos internos com busca (título, corpo
@@ -52,6 +52,8 @@ export function KnowledgeModule() {
   const [toArchive, setToArchive] = useState<ArticleRow | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [box, setBox] = useState(false);
+  const [boxError, setBoxError] = useState<string | null>(null);
   const { toast, showToast } = useToast();
 
   const reload = useCallback(async (term: string) => {
@@ -112,11 +114,12 @@ export function KnowledgeModule() {
 
   async function save() {
     if (!form.title.trim()) {
-      showToast("Informe o título do artigo.", "error"); return;
+      setBoxError("Informe o título do artigo."); return;
     }
     const supabase = createClient();
-    if (!supabase) { showToast("Sistema não conectado neste ambiente.", "error"); return; }
+    if (!supabase) { setBoxError("Sistema não conectado neste ambiente."); return; }
     setBusy(true);
+    setBoxError(null);
     try {
       const { data: auth } = await supabase.auth.getUser();
       const userId = auth.user?.id ?? null;
@@ -155,9 +158,10 @@ export function KnowledgeModule() {
       }
       setForm(EMPTY_FORM);
       setEditing(null);
+      setBox(false);
       await reload(search);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Falha ao salvar o artigo.", "error");
+      setBoxError(err instanceof Error ? err.message : "Falha ao salvar o artigo.");
     } finally {
       setBusy(false);
     }
@@ -188,7 +192,13 @@ export function KnowledgeModule() {
     }
   }
 
+  function closeBox() {
+    setBox(false); setBoxError(null);
+    if (editing) { setEditing(null); setForm(EMPTY_FORM); }
+  }
+
   function startEdit(article: ArticleRow) {
+    setBoxError(null); setBox(true);
     setEditing(article);
     setForm({
       title: article.title, category: article.category,
@@ -200,6 +210,11 @@ export function KnowledgeModule() {
     <div className="page">
       <PageHeader
         title="Base de conhecimento"
+        actions={configured && (
+          <Button onClick={() => { setBoxError(null); setBox(true); }}>
+            Adicionar artigo
+          </Button>
+        )}
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
 
@@ -229,11 +244,13 @@ export function KnowledgeModule() {
             </Select>
           </div>
 
-          <Accordion key={editing?.id ?? "novo-artigo"}
+          <CreateBox open={box} wide
             title={editing
               ? `Editar artigo (versão ${editing.version} → ${editing.version + 1})`
-              : "Novo artigo"}
-            defaultOpen={Boolean(editing)}>
+              : "Adicionar artigo"}
+            submitLabel={editing ? "Salvar nova versão" : "Salvar artigo"}
+            onSubmit={() => void save()} onClose={closeBox}
+            busy={busy} error={boxError}>
             <div className="form-grid">
               <Field label="Título"
                 hint={editing
@@ -264,19 +281,7 @@ export function KnowledgeModule() {
                 placeholder={"Passo a passo do procedimento…"}
                 onChange={(e) => setForm({ ...form, body: e.target.value })} />
             </Field>
-            <div className="actions">
-              <Button loading={busy} onClick={() => void save()}>
-                {editing ? "Salvar nova versão" : "Criar artigo"}
-              </Button>
-              {editing && (
-                <Button variant="ghost" onClick={() => {
-                  setEditing(null); setForm(EMPTY_FORM);
-                }}>
-                  Cancelar edição
-                </Button>
-              )}
-            </div>
-          </Accordion>
+          </CreateBox>
 
           {loading && <LoadingState />}
           {!loading && loadError && (
@@ -286,7 +291,7 @@ export function KnowledgeModule() {
             <EmptyState title="Nenhum artigo encontrado"
               text={search
                 ? "Nada com esse termo no título, texto ou categoria."
-                : "Crie o primeiro procedimento acima."} />
+                : "Use Adicionar artigo para registrar o primeiro procedimento."} />
           )}
 
           {!loading && grouped.map(([category, list]) => (

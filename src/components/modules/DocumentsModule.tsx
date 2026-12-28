@@ -11,6 +11,7 @@ import {
 import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
+import { AddBox } from "./shared";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateBR, formatDateTimeBR } from "@/lib/domain/products";
 
@@ -100,8 +101,8 @@ export function DocumentsModule() {
     .filter((p) => String(p.document_id ?? "") === selectedId);
 
   async function upload(documentId?: string) {
-    if (!file) { fb.setError("Selecione o arquivo."); return; }
-    await fb.run(async () => {
+    if (!file) { fb.setError("Selecione o arquivo."); return false; }
+    return fb.run(async () => {
       const prepared = await apiPost("/api/documents", {
         action: "prepare_upload", documentId,
         title: documentId ? undefined : title || file.name,
@@ -132,7 +133,7 @@ export function DocumentsModule() {
   }
 
   async function act(body: Record<string, unknown>, success: string) {
-    await fb.run(async () => {
+    return fb.run(async () => {
       await apiPost("/api/documents", body);
       await state.reload();
       return success;
@@ -147,30 +148,9 @@ export function DocumentsModule() {
     });
   }
 
-  return (
-    <div className="page">
-      <PageHeader title="Documentos e Cofre" />
-      <LoadState {...state} text="Carregando documentos…" />
-      <Feedback fb={fb} />
-      {!state.loading && !state.error && (
-        <>
-          <Tabs label="Documentos e cofre" value={tab} onChange={setTab} tabs={[
-            { id: "biblioteca", label: "Biblioteca", count: data.documents.length },
-            { id: "cofre", label: "Cofre", count: data.vaultItems.length },
-            { id: "acessos", label: "Acessos" },
-          ]} />
-          <p className="note">
-            Até {Math.round(data.maxBytes / 1024 / 1024)} MB por arquivo.
-          </p>
-
-          {tab === "biblioteca" && (
-            <>
-              <section className="card">
-                <h2>Enviar documento</h2>
-                <div className="form-grid">
-                  <Field label="Título">
-                    <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
-                  </Field>
+  // Campos iguais nas caixas de documento e de pasta.
+  const linkFields = (
+    <>
                   <Field label="Categoria">
                     <Select value={category} onChange={(e) => setCategory(e.target.value)}>
                       {CATEGORIES.map(([value, label]) => (
@@ -212,6 +192,64 @@ export function DocumentsModule() {
                         ))}
                     </Select>
                   </Field>
+    </>
+  );
+  const sensitivityField = (
+                  <Field label="Sensibilidade" hint="Restrito nunca aparece no portal">
+                    <Select value={sensitivity}
+                      onChange={(e) => setSensitivity(e.target.value)}>
+                      <option value="normal">Normal</option>
+                      <option value="restrito">Restrito</option>
+                    </Select>
+                  </Field>
+  );
+  const portalField = (
+                <label className="check-inline">
+                  <input type="checkbox" checked={portalVisible}
+                    disabled={sensitivity === "restrito"}
+                    onChange={(e) => setPortalVisible(e.target.checked)} />
+                  Liberar no Portal do Cliente
+                </label>
+  );
+
+  return (
+    <div className="page">
+      <PageHeader title="Documentos e Cofre" actions={!state.loading && !state.error && (<>
+        {tab === "biblioteca" && (<>
+              <AddBox label="Adicionar pasta" submitLabel="Salvar pasta"
+                onSubmit={async () => {
+                        const ok = await act({
+                          action: "create_folder", name: folderName, category,
+                          clientId: clientId || undefined,
+                          projectId: projectId || undefined,
+                          contractId: contractId || undefined, sensitivity,
+                          portalVisible,
+                        }, "Pasta criada.");
+                        if (ok) setFolderName("");
+                        return ok;
+                      }
+              } error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                variant="secondary" canSubmit={folderName.trim().length >= 2}>
+                <div className="form-grid">
+                  <Field label="Nome da pasta">
+                    <TextInput value={folderName}
+                      onChange={(e) => setFolderName(e.target.value)} />
+                  </Field>
+                  {linkFields}
+                  {sensitivityField}
+                </div>
+                {portalField}
+              </AddBox>
+              <AddBox label="Adicionar documento" submitLabel="Enviar documento"
+                onSubmit={() => upload()} error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                wide canSubmit={Boolean(file)}>
+                <div className="form-grid">
+                  <Field label="Título">
+                    <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
+                  </Field>
+                  {linkFields}
                   <Field label="Pasta (opcional)" hint="Permissão da pasta vale para o documento">
                     <Select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
                       <option value="">Sem pasta</option>
@@ -222,13 +260,7 @@ export function DocumentsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Sensibilidade" hint="Restrito nunca aparece no portal">
-                    <Select value={sensitivity}
-                      onChange={(e) => setSensitivity(e.target.value)}>
-                      <option value="normal">Normal</option>
-                      <option value="restrito">Restrito</option>
-                    </Select>
-                  </Field>
+                  {sensitivityField}
                   <Field label="Retenção até (dd/mm/aaaa)" hint="Antes disso, excluir exige sócio">
                     <DateInputBR value={retentionUntil}
                       onValueChange={setRetentionUntil} />
@@ -243,39 +275,81 @@ export function DocumentsModule() {
                     </span>
                   </Field>
                 </div>
-                <label className="check-inline">
-                  <input type="checkbox" checked={portalVisible}
-                    disabled={sensitivity === "restrito"}
-                    onChange={(e) => setPortalVisible(e.target.checked)} />
-                  Liberar no Portal do Cliente
-                </label>
-                <div className="actions">
-                  <Button loading={fb.busy} disabled={!file}
-                    onClick={() => void upload()}>
-                    Enviar documento
-                  </Button>
-                </div>
-                <div className="form-grid">
-                  <Field label="Nova pasta" hint="Usa cliente/projeto/contrato selecionados">
-                    <TextInput value={folderName}
-                      onChange={(e) => setFolderName(e.target.value)} />
+                {portalField}
+              </AddBox>
+        </>)}
+        {tab === "cofre" && data.vaultAllowed && (
+                <AddBox label="Adicionar ao cofre" submitLabel="Guardar no cofre"
+                  onSubmit={async () => {
+                          const ok = await act({
+                            action: "vault_create", title: vaultTitle,
+                            category: vaultCategory,
+                            clientId: vaultClient || undefined,
+                            usernameHint: vaultUsername, url: vaultUrl,
+                            secret: vaultSecret, notes: vaultNotes,
+                          }, "Segredo cifrado e guardado. Ele não aparece em listagem.");
+                          if (ok) { setVaultSecret(""); setVaultTitle(""); }
+                          return ok;
+                        }
+                } error={fb.error}
+                  onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                  canSubmit={Boolean(data.vaultConfigured && vaultTitle.trim() && vaultSecret)}>
+                  <div className="form-grid">
+                    <Field label="Título" hint="Ex.: Acesso ao painel do cliente">
+                      <TextInput value={vaultTitle}
+                        onChange={(e) => setVaultTitle(e.target.value)} />
+                    </Field>
+                    <Field label="Categoria" hint="Acesso, chave, certificado…">
+                      <TextInput value={vaultCategory}
+                        onChange={(e) => setVaultCategory(e.target.value)} />
+                    </Field>
+                    <Field label="Cliente">
+                      <Select value={vaultClient}
+                        onChange={(e) => setVaultClient(e.target.value)}>
+                        <option value="">Interno</option>
+                        {data.clients.map((c) => (
+                          <option key={String(c.id)} value={String(c.id)}>
+                            {String(c.company_name)}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Usuário (dica)" hint="Visível só para sócios">
+                      <TextInput value={vaultUsername}
+                        onChange={(e) => setVaultUsername(e.target.value)} />
+                    </Field>
+                    <Field label="URL https (opcional)">
+                      <TextInput value={vaultUrl}
+                        onChange={(e) => setVaultUrl(e.target.value)} />
+                    </Field>
+                    <Field label="Segredo" hint="Guardado com criptografia">
+                      <TextInput type="password" value={vaultSecret}
+                        autoComplete="new-password"
+                        onChange={(e) => setVaultSecret(e.target.value)} />
+                    </Field>
+                  </div>
+                  <Field label="Notas" hint="Nunca cole o segredo nas notas">
+                    <Textarea value={vaultNotes}
+                      onChange={(e) => setVaultNotes(e.target.value)} />
                   </Field>
-                </div>
-                <div className="actions">
-                  <Button variant="secondary" loading={fb.busy}
-                    disabled={folderName.trim().length < 2}
-                    onClick={() => void act({
-                      action: "create_folder", name: folderName, category,
-                      clientId: clientId || undefined,
-                      projectId: projectId || undefined,
-                      contractId: contractId || undefined, sensitivity,
-                      portalVisible,
-                    }, "Pasta criada.").then(() => setFolderName(""))}>
-                    Criar pasta
-                  </Button>
-                </div>
-              </section>
+                </AddBox>
+        )}
+      </>)} />
+      <LoadState {...state} text="Carregando documentos…" />
+      <Feedback fb={fb} />
+      {!state.loading && !state.error && (
+        <>
+          <Tabs label="Documentos e cofre" value={tab} onChange={setTab} tabs={[
+            { id: "biblioteca", label: "Biblioteca", count: data.documents.length },
+            { id: "cofre", label: "Cofre", count: data.vaultItems.length },
+            { id: "acessos", label: "Acessos" },
+          ]} />
+          <p className="note">
+            Até {Math.round(data.maxBytes / 1024 / 1024)} MB por arquivo.
+          </p>
 
+          {tab === "biblioteca" && (
+            <>
               <section className="card">
                 <div className="form-grid">
                   <Field label="Buscar">
@@ -522,61 +596,6 @@ export function DocumentsModule() {
                     cadastrar, nenhum segredo é guardado nem revelado.</span>
                   </p>
                 )}
-                <section className="card">
-                  <h2>Guardar segredo</h2>
-                  <div className="form-grid">
-                    <Field label="Título" hint="Ex.: Acesso ao painel do cliente">
-                      <TextInput value={vaultTitle}
-                        onChange={(e) => setVaultTitle(e.target.value)} />
-                    </Field>
-                    <Field label="Categoria" hint="Acesso, chave, certificado…">
-                      <TextInput value={vaultCategory}
-                        onChange={(e) => setVaultCategory(e.target.value)} />
-                    </Field>
-                    <Field label="Cliente">
-                      <Select value={vaultClient}
-                        onChange={(e) => setVaultClient(e.target.value)}>
-                        <option value="">Interno</option>
-                        {data.clients.map((c) => (
-                          <option key={String(c.id)} value={String(c.id)}>
-                            {String(c.company_name)}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Usuário (dica)" hint="Visível só para sócios">
-                      <TextInput value={vaultUsername}
-                        onChange={(e) => setVaultUsername(e.target.value)} />
-                    </Field>
-                    <Field label="URL https (opcional)">
-                      <TextInput value={vaultUrl}
-                        onChange={(e) => setVaultUrl(e.target.value)} />
-                    </Field>
-                    <Field label="Segredo" hint="Guardado com criptografia">
-                      <TextInput type="password" value={vaultSecret}
-                        autoComplete="new-password"
-                        onChange={(e) => setVaultSecret(e.target.value)} />
-                    </Field>
-                  </div>
-                  <Field label="Notas" hint="Nunca cole o segredo nas notas">
-                    <Textarea value={vaultNotes}
-                      onChange={(e) => setVaultNotes(e.target.value)} />
-                  </Field>
-                  <div className="actions">
-                    <Button loading={fb.busy}
-                      disabled={!data.vaultConfigured || !vaultTitle.trim() || !vaultSecret}
-                      onClick={() => void act({
-                        action: "vault_create", title: vaultTitle,
-                        category: vaultCategory,
-                        clientId: vaultClient || undefined,
-                        usernameHint: vaultUsername, url: vaultUrl,
-                        secret: vaultSecret, notes: vaultNotes,
-                      }, "Segredo cifrado e guardado. Ele não aparece em listagem.")
-                        .then(() => { setVaultSecret(""); setVaultTitle(""); })}>
-                      Guardar no cofre
-                    </Button>
-                  </div>
-                </section>
                 <section className="card">
                   <h2>Itens do cofre</h2>
                   {data.vaultItems.length === 0

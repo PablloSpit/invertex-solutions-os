@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { buildStudioClients, type StudioClientCard } from "@/lib/domain/studio";
 import { PROJECT_STATUS_LABELS, CONTRACT_STATUS_LABELS } from "@/lib/domain/modules";
 import { createStudioData, type StudioHomeData } from "@/lib/data/studio";
-import { Accordion, brl, StatusBadge, useModuleLoad } from "./shared";
+import { Accordion, AddBox, brl, StatusBadge, useModuleLoad } from "./shared";
 import { StudioReferences } from "./StudioReferences";
 import { StudioGeneration } from "./StudioGeneration";
 import { StudioMiniApps } from "./StudioMiniApps";
@@ -74,7 +74,7 @@ export function StudioModule() {
   }
 
   async function createManual() {
-    if (!newClient.trim()) { setError("Informe o nome do cliente."); return; }
+    if (!newClient.trim()) { setError("Informe o nome do cliente."); return false; }
     setBusyKey("manual"); setError(null);
     const result = await db.createManualClientProject({
       companyName: newClient.trim(), niche: newNiche.trim(),
@@ -82,16 +82,31 @@ export function StudioModule() {
     setBusyKey(null);
     if (result.error || !result.data) {
       setError(result.error ?? "Falha ao criar cliente e projeto.");
-      return;
+      return false;
     }
     router.push(`/studio/${result.data.id}`);
+    return true;
   }
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>Studio</h1>
-        <span className="phase-badge">Preview só publica depois da sua aprovação</span>
+      <header className="page-head page-head-row">
+        <div>
+          <h1>Studio</h1>
+          <span className="phase-badge">Preview só publica depois da sua aprovação</span>
+        </div>
+        {state.configured && !state.error && (
+            <AddBox label="Adicionar cliente" submitLabel="Salvar e abrir projeto"
+              onSubmit={createManual} error={error}
+              onToggle={() => setError(null)}>
+              <div className="form-grid">
+                <label className="field">Nome do cliente
+                  <input value={newClient} onChange={(e) => setNewClient(e.target.value)} /></label>
+                <label className="field">Nicho
+                  <input value={newNiche} onChange={(e) => setNewNiche(e.target.value)} /></label>
+              </div>
+            </AddBox>
+        )}
       </header>
 
       <StudioState {...state} />
@@ -178,18 +193,6 @@ export function StudioModule() {
                 ))}
               </ul>
             )}
-            <Accordion inline title="Novo cliente manual">
-              <div className="form-grid">
-                <label className="field">Nome do cliente
-                  <input value={newClient} onChange={(e) => setNewClient(e.target.value)} /></label>
-                <label className="field">Nicho
-                  <input value={newNiche} onChange={(e) => setNewNiche(e.target.value)} /></label>
-              </div>
-              <button type="button" className="btn btn-secondary" disabled={busyKey === "manual"}
-                onClick={() => void createManual()}>
-                {busyKey === "manual" ? "Criando…" : "Criar cliente e abrir projeto"}
-              </button>
-            </Accordion>
           </Accordion>
 
           <StudioReferences

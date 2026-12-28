@@ -17,7 +17,7 @@ import {
   type ContractRow, type MovementRow, type PersonOption,
   type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
-import { Accordion, brl, downloadText, STATUS_LABELS, useModuleLoad } from "./shared";
+import { Accordion, AddBox, brl, downloadText, STATUS_LABELS, useModuleLoad } from "./shared";
 import { createOperationsData } from "@/lib/data/operations";
 import { renewalAlert } from "@/lib/domain/operations";
 import { DateInputBR } from "@/components/ui";
@@ -162,12 +162,12 @@ export function ContractsModule() {
   }
 
   async function create() {
-    if (!lead) { setError("Selecione o lead interessado, em negociação ou fechado."); return; }
+    if (!lead) { setError("Selecione o lead interessado, em negociação ou fechado."); return false; }
     const valid = validateContract(input);
-    if (!valid.ok) { setError(valid.error); return; }
+    if (!valid.ok) { setError(valid.error); return false; }
     if (!plan || !plan.ok) {
       setError(plan && !plan.ok ? plan.error : "Confira valor, forma de pagamento e vencimento.");
-      return;
+      return false;
     }
     const generated = generateContractMarkdown({
       ...input,
@@ -176,7 +176,7 @@ export function ContractsModule() {
       feePercent: plan.value.charge.feePercent,
       installmentValue: plan.value.charge.installmentValue,
     });
-    if (!generated.ok) { setError(generated.error); return; }
+    if (!generated.ok) { setError(generated.error); return false; }
 
     setBusy(true); setError(null); setMessage(null);
     const result = await db.createContract({
@@ -195,7 +195,7 @@ export function ContractsModule() {
     setBusy(false);
     if (result.error || !result.data) {
       setError(result.error ?? "Falha ao fechar o contrato.");
-      return;
+      return false;
     }
     // Com aviso (ex.: uma etapa falhou), mantém a mesma chave: clicar de
     // novo completa o que faltou sem duplicar contrato/cobrança/estoque.
@@ -206,16 +206,19 @@ export function ContractsModule() {
       ? ` Estoque negativo: ${result.stockShortfalls.map(
         (s) => `${s.name} faltam ${s.shortfall} (saldo ${s.balanceAfter})`).join("; ")} — repor quando chegar.`
       : "";
-    setMessage(
+    const summary =
       `Contrato de ${lead.companyName} fechado: cliente e projeto criados, ` +
       `${plural(plan.value.payments.length, "pagamento lançado", "pagamentos lançados")} no Financeiro` +
       (items.length > 0 ? ", estoque baixado" : "") +
-      ` e planilha na fila de atualização.${shortfallText}` +
-      (result.warning
-        ? ` Aviso: ${result.warning} Clique em fechar de novo para completar sem duplicar.`
-        : ""),
-    );
+      ` e planilha na fila de atualização.${shortfallText}`;
     state.reload();
+    // Com aviso a caixa fica aberta, com tudo preenchido, para completar.
+    if (result.warning) {
+      setError(`${summary} Aviso: ${result.warning} Clique em fechar de novo para completar sem duplicar.`);
+      return false;
+    }
+    setMessage(summary);
+    return true;
   }
 
   async function changeStatus(contract: ContractRow, status: string) {
@@ -231,49 +234,14 @@ export function ContractsModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Contratos</h1>
-      </header>
-      {lead && (
-        <section className="card" aria-label="Lead selecionado para o contrato">
-          <div className="card-head">
-            <h2>{lead.companyName}</h2>
-            <span className="badge">{STATUS_LABELS[lead.status] ?? lead.status}</span>
-          </div>
-          <p className="note">
-            {[lead.niche, [lead.city, lead.state].filter(Boolean).join("/"), lead.phone, lead.email]
-              .filter(Boolean).join(" · ")}
-            {" "}— confira serviços, valor e pagamento abaixo e gere o contrato.
-            Ao gerar, o lead vai para a aba Fechou contrato e a planilha sincroniza na hora.
-          </p>
-        </section>
-      )}
-
-      {state.loading && <p className="loading-note" role="status">Carregando…</p>}
-      {!state.loading && !state.configured && (
-        <section className="empty-state">
-          <div className="empty-line" aria-hidden="true" />
-          <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
-        </section>
-      )}
-      {!state.loading && state.configured && state.error && (
-        <section className="empty-state" role="alert">
-          <div className="empty-line" aria-hidden="true" />
-          <h2>Não foi possível carregar</h2>
-          <p>{state.error}</p>
-          <button type="button" className="btn btn-secondary" onClick={state.reload}>
-            Tentar de novo
-          </button>
-        </section>
-      )}
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
-      {message && <p className="alert alert-ok" role="status">{message}</p>}
-
-      {!state.loading && state.configured && !state.error && (
-        <>
-          <section className="card">
-            <h2>Fechar cliente</h2>
+        {state.configured && !state.error && (
+          <AddBox key={deepLeadId || "novo"} defaultOpen={Boolean(deepLeadId)}
+            label="Adicionar contrato" submitLabel="Fechar contrato"
+            onSubmit={create} error={error}
+            onToggle={() => { setError(null); setMessage(null); }}
+            wide canSubmit={Boolean(lead)}>
             {state.data.leads.length === 0 ? (
               <p className="note">
                 Nenhum lead interessado, em negociação ou fechado ainda.
@@ -458,14 +426,47 @@ export function ContractsModule() {
                     <li>{plan.error}</li>
                   ))}
                 </ul>
-                <button type="button" className="btn btn-secondary" disabled={busy || !lead}
-                  onClick={() => void create()}>
-                  {busy ? "Fechando…" : "Fechar contrato e gerar Markdown"}
-                </button>
               </>
             )}
-          </section>
+          </AddBox>
+        )}
+      </header>
+      {lead && (
+        <section className="card" aria-label="Lead selecionado para o contrato">
+          <div className="card-head">
+            <h2>{lead.companyName}</h2>
+            <span className="badge">{STATUS_LABELS[lead.status] ?? lead.status}</span>
+          </div>
+          <p className="note">
+            {[lead.niche, [lead.city, lead.state].filter(Boolean).join("/"), lead.phone, lead.email]
+              .filter(Boolean).join(" · ")}
+          </p>
+        </section>
+      )}
 
+      {state.loading && <p className="loading-note" role="status">Carregando…</p>}
+      {!state.loading && !state.configured && (
+        <section className="empty-state">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Conexão não configurada neste ambiente</h2>
+          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
+        </section>
+      )}
+      {!state.loading && state.configured && state.error && (
+        <section className="empty-state" role="alert">
+          <div className="empty-line" aria-hidden="true" />
+          <h2>Não foi possível carregar</h2>
+          <p>{state.error}</p>
+          <button type="button" className="btn btn-secondary" onClick={state.reload}>
+            Tentar de novo
+          </button>
+        </section>
+      )}
+      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {message && <p className="alert alert-ok" role="status">{message}</p>}
+
+      {!state.loading && state.configured && !state.error && (
+        <>
           {markdown && (
             <Accordion title="Markdown do contrato criado" defaultOpen>
               <div className="actions">

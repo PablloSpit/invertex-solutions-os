@@ -18,7 +18,7 @@ import {
 import {
   createFidelizaData, type FidelizaData, type MemberRow,
 } from "@/lib/data/comercioFideliza";
-import { Accordion, ModuleState, useModuleLoad } from "./shared";
+import { AddBox, CreateBox, ModuleState, useModuleLoad } from "./shared";
 import { ScrollableTabRow } from "@/components/ui";
 
 const EMPTY: FidelizaData = {
@@ -114,14 +114,9 @@ export function ComercioFidelizaModule() {
 
   // --- novo comércio
   const [showNewMerchant, setShowNewMerchant] = useState(false);
-  const newNameRef = useRef<HTMLInputElement>(null);
   function openNewMerchant() {
+    setError(null); setMessage(null);
     setShowNewMerchant(true);
-    window.setTimeout(() => {
-      document.getElementById("fideliza-novo-comercio")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-      newNameRef.current?.focus();
-    }, 60);
   }
   const [newName, setNewName] = useState("");
   const [newLegal, setNewLegal] = useState("");
@@ -470,9 +465,9 @@ export function ComercioFidelizaModule() {
           <h1>Comércio Fideliza <span className="badge badge-warn">Teste</span></h1>
         </div>
         {isSuper && (
-          <button type="button" className="btn btn-secondary"
-            aria-expanded={showNewMerchant} onClick={openNewMerchant}>
-            Adicionar novo comércio
+          <button type="button" className="btn btn-primary"
+            onClick={openNewMerchant}>
+            Adicionar comércio
           </button>
         )}
       </header>
@@ -520,14 +515,13 @@ export function ComercioFidelizaModule() {
             </article>
           </section>
 
-          {isSuper && showNewMerchant && (
-            <section className="card" id="fideliza-novo-comercio"
-              aria-label="Adicionar novo comércio">
-              <h2>Adicionar novo comércio</h2>
-              <p className="note">Escolha Teste (fictício) ou Real (cliente).</p>
+          <CreateBox open={isSuper && showNewMerchant} title="Adicionar comércio"
+            submitLabel="Salvar comércio" onSubmit={() => void createMerchant()}
+            onClose={() => { setError(null); setShowNewMerchant(false); }}
+            busy={busy} error={error}>
               <div className="form-grid">
                 <label className="field">Nome público
-                  <input ref={newNameRef} value={newName}
+                  <input value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Ex.: Padaria Teste" /></label>
                 <label className="field">Razão social (opcional)
@@ -549,18 +543,7 @@ export function ComercioFidelizaModule() {
                   </label>
                 </fieldset>
               </div>
-              <span className="actions">
-                <button type="button" className="btn btn-secondary" disabled={busy}
-                  onClick={() => void createMerchant()}>
-                  Criar comércio
-                </button>
-                <button type="button" className="btn btn-ghost" disabled={busy}
-                  onClick={() => setShowNewMerchant(false)}>
-                  Fechar
-                </button>
-              </span>
-            </section>
-          )}
+          </CreateBox>
 
           {data.merchants.length === 0 ? (
             <section className="empty-state" aria-live="polite">
@@ -574,7 +557,7 @@ export function ComercioFidelizaModule() {
               {isSuper ? (
                 <button type="button" className="btn btn-secondary"
                   onClick={openNewMerchant}>
-                  Adicionar novo comércio
+                  Adicionar comércio
                 </button>
               ) : (
                 <p className="note">Só o ADM Master cadastra um novo comércio.</p>
@@ -649,7 +632,23 @@ export function ComercioFidelizaModule() {
                     {plural(locations.length, "unidade", "unidades")} · {plural(team.length, "pessoa", "pessoas")} na equipe.
                   </p>
                   {canConfigure && (
-                    <Accordion title="Nova unidade">
+                    <AddBox label="Adicionar unidade" submitLabel="Salvar unidade"
+                      onSubmit={async () => {
+                              const ok = await run(() => db.createLocation(merchant.id, {
+                                name: locName.trim(), address_line: locAddress || null,
+                                city: locCity || null, state: locState || null,
+                                latitude: locLat ? Number(locLat) : null,
+                                longitude: locLng ? Number(locLng) : null,
+                              }), "Unidade cadastrada.");
+                              if (ok) {
+                                setLocName(""); setLocAddress(""); setLocCity("");
+                                setLocState(""); setLocLat(""); setLocLng("");
+                              }
+                              return ok;
+                            }
+                    } error={error}
+                      onToggle={() => { setError(null); setMessage(null); }}
+                      variant="secondary" canSubmit={Boolean(locName.trim())}>
                       <div className="form-grid">
                         <label className="field">Nome da unidade
                           <input value={locName} onChange={(e) => setLocName(e.target.value)} /></label>
@@ -667,16 +666,7 @@ export function ComercioFidelizaModule() {
                           <input value={locLng} inputMode="decimal"
                             onChange={(e) => setLocLng(e.target.value)} /></label>
                       </div>
-                      <button type="button" className="btn btn-ghost" disabled={busy || !locName.trim()}
-                        onClick={() => void run(() => db.createLocation(merchant.id, {
-                          name: locName.trim(), address_line: locAddress || null,
-                          city: locCity || null, state: locState || null,
-                          latitude: locLat ? Number(locLat) : null,
-                          longitude: locLng ? Number(locLng) : null,
-                        }), "Unidade cadastrada.")}>
-                        Cadastrar unidade
-                      </button>
-                    </Accordion>
+                    </AddBox>
                   )}
                   {locations.length > 0 && (
                     <ul>

@@ -163,9 +163,9 @@ export function Accordion({ title, hint, badge, defaultOpen = false, inline = fa
     que foi digitado continua; quem abre fecha depois de gravar. */
 export function CreateBox({
   open, title, submitLabel, onSubmit, onClose, busy = false, error,
-  extraActions, wide, children,
+  extraActions, wide, canSubmit = true, children,
 }: {
-  open: boolean; title: string; submitLabel?: string; onSubmit?: () => void;
+  open: boolean; title: string; submitLabel?: string; canSubmit?: boolean; onSubmit?: () => void;
   onClose: () => void; busy?: boolean; error?: string | null;
   extraActions?: ReactNode; wide?: boolean; children: ReactNode;
 }) {
@@ -178,13 +178,50 @@ export function CreateBox({
             onClick={onClose}>Cancelar</button>
           {extraActions}
           {submitLabel && onSubmit && (
-            <button type="button" className="btn btn-primary" disabled={busy}
-              onClick={onSubmit}>{busy ? "Salvando…" : submitLabel}</button>
+            <button type="button" className="btn btn-primary"
+              disabled={busy || !canSubmit} onClick={onSubmit}>{busy ? "Salvando…" : submitLabel}</button>
           )}
         </>
       )}>
       {children}
     </Modal>
+  );
+}
+
+/** Botão "Adicionar + nome" com a própria caixa. Só fecha quando a
+    gravação devolve true; no erro, a caixa fica aberta com o que foi digitado. */
+export function AddBox({
+  label, title, submitLabel, onSubmit, onToggle, error, canSubmit = true,
+  variant = "primary", small, wide, defaultOpen = false, children,
+}: {
+  label: string; title?: string; submitLabel: string;
+  onSubmit: () => Promise<boolean>; onToggle?: () => void;
+  error?: string | null; canSubmit?: boolean;
+  variant?: "primary" | "secondary"; small?: boolean; wide?: boolean;
+  defaultOpen?: boolean; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [saving, setSaving] = useState(false);
+  const toggle = (next: boolean) => { onToggle?.(); setOpen(next); };
+  const submit = async () => {
+    setSaving(true);
+    try {
+      if (await onSubmit()) setOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className={`btn btn-${variant}${small ? " btn-sm" : ""}`}
+        onClick={() => toggle(true)}>{label}</button>
+      <CreateBox open={open} title={title ?? label} wide={wide}
+        submitLabel={submitLabel} canSubmit={canSubmit}
+        onSubmit={() => void submit()} onClose={() => toggle(false)}
+        busy={saving} error={error}>
+        {children}
+      </CreateBox>
+    </>
   );
 }
 

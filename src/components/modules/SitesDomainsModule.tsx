@@ -8,6 +8,7 @@ import {
 import {
   Feedback, LoadState, apiPost, useApiData, useFeedback,
 } from "./productsShared";
+import { AddBox } from "./shared";
 import { formatDateBR, formatDateTimeBR } from "@/lib/domain/products";
 
 /** Sites/domínios por cliente + monitoramento real da Fase 3. */
@@ -66,7 +67,7 @@ export function SitesDomainsModule() {
   }, [data.sites]);
 
   async function act(body: Record<string, unknown>, success: string) {
-    await fb.run(async () => {
+    return fb.run(async () => {
       await apiPost("/api/sites-dominios", body);
       await state.reload();
       return success;
@@ -75,34 +76,26 @@ export function SitesDomainsModule() {
 
   return (
     <div className="page">
-      <PageHeader title="Sites e Domínios" />
-      <LoadState {...state} text="Carregando sites e domínios…" />
-      <Feedback fb={fb} />
-      {!state.loading && !state.error && (
-        <>
-          <div className="grid stats-grid">
-            <StatCard label="Domínios" value={data.domains.length} />
-            <StatCard label="Vencendo/vencidos"
-              value={data.domains.filter((d) => {
-                const expiry = d.expiry as Row | undefined;
-                return expiry?.state === "vencido"
-                  || expiry?.state === "vence_em_breve";
-              }).length} />
-            <StatCard label="Sites monitorados"
-              value={data.sites.filter((s) => s.active).length} />
-            <StatCard label="Sites com falha"
-              value={data.sites.filter((s) => s.last_status === "falha").length} />
-          </div>
-          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
-            { id: "dominios", label: "Domínios", count: data.domains.length },
-            { id: "sites", label: "Sites", count: data.sites.length },
-            { id: "historico", label: "Histórico" },
-          ]} />
-
-          {tab === "dominios" && (
-            <>
-              <section className="card">
-                <h2>Cadastrar domínio</h2>
+      <PageHeader title="Sites e Domínios" actions={!state.loading && !state.error && (<>
+              <AddBox label="Adicionar domínio" submitLabel="Salvar domínio"
+                onSubmit={async () => {
+                        const ok = await act({
+                          action: "create_domain", domain,
+                          clientId: domainClient || undefined,
+                          projectId: domainProject || undefined,
+                          contractId: domainContract || undefined,
+                          registrar, provider, ownerName,
+                          responsiblePersonId: responsible || undefined,
+                          expiresAt: expiresAt || undefined, autoRenew,
+                          renewalAlertDays: Number(alertDays), dnsRecords,
+                          portalVisible: domainPortal, status: "ativo",
+                        }, "Domínio cadastrado com alerta de vencimento.");
+                        if (ok) { setDomain(""); setTab("dominios"); }
+                        return ok;
+                      }
+              } error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                variant={tab === "sites" ? "secondary" : "primary"} wide canSubmit={Boolean(domain.trim())}>
                 <div className="form-grid">
                   <Field label="Domínio" hint="Ex.: empresa.com.br">
                     <TextInput value={domain} inputMode="url"
@@ -194,77 +187,24 @@ export function SitesDomainsModule() {
                     onChange={(e) => setDomainPortal(e.target.checked)} />
                   Mostrar no Portal do Cliente
                 </label>
-                <div className="actions">
-                  <Button loading={fb.busy} disabled={!domain.trim()}
-                    onClick={() => void act({
-                      action: "create_domain", domain,
-                      clientId: domainClient || undefined,
-                      projectId: domainProject || undefined,
-                      contractId: domainContract || undefined,
-                      registrar, provider, ownerName,
-                      responsiblePersonId: responsible || undefined,
-                      expiresAt: expiresAt || undefined, autoRenew,
-                      renewalAlertDays: Number(alertDays), dnsRecords,
-                      portalVisible: domainPortal, status: "ativo",
-                    }, "Domínio cadastrado com alerta de vencimento.")
-                      .then(() => setDomain(""))}>
-                    Cadastrar domínio
-                  </Button>
-                </div>
-              </section>
-
-              <section className="card">
-                <h2>Domínios cadastrados</h2>
-                {data.domains.length === 0 ? (
-                  <EmptyState title="Nenhum domínio ainda"
-                    text="Cadastre o primeiro domínio para acompanhar o vencimento." />
-                ) : (
-                  <DataTable caption="Domínios"
-                    columns={["Domínio", "Cliente", "Vencimento", "Alerta", "Portal", "Ações"]}>
-                    {data.domains.map((row) => {
-                      const expiry = row.expiry as Row | undefined;
-                      const stateName = String(expiry?.state ?? "sem_data");
-                      return (
-                        <tr key={String(row.id)}>
-                          <td><strong>{String(row.domain)}</strong>
-                            <br /><small>{String(row.registrar ?? "registrador não informado")}
-                              {row.auto_renew ? " · renovação automática" : ""}</small></td>
-                          <td>{clientName(row.client_id)}</td>
-                          <td>{row.expires_at
-                            ? formatDateBR(String(row.expires_at)) : "Sem data"}</td>
-                          <td><StatusBadge tone={stateName === "ok" ? "ok"
-                            : stateName === "vencido" ? "danger" : "warn"}>
-                            {EXPIRY_LABEL[stateName] ?? stateName}
-                            {expiry?.daysLeft !== null && expiry?.daysLeft !== undefined
-                              ? ` (${plural(Number(expiry.daysLeft), "dia", "dias")})` : ""}
-                          </StatusBadge></td>
-                          <td>{row.portal_visible ? "Liberado" : "Oculto"}</td>
-                          <td><Button size="sm" variant="danger" loading={fb.busy}
-                            onClick={() => {
-                              if (window.confirm("Remover este cadastro de domínio?")) {
-                                void act({ action: "delete_domain", id: row.id },
-                                  "Cadastro de domínio removido.");
-                              }
-                            }}>
-                            Remover
-                          </Button></td>
-                        </tr>
-                      );
-                    })}
-                  </DataTable>
-                )}
-                <p className="note">
-                  DNS exibido é registro manual identificado. Alterar DNS de
-                  verdade exige integração com o provedor e confirmação.
-                </p>
-              </section>
-            </>
-          )}
-
-          {tab === "sites" && (
-            <>
-              <section className="card">
-                <h2>Cadastrar site monitorado</h2>
+              </AddBox>
+              <AddBox label="Adicionar site" submitLabel="Salvar site"
+                onSubmit={async () => {
+                        const ok = await act({
+                          action: "create_site", name: siteName, url: siteUrl,
+                          clientId: siteClient || undefined,
+                          projectId: siteProject || undefined,
+                          domainId: siteDomain || undefined, platform,
+                          hostingProvider: hosting, builderTemplate: template,
+                          publicationStatus: publication,
+                          portalVisible: sitePortal, active: true,
+                        }, "Site cadastrado e ligado ao monitoramento.");
+                        if (ok) { setSiteName(""); setSiteUrl(""); setTab("sites"); }
+                        return ok;
+                      }
+              } error={fb.error}
+                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
+                variant={tab === "sites" ? "primary" : "secondary"} wide canSubmit={Boolean(siteName.trim() && siteUrl.trim())}>
                 <div className="form-grid">
                   <Field label="Nome" hint="Ex.: Site institucional">
                     <TextInput value={siteName}
@@ -338,24 +278,83 @@ export function SitesDomainsModule() {
                     onChange={(e) => setSitePortal(e.target.checked)} />
                   Mostrar no Portal do Cliente
                 </label>
-                <div className="actions">
-                  <Button loading={fb.busy}
-                    disabled={!siteName.trim() || !siteUrl.trim()}
-                    onClick={() => void act({
-                      action: "create_site", name: siteName, url: siteUrl,
-                      clientId: siteClient || undefined,
-                      projectId: siteProject || undefined,
-                      domainId: siteDomain || undefined, platform,
-                      hostingProvider: hosting, builderTemplate: template,
-                      publicationStatus: publication,
-                      portalVisible: sitePortal, active: true,
-                    }, "Site cadastrado e ligado ao monitoramento.")
-                      .then(() => { setSiteName(""); setSiteUrl(""); })}>
-                    Cadastrar site
-                  </Button>
-                </div>
-              </section>
+              </AddBox>
+      </>)} />
+      <LoadState {...state} text="Carregando sites e domínios…" />
+      <Feedback fb={fb} />
+      {!state.loading && !state.error && (
+        <>
+          <div className="grid stats-grid">
+            <StatCard label="Domínios" value={data.domains.length} />
+            <StatCard label="Vencendo/vencidos"
+              value={data.domains.filter((d) => {
+                const expiry = d.expiry as Row | undefined;
+                return expiry?.state === "vencido"
+                  || expiry?.state === "vence_em_breve";
+              }).length} />
+            <StatCard label="Sites monitorados"
+              value={data.sites.filter((s) => s.active).length} />
+            <StatCard label="Sites com falha"
+              value={data.sites.filter((s) => s.last_status === "falha").length} />
+          </div>
+          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
+            { id: "dominios", label: "Domínios", count: data.domains.length },
+            { id: "sites", label: "Sites", count: data.sites.length },
+            { id: "historico", label: "Histórico" },
+          ]} />
 
+          {tab === "dominios" && (
+            <>
+              <section className="card">
+                <h2>Domínios cadastrados</h2>
+                {data.domains.length === 0 ? (
+                  <EmptyState title="Nenhum domínio ainda"
+                    text="Cadastre o primeiro domínio para acompanhar o vencimento." />
+                ) : (
+                  <DataTable caption="Domínios"
+                    columns={["Domínio", "Cliente", "Vencimento", "Alerta", "Portal", "Ações"]}>
+                    {data.domains.map((row) => {
+                      const expiry = row.expiry as Row | undefined;
+                      const stateName = String(expiry?.state ?? "sem_data");
+                      return (
+                        <tr key={String(row.id)}>
+                          <td><strong>{String(row.domain)}</strong>
+                            <br /><small>{String(row.registrar ?? "registrador não informado")}
+                              {row.auto_renew ? " · renovação automática" : ""}</small></td>
+                          <td>{clientName(row.client_id)}</td>
+                          <td>{row.expires_at
+                            ? formatDateBR(String(row.expires_at)) : "Sem data"}</td>
+                          <td><StatusBadge tone={stateName === "ok" ? "ok"
+                            : stateName === "vencido" ? "danger" : "warn"}>
+                            {EXPIRY_LABEL[stateName] ?? stateName}
+                            {expiry?.daysLeft !== null && expiry?.daysLeft !== undefined
+                              ? ` (${plural(Number(expiry.daysLeft), "dia", "dias")})` : ""}
+                          </StatusBadge></td>
+                          <td>{row.portal_visible ? "Liberado" : "Oculto"}</td>
+                          <td><Button size="sm" variant="danger" loading={fb.busy}
+                            onClick={() => {
+                              if (window.confirm("Remover este cadastro de domínio?")) {
+                                void act({ action: "delete_domain", id: row.id },
+                                  "Cadastro de domínio removido.");
+                              }
+                            }}>
+                            Remover
+                          </Button></td>
+                        </tr>
+                      );
+                    })}
+                  </DataTable>
+                )}
+                <p className="note">
+                  DNS exibido é registro manual identificado. Alterar DNS de
+                  verdade exige integração com o provedor e confirmação.
+                </p>
+              </section>
+            </>
+          )}
+
+          {tab === "sites" && (
+            <>
               <section className="card">
                 <h2>Sites</h2>
                 {data.sites.length === 0 ? (

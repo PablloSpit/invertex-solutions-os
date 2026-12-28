@@ -17,6 +17,7 @@ import {
   type ChecklistState, type LowTicketOffer, type LowTicketState, type SwipeItem,
 } from "@/lib/data/lowTicket";
 import { createClient } from "@/lib/supabase/client";
+import { AddBox } from "./shared";
 
 type Tab = "ofertas" | "buscar" | "programar" | "nichos" | "ideias" | "calculadora" | "swipe";
 
@@ -117,9 +118,10 @@ export function LowTicketModule() {
     setBusy(key); setError(null); setMessage(null);
     const result = await action();
     setBusy(null);
-    if (result.error) { setError(result.error); return; }
+    if (result.error) { setError(result.error); return false; }
     setMessage(ok);
     await reload(true);
+    return true;
   }
 
 
@@ -497,16 +499,16 @@ export function LowTicketModule() {
 
       {tab === "swipe" ? (
         <>
-          <form className="card" onSubmit={(e) => {
-            e.preventDefault();
-            void run(() => saveSwipe(client, swipeForm), "Item salvo no swipe file.", "swipe-new");
-          }}>
-            <div className="card-head">
-              <h2>Swipe file</h2>
-            </div>
+          <div className="card-head">
+            <h2>Swipe file</h2>
+          <AddBox label="Adicionar ao swipe" submitLabel="Salvar no swipe"
+            onSubmit={() => run(() => saveSwipe(client, swipeForm),
+              "Item salvo no swipe file.", "swipe-new")} error={error}
+            onToggle={() => { setError(null); setMessage(null); }}
+            canSubmit={Boolean(swipeForm.title.trim())}>
             <div className="lt-form">
               <label>Título
-                <input value={swipeForm.title} required
+                <input value={swipeForm.title}
                   onChange={(e) => setSwipeForm({ ...swipeForm, title: e.target.value })} />
               </label>
               <label>Tipo de gancho
@@ -535,10 +537,8 @@ export function LowTicketModule() {
                   onChange={(e) => setSwipeForm({ ...swipeForm, notes: e.target.value })} />
               </label>
             </div>
-            <button type="submit" className="btn btn-primary" disabled={busy !== null}>
-              Salvar no swipe
-            </button>
-          </form>
+          </AddBox>
+          </div>
           <div className="lt-filters">
             <button type="button" className="btn btn-ghost btn-sm"
               onClick={() => setHookFilter("")}>Todos os ganchos</button>
