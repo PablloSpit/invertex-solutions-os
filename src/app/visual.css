@@ -377,5 +377,18 @@ html[data-theme="dark"] .login-card form .btn-secondary:disabled{background:#172
 /* Janela aberta: a tela de trás não rola. */
 html:has(.modal-overlay) .shell-main{overflow-y:hidden;scrollbar-gutter:stable}
 @media (min-width:1025px){.shell.sidebar-collapsed .sidebar-foot>*{max-width:100%}}
+
+/* Caixa "Adicionar": campos com o mesmo respiro em todas as abas */
+.modal-wide{width:min(820px,100%)}
+.modal-body .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px 16px;margin:0 0 16px;align-items:end}
+.modal-body .form-grid .field,.modal-body>.field{margin:0;width:100%}
+.modal-body>.field{margin-bottom:16px}
+.modal-body>h3{margin:20px 0 12px}
+.modal-foot .btn-ghost:first-child{margin-right:auto}
+.card-head>h3{margin:0}
 .agenda-head{align-items:center}
 .agenda-head>div:first-child{flex:1 1 280px}
+@media (max-width:640px){
+  .page-head-row>.actions,.page-head-row>.actions .btn,.agenda-head>.btn{width:100%}
+  .modal-foot .btn{flex:1 1 auto}
+}
