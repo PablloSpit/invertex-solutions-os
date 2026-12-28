@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { ensureWhatsappSystemLabel } from "@/lib/data/whatsappLabels";
 import {
-  DEFAULT_WHATSAPP_SETTINGS, WHATSAPP_TAG_COLORS,
-  WHATSAPP_TAG_LABELS, clampTemperature, normalizeTags,
+  DEFAULT_WHATSAPP_SETTINGS, WHATSAPP_NOTICE_BODY,
+  WHATSAPP_TAG_LABELS, clampTemperature, isWhatsappNotice, normalizeTags,
   normalizeWhatsappScripts, whatsappFileError, whatsappFileExtension,
-  whatsappFileKind,
+  whatsappFileKind, whatsappPreview,
   type WhatsappLabelSyncState, type WhatsappMessageKind,
   type WhatsappMessageStatus, type WhatsappScheduleStatus,
   type WhatsappSender, type WhatsappSessionStatus, type WhatsappSettings,
@@ -153,9 +154,110 @@ export function dedupeWhatsappConversations(
       .localeCompare(a.last_message_at ?? a.created_at));
 }
 
+/** Deixa de fora o aviso interno do WhatsApp gravado como mensagem. */
+const REAL_MESSAGE = `body.is.null,body.neq."${WHATSAPP_NOTICE_BODY}"`;
+const MESSAGE_COLUMNS = "id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,media_path,media_mime,media_name,created_at";
+
+/** Etiqueta marcada na conversa; na fila de envio já conta como marcada. */
+export function whatsappHasTag(
+  data: Pick<WhatsappAutoData, "labels" | "conversationLabels">,
+  conversation: Pick<WhatsappConversationRow, "id" | "tags">,
+  tag: WhatsappTag,
+): boolean {
+  const label = data.labels.find((l) => l.system_tag === tag);
+  const link = label && data.conversationLabels.find((cl) =>
+    cl.conversation_id === conversation.id && cl.label_id === label.id);
+  return link ? link.sync_state !== "pendente_remocao"
+    : conversation.tags.includes(tag);
+}
+
+/** Etiquetas do próprio dono no WhatsApp Business, marcadas ou não. */
+export function whatsappOwnLabels(
+  data: Pick<WhatsappAutoData, "labels" | "conversationLabels">,
+  conversationId: string,
+): { label: WhatsappLabelRow; active: boolean }[] {
+  return data.labels.filter((l) => !l.system_tag).map((label) => ({
+    label,
+    active: data.conversationLabels.some((cl) => cl.label_id === label.id
+      && cl.conversation_id === conversationId
+      && cl.sync_state !== "pendente_remocao"),
+  }));
+}
+
 export function createWhatsappAutoData(
   client: SupabaseClient | null = createClient(),
 ) {
+  // O endereço da mídia vale 1 hora e é reaproveitado: trocar a cada
+  // atualização da tela faria o áudio e o vídeo voltarem ao começo.
+  const signedMedia = new Map<string, { url: string; until: number }>();
+  async function signMedia(paths: string[]) {
+    const now = Date.now();
+    const missing = paths.filter((p) =>
+      (signedMedia.get(p)?.until ?? 0) < now);
+    if (!client || !missing.length) return;
+    const { data } = await client.storage.from("whatsapp-media")
+      .createSignedUrls(missing, 3600);
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl) {
+        signedMedia.set(item.path,
+          { url: item.signedUrl, until: now + 50 * 60_000 });
+      }
+    }
+  }
+
+  // Última mensagem real de cada conversa; null = só avisos internos.
+  // Guardada com a hora para reconferir só a conversa que mudou.
+  const lastReal = new Map<string,
+    { at: string | null; preview: string | null }>();
+  async function keepRealConversations(
+    owner: string, rows: WhatsappConversationRow[],
+    recent: WhatsappMessageRow[],
+  ): Promise<WhatsappConversationRow[]> {
+    const doubtful = rows.filter((c) =>
+      isWhatsappNotice("texto", c.last_message_preview));
+    // `recent` vem da mais nova para a mais antiga.
+    for (const c of doubtful) {
+      const last = recent.find((m) => m.conversation_id === c.id);
+      if (last) {
+        lastReal.set(c.id, { at: c.last_message_at,
+          preview: whatsappPreview(last.kind, last.body) });
+      }
+    }
+    let unknown = doubtful.filter((c) => {
+      const known = lastReal.get(c.id);
+      return !known || (known.preview === null
+        && known.at !== c.last_message_at);
+    });
+    // Cada volta resolve ao menos uma conversa; o resto não tem mensagem.
+    while (client && unknown.length) {
+      const { data: found, error } = await client.from("whatsapp_messages")
+        .select("conversation_id,kind,body").eq("owner_profile_id", owner)
+        .in("conversation_id", unknown.map((c) => c.id)).or(REAL_MESSAGE)
+        .order("sent_at", { ascending: false, nullsFirst: false })
+        .limit(1000);
+      if (error) break;
+      const latest = new Map<string, string>();
+      for (const m of (found ?? []) as Pick<WhatsappMessageRow,
+        "conversation_id" | "kind" | "body">[]) {
+        if (!latest.has(m.conversation_id)) {
+          latest.set(m.conversation_id, whatsappPreview(m.kind, m.body));
+        }
+      }
+      const complete = (found ?? []).length < 1000;
+      for (const c of unknown) {
+        const preview = latest.get(c.id) ?? null;
+        if (preview !== null || complete) {
+          lastReal.set(c.id, { at: c.last_message_at, preview });
+        }
+      }
+      unknown = complete ? [] : unknown.filter((c) => !latest.has(c.id));
+    }
+    return rows.flatMap((c) => {
+      if (!doubtful.includes(c)) return [c];
+      const preview = lastReal.get(c.id)?.preview ?? null;
+      return preview === null ? [] : [{ ...c, last_message_preview: preview }];
+    });
+  }
   async function ownerId(): Promise<string | null> {
     if (!client) return null;
     const { data } = await client.auth.getUser();
@@ -187,7 +289,8 @@ export function createWhatsappAutoData(
   }
 
   return {
-    async load(slot = 1): Promise<WhatsappResult<WhatsappAutoData>> {
+    async load(slot = 1, openId: string | null = null):
+      Promise<WhatsappResult<WhatsappAutoData>> {
       if (!client) {
         return { data: EMPTY_WHATSAPP_AUTO, configured: false };
       }
@@ -226,7 +329,7 @@ export function createWhatsappAutoData(
           } : null,
         } as typeof session;
       }
-      const [settings, conversations, messages, audios] =
+      const [settings, conversations, messages, audios, opened] =
         await Promise.all([
           client.from("whatsapp_settings")
             .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts,slot_order")
@@ -252,8 +355,8 @@ export function createWhatsappAutoData(
                 .limit(500)
               : r),
           client.from("whatsapp_messages")
-            .select("id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,media_path,media_mime,media_name,created_at")
-            .eq("owner_profile_id", owner)
+            .select(MESSAGE_COLUMNS)
+            .eq("owner_profile_id", owner).or(REAL_MESSAGE)
             .order("sent_at", { ascending: false, nullsFirst: false })
             .limit(3000)
             .then(async (r) => r.error
@@ -266,7 +369,21 @@ export function createWhatsappAutoData(
             .select("id,title,context,file_url,duration_seconds,created_at")
             .eq("owner_profile_id", owner)
             .order("created_at", { ascending: false }).limit(200),
+          // A lista geral só traz as mensagens mais novas de todos; a
+          // conversa aberta traz as dela, mesmo antigas.
+          openId ? client.from("whatsapp_messages").select(MESSAGE_COLUMNS)
+            .eq("owner_profile_id", owner).eq("conversation_id", openId)
+            .or(REAL_MESSAGE)
+            .order("sent_at", { ascending: false, nullsFirst: false })
+            .limit(500) : null,
         ]);
+      const recentMessages = (messages.data ?? []) as WhatsappMessageRow[];
+      const messageTime = (m: WhatsappMessageRow) =>
+        new Date(m.sent_at ?? m.created_at).getTime();
+      const messageRows = [...new Map([...recentMessages,
+        ...((opened?.data ?? []) as WhatsappMessageRow[])]
+        .map((m) => [m.id, m])).values()]
+        .sort((a, b) => messageTime(a) - messageTime(b));
       // Etiquetas/sincronização/agenda (060): antes da migration a
       // aba segue funcionando e a tela rotula como aguardando 060.
       const [labels, conversationLabels, schedules, syncRequest] =
@@ -312,22 +429,11 @@ export function createWhatsappAutoData(
       const audioRows = (audios.data ?? []) as WhatsappAudioRow[];
       const isLink = (value: string) => /^https?:\/\//i.test(value);
       const mediaPaths = [...new Set([
-        ...((messages.data ?? []) as WhatsappMessageRow[])
-          .map((m) => m.media_path),
+        ...messageRows.map((m) => m.media_path),
         ...audioRows.map((a) => a.file_url && !isLink(a.file_url)
           ? a.file_url : null),
       ].filter(Boolean) as string[])];
-      const signedByPath = new Map<string, string>();
-      if (mediaPaths.length) {
-        const { data: signed } = await client.storage
-          .from("whatsapp-media")
-          .createSignedUrls(mediaPaths, 3600);
-        for (const item of signed ?? []) {
-          if (item.path && item.signedUrl) {
-            signedByPath.set(item.path, item.signedUrl);
-          }
-        }
-      }
+      await signMedia(mediaPaths);
       const failed = [session, settings, conversations, messages, audios]
         .find((r) => r.error);
       if (failed?.error) {
@@ -353,16 +459,11 @@ export function createWhatsappAutoData(
           } : DEFAULT_WHATSAPP_SETTINGS,
           // Só individual real, sem duplicar por telefone: grupo e
           // @lid antigos somem da aba mesmo antes da limpeza no banco.
+          // Só conversa com mensagem de verdade: contato salvo que só
+          // recebeu aviso interno sai da lista e das contagens.
           conversations: dedupeWhatsappConversations(
-            ((conversations.data ?? []) as
-            WhatsappConversationRow[])
-            // Só conversa real: com última mensagem, prévia ou
-            // mensagem gravada. Contato sem conversa sai da lista
-            // e das contagens.
-            .filter((c) => c.last_message_at
-              || c.last_message_preview
-              || ((messages.data ?? []) as WhatsappMessageRow[])
-                .some((m) => m.conversation_id === c.id))
+            (await keepRealConversations(owner, (conversations.data ?? []) as
+            WhatsappConversationRow[], recentMessages))
             .map((c) => ({
               ...c,
               external_jid: c.external_jid ?? null,
@@ -373,9 +474,8 @@ export function createWhatsappAutoData(
               temperature: clampTemperature(c.temperature),
               tags: normalizeTags(c.tags),
             }))),
-          messages: [...((messages.data ?? []) as
-            WhatsappMessageRow[])].filter((m) => !deletedIds.has(m.id))
-            .reverse().map((m) => ({
+          messages: messageRows.filter((m) => !deletedIds.has(m.id))
+            .map((m) => ({
               ...m,
               sent_at: m.sent_at ?? null,
               participant_name: m.participant_name ?? null,
@@ -385,13 +485,13 @@ export function createWhatsappAutoData(
               media_mime: m.media_mime ?? null,
               media_name: m.media_name ?? null,
               media_signed_url: m.media_path
-                ? signedByPath.get(m.media_path) ?? null : null,
+                ? signedMedia.get(m.media_path)?.url ?? null : null,
             })),
           audios: audioRows.map((a) => ({
             ...a,
             play_url: a.file_url
               ? isLink(a.file_url) ? a.file_url
-                : signedByPath.get(a.file_url) ?? null
+                : signedMedia.get(a.file_url)?.url ?? null
               : null,
           })),
           labels: labelsReady
@@ -524,10 +624,10 @@ export function createWhatsappAutoData(
       };
       let { error } = await client.from("whatsapp_settings").upsert(
         { ...payload, scripts: settings.scripts ?? {} },
-        { onConflict: "owner_profile_id,slot" });
+        { onConflict: "owner_profile_id" });
       if (error && /scripts|schema cache/i.test(error.message)) {
         const retry = await client.from("whatsapp_settings")
-          .upsert(payload, { onConflict: "owner_profile_id,slot" });
+          .upsert(payload, { onConflict: "owner_profile_id" });
         if (!retry.error) {
           return { error: "Configurações salvas, mas os scripts "
             + "aguardam a atualização 058 do banco." };
@@ -697,45 +797,26 @@ export function createWhatsappAutoData(
     /**
      * Etiqueta oficial do sistema numa conversa: entra na fila de
      * escrita ao WhatsApp (pendente até o worker confirmar).
+     * `tag` também aceita { labelId } de uma etiqueta do próprio dono.
      */
     async toggleSystemTag(
-      conversationId: string, tag: WhatsappTag, apply: boolean,
+      conversationId: string, tag: WhatsappTag | { labelId: string },
+      apply: boolean,
     ): Promise<{ error?: string }> {
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
-      let { data: label } = await client.from("whatsapp_labels")
-        .select("id").eq("owner_profile_id", owner)
-        .eq("system_tag", tag).maybeSingle();
-      if (!label) {
-        const byName = await client.from("whatsapp_labels")
-          .select("id").eq("owner_profile_id", owner)
-          .ilike("name", WHATSAPP_TAG_LABELS[tag])
-          .eq("deleted", false).limit(1).maybeSingle();
-        label = byName.data;
-        if (label) {
-          await client.from("whatsapp_labels").update({
-            system_tag: tag,
-            updated_at: new Date().toISOString(),
-          }).eq("id", label.id).eq("owner_profile_id", owner);
-        }
-      }
-      if (!label) {
-        const created = await client.from("whatsapp_labels").insert({
-          owner_profile_id: owner, external_id: String(Date.now()),
-          name: WHATSAPP_TAG_LABELS[tag],
-          color: WHATSAPP_TAG_COLORS[tag],
-          origin: "sistema", system_tag: tag,
-        }).select("id").single();
-        if (created.error || !created.data) {
-          return { error: /whatsapp_labels|relation|schema cache/i
-            .test(created.error?.message ?? "")
-            ? "Etiquetas aguardam a atualização 060 do banco."
-            : friendlyError(created.error?.message ?? "") };
-        }
-        label = created.data;
+      const { id: labelId, error: labelError } = typeof tag === "string"
+        ? await ensureWhatsappSystemLabel(client, owner, tag, true)
+        : { id: tag.labelId, error: undefined };
+      if (!labelId) {
+        return { error: /whatsapp_labels|relation|schema cache/i
+          .test(labelError ?? "")
+          ? "Etiquetas aguardam a atualização 060 do banco."
+          : friendlyError(labelError ?? "") };
       }
       const now = new Date().toISOString();
+      const label = { id: labelId };
       const { error } = apply
         ? await client.from("whatsapp_conversation_labels").upsert({
             owner_profile_id: owner,
@@ -751,7 +832,8 @@ export function createWhatsappAutoData(
           .eq("label_id", label.id);
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, apply ? "etiqueta_aplicada" : "etiqueta_removida",
-        `${WHATSAPP_TAG_LABELS[tag]} (aguardando o worker aplicar `
+        `${typeof tag === "string" ? WHATSAPP_TAG_LABELS[tag]
+          : "Etiqueta do WhatsApp"} (aguardando o worker aplicar `
         + "no WhatsApp).", conversationId);
       return {};
     },

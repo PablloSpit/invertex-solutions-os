@@ -19,6 +19,9 @@ export function FilePreview({ file }: { file: File }) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={url} alt={file.name} className="wa-attach-img" />;
   }
+  if (url && file.type.startsWith("video/")) {
+    return <video controls playsInline src={url} className="wa-attach-img" />;
+  }
   return <span className="wa-attach-name">{file.name}</span>;
 }
 

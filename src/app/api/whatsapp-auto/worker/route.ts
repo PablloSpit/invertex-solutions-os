@@ -90,6 +90,14 @@ export async function GET(request: Request) {
     .catch(() => undefined);
   const slot = Math.min(10, Math.max(1, Math.round(
     Number(new URL(request.url).searchParams.get("slot")) || 1)));
+  // Sinal de vida a cada minuto: a tela sabe se o serviço parou.
+  const seenAt = new Date();
+  await db.from("whatsapp_sessions")
+    .update({ last_seen_at: seenAt.toISOString() })
+    .eq("owner_profile_id", owner).eq("slot", slot)
+    .or("last_seen_at.is.null,last_seen_at.lt."
+      + new Date(seenAt.getTime() - 60_000).toISOString())
+    .then(() => undefined, () => undefined);
   const extras = await workerExtras(db, owner, slot);
   // Worker antigo só sabe enviar texto: sem o aviso "midia=1" o arquivo
   // espera na fila em vez de chegar ao cliente como "[imagem]".
@@ -175,6 +183,43 @@ async function hideDeletedMessage(
       hidden.body as string | null));
 }
 
+interface HistoryAnchor {
+  jid: string; externalId: string; fromMe: boolean; sentAt: string;
+}
+
+/**
+ * Conversas com foto, vídeo, áudio ou arquivo ainda sem o conteúdo: a
+ * mensagem mais nova de cada uma diz ao serviço de onde pedir o
+ * histórico, que volta com a mídia para baixar.
+ */
+async function missingMediaAnchors(
+  db: WorkerAuth["client"], owner: string,
+): Promise<HistoryAnchor[]> {
+  const { data: missing } = await db.from("whatsapp_messages")
+    .select("conversation_id").eq("owner_profile_id", owner)
+    .neq("kind", "texto").is("media_path", null)
+    .not("external_id", "is", null)
+    .order("sent_at", { ascending: false, nullsFirst: false }).limit(1000);
+  const ids = [...new Set((missing ?? [])
+    .map((m) => m.conversation_id as string))].slice(0, 15);
+  if (!ids.length) return [];
+  const { data: conversations } = await db.from("whatsapp_conversations")
+    .select("id,external_jid").eq("owner_profile_id", owner).in("id", ids);
+  const anchors = await Promise.all((conversations ?? []).map(async (c) => {
+    if (!c.external_jid) return null;
+    const { data: last } = await db.from("whatsapp_messages")
+      .select("external_id,direction,sent_at").eq("owner_profile_id", owner)
+      .eq("conversation_id", c.id).not("external_id", "is", null)
+      .not("sent_at", "is", null)
+      .order("sent_at", { ascending: false }).limit(1).maybeSingle();
+    return last ? {
+      jid: c.external_jid as string, externalId: last.external_id as string,
+      fromMe: last.direction === "enviada", sentAt: last.sent_at as string,
+    } : null;
+  }));
+  return anchors.filter((a): a is HistoryAnchor => a !== null);
+}
+
 /**
  * Etiquetas aguardando escrita no WhatsApp e pedido de
  * sincronização pendente (060). Antes da migration, devolve vazio
@@ -188,7 +233,7 @@ async function workerExtras(
     labelExternalId: string; labelName: string;
     labelColor: number | null; criarEtiqueta: boolean;
   }[];
-  sincronizacao: { id: string } | null;
+  sincronizacao: { id: string; ancoras: HistoryAnchor[] } | null;
   pareamento: { telefone: string } | null;
   proxyUrl: string | null;
 }> {
@@ -197,7 +242,7 @@ async function workerExtras(
     labelExternalId: string; labelName: string;
     labelColor: number | null; criarEtiqueta: boolean;
   }[] = [];
-  let sincronizacao: { id: string } | null = null;
+  let sincronizacao: { id: string; ancoras: HistoryAnchor[] } | null = null;
   let pareamento: { telefone: string } | null = null;
   let proxyUrl: string | null = null;
   try {
@@ -274,7 +319,10 @@ async function workerExtras(
         + `updated_at.lt.${stale})`)
       .order("requested_at", { ascending: true }).limit(1)
       .maybeSingle();
-    if (sync) sincronizacao = { id: sync.id as string };
+    if (sync) {
+      sincronizacao = { id: sync.id as string,
+        ancoras: await missingMediaAnchors(db, owner).catch(() => []) };
+    }
   } catch { /* pré-060: sem extras, fila segue */ }
   return { etiquetas, sincronizacao, pareamento, proxyUrl };
 }
@@ -373,7 +421,8 @@ export async function POST(request: Request) {
         .eq("id", row.id).eq("owner_profile_id", owner);
     } else {
       await db.from("whatsapp_conversation_labels").update({
-        sync_state: raw.ok ? "sincronizada" : "falhou",
+        // Falhou agora: continua na fila e o serviço tenta de novo.
+        sync_state: raw.ok ? "sincronizada" : row.sync_state,
         sync_detail: typeof raw.detail === "string"
           ? raw.detail.slice(0, 300) : null,
         updated_at: now,
@@ -450,7 +499,16 @@ export async function POST(request: Request) {
     const chatByJid = new Map<string, WhatsappSyncChat>();
     for (const chat of batch.chats) chatByJid.set(chat.jid, chat);
     for (const msg of batch.messages) {
-      if (!chatByJid.has(msg.jid)) {
+      const chat = chatByJid.get(msg.jid);
+      if (chat?.preview) {
+        if (!chat.lastMessageAt || msg.sentAt > chat.lastMessageAt) {
+          chatByJid.set(msg.jid, { ...chat, lastMessageAt: msg.sentAt,
+            preview: whatsappPreview(msg.kind, msg.body) });
+        }
+      } else if (chat) {
+        chatByJid.set(msg.jid, { ...chat, lastMessageAt: msg.sentAt,
+          preview: whatsappPreview(msg.kind, msg.body) });
+      } else {
         chatByJid.set(msg.jid, {
           jid: msg.jid, phone: msg.phone, name: msg.name,
           isGroup: msg.isGroup, unreadCount: null,
@@ -489,7 +547,9 @@ export async function POST(request: Request) {
       // Contato sem conversa não cria linha: só entra chat com
       // última mensagem/prévia (mensagem do lote já gera chat
       // com hora acima). Avatar/nome só atualizam conversa real.
-      if (!existing && !chat.lastMessageAt && !chat.preview) continue;
+      // A hora sozinha não basta: o WhatsApp põe hora também em contato
+      // que só recebeu aviso interno. A prévia vem da mensagem real.
+      if (!existing && !chat.preview) continue;
       if (!existing) {
         const { data: created, error: err } = await db
           .from("whatsapp_conversations").insert({
@@ -521,9 +581,9 @@ export async function POST(request: Request) {
       if (chat.name) patch.contact_name = chat.name;
       if (chat.avatarUrl) patch.avatar_url = chat.avatarUrl;
       if (chat.unreadCount !== null) patch.unread_count = chat.unreadCount;
-      if (newer && chat.lastMessageAt) {
+      if (newer && chat.lastMessageAt && chat.preview) {
         patch.last_message_at = chat.lastMessageAt;
-        if (chat.preview) patch.last_message_preview = chat.preview;
+        patch.last_message_preview = chat.preview;
       }
       await db.from("whatsapp_conversations").update(patch)
         .eq("id", existing.id).eq("owner_profile_id", owner);
@@ -604,7 +664,26 @@ export async function POST(request: Request) {
     // ainda pendente (o worker confirma pelo etiqueta_resultado).
     let labelsSynced = 0;
     const labelIdByExternal = new Map<string, string>();
+    const touchedConversations = new Set<string>();
     for (const label of batch.labels) {
+      if (label.deleted) {
+        // Apagada no aparelho: some da tela e das conversas.
+        const { data: gone } = await db.from("whatsapp_labels")
+          .update({ deleted: true, updated_at: now })
+          .eq("owner_profile_id", owner)
+          .eq("external_id", label.externalId).select("id").maybeSingle();
+        if (gone) {
+          const { data: links } = await db
+            .from("whatsapp_conversation_labels").delete()
+            .eq("owner_profile_id", owner).eq("label_id", gone.id)
+            .select("conversation_id");
+          for (const link of links ?? []) {
+            touchedConversations.add(link.conversation_id as string);
+          }
+          labelsSynced += 1;
+        }
+        continue;
+      }
       const { data: saved } = await db.from("whatsapp_labels")
         .upsert({
           owner_profile_id: owner, external_id: label.externalId,
@@ -619,15 +698,24 @@ export async function POST(request: Request) {
         labelsSynced += 1;
       }
     }
-    const touchedConversations = new Set<string>();
     for (const assoc of batch.labelAssociations) {
       let labelId = labelIdByExternal.get(assoc.labelExternalId);
       if (!labelId) {
         const { data: found } = await db.from("whatsapp_labels")
           .select("id").eq("owner_profile_id", owner)
           .eq("external_id", assoc.labelExternalId).maybeSingle();
-        if (!found) continue;
-        labelId = found.id as string;
+        if (found) {
+          labelId = found.id as string;
+        } else {
+          // O vínculo chegou antes da etiqueta: guarda escondida até o
+          // nome chegar, em vez de perder o vínculo.
+          const { data: hidden } = await db.from("whatsapp_labels").insert({
+            owner_profile_id: owner, external_id: assoc.labelExternalId,
+            name: "Etiqueta", deleted: true, origin: "whatsapp",
+          }).select("id").maybeSingle();
+          if (!hidden) continue;
+          labelId = hidden.id as string;
+        }
         labelIdByExternal.set(assoc.labelExternalId, labelId);
       }
       let conversationId = idByJid.get(assoc.jid);
@@ -650,6 +738,12 @@ export async function POST(request: Request) {
         idByJid.set(assoc.jid, conversationId);
       }
       if (assoc.action === "add") {
+        // Remoção pedida na tela e ainda na fila vence o eco do aparelho.
+        const { data: removing } = await db
+          .from("whatsapp_conversation_labels").select("id")
+          .eq("conversation_id", conversationId).eq("label_id", labelId)
+          .eq("sync_state", "pendente_remocao").maybeSingle();
+        if (removing) continue;
         await db.from("whatsapp_conversation_labels").upsert({
           owner_profile_id: owner, conversation_id: conversationId,
           label_id: labelId, origin: "whatsapp",
@@ -661,7 +755,7 @@ export async function POST(request: Request) {
           .eq("owner_profile_id", owner)
           .eq("conversation_id", conversationId)
           .eq("label_id", labelId)
-          .eq("sync_state", "sincronizada");
+          .neq("sync_state", "pendente_envio");
       }
       touchedConversations.add(conversationId);
       labelsSynced += 1;
