@@ -361,3 +361,19 @@ html[data-theme="dark"] .lead-list-map [role="button"].lead-list-state:hover,htm
 @media (min-width:1025px){.shell.sidebar-collapsed .sidebar-nav,.shell.sidebar-collapsed .sidebar-foot{scrollbar-width:none}}
 .dash>.dash-card,.dash>.dash-grid{margin-top:16px;margin-bottom:0}
 @media (max-width:900px){.star-btn{min-width:44px;min-height:44px}}
+
+/* Login e janelas: regras recuperadas (saíram do globals.css no PR 105 a 109) */
+.login-help{margin-top:4px;color:var(--muted);font-size:13px;line-height:1.55}
+.login-help summary{display:flex;align-items:center;min-height:44px;width:fit-content;color:var(--blue);font-weight:600;cursor:pointer}
+.login-help summary:focus-visible{outline:3px solid rgba(0,87,255,.45);outline-offset:2px;border-radius:8px}
+.login-help p{margin:0 0 8px}
+.login-card form + form{margin-top:12px}
+.login-card form .btn-secondary:disabled{opacity:1;background:#eef3fa;border-color:#d6e0ee;color:var(--muted)}
+html[data-theme="dark"] .login-shell::before{background:#0A1628}
+html[data-theme="dark"] .login-help summary{color:#6ea8ff}
+html[data-theme="dark"] .login-card form .btn-secondary:disabled{background:#172a48;border-color:#22385c;color:#8fa6c4}
+.modal:focus,.drawer:focus{outline:none}
+.modal-error{flex:none;margin:10px 20px 14px}
+/* Janela aberta: a tela de trás não rola. */
+html:has(.modal-overlay) .shell-main{overflow-y:hidden;scrollbar-gutter:stable}
+@media (min-width:1025px){.shell.sidebar-collapsed .sidebar-foot>*{max-width:100%}}
