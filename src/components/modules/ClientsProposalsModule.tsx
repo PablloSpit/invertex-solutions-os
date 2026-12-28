@@ -16,7 +16,7 @@ import {
   proposalTotals, validateProposal, PROPOSAL_STATUS_LABELS,
   PROPOSAL_TRANSITIONS, type ProposalStatus, type TimelineEvent,
 } from "@/lib/domain/operations";
-import { Accordion, brl, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
+import { Accordion, brl, CreateBox, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
 
 const leadStatus = (status: string) => STATUS_LABELS[status] ?? displayLabel(status);
 
@@ -88,6 +88,10 @@ export function ClientsModule() {
   const [contactForm, setContactForm] = useState({
     name: "", role: "", email: "", phone: "",
   });
+  const [box, setBox] = useState<"cliente" | "lead" | "contato" | null>(null);
+  const openBox = (next: typeof box) => {
+    fb.setError(null); fb.setMessage(null); setBox(next);
+  };
 
   const data = state.data;
   const healthOf = (client: OpsClientRow) => {
@@ -166,6 +170,7 @@ export function ClientsModule() {
     if (result.error) fb.setError(result.error);
     else {
       fb.setMessage(`Cliente pronto: ${result.data?.company_name ?? lead.company_name}.`);
+      setBox(null); setLeadId("");
       state.reload();
     }
   }
@@ -183,7 +188,8 @@ export function ClientsModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Cliente cadastrado na carteira única.");
+      fb.setMessage("Cliente adicionado.");
+      setBox(null);
       setForm({
         companyName: "", document: "", contactName: "", email: "",
         phone: "", city: "", state: "",
@@ -193,8 +199,11 @@ export function ClientsModule() {
   }
 
   async function addContact() {
-    if (!selected || !contactForm.name.trim()) return;
-    fb.setBusy(true);
+    if (!selected) return;
+    if (!contactForm.name.trim()) {
+      fb.setError("Informe o nome do contato."); return;
+    }
+    fb.setBusy(true); fb.setError(null);
     const result = await ops.createContact({
       clientId: selected.id, ...contactForm,
     });
@@ -202,6 +211,7 @@ export function ClientsModule() {
     if (result.error) fb.setError(result.error);
     else {
       fb.setMessage("Contato adicionado à ficha.");
+      setBox(null);
       setContactForm({ name: "", role: "", email: "", phone: "" });
       state.reload();
     }
@@ -221,11 +231,19 @@ export function ClientsModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Clientes</h1>
+        {state.configured && !state.error && (
+          <div className="actions">
+            <button type="button" className="btn btn-secondary"
+              onClick={() => openBox("lead")}>Converter lead</button>
+            <button type="button" className="btn btn-primary"
+              onClick={() => openBox("cliente")}>Adicionar cliente</button>
+          </div>
+        )}
       </header>
       <ModuleState {...state} />
-      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
+      {fb.error && !box && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -246,7 +264,7 @@ export function ClientsModule() {
             </div>
             <h2>Carteira ({visible.length})</h2>
             {visible.length === 0 ? (
-              <p className="note">Nenhum cliente encontrado. Converta um lead ou cadastre abaixo.</p>
+              <p className="note">Nenhum cliente encontrado.</p>
             ) : (
               <ul className="rows">
                 {visible.map((client) => {
@@ -293,7 +311,11 @@ export function ClientsModule() {
                 Saúde: <strong>{healthOf(selected).label}</strong> —{" "}
                 {healthOf(selected).reasons.join("; ")}.
               </p>
-              <h3>Contatos ({related.contacts.length})</h3>
+              <div className="card-head">
+                <h3>Contatos ({related.contacts.length})</h3>
+                <button type="button" className="btn btn-secondary btn-sm"
+                  onClick={() => openBox("contato")}>Adicionar contato</button>
+              </div>
               <ul className="rows">
                 {related.contacts.map((contact) => (
                   <li key={contact.id} className="row">
@@ -306,6 +328,9 @@ export function ClientsModule() {
                   </li>
                 ))}
               </ul>
+              <CreateBox open={box === "contato"} title="Adicionar contato"
+                submitLabel="Salvar contato" onSubmit={() => void addContact()}
+                onClose={() => openBox(null)} busy={fb.busy} error={fb.error}>
               <div className="form-grid">
                 <label className="field">Nome do contato
                   <input value={contactForm.name}
@@ -320,8 +345,7 @@ export function ClientsModule() {
                   <input value={contactForm.phone}
                     onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })} /></label>
               </div>
-              <button type="button" className="btn btn-secondary" disabled={fb.busy}
-                onClick={() => void addContact()}>Adicionar contato</button>
+              </CreateBox>
 
               <h3>Propostas ({related.proposals.length}) · Contratos ({related.contracts.length}) · Projetos ({related.projects.length})</h3>
               <ul className="rows">
@@ -398,7 +422,11 @@ export function ClientsModule() {
             </Accordion>
           )}
 
-          <Accordion title="Converter lead em cliente">
+          <CreateBox open={box === "lead"} title="Converter lead em cliente"
+            submitLabel={lead && leadDuplicates.length === 0
+              ? "Converter em cliente" : undefined}
+            onSubmit={() => void convert()} onClose={() => openBox(null)}
+            busy={fb.busy} error={fb.error}>
             <label className="field">Lead
               <select value={leadId} onChange={(e) => setLeadId(e.target.value)}>
                 <option value="">Selecione…</option>
@@ -413,7 +441,7 @@ export function ClientsModule() {
                 <p className="alert alert-warn" role="status">
                   Possível duplicidade: {leadDuplicates.map((d) =>
                     `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}.
-                  Nada é mesclado automaticamente — confirme o vínculo ou crie mesmo assim.
+                  Vincule ao cliente existente ou crie mesmo assim.
                 </p>
                 <span className="actions">
                   {leadDuplicates.map((d) => (
@@ -439,15 +467,11 @@ export function ClientsModule() {
                 </span>
               </>
             )}
-            {lead && leadDuplicates.length === 0 && (
-              <button type="button" className="btn btn-primary" disabled={fb.busy}
-                onClick={() => void convert()}>
-                Converter em cliente
-              </button>
-            )}
-          </Accordion>
+          </CreateBox>
 
-          <Accordion title="Novo cliente">
+          <CreateBox open={box === "cliente"} title="Adicionar cliente"
+            submitLabel="Salvar cliente" onSubmit={() => void createClient()}
+            onClose={() => openBox(null)} busy={fb.busy} error={fb.error}>
             <div className="form-grid">
               {([
                 ["companyName", "Empresa"], ["document", "CNPJ/CPF"],
@@ -466,11 +490,7 @@ export function ClientsModule() {
                   `${d.companyName} (${d.reasons.join(", ")})`).join("; ")}.
               </p>
             )}
-            <button type="button" className="btn btn-primary" disabled={fb.busy}
-              onClick={() => void createClient()}>
-              Cadastrar cliente
-            </button>
-          </Accordion>
+          </CreateBox>
         </>
       )}
     </div>
@@ -515,6 +535,7 @@ export function ProposalsModule() {
     { name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 },
   ]);
   const [statusFilter, setStatusFilter] = useState("todas");
+  const [boxOpen, setBoxOpen] = useState(false);
 
   const data = state.data;
   const itemInputs = lines.map((line) => ({
@@ -529,7 +550,26 @@ export function ProposalsModule() {
   const leadName = (id: string | null) =>
     data.leads.find((l) => l.id === id)?.company_name;
 
+  function clearForm() {
+    setEditingId(""); setClientId(""); setLeadId("");
+    setTitle("Proposta comercial"); setValidUntil(""); setConditions("");
+    setDiscount(0);
+    setLines([{ name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 }]);
+  }
+
+  function openNew() {
+    fb.setError(null); fb.setMessage(null);
+    if (editingId) clearForm();
+    setBoxOpen(true);
+  }
+
+  function closeBox() {
+    fb.setError(null); setBoxOpen(false);
+    if (editingId) clearForm();
+  }
+
   function edit(proposal: ProposalRow) {
+    fb.setError(null); fb.setMessage(null); setBoxOpen(true);
     setEditingId(proposal.id);
     setClientId(proposal.client_id ?? "");
     setLeadId(proposal.lead_id ?? "");
@@ -565,7 +605,7 @@ export function ProposalsModule() {
     if (result.error) fb.setError(result.error);
     else {
       fb.setMessage(`Proposta ${result.data?.number ?? ""} gravada.`);
-      setEditingId(result.data?.id ?? "");
+      setBoxOpen(false); clearForm();
       state.reload();
     }
   }
@@ -618,7 +658,31 @@ export function ProposalsModule() {
   }
 
   function preview(proposal: ProposalRow) {
-    const items = data.items.filter((i) => i.proposal_id === proposal.id);
+    openPreview(proposal, data.items.filter((i) => i.proposal_id === proposal.id));
+  }
+
+  /** Prévia do que está na caixa, antes de gravar. */
+  function previewForm() {
+    openPreview({
+      number: data.proposals.find((p) => p.id === editingId)?.number ?? "em rascunho",
+      title, client_id: clientId || null, lead_id: leadId || null,
+      valid_until: validUntil || null, conditions: conditions || null,
+      subtotal_amount: centsToAmount(totals.subtotalCents),
+      discount_amount: centsToAmount(totals.discountCents),
+      total_amount: centsToAmount(totals.totalCents),
+    }, lines.filter((line) => line.name.trim()).map((line) => ({
+      name: line.name, description: line.description, quantity: line.quantity,
+      unit_amount: line.unitAmount, discount_amount: line.discount,
+    })));
+  }
+
+  function openPreview(
+    proposal: Pick<ProposalRow, "number" | "title" | "client_id" | "lead_id"
+      | "valid_until" | "conditions" | "subtotal_amount" | "discount_amount"
+      | "total_amount">,
+    items: Pick<ProposalItemRow, "name" | "description" | "quantity"
+      | "unit_amount" | "discount_amount">[],
+  ) {
     const esc = (v: string) => v.replace(/&/g, "&amp;")
       .replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const rows = items.map((i) => `<tr><td>${esc(i.name)}`
@@ -655,11 +719,17 @@ export function ProposalsModule() {
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head page-head-row">
         <h1>Propostas</h1>
+        {state.configured && !state.error && (
+          <div className="actions">
+            <button type="button" className="btn btn-primary"
+              onClick={openNew}>Adicionar proposta</button>
+          </div>
+        )}
       </header>
       <ModuleState {...state} />
-      {fb.error && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
+      {fb.error && !boxOpen && <p className="alert alert-error" role="alert">{friendlyError(fb.error)}</p>}
       {fb.message && <p className="alert alert-ok" role="status">{fb.message}</p>}
 
       {!state.loading && state.configured && !state.error && (
@@ -675,7 +745,7 @@ export function ProposalsModule() {
               </select></label>
             <h2>Propostas ({visible.length})</h2>
             {visible.length === 0 ? (
-              <p className="note">Nenhuma proposta ainda. Monte a primeira abaixo.</p>
+              <p className="note">Nenhuma proposta encontrada.</p>
             ) : (
               <ul className="rows">
                 {visible.map((proposal) => {
@@ -727,7 +797,15 @@ export function ProposalsModule() {
             )}
           </section>
 
-          <Accordion title={editingId ? "Editar proposta" : "Nova proposta"} defaultOpen>
+          <CreateBox open={boxOpen} wide
+            title={editingId ? "Editar proposta" : "Adicionar proposta"}
+            submitLabel="Salvar proposta" onSubmit={() => void save()}
+            onClose={closeBox} busy={fb.busy} error={fb.error}
+            extraActions={(
+              <button type="button" className="btn btn-secondary"
+                disabled={fb.busy || !lines.some((line) => line.name.trim())}
+                onClick={previewForm}>Prévia/PDF</button>
+            )}>
             <div className="form-grid">
               <label className="field">Cliente
                 <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
@@ -795,19 +873,7 @@ export function ProposalsModule() {
                 ? ` · desconto −${brl(centsToAmount(totals.discountCents))}` : ""}
               {" · "}<strong>Total {brl(centsToAmount(totals.totalCents))}</strong>
             </p>
-            <span className="actions">
-              <button type="button" className="btn btn-primary" disabled={fb.busy}
-                onClick={() => void save()}>
-                {editingId ? "Salvar proposta" : "Criar proposta"}
-              </button>
-              {editingId && (
-                <button type="button" className="btn btn-ghost"
-                  onClick={() => setEditingId("")}>
-                  Nova proposta
-                </button>
-              )}
-            </span>
-          </Accordion>
+          </CreateBox>
         </>
       )}
     </div>

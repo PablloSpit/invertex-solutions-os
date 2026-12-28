@@ -1,6 +1,7 @@
 "use client";
 import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Modal } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { starFilterValue } from "@/lib/domain/nfc-search";
 
@@ -155,6 +156,35 @@ export function Accordion({ title, hint, badge, defaultOpen = false, inline = fa
       </button>
       {open && <div className="acc-body">{children}</div>}
     </section>
+  );
+}
+
+/** Caixa de criação ("Adicionar + nome"). O erro aparece dentro dela e o
+    que foi digitado continua; quem abre fecha depois de gravar. */
+export function CreateBox({
+  open, title, submitLabel, onSubmit, onClose, busy = false, error,
+  extraActions, wide, children,
+}: {
+  open: boolean; title: string; submitLabel?: string; onSubmit?: () => void;
+  onClose: () => void; busy?: boolean; error?: string | null;
+  extraActions?: ReactNode; wide?: boolean; children: ReactNode;
+}) {
+  return (
+    <Modal open={open} title={title} onClose={onClose} busy={busy} wide={wide}
+      error={error ? friendlyError(error) : null}
+      footer={(
+        <>
+          <button type="button" className="btn btn-ghost" disabled={busy}
+            onClick={onClose}>Cancelar</button>
+          {extraActions}
+          {submitLabel && onSubmit && (
+            <button type="button" className="btn btn-primary" disabled={busy}
+              onClick={onSubmit}>{busy ? "Salvando…" : submitLabel}</button>
+          )}
+        </>
+      )}>
+      {children}
+    </Modal>
   );
 }
 
