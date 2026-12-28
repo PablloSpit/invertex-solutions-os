@@ -49,7 +49,10 @@ function WhatsappImage({ url }: { url: string }) {
  * vídeo antigo foi gravado como imagem.
  */
 export function WhatsappMessageContent(
-  { m }: { m: WhatsappMessageRow },
+  { m, onRetryMedia }: {
+    m: WhatsappMessageRow;
+    onRetryMedia?: (messageId: string) => void;
+  },
 ) {
   const url = m.media_signed_url;
   const caption = m.body && !/^\[(áudio|imagem|documento|vídeo|figurinha|localização|contato|mensagem)\]$/.test(m.body)
@@ -80,9 +83,24 @@ export function WhatsappMessageContent(
         </a>
       )}
       {!url && m.kind !== "texto" && (
-        <p className="wa-media-missing">
-          {whatsappPreview(m.kind, caption ? null : m.body)} ainda não
-          baixado do WhatsApp
+        <div className="wa-media-missing">
+          <p>
+            {m.media_error
+              ?? `${whatsappPreview(m.kind, caption ? null : m.body)}`
+                + " ainda baixando do WhatsApp…"}
+          </p>
+          {onRetryMedia && (
+            <button type="button" className="wa-media-retry"
+              onClick={() => onRetryMedia(m.id)}>
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
+      {m.kind === "audio" && url && !m.transcription
+        && m.transcription_status === "pendente_configuracao" && (
+        <p className="wa-transcription-pending">
+          Transcrição pendente de configuração
         </p>
       )}
       {m.kind === "texto" && !caption && m.body && !m.transcription && (

@@ -731,7 +731,7 @@ export function WhatsappAutoModule() {
                             m.direction === "recebida"
                               ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-<WhatsappMessageContent m={m} />
+<WhatsappMessageContent m={m} onRetryMedia={(id) => void run("midia-retry", () => db.requestMediaRetry(id), "Tentando baixar a mídia de novo.")} />
                             <small>
                               {m.participant_name
                                 ?? (m.sender === "cliente" ? "Cliente"
