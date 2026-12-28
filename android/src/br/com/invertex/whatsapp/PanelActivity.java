@@ -29,6 +29,26 @@ public class PanelActivity extends Activity {
             });
         }
         @JavascriptInterface public String getFcmToken(){
+            // Busca o token FCM atual (reflexão: build sem Firebase
+            // continua compilando) e guarda para o registro no servidor.
+            try {
+                Class<?> fm = Class.forName("com.google.firebase.messaging.FirebaseMessaging");
+                Object inst = fm.getMethod("getInstance").invoke(null);
+                Object task = fm.getMethod("getToken").invoke(inst);
+                Class<?> listener = Class.forName("com.google.android.gms.tasks.OnSuccessListener");
+                Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[]{listener},
+                    (pr, m, a) -> {
+                        if (a != null && a.length == 1 && a[0] instanceof String) {
+                            getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
+                                .edit().putString("fcm_token", (String) a[0]).apply();
+                        }
+                        return null;
+                    });
+                task.getClass().getMethod("addOnSuccessListener", listener).invoke(task, proxy);
+            } catch (Exception ignored) {
+                // Sem Firebase neste build: vale a busca periódica.
+            }
             return getSharedPreferences(MainActivity.PREFS,MODE_PRIVATE)
                 .getString("fcm_token","");
         }
@@ -123,7 +143,7 @@ public class PanelActivity extends Activity {
         webView=new WebView(this);
         WebSettings st=webView.getSettings(); st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true); st.setLoadWithOverviewMode(true); st.setUseWideViewPort(true);
-        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.9 Android");
+        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.10 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView,true);
         webView.setWebViewClient(new WebViewClient()); webView.setWebChromeClient(new WebChromeClient());

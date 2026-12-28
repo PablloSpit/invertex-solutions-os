@@ -45,13 +45,15 @@ test("aviso persiste na central mesmo sem VAPID (APK recebe pela busca)", () => 
   assert.ok(insertAt > 0 && vapidAt > insertAt);
 });
 
-test("APK 2.9 com busca nativa e versão pública alinhadas", () => {
+test("APK 2.10 com FCM, busca nativa e versão pública alinhadas", () => {
   const manifest = read("android/AndroidManifest.xml");
-  assert.match(manifest, /versionCode="11"/);
-  assert.match(manifest, /versionName="2\.9"/);
+  assert.match(manifest, /versionCode="12"/);
+  assert.match(manifest, /versionName="2\.10"/);
   assert.match(manifest, /NotificationPollReceiver/);
+  assert.match(manifest, /InVertexMessagingService/);
+  assert.match(manifest, /com\.google\.firebase\.MESSAGING_EVENT/);
   const version = read("src/app/api/app-version/route.ts");
-  assert.match(version, /versionCode: 11, versionName: "2\.9"/);
+  assert.match(version, /versionCode: 12, versionName: "2.10"/);
   const receiver = read(
     "android/src/br/com/invertex/whatsapp/NotificationPollReceiver.java");
   assert.match(receiver, /\/api\/notifications\/apk/);
