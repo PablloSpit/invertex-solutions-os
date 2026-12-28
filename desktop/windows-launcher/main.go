@@ -24,7 +24,7 @@ const (
 	systemURL  = "https://invertex-solutions-os.vercel.app/?app=desktop"
 	panelURL   = "https://invertex-solutions-os.vercel.app/whatsapp-ia?app=desktop"
 	versionURL = "https://invertex-solutions-os.vercel.app/api/app-version"
-	version    = "1.3.0"
+	version    = "1.4.0"
 )
 
 var (
@@ -281,7 +281,31 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	return r
 }
 
+
+// Instalação: ao abrir o .exe baixado, instala em %LocalAppData%\InVertex,
+// cria atalhos na Área de Trabalho e no Menu Iniciar com a logo, e abre a
+// cópia instalada. Sem administrador.
+func selfInstall() bool {
+	exe, err := os.Executable(); if err != nil { return false }
+	dir := filepath.Join(os.Getenv("LocalAppData"), "InVertex")
+	target := filepath.Join(dir, "InVertex.exe")
+	if strings.EqualFold(filepath.Clean(exe), filepath.Clean(target)) { return false }
+	if err := os.MkdirAll(dir, 0o755); err != nil { return false }
+	data, err := os.ReadFile(exe); if err != nil { return false }
+	if err := os.WriteFile(target, data, 0o755); err != nil { return false }
+	iconPath := filepath.Join(dir, "invertex.ico"); _ = os.WriteFile(iconPath, iconICO, 0o644)
+	desktop := filepath.Join(os.Getenv("USERPROFILE"), "Desktop")
+	start := filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs")
+	for _, lnk := range []string{filepath.Join(desktop, "InVertex Solutions.lnk"), filepath.Join(start, "InVertex Solutions.lnk")} {
+		ps := fmt.Sprintf("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.IconLocation='%s';$s.WorkingDirectory='%s';$s.Save()", lnk, target, iconPath, dir)
+		_ = exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps).Run()
+	}
+	_ = exec.Command(target, os.Args[1:]...).Start()
+	return true
+}
+
 func main() {
+	if selfInstall() { return }
 	// Atalho: --sistema abre direto o sistema completo.
 	if len(os.Args) > 1 && strings.Contains(os.Args[1], "sistema") {
 		openApp(systemURL, 1280, 820)
