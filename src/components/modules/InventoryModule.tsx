@@ -1,6 +1,8 @@
 "use client";
 import { friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useRef, useState } from "react";
+import { Button, Modal } from "@/components/ui";
+import { confirmar } from "@/components/ui/confirm";
 import { summarizeStock } from "@/lib/domain/modules";
 import {
   createModulesData, type MovementRow, type ProductRow, type UnitRow,
@@ -41,14 +43,17 @@ export function InventoryModule() {
   const [newMinStock, setNewMinStock] = useState(5);
   const [unitSerial, setUnitSerial] = useState("");
   const [unitBatch, setUnitBatch] = useState("");
+  const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [draft, setDraft] = useState({ name: "", sku: "", minStock: 0 });
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Uma chave por intenção de movimento: clique duplo não baixa duas vezes.
   const movementKey = useRef<string>(crypto.randomUUID());
 
-  const product = state.data.products.find((p) => p.id === productId)
-    ?? state.data.products[0];
+  // Produto excluído sai da tela; o histórico dele continua nos movimentos.
+  const products = state.data.products.filter((p) => p.status !== "archived");
+  const product = products.find((p) => p.id === productId) ?? products[0];
   const summary = product
     ? summarizeStock(product, state.data.movements, state.data.units)
     : null;
@@ -70,6 +75,41 @@ export function InventoryModule() {
     setProductId(result.data.id);
     state.reload();
     return true;
+  }
+
+  function openEdit(target: ProductRow) {
+    setError(null); setMessage(null);
+    setDraft({ name: target.name, sku: target.sku ?? "", minStock: target.min_stock });
+    setEditing(target);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    if (!draft.name.trim()) { setError("Informe o nome do produto."); return; }
+    setBusy(true); setError(null);
+    const result = await db.updateProduct(editing.id, {
+      name: draft.name.trim(), sku: draft.sku.trim() || null,
+      min_stock: Math.max(0, Math.trunc(draft.minStock) || 0),
+    });
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setEditing(null);
+    setMessage(`${draft.name.trim()} atualizado.`);
+    state.reload();
+  }
+
+  async function removeProduct(target: ProductRow) {
+    const stock = summarizeStock(target, state.data.movements, state.data.units);
+    const left = stock.balance > 0
+      ? ` Ainda há ${stock.balance} em saldo.` : "";
+    if (!await confirmar(
+      `Excluir ${target.name} do estoque?${left} Os movimentos já feitos continuam no histórico.`)) return;
+    setBusy(true); setError(null); setMessage(null);
+    const result = await db.updateProduct(target.id, { status: "archived" });
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setMessage(`${target.name} excluído do estoque.`);
+    state.reload();
   }
 
   async function addMovement() {
@@ -116,7 +156,7 @@ export function InventoryModule() {
       <header className="page-head page-head-row">
         <h1>Estoque</h1>
         {state.configured && !state.error && (<div className="actions">
-{state.data.products.length > 0 && (
+{products.length > 0 && (
               <AddBox label="Adicionar movimento" submitLabel="Salvar movimento"
                 variant="secondary" onSubmit={addMovement} error={error}
                 onToggle={() => { setError(null); setMessage(null); }}>
@@ -124,7 +164,7 @@ export function InventoryModule() {
                   <label className="field">Produto
                     <select value={product?.id ?? ""}
                       onChange={(e) => setProductId(e.target.value)}>
-                      {state.data.products.map((p) => (
+                      {products.map((p) => (
                         <option key={p.id} value={p.id}>{p.name}</option>
                       ))}
                     </select></label>
@@ -145,9 +185,6 @@ export function InventoryModule() {
                     Saldo físico {summary.balance} · disponível {summary.available}
                     {summary.shortfall > 0
                       ? ` · faltam ${summary.shortfall} para repor (venda via contrato)` : ""}.
-                    Reserva compromete sem baixar; venda/instalação baixa uma única vez.
-                    Movimento manual continua travado sem saldo — só a venda via
-                    contrato pode negativar.
                   </p>
                 )}
               </AddBox>
@@ -169,13 +206,36 @@ export function InventoryModule() {
         </div>)}
       </header>
 
+      <Modal open={editing !== null} title="Editar produto" busy={busy}
+        error={editing && error ? friendlyError(error) : null}
+        onClose={() => { setEditing(null); setError(null); }}
+        footer={(
+          <>
+            <Button variant="ghost" disabled={busy}
+              onClick={() => { setEditing(null); setError(null); }}>Cancelar</Button>
+            <Button loading={busy} onClick={() => void saveEdit()}>Salvar produto</Button>
+          </>
+        )}>
+        <div className="form-grid">
+          <label className="field">Nome
+            <input value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+          <label className="field">SKU
+            <input value={draft.sku}
+              onChange={(e) => setDraft({ ...draft, sku: e.target.value })} /></label>
+          <label className="field">Estoque mínimo (alerta)
+            <input type="number" min={0} value={draft.minStock}
+              onChange={(e) => setDraft({ ...draft, minStock: Number(e.target.value) })} /></label>
+        </div>
+      </Modal>
+
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {error && !editing && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>
-          {state.data.products.length === 0 ? (
+          {products.length === 0 ? (
             <section className="empty-state">
               <div className="empty-line" aria-hidden="true" />
               <h2>Nenhum produto em estoque ainda</h2>
@@ -184,7 +244,7 @@ export function InventoryModule() {
           ) : (
             <>
               <section className="grid" aria-label="Saldo por produto">
-                {state.data.products.map((p) => {
+                {products.map((p) => {
                   const s = summarizeStock(p, state.data.movements, state.data.units);
                   return (
                     <article key={p.id} className="card">
@@ -199,6 +259,14 @@ export function InventoryModule() {
                             Saldo negativo: faltam {s.shortfall} para repor
                           </span>
                         : s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
+                      <div className="actions-inline">
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                          aria-label={`Editar ${p.name}`}
+                          onClick={() => openEdit(p)}>Editar</button>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                          aria-label={`Excluir ${p.name}`}
+                          onClick={() => void removeProduct(p)}>Excluir</button>
+                      </div>
                     </article>
                   );
                 })}

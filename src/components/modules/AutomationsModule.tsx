@@ -313,8 +313,7 @@ export function AutomationsModule() {
           </div>
           {!canEdit && (
             <p className="note">
-              Seu papel pode simular e consultar; ligar regra e executar
-              exige permissão de edição em Automações.
+              Você pode simular e consultar.
             </p>
           )}
 

@@ -52,7 +52,6 @@ export function RadarModule() {
   const [leads, setLeads] = useState<ClassifiedLead[]>([]);
   const [sources, setSources] = useState<RadarSourceSummary[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
-  const [criterion, setCriterion] = useState("");
   const [status, setStatus] = useState("");
   const [cidade, setCidade] = useState("");
   const [nicho, setNicho] = useState("");
@@ -61,6 +60,7 @@ export function RadarModule() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [shown, setShown] = useState(20);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -78,7 +78,6 @@ export function RadarModule() {
       setLeads(payload.leads);
       setSources(payload.sources);
       setOffers(payload.offers);
-      setCriterion(payload.criterion);
     }).catch(() => {
       setError("Falha de conexão ao carregar o Radar.");
     }).finally(() => setLoading(false));
@@ -119,25 +118,18 @@ export function RadarModule() {
       <PageHeader
         title="Radar"
         actions={(
-          <>
+          <div className="actions-inline">
             <Link className="btn btn-secondary" href="/buscar">Buscar</Link>
             <Link className="btn btn-secondary" href="/espiao-ticket">Espião Ticket</Link>
             <Link className="btn btn-secondary" href="/leads">Leads</Link>
-          </>
+          </div>
         )}
       />
-      <p className="note">
-        Limites: &quot;sem site registrado&quot; significa apenas que as fontes
-        verificadas não registraram site — não prova ausência de site ou perfil.
-        Nenhuma coleta em massa e nenhuma mensagem é feita por esta tela.
-      </p>
-      {criterion && <p className="note">Critério: {criterion}</p>}
       {error && <ErrorState text={error} onRetry={() => void load()} />}
       {saved && <p className="alert alert-ok" role="status">Regras salvas e classificação recalculada.</p>}
 
-      <section className="card">
-        <h2 className="section-title">Filtros</h2>
-        <div className="form-grid">
+      <section className="card compact-card" aria-label="Filtros">
+        <div className="form-grid radar-filters">
           <Field label="Status">
             <TextInput value={status} onChange={(e) => setStatus(e.target.value)}
               placeholder="ex.: frio" />
@@ -159,7 +151,7 @@ export function RadarModule() {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card compact-card">
         <h2 className="section-title">Leads classificados ({leads.length})</h2>
         {loading
           ? <LoadingState text="Classificando leads reais…" />
@@ -169,23 +161,26 @@ export function RadarModule() {
                 text="Ajuste os filtros ou colete leads no Buscar; o Radar só classifica o que já foi coletado." />
             )
             : (
-              <DataTable caption="Leads classificados pelo Radar"
-                columns={["Empresa", "Score e prioridade", "Motivos", "Fonte e coleta", "Confiança dos dados"]}>
-                {leads.map(({ lead, classification }) => (
-                  <tr key={lead.id}>
-                    <td>
-                      {lead.company_name}
-                      <br /><small>
-                        {[lead.niche, lead.city, lead.status].filter(Boolean).join(" · ")}
-                      </small>
-                    </td>
-                    <td>
-                      <strong>{classification.score}</strong>{" "}
-                      <StatusBadge tone={BAND_TONE[classification.band]}>
-                        {classification.bandLabel}
-                      </StatusBadge>
-                    </td>
-                    <td>
+              <>
+              <ul className="radar-list" aria-label="Leads classificados pelo Radar">
+                {leads.slice(0, shown).map(({ lead, classification }) => (
+                  <li key={lead.id}>
+                    <details>
+                      <summary>
+                        <span className={`radar-score radar-${classification.band}`}>
+                          {classification.score}
+                        </span>
+                        <span className="radar-name">
+                          <strong>{lead.company_name}</strong>
+                          <small>
+                            {[lead.niche, lead.city, lead.status ? displayLabel(lead.status) : null]
+                              .filter(Boolean).join(" · ")}
+                          </small>
+                        </span>
+                        <StatusBadge tone={BAND_TONE[classification.band]}>
+                          {classification.bandLabel}
+                        </StatusBadge>
+                      </summary>
                       {classification.reasons.length
                         ? (
                           <ul className="radar-reasons">
@@ -200,16 +195,24 @@ export function RadarModule() {
                             ))}
                           </ul>
                         )
-                        : <small>Nenhuma regra aplicada aos dados registrados.</small>}
-                    </td>
-                    <td>
-                      {classification.source ? displayLabel(classification.source) : "Sem fonte registrada"}
-                      <br /><small>{formatDate(classification.collectedAt)}</small>
-                    </td>
-                    <td>{classification.confidenceLabel}</td>
-                  </tr>
+                        : <small>Sem pontos nos dados registrados.</small>}
+                      <small className="radar-source">
+                        {classification.source ? displayLabel(classification.source) : "Sem fonte registrada"}
+                        {" · "}{formatDate(classification.collectedAt)}
+                        {" · confiança "}{classification.confidenceLabel}
+                      </small>
+                    </details>
+                  </li>
                 ))}
-              </DataTable>
+              </ul>
+              {leads.length > shown && (
+                <div className="actions">
+                  <Button variant="secondary" onClick={() => setShown((n) => n + 20)}>
+                    Mostrar mais {Math.min(20, leads.length - shown)}
+                  </Button>
+                </div>
+              )}
+              </>
             )}
       </section>
 

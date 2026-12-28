@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -251,7 +252,7 @@ export function UsersModule() {
   async function revokeKey(keyId: string) {
     const client = clientRef.current;
     if (!client) return;
-    if (!window.confirm("Revogar esta chave? A IA dela para de acessar na hora.")) return;
+    if (!await confirmar("Revogar esta chave? A IA dela para de acessar na hora.")) return;
     setKeysBusy(true);
     const { error: rpcError } = await client.rpc("revoke_agent_key", { p_key_id: keyId });
     if (rpcError) setKeysError("Não foi possível revogar a chave. Tente de novo.");
@@ -262,7 +263,7 @@ export function UsersModule() {
   async function unblockIp(ip: string) {
     const client = clientRef.current;
     if (!client) return;
-    if (!window.confirm(`Desbloquear o IP ${ip}?`)) return;
+    if (!await confirmar(`Desbloquear o IP ${ip}?`)) return;
     setUsersBusy(true);
     const { data: auth } = await client.auth.getUser();
     const { error: unblockError } = await client.from("blocked_ips").update({
@@ -366,9 +367,50 @@ export function UsersModule() {
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {myRole === "admin_master" && (
-        <section className="card compact-card" aria-label="Conexões IA">
-          <h2>Conexões IA</h2>
-          <p className="note">Cada IA usa a chave do dono e só pega a fila dele.</p>
+        <section className="card compact-card">
+          <h2>Usuários do sistema ({allProfiles.length})</h2>
+          {allProfiles.length === 0
+            ? <p className="note">Nenhum perfil carregado.</p>
+            : (
+              <ul className="rows compact-rows">
+                {allProfiles.map((profile) => (
+                  <li key={profile.id} className="row">
+                    <span className="user-row-name">
+                      <UserAvatar className="user-avatar"
+                        name={profile.full_name ?? profile.email}
+                        avatarUrl={me?.id === profile.id ? me.avatarUrl : null} />
+                      <strong>{profile.full_name ?? profile.email}</strong>
+                      <small> · {profile.email} · {profile.status === "active" ? "ativo" : profile.status}</small>
+                    </span>
+                    <span className="actions">
+                      <select aria-label={`Papel de ${profile.email}`} value={profile.role}
+                        disabled={usersBusy}
+                        onChange={(e) => void changeProfile(profile, { role: e.target.value as AppRole })}>
+                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      {profile.status === "active" ? (
+                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                          onClick={() => void changeProfile(profile, { status: "inactive" })}>
+                          Desativar
+                        </button>
+                      ) : (
+                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
+                          onClick={() => void changeProfile(profile, { status: "active" })}>
+                          Ativar
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </section>
+      )}
+
+      {myRole === "admin_master" && (
+        <Accordion title="Conexões IA">
           <div className="ai-connections">
             {AGENT_PROVIDERS.filter((p) => p.id !== "outra").map((provider) => {
               const providerKeys = keys.filter(
@@ -394,6 +436,8 @@ export function UsersModule() {
                     }}>
                     {keysBusy ? "Gerando…" : `Gerar chave ${provider.label}`}
                   </button>
+                  <details className="ai-details">
+                  <summary>Função e situação</summary>
                   <label className="field">Função
                     <input
                       value={aiConnections[provider.id]?.role ?? ""}
@@ -431,16 +475,12 @@ export function UsersModule() {
                         },
                       }))} />
                   </label>
+                  </details>
                 </article>
               );
             })}
           </div>
-          <p className="note">
-            Registro de função e situação de cada IA (ex.: Claude Code com
-            assinatura paga, aguardando conectar). Salvar aqui não conecta
-            nada — a conexão é a chave do dono + comando abaixo, quando
-            você mandar.
-          </p>
+          <p className="note">Salvar aqui não conecta a IA. A conexão usa a chave.</p>
           <span className="actions">
             <button type="button" className="btn btn-secondary"
               disabled={aiBusy} onClick={() => void saveAiConnections()}>
@@ -470,7 +510,7 @@ export function UsersModule() {
               Copiar comando do Claude Code
             </button>
           </details>
-        </section>
+        </Accordion>
       )}
 
       {keysError && <p className="alert alert-error" role="alert">{friendlyError(keysError)}</p>}
@@ -491,10 +531,6 @@ export function UsersModule() {
       {myRole === "admin_master" && (
         <Accordion title="Chaves de agente (Muse, Codex, Claude Code)"
           hint="Cada pessoa tem a própria chave; ela aparece uma única vez.">
-          <p>
-            A chave só pega as buscas da fila do dono e devolve os leads
-            dele. Ela aparece uma única vez; no banco fica só o hash.
-          </p>
         <AddBox label="Adicionar chave" submitLabel="Gerar chave"
           onSubmit={() => createKey()} error={keysError}
           onToggle={() => setKeysError(null)}
@@ -595,55 +631,8 @@ export function UsersModule() {
       </Accordion>
 
       {myRole === "admin_master" && (
-        <section className="card compact-card">
-          <h2>Usuários do sistema ({allProfiles.length})</h2>
-          {allProfiles.length === 0
-            ? <p className="note">Nenhum perfil carregado.</p>
-            : (
-              <ul className="rows compact-rows">
-                {allProfiles.map((profile) => (
-                  <li key={profile.id} className="row">
-                    <span className="user-row-name">
-                      <UserAvatar className="user-avatar"
-                        name={profile.full_name ?? profile.email}
-                        avatarUrl={me?.id === profile.id ? me.avatarUrl : null} />
-                      <strong>{profile.full_name ?? profile.email}</strong>
-                      <small> · {profile.email} · {profile.status === "active" ? "ativo" : profile.status}</small>
-                    </span>
-                    <span className="actions">
-                      <select aria-label={`Papel de ${profile.email}`} value={profile.role}
-                        disabled={usersBusy}
-                        onChange={(e) => void changeProfile(profile, { role: e.target.value as AppRole })}>
-                        {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                          <option key={value} value={value}>{label}</option>
-                        ))}
-                      </select>
-                      {profile.status === "active" ? (
-                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
-                          onClick={() => void changeProfile(profile, { status: "inactive" })}>
-                          Desativar
-                        </button>
-                      ) : (
-                        <button type="button" className="btn btn-ghost" disabled={usersBusy}
-                          onClick={() => void changeProfile(profile, { status: "active" })}>
-                          Ativar
-                        </button>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          <p className="note">O último ADM Master ativo não pode ser desativado nem rebaixado (trava na tela e no banco).</p>
-        </section>
-      )}
-      {myRole === "admin_master" && (
         <Accordion title="Tentativas de acesso e IPs bloqueados"
           hint="Conta sem autorização é recusada e registrada; 3 tentativas em 24h bloqueiam o IP por 24h">
-          <p>
-            Ninguém cria conta nem entra sem convite. Perfil ativo nunca é
-            barrado pelo bloqueio — ele vale para tentativa não autorizada.
-          </p>
           {blockedIps.length === 0
             ? <p className="note">Nenhum IP bloqueado agora.</p>
             : (
@@ -696,7 +685,6 @@ export function UsersModule() {
               ))}
             </ul>
           )}
-        <p className="note">Desativar usuário encerra o acesso sem apagar histórico. O último ADM Master ativo não pode ser removido nem desativado.</p>
       </Accordion>
     </div>
   );

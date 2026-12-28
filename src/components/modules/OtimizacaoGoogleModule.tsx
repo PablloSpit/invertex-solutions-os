@@ -1,4 +1,5 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
@@ -310,7 +311,9 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
 }) {
   const db = useMemo(() => createOtimizacaoData(createClient()), []);
   const [busy, setBusy] = useState(false);
-  const [senderName, setSenderName] = useState("Pablo");
+  const account = useAccount();
+  const [senderNameChoice, setSenderName] = useState<string | null>(null);
+  const senderName = senderNameChoice ?? account.partner ?? "Pablo";
 
   const onboardingRow = bundle.onboarding.find((r) => r.project_id === project.id);
   const accessRow = bundle.access.find((r) => r.project_id === project.id);

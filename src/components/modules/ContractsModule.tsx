@@ -1,4 +1,6 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
+import { confirmar } from "@/components/ui/confirm";
 import { friendlyError } from "@/lib/domain/display-text";
 import { plural, pluralWord } from "@/lib/domain/plural";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -64,7 +66,7 @@ export function ContractsModule() {
     return {
       data: {
         contracts: contracts.data, leads: leads.data, people: people.data,
-        clients: clients.data, products: products.data,
+        clients: clients.data, products: products.data.filter((p) => p.status !== "archived"),
         movements: movements.data, units: units.data,
       },
       configured: contracts.configured,
@@ -94,7 +96,10 @@ export function ContractsModule() {
   const [manualFee, setManualFee] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [deadline, setDeadline] = useState("");
-  const [sellerId, setSellerId] = useState("");
+  const account = useAccount();
+  const [sellerChoice, setSellerId] = useState<string | null>(null);
+  const me = state.data.people.find((p) => p.profileId && p.profileId === account.profileId);
+  const sellerId = sellerChoice ?? me?.id ?? "";
   const [markdown, setMarkdown] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -136,7 +141,7 @@ export function ContractsModule() {
     installments,
     dueDate,
     deadline: deadline || undefined,
-    sellerName: seller?.fullName ?? "quem vendeu",
+    sellerName: seller?.fullName ?? account.name ?? "quem vendeu",
   };
   const breakdown = contractBreakdown(input);
   const domain = domainPricing(domainYears);
@@ -263,7 +268,7 @@ export function ContractsModule() {
                     </select></label>
                   <label className="field">Quem vendeu
                     <select value={sellerId} onChange={(e) => setSellerId(e.target.value)}>
-                      <option value="">Selecione…</option>
+                      {!me && <option value="">{account.name ?? "Selecione…"}</option>}
                       {state.data.people.map((p) => (
                         <option key={p.id} value={p.id}>{p.fullName}</option>
                       ))}
@@ -605,7 +610,7 @@ export function ContractsModule() {
                 if (!billingContractId) {
                   setError("Selecione o contrato para faturar."); return;
                 }
-                if (!window.confirm(
+                if (!await confirmar(
                   "Gerar os lançamentos no Financeiro? Repetir não duplica.")) return;
                 setBusy(true); setError(null); setMessage(null);
                 const result = await ops.generateBilling({

@@ -1,4 +1,5 @@
 "use client";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
@@ -287,8 +288,8 @@ export function NfcQrModule() {
                         )}
                         {selected.status !== "archived" && (
                           <Button variant="danger" loading={fb.busy}
-                            onClick={() => {
-                              if (window.confirm(
+                            onClick={async () => {
+                              if (await confirmar(
                                 "Arquivar esta placa/QR? O estoque não volta automaticamente.")) {
                                 void update({
                                   id: selected.id, status: "archived",

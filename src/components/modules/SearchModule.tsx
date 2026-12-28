@@ -418,7 +418,6 @@ export function SearchModule() {
       <div role="tabpanel" aria-label={meta.label}>
         <section className="card" aria-labelledby={`nova-${source}`}>
           <h2 id={`nova-${source}`}>Buscar no {meta.label}</h2>
-          <p className="note">{meta.rule}</p>
           <Accordion inline title={`Regras do ${meta.label} e regras comuns`}>
             <ul style={{ margin: "10px 0 0", paddingLeft: 18, lineHeight: 1.55, fontSize: 14 }}>
               {SEARCH_SOURCE_DETAILS[source].map((rule) => <li key={rule}>{rule}</li>)}

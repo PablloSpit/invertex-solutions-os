@@ -7,6 +7,7 @@ import {
 } from "@/lib/domain/finance";
 import { createModulesData } from "@/lib/data/modules";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { Tabs } from "@/components/ui";
 import { Accordion, ModuleState, useModuleLoad } from "./shared";
 import { NotificationsCard } from "@/components/NotificationsCard";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -55,7 +56,17 @@ const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
   { key: "goal", label: "Meta mensal (R$)", placeholder: "ex.: 1000" },
 ];
 
+type SettingsPart = "conta" | "financeiro" | "precos" | "links" | "integracoes";
+const SETTINGS_PARTS: { id: SettingsPart; label: string }[] = [
+  { id: "conta", label: "Conta e avisos" },
+  { id: "financeiro", label: "Financeiro" },
+  { id: "precos", label: "Produtos e preços" },
+  { id: "links", label: "Links de pagamento" },
+  { id: "integracoes", label: "Integrações" },
+];
+
 export function SettingsModule() {
+  const [part, setPart] = useState<SettingsPart>("conta");
   const db = useMemo(() => createModulesData(), []);
   const state = useModuleLoad(async () => {
     const [settings, pricing, links, profile] = await Promise.all([
@@ -208,8 +219,11 @@ export function SettingsModule() {
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
-        <div className="grid">
-          {account && (
+        <>
+        <Tabs label="Partes das configurações" value={part} onChange={setPart}
+          tabs={SETTINGS_PARTS} />
+        <div className="settings-panel">
+          {part === "conta" && account && (
             <section className="card compact-card">
               <h2>Minha conta</h2>
               <div className="account-profile">
@@ -224,11 +238,10 @@ export function SettingsModule() {
                   </small>
                 </span>
               </div>
-              <p className="note">Foto puxada da sua conta Google.</p>
             </section>
           )}
-          <section className="card compact-card">
-            <h2>Financeiro</h2>
+          {part === "financeiro" && <section className="card compact-card">
+            <h2>Divisão e reserva</h2>
             {legacyReservePercent != null && (
               <p className="alert alert-warn" role="status">
                 Reserva antiga gravada como {legacyReservePercent}% (formato antigo).
@@ -267,10 +280,9 @@ export function SettingsModule() {
             <p className="note">
               Os percentuais de lucro precisam somar 100%.
             </p>
-          </section>
+          </section>}
 
-
-          <section className="card compact-card">
+          {part === "precos" && <section className="card compact-card">
             <h2>Produtos e preços oficiais</h2>
             <ul className="rows compact-rows">
               {OFFICIAL_PRODUCTS.map((product) => (
@@ -311,9 +323,9 @@ export function SettingsModule() {
             ) : (
               <p className="note">Somente ADM Master altera estes valores.</p>
             )}
-          </section>
+          </section>}
 
-          <section className="card compact-card">
+          {part === "links" && <section className="card compact-card">
             <h2>Meus links de pagamento (minha Cakto)</h2>
             {([
               ["Sites em real", linkItems.filter((i) => i.key.startsWith("site-brl-"))],
@@ -354,11 +366,11 @@ export function SettingsModule() {
             ) : (
               <p className="note">Somente ADM Master altera estes links.</p>
             )}
-          </section>
+          </section>}
 
-          <NotificationsCard />
+          {part === "conta" && <NotificationsCard />}
 
-          <section className="card compact-card">
+          {part === "integracoes" && <section className="card compact-card">
             <h2>Integrações</h2>
             <ul className="rows compact-rows">
               {INTEGRATIONS.map((item) => (
@@ -390,8 +402,9 @@ export function SettingsModule() {
                 </li>
               ))}
             </ul>
-          </section>
+          </section>}
         </div>
+        </>
       )}
     </div>
   );

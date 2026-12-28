@@ -1,4 +1,6 @@
 "use client";
+import { useAccount } from "@/lib/client/account";
+import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -46,7 +48,9 @@ function reservationLabel(lead: Lead): string | null {
 export function LeadsModule() {
   const router = useRouter();
   const { leads, loading, configured, error, reload, applyLead } = useLeads();
-  const [person, setPerson] = useState("Pablo");
+  const account = useAccount();
+  const [personChoice, setPerson] = useState<string | null>(null);
+  const person = personChoice ?? account.partner ?? "Pablo";
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
   const [source, setSource] = useState("todas");
@@ -128,7 +132,7 @@ export function LeadsModule() {
     id ? people.find((person) => person.id === id)?.fullName ?? "outra pessoa" : null;
 
   async function runAction(lead: Lead, action: LeadAction | "assumir", confirmText?: string) {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !await confirmar(confirmText)) return;
     setBusy(`${lead.id}:${action}`);
     setFeedback(null);
     try {
