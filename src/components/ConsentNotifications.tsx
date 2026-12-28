@@ -8,8 +8,11 @@ export function ConsentNotifications() {
   const [sound, setSound] = useState(true);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    setShowCookies(localStorage.getItem("invertex-cookies-aceito") !== "1");
-    setSound(localStorage.getItem("invertex-som-notificacao") !== "0");
+    const frame = window.requestAnimationFrame(() => {
+      setShowCookies(localStorage.getItem("invertex-cookies-aceito") !== "1");
+      setSound(localStorage.getItem("invertex-som-notificacao") !== "0");
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
   function acceptCookies() {
     localStorage.setItem("invertex-cookies-aceito", "1");
@@ -49,11 +52,13 @@ export function ConsentNotifications() {
   }
   return (
     <>
-      <div className="install-compact" aria-label="Notificações">
-        <button type="button" onClick={enableNotifications}>Notificações</button>
-        <button type="button" onClick={toggleSound} aria-pressed={sound}>
-          Som: {sound ? "ligado" : "desligado"}</button>
-        {message && <p className="install-compact-help" role="status">{message}</p>}
+      <div className="install-app-help">
+        <p><button type="button" className="install-app-btn" onClick={enableNotifications}>
+          <span>Ativar notificações</span></button></p>
+        <p><button type="button" className="install-app-btn" onClick={toggleSound}
+          aria-pressed={sound}>
+          <span>Som de notificação: {sound ? "ligado" : "desligado"}</span></button></p>
+        {message && <p role="status">{message}</p>}
       </div>
       {showCookies && (
         <div className="pwa-update" role="dialog" aria-label="Cookies e privacidade">
