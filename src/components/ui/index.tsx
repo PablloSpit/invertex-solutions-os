@@ -457,7 +457,7 @@ function useDialog<T extends HTMLElement>(
 }
 
 export function Modal({
-  open, title, onClose, children, footer, error, busy = false,
+  open, title, onClose, children, footer, error, busy = false, wide = false,
 }: {
   open: boolean; title: string; onClose: () => void;
   children: ReactNode; footer?: ReactNode;
@@ -465,13 +465,15 @@ export function Modal({
   error?: string | null;
   /** Salvando: a janela não fecha até terminar. */
   busy?: boolean;
+  /** Formulário com itens ou muitas colunas. */
+  wide?: boolean;
 }) {
   const { ref, requestClose, overlayProps } =
     useDialog<HTMLDivElement>(open, onClose, busy);
   if (!open) return null;
   return (
     <div className="modal-overlay" role="presentation" {...overlayProps}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}
+      <div className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}
         aria-busy={busy} ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <h2>{title}</h2>
