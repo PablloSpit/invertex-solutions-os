@@ -92,4 +92,11 @@ test("instalações compactas e só no navegador (27/12)", () => {
   assert.doesNotMatch(install, />Extensão</);
   assert.doesNotMatch(install, /Mac \(\.dmg\)|Linux \(\.AppImage\)/);
   assert.match(css, /\.install-compact-help\{[^}]*overflow-y:auto/);
+  // Responsivo mobile/tablet/desktop: quebra de linha, ajuda em largura
+  // total com rolagem própria e ajuste em telas até 900px.
+  assert.match(css, /\.install-compact\{[^}]*flex-wrap:wrap/);
+  assert.match(css, /\.install-compact-help\{[^}]*flex:1 1 100%/);
+  assert.match(css, /@media \(max-width:900px\)[\s\S]*\.install-compact-help\{max-height:30dvh\}/);
+  assert.match(install, /Android — baixar e instalar/);
+  assert.match(install, /iPhone\/iPad: no Safari/);
 });
