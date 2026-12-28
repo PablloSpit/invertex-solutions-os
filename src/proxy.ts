@@ -8,7 +8,7 @@ import { rateLimitRetryAfter, rateRuleFor } from "@/lib/domain/security";
 
 const PUBLIC_PATHS = [
   "/login", "/acesso-negado", "/auth/callback",
-  "/sw.js", "/offline.html", "/api/app-version", "/downloads/invertex-android.apk", "/downloads/invertex-whatsapp-extension.zip",
+  "/sw.js", "/offline.html", "/api/app-version", "/downloads/invertex-android.apk", "/downloads/invertex-whatsapp-extension.zip", "/downloads/invertex-windows.exe",
 ];
 
 /**
