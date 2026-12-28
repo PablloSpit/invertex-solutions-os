@@ -75,10 +75,10 @@ test("Inteligência organizada: pendência acionável, sem simular", () => {
   assert.match(extras, /integration\.missing/);
   const marketing = read("src/components/modules/MarketingModule.tsx");
   assert.match(marketing, /Ads e Creative AI: pendente de configuração/);
-  assert.match(marketing, /<Accordion key=\{editingCampaign/);
-  assert.match(marketing, /<Accordion key=\{editingCreative/);
+  assert.match(marketing, /<CreateBox open=\{box === "campanha"\}/);
+  assert.match(marketing, /<CreateBox open=\{box === "criativo"\}/);
   const knowledge = read("src/components/modules/KnowledgeModule.tsx");
-  assert.match(knowledge, /<Accordion key=\{editing\?\.id/);
+  assert.match(knowledge, /<CreateBox open=\{box\}/);
   const settings = read("src/components/modules/SettingsModule.tsx");
   assert.match(settings, /Ofertas: \$\{product\.offersCents/);
   const notifications = read("src/components/modules/NotificationsModule.tsx");
