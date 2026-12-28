@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { batchesForSource, pendingBatchCards } from "../src/lib/domain/search.ts";
 import { isOverdueFollowUpPullable, isPullableLead, selectPullCandidates } from "../src/lib/data/pullLeads.ts";
 
@@ -112,4 +112,19 @@ test("abas por etapa em Leads: frios, aguardando, respondido, interessado, fecho
   assert.match(contracts, /deepLeadId/);
   const modules = readFileSync(new URL("../src/lib/data/modules.ts", import.meta.url), "utf8");
   assert.match(modules, /contract_closed/); // lead fechado sincroniza na hora (kick)
+});
+
+test("aprovação do lote: Google Maps não depende de data de atividade", () => {
+  // Vale a última definição de cada função nas migrations.
+  const dir = new URL("../supabase/migrations/", import.meta.url);
+  const sql = readdirSync(dir).filter((name) => name.endsWith(".sql")).sort()
+    .map((name) => readFileSync(new URL(name, dir), "utf8")).join("\n");
+  for (const name of ["approve_batch", "approve_batch_source"]) {
+    const start = sql.lastIndexOf(`create or replace function public.${name}(`);
+    assert.ok(start >= 0, `${name} encontrada`);
+    const body = sql.slice(start, sql.indexOf("end; $$;", start));
+    assert.match(body,
+      /\(source = 'google_maps'\s+or last_activity_at >= now\(\) - interval '7 days'\)/);
+    assert.doesNotMatch(body, /last_activity_at is not null/);
+  }
 });
