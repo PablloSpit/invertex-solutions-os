@@ -25,6 +25,10 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
+      // 'unsafe-inline' em script/style: o Next injeta scripts e estilos
+      // inline na hidratação. Remover exige CSP com nonce por requisição
+      // no proxy (torna as páginas dinâmicas) — pendência documentada em
+      // docs/SEGURANCA-COOKIES-2026-12-28.md, não fazer sem teste no aparelho.
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
@@ -34,6 +38,8 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
       "worker-src 'self' blob:",
       "manifest-src 'self'",
       "object-src 'none'",
+      "script-src-attr 'none'",
+      "upgrade-insecure-requests",
       "base-uri 'self'",
       "form-action 'self' https:",
       "frame-ancestors 'none'",

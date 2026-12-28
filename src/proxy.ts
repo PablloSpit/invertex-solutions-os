@@ -1,13 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "@/lib/supabase/config";
+import { isSupabaseConfigured, sessionCookieOptions, supabasePublicKey, supabaseUrl } from "@/lib/supabase/config";
 import { extractClientIp, isAuthorizedProfile } from "@/lib/domain/access-guard";
 import { recordUnauthorizedAttempt } from "@/lib/server/accessGuard";
 import { accessAreaForPath } from "@/lib/domain/products";
 import { rateLimitRetryAfter, rateRuleFor } from "@/lib/domain/security";
 
 const PUBLIC_PATHS = [
-  "/login", "/acesso-negado", "/auth/callback",
+  "/login", "/acesso-negado", "/auth/callback", "/cookies",
   "/sw.js", "/offline.html", "/api/app-version", "/downloads/invertex-android.apk",
 ];
 
@@ -67,6 +67,7 @@ export async function proxy(request: NextRequest) {
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl, supabasePublicKey, {
+    cookieOptions: sessionCookieOptions,
     cookies: {
       getAll() {
         return request.cookies.getAll();

@@ -13,3 +13,18 @@ export function appOrigin(): string {
   if (typeof window !== "undefined") return window.location.origin;
   return process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
 }
+
+/**
+ * Opções do cookie de sessão (reforço 28/12/2026): Secure explícito em
+ * produção (só HTTPS), SameSite=Lax e Path=/.
+ * HttpOnly NÃO é ligado de propósito: o cliente de navegador do
+ * @supabase/ssr lê a sessão de document.cookie; com HttpOnly o login
+ * no navegador/APK quebra. A mitigação do risco de XSS é a CSP +
+ * Secure + SameSite. Revisar se um dia a sessão sair do cliente JS.
+ */
+export const sessionCookieOptions = {
+  path: "/",
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  httpOnly: false,
+};
