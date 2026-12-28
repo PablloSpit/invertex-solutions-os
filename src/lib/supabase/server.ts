@@ -1,12 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { isSupabaseConfigured, supabasePublicKey, supabaseUrl } from "./config";
+import { isSupabaseConfigured, sessionCookieOptions, supabasePublicKey, supabaseUrl } from "./config";
 
 /** Cliente de servidor (sessão via cookies). Null sem env — nunca finge sessão. */
 export async function createClient() {
   if (!isSupabaseConfigured) return null;
   const cookieStore = await cookies();
   return createServerClient(supabaseUrl, supabasePublicKey, {
+    cookieOptions: sessionCookieOptions,
     cookies: {
       getAll() {
         return cookieStore.getAll();

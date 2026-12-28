@@ -3,6 +3,7 @@ import { Archivo } from "next/font/google";
 import "./globals.css";
 import "./visual.css";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { CookieConsent } from "@/components/CookieConsent";
 
 // Peso máximo 600: o que pede 700 ou 800 cai no semibold, sem negrito falso.
 const archivo = Archivo({
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <ServiceWorkerRegister />
+        <CookieConsent />
       </body>
     </html>
   );

@@ -17,6 +17,8 @@ const cspBase = [
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
+  "script-src-attr 'none'",
+  "upgrade-insecure-requests",
   "base-uri 'self'",
   "form-action 'self' https:",
 ];
