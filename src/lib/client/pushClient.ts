@@ -17,6 +17,7 @@ export interface InVertexNativeBridge {
   requestNotifications?: () => void;
   setNotificationsEnabled?: (enabled: boolean, deviceId?: string) => void;
   isNotificationsEnabled?: () => boolean;
+  getFcmToken?: () => string;
 }
 
 export function nativeBridge(): InVertexNativeBridge | null {
@@ -174,6 +175,18 @@ export async function enablePushNotifications(): Promise<void> {
     }
     // Liga a busca periódica + permissão nativa dentro do próprio app.
     nativeBridge()?.setNotificationsEnabled?.(true, apkDeviceId());
+    // Com Firebase no APK, registra também o token FCM deste usuário.
+    const fcmToken = nativeBridge()?.getFcmToken?.();
+    if (fcmToken) {
+      await fetch("/api/notifications/fcm", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: fcmToken, deviceId: apkDeviceId(),
+          deviceLabel: "Celular Android (app)",
+        }),
+      }).catch(() => undefined);
+    }
     return;
   }
   const status = await fetchPushStatus();

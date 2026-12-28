@@ -16,3 +16,22 @@ Gera `invertex-android.apk` assinado com a keystore de debug local
 (nunca commitar keystore nem APK). O binário distribuído vai em
 `src/lib/downloads/invertex-android.apk.b64` e a versão pública em
 `src/app/api/app-version/route.ts` — os três sobem juntos.
+
+## Firebase (FCM) — opcional, com a configuração do projeto
+
+Sem Firebase, o APK recebe os avisos pela busca periódica nativa
+(`NotificationPollReceiver`, ~2 min). Com o projeto Firebase criado:
+
+1. No Firebase Console, adicione o app Android
+   `br.com.invertex.whatsapp` e baixe o `google-services.json`.
+2. Coloque as bibliotecas do Firebase Messaging em `android/fcm-libs/`
+   (AARs/JARs) e os valores do `google-services.json` em
+   `android/res/values/google-services.xml`
+   (`google_app_id`, `gcm_defaultSenderId`, `project_id`,
+   `google_api_key`).
+3. Declare o serviço no `AndroidManifest.xml`:
+   `InVertexMessagingService` com o intent-filter
+   `com.google.firebase.MESSAGING_EVENT`.
+4. `build.sh` compila `android/src-fcm/` junto quando `fcm-libs/`
+   existe. A credencial privada (conta de serviço) nunca vai no APK:
+   ela fica só nas variáveis da Vercel.

@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/billing-reminders";
 import { agentServiceClient } from "./agentAuth";
 import { sendWebPush, vapidConfigFromEnv, VAPID_ENV_HINT } from "./webPush";
+import { fcmConfigState, sendFcm } from "./fcm";
 
 /**
  * Envio de notificações push a partir de fatos do sistema (somente servidor).
@@ -48,9 +49,34 @@ async function sendToProfiles(
     body: payload.body, link: payload.url, event_key: eventKey,
   }))).then(() => undefined, () => undefined);
 
+  // Firebase (APK): mesmo fato, tokens dos destinatários. Token morto
+  // sai do banco. Sem credencial/desativado, nada é simulado.
+  let fcmSent = 0;
+  const { data: fcmSetting } = await client.from("settings")
+    .select("value").eq("key", "fcm_notifications").maybeSingle();
+  const fcmEnabled = (fcmSetting?.value as { enabled?: boolean } | null)?.enabled !== false;
+  if (fcmConfigState(fcmEnabled).status === "ativo") {
+    const { data: fcmDevices } = await client.from("fcm_devices")
+      .select("id,token").in("profile_id", targets).eq("enabled", true);
+    for (const device of fcmDevices ?? []) {
+      const result = await sendFcm(device.token, payload);
+      if (result.ok) {
+        fcmSent += 1;
+        await client.from("fcm_devices")
+          .update({ last_seen_at: new Date().toISOString() }).eq("id", device.id);
+      } else if (result.gone) {
+        await client.from("fcm_devices").delete().eq("id", device.id);
+      }
+    }
+  }
+
   // Sem VAPID o Web Push não sai, mas o aviso já ficou na central:
-  // sino e APK Android (busca periódica) recebem do mesmo jeito.
-  if (!config) return { sent: 0, skipped: VAPID_ENV_HINT };
+  // sino, APK (busca periódica) e Firebase recebem do mesmo jeito.
+  if (!config) {
+    await client.from("push_notification_log")
+      .update({ sent_count: fcmSent }).eq("event_key", eventKey);
+    return { sent: fcmSent, skipped: fcmSent ? undefined : VAPID_ENV_HINT };
+  }
 
   const { data: subscriptions, error } = await client
     .from("push_subscriptions")
@@ -58,7 +84,12 @@ async function sendToProfiles(
     .in("profile_id", targets);
   if (error) return { sent: 0, error: error.message };
   if (!subscriptions?.length) {
-    return { sent: 0, skipped: "Nenhum aparelho com notificações ativadas." };
+    await client.from("push_notification_log")
+      .update({ sent_count: fcmSent }).eq("event_key", eventKey);
+    return {
+      sent: fcmSent,
+      skipped: fcmSent ? undefined : "Nenhum aparelho com notificações ativadas.",
+    };
   }
 
   let sent = 0;
@@ -79,8 +110,8 @@ async function sendToProfiles(
     }
   }
   await client.from("push_notification_log")
-    .update({ sent_count: sent }).eq("event_key", eventKey);
-  return { sent };
+    .update({ sent_count: sent + fcmSent }).eq("event_key", eventKey);
+  return { sent: sent + fcmSent };
 }
 
 function serviceClientOrSkip(): { client?: SupabaseClient; result?: NotifyResult } {

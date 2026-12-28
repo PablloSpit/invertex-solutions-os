@@ -28,6 +28,10 @@ public class PanelActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
             });
         }
+        @JavascriptInterface public String getFcmToken(){
+            return getSharedPreferences(MainActivity.PREFS,MODE_PRIVATE)
+                .getString("fcm_token","");
+        }
         @JavascriptInterface public boolean isNotificationsEnabled(){
             return NotificationPollReceiver.isEnabled(PanelActivity.this);
         }

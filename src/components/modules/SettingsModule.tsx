@@ -10,6 +10,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { Tabs } from "@/components/ui";
 import { Accordion, ModuleState, useModuleLoad } from "./shared";
 import { NotificationsCard } from "@/components/NotificationsCard";
+import { FirebaseCard } from "@/components/FirebaseCard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
 import { ROLE_LABELS } from "@/lib/domain/roles";
@@ -370,7 +371,7 @@ export function SettingsModule() {
 
           {part === "conta" && <NotificationsCard />}
 
-          {part === "integracoes" && <section className="card compact-card">
+          {part === "integracoes" && <><FirebaseCard isMaster={isMaster} /><section className="card compact-card">
             <h2>Integrações</h2>
             <ul className="rows compact-rows">
               {INTEGRATIONS.map((item) => (
@@ -402,7 +403,7 @@ export function SettingsModule() {
                 </li>
               ))}
             </ul>
-          </section>}
+          </section></>}
         </div>
         </>
       )}

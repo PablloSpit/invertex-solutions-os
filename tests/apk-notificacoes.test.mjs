@@ -41,7 +41,7 @@ test("tela ativa dentro do app, sem mandar para o Chrome", () => {
 test("aviso persiste na central mesmo sem VAPID (APK recebe pela busca)", () => {
   const server = read("src/lib/server/pushNotifications.ts");
   const insertAt = server.indexOf('from("notifications").insert');
-  const vapidAt = server.indexOf("if (!config) return");
+  const vapidAt = server.indexOf("if (!config) {");
   assert.ok(insertAt > 0 && vapidAt > insertAt);
 });
 

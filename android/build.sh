@@ -16,7 +16,16 @@ mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/dex"
   --manifest AndroidManifest.xml --java "$OUT/gen" "$OUT/res.zip"
 
 find src "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-javac -encoding UTF-8 -source 8 -target 8 -cp "$JAR" \
+CP="$JAR"
+# Firebase opcional: com as bibliotecas em fcm-libs/, compila o
+# serviço FCM junto; sem elas, vale a busca periódica nativa.
+if [ -d fcm-libs ]; then
+  find src-fcm -name '*.java' >> "$OUT/sources.txt"
+  for lib in fcm-libs/*.jar fcm-libs/*.aar; do
+    [ -e "$lib" ] && CP="$CP:$lib"
+  done
+fi
+javac -encoding UTF-8 -source 8 -target 8 -cp "$CP" \
   -d "$OUT/classes" @"$OUT/sources.txt"
 
 "$BT/d8" --lib "$JAR" --output "$OUT/dex" \
