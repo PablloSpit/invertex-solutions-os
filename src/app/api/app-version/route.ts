@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 7, versionName: "2.5",
+      versionCode: 8, versionName: "2.6",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "Bolinha abre só a caixinha do WhatsApp IA, com QR ou código quando desconectado.",
+      notes: "Bolinha abre painel isolado estilo WhatsApp, só conversas, fora do sistema.",
     },
     extension: { version: "2.1.0", notes: "Caixinha do WhatsApp IA com QR ou código quando desconectado." },
     desktop: {
