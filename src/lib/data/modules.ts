@@ -1,3 +1,5 @@
+import { withAccountNames } from "./personNames.ts";
+import { isGenericPersonName, personDisplayName } from "../domain/partner.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { fireNotificationEvent } from "../client/pushClient.ts";
@@ -190,7 +192,15 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       .from("people").select("id,full_name,profile_id").eq("profile_id", user.id).maybeSingle();
     if (readError) return { error: readError.message };
     if (existing) {
-      return { person: { id: existing.id, fullName: existing.full_name, profileId: existing.profile_id }, profileId: user.id };
+      let fullName: string = existing.full_name;
+      if (isGenericPersonName(fullName)) {
+        // Pessoa gravada sem nome próprio: recebe o nome da conta dona dela.
+        const named = personDisplayName(null, user.user_metadata?.full_name, user.email);
+        const { error: nameError } = await client.from("people")
+          .update({ full_name: named }).eq("id", existing.id);
+        if (!nameError) fullName = named;
+      }
+      return { person: { id: existing.id, fullName, profileId: existing.profile_id }, profileId: user.id };
     }
     const { data: profile } = await client.from("profiles")
       .select("full_name,email").eq("id", user.id).maybeSingle();
@@ -227,7 +237,8 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         "people", "id,full_name,profile_id", "full_name");
       return {
         ...result,
-        data: result.data.map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })),
+        data: (client ? await withAccountNames(client, result.data) : result.data)
+          .map((r) => ({ id: r.id, fullName: r.full_name, profileId: r.profile_id })),
       };
     },
     listClients: () => list<ClientRow>("clients",
@@ -307,6 +318,9 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       const profile = await currentProfile();
       if (!profile) return { data: null, configured: true, error: "Sessão expirada. Entre de novo.", ...empty };
       const warnings: string[] = [];
+      // Sem escolha, quem vendeu é quem está na conta.
+      const soldBy = input.soldByPersonId
+        ?? (await ensureCurrentPerson()).person?.id ?? null;
 
       const { data: existingClient, error: clientReadError } = await client
         .from("clients").select("id").eq("lead_id", input.lead.id).maybeSingle();
@@ -336,7 +350,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         domain_additional_amount: input.breakdown.domain.clientAdditionalAmount,
         city: input.city || input.lead.city, deadline: input.deadline || null,
         markdown: input.markdown, status: "gerado",
-        created_by: profile.id, sold_by: input.soldByPersonId,
+        created_by: profile.id, sold_by: soldBy,
       };
       let contract: ContractRow;
       const { data: createdContract, error: contractError } = await client
@@ -360,7 +374,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       }
 
       const { error: leadError } = await client.from("leads").update({
-        status: "fechado", sold_by: input.soldByPersonId,
+        status: "fechado", sold_by: soldBy,
         version: input.lead.version + 1,
       }).eq("id", input.lead.id).eq("version", input.lead.version);
       if (leadError) warnings.push(`Contrato gravado, mas marcar o lead como fechado falhou: ${leadError.message}`);
@@ -387,7 +401,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           name: input.lead.companyName,
           product: [...input.services.map((s) => s.name), ...input.items.map((i) => i.name)].join(", "),
           niche: input.lead.niche, status: "aguardando_criacao",
-          sold_by: input.soldByPersonId,
+          sold_by: soldBy,
         }).select("id").single();
         if (projectError) warnings.push(`Contrato gravado, mas criar o projeto falhou: ${projectError.message}`);
         else projectId = createdProject.id;
@@ -502,7 +516,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           installments: input.installments,
           chargeAmount: input.chargeAmount, feeAmount: input.feeAmount,
           dueDate: input.dueDate, status: "gerado",
-          soldBy: input.soldByPersonId, createdBy: profile.id,
+          soldBy, createdBy: profile.id,
         }),
         `contract:${contract.id}:created`);
       if (syncWarning) warnings.push(syncWarning);
@@ -530,7 +544,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
             ? otimizacaoServices.reduce((sum, service) => sum + service.amount, 0)
             : input.breakdown.total,
           paymentMethod: input.paymentMethod,
-          soldByPersonId: input.soldByPersonId,
+          soldByPersonId: soldBy,
         });
         if (ficha.error) {
           warnings.push(`Contrato gravado, mas ligar a ficha da Otimização Google falhou: ${ficha.error}`);
@@ -1000,6 +1014,22 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       }).select("*").single();
       if (error) return { data: null, configured: true, error: error.message };
       return { data: data as ProductRow, configured: true };
+    },
+
+    /** Edita ou arquiva o produto. Excluir na tela é arquivar: nada se apaga. */
+    updateProduct: async (
+      productId: string,
+      patch: { name?: string; sku?: string | null; min_stock?: number; status?: "archived" },
+    ): Promise<ModuleResult<null>> => {
+      if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };
+      const { data, error } = await client.from("inventory_products")
+        .update(patch).eq("id", productId).select("id").maybeSingle();
+      if (error) {
+        return { data: null, configured: true, error: error.code === "23505"
+          ? "Já existe um produto com este SKU." : error.message };
+      }
+      if (!data) return { data: null, configured: true, error: "Sem permissão para alterar este produto." };
+      return { data: null, configured: true };
     },
 
     /**
