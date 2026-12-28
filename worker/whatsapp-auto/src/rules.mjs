@@ -257,7 +257,7 @@ export function timestampToIso(value) {
   return new Date(seconds * 1000).toISOString();
 }
 
-function unwrapMessage(message) {
+export function unwrapMessage(message) {
   let m = message ?? {};
   for (let i = 0; i < 4; i += 1) {
     const inner = m.ephemeralMessage?.message
@@ -269,8 +269,39 @@ function unwrapMessage(message) {
   return m;
 }
 
+/** Foto, vídeo, áudio, figurinha ou arquivo que dá para baixar. */
+export function mediaOf(message) {
+  const m = unwrapMessage(message);
+  return m.audioMessage || m.imageMessage || m.videoMessage
+    || m.ptvMessage || m.documentMessage || m.stickerMessage || null;
+}
+
+/** Endereço no mapa quando o WhatsApp informa a posição. */
+function locationText(location) {
+  const lat = location?.degreesLatitude;
+  const lng = location?.degreesLongitude;
+  return typeof lat === "number" && typeof lng === "number"
+    ? `https://www.google.com/maps?q=${lat},${lng}` : "[localização]";
+}
+
+/** Texto de botão, lista, modelo e enquete. */
+function otherText(m) {
+  return m.buttonsResponseMessage?.selectedDisplayText
+    || m.templateButtonReplyMessage?.selectedDisplayText
+    || m.listResponseMessage?.title
+    || m.buttonsMessage?.contentText
+    || m.templateMessage?.hydratedTemplate?.hydratedContentText
+    || m.interactiveMessage?.body?.text
+    || m.listMessage?.description
+    || (m.pollCreationMessage || m.pollCreationMessageV2
+      || m.pollCreationMessageV3)?.name
+    || null;
+}
+
 /**
  * Mensagem do Baileys -> item de sincronização do painel.
+ * Aviso interno (troca de chave, sincronização, ajuste da conversa)
+ * retorna null: gravado, fazia cada contato salvo virar conversa.
  * Individual @lid resolvido (mapa ou remoteJidAlt/participantAlt
  * do próprio remetente) vira @s.whatsapp.net; grupo, status,
  * broadcast, newsletter e @lid sem resolução retornam null.
@@ -297,15 +328,20 @@ export function syncMessageFromBaileys(msg, realtime = false, resolver = null) {
   let body = m.conversation || m.extendedTextMessage?.text || null;
   if (m.audioMessage) { kind = "audio"; body = null; }
   else if (m.imageMessage) { kind = "imagem"; body = m.imageMessage.caption || null; }
-  else if (m.videoMessage) { kind = "documento"; body = m.videoMessage.caption || "[vídeo]"; }
+  else if (m.videoMessage || m.ptvMessage) {
+    kind = "documento"; body = m.videoMessage?.caption || "[vídeo]";
+  }
   else if (m.documentMessage) {
     kind = "documento";
     body = m.documentMessage.caption || m.documentMessage.fileName || null;
-  } else if (m.stickerMessage) body = "[figurinha]";
-  else if (m.locationMessage) body = "[localização]";
+  } else if (m.stickerMessage) { kind = "imagem"; body = "[figurinha]"; }
+  else if (m.locationMessage || m.liveLocationMessage) {
+    body = locationText(m.locationMessage || m.liveLocationMessage);
+  }
   else if (m.contactMessage || m.contactsArrayMessage) body = "[contato]";
   else if (m.reactionMessage) return null;
-  else if (!body) body = "[mensagem]";
+  else if (!body) body = otherText(m);
+  if (kind === "texto" && !body?.trim()) return null;
   return {
     jid, name: msg.pushName || null,
     externalId: msg.key.id || null,
@@ -357,7 +393,8 @@ export function syncChatFromBaileys(chat, contactName = null, resolver = null) {
 export function syncLabelFromBaileys(label) {
   if (!label || typeof label.id !== "string" || !label.id) return null;
   const name = typeof label.name === "string" ? label.name.trim() : "";
-  if (!name) return null;
+  // Etiqueta apagada no aparelho chega sem nome e precisa sair da tela.
+  if (!name && label.deleted !== true) return null;
   return {
     externalId: label.id.slice(0, 64),
     name: name.slice(0, 120),

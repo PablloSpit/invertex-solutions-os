@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  WHATSAPP_TAG_COLORS, WHATSAPP_TAG_LABELS,
   analyzeWhatsappConversation, detectWhatsappScheduleRequest,
   normalizeTags, whatsappSamePhone, whatsappScheduleDueAction,
   type WhatsappAnalysisContext, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { ensureWhatsappSystemLabel } from "@/lib/data/whatsappLabels";
 import { notifyWhatsapp } from "./pushNotifications";
 
 /**
@@ -33,40 +33,6 @@ async function audit(db: Db, owner: string, action: string,
   }).then(() => undefined, () => undefined);
 }
 
-/** Garante a etiqueta oficial do sistema (id externo estável). */
-export async function ensureSystemLabel(
-  db: Db, owner: string, tag: WhatsappTag,
-): Promise<string | null> {
-  const { data: existing } = await db.from("whatsapp_labels")
-    .select("id").eq("owner_profile_id", owner)
-    .eq("system_tag", tag).maybeSingle();
-  if (existing) return existing.id as string;
-  // Se já existe etiqueta do WhatsApp com o mesmo nome, adota ela
-  // em vez de criar duplicada no aparelho do dono.
-  const { data: byName } = await db.from("whatsapp_labels")
-    .select("id").eq("owner_profile_id", owner)
-    .ilike("name", WHATSAPP_TAG_LABELS[tag])
-    .eq("deleted", false).limit(1).maybeSingle();
-  if (byName) {
-    await db.from("whatsapp_labels")
-      .update({ system_tag: tag, updated_at: new Date().toISOString() })
-      .eq("id", byName.id).eq("owner_profile_id", owner);
-    return byName.id as string;
-  }
-  const { data: created, error } = await db.from("whatsapp_labels")
-    .insert({
-      owner_profile_id: owner,
-      // Id numérico estilo WhatsApp, gerado uma vez e reutilizado
-      // em retry da escrita (addLabel com o mesmo id é idempotente).
-      external_id: String(Date.now()),
-      name: WHATSAPP_TAG_LABELS[tag],
-      color: WHATSAPP_TAG_COLORS[tag],
-      origin: "sistema", system_tag: tag,
-    }).select("id").single();
-  if (error || !created) return null;
-  return created.id as string;
-}
-
 /**
  * Etiqueta do sistema numa conversa: grava pendente_envio para o
  * worker aplicar no WhatsApp e confirmar. Remoção vira
@@ -76,9 +42,17 @@ export async function queueSystemTag(
   db: Db, owner: string, conversationId: string,
   tag: WhatsappTag, apply: boolean, origin: "regras" | "dono",
 ): Promise<void> {
-  const labelId = await ensureSystemLabel(db, owner, tag);
+  const { id: labelId } = await ensureWhatsappSystemLabel(
+    db, owner, tag, origin === "dono");
   if (!labelId) return;
   const now = new Date().toISOString();
+  if (apply && origin === "regras") {
+    // Já aplicada, na fila ou sendo removida pelo dono: a regra não mexe.
+    const { data: link } = await db.from("whatsapp_conversation_labels")
+      .select("id").eq("conversation_id", conversationId)
+      .eq("label_id", labelId).maybeSingle();
+    if (link) return;
+  }
   if (apply) {
     await db.from("whatsapp_conversation_labels").upsert({
       owner_profile_id: owner, conversation_id: conversationId,

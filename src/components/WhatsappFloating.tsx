@@ -5,13 +5,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
+  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO, whatsappHasTag,
+  whatsappOwnLabels,
   type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
   WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_SCHEDULE_LABELS,
   WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
-  WHATSAPP_TAG_LABELS, whatsappQrValido,
+  WHATSAPP_TAG_LABELS, whatsappQrValido, whatsappServiceStopped,
   type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
@@ -157,7 +158,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   }, [standalone]);
 
   const load = useCallback(() => {
-    void db.load(slot).then((r) => {
+    void db.load(slot, selectedId).then((r) => {
       if (!r.error) {
         let local: number[] | null = null;
         try { local = JSON.parse(localStorage.getItem("wa-slot-order") ?? "null"); } catch {}
@@ -166,7 +167,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
           ? { ...r.data, slotOrder: local } : r.data);
       }
     }).catch(() => undefined);
-  }, [db, slot]);
+  }, [db, slot, selectedId]);
 
   // Atualização automática: 4s aberto, 20s fechado; recarrega ao abrir
   // (o efeito roda de novo a cada troca de modo e chama load()).
@@ -224,6 +225,8 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   // Mesma sessão/QR da aba WhatsApp Auto, sem estado duplicado:
   // desconectado mostra conectar + QR aqui; conectado mostra conversas.
   const connected = data.session?.status === "conectado";
+  const stopped = connected && whatsappServiceStopped(
+    data.session?.last_seen_at, new Date().getTime());
   const qrCode = !connected && whatsappQrValido(
     data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
     new Date().toISOString()) ? data.session?.qr_code ?? null : null;
@@ -312,7 +315,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     const result = await action();
     setBusy(false);
     if (result.error) { setError(result.error); return false; }
-    const fresh = await db.load();
+    const fresh = await db.load(slot, selectedId);
     if (!fresh.error) setData(fresh.data);
     return true;
   }
@@ -419,14 +422,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   })();
 
   const optionsFor = conversations.find((c) => c.id === optionsId) ?? null;
-  // Vínculo ainda na fila de envio já conta como marcado.
-  const hasTag = (c: WhatsappConversationRow, tag: WhatsappTag) => {
-    const link = data.conversationLabels.find((cl) =>
-      cl.conversation_id === c.id
-      && labelById.get(cl.label_id)?.system_tag === tag);
-    return link ? link.sync_state !== "pendente_remocao"
-      : c.tags.includes(tag);
-  };
 
   const avatar = (c: WhatsappConversationRow) => (
     <span className="wa-avatar" aria-hidden="true">
@@ -485,7 +480,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
             <img src="/brand/whatsapp-icon.png?v=4" alt="" width={26} height={26} />
             <strong>WhatsApp IA</strong>
             <span>{connected
-              ? `conectado${data.session?.phone
+              ? `${stopped ? "sem atualizar" : "conectado"}${data.session?.phone
                 ? ` · ${formatPhone(data.session.phone)}` : ""}`
               : "desconectado"}</span>
             {standalone && (<>
@@ -567,6 +562,12 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
             }} />
 
           {error && <p className="wa-float-error" role="alert">{error}</p>}
+          {stopped && (
+            <p className="wa-float-stopped" role="status">
+              O WhatsApp parou de atualizar. Conversas e envios voltam
+              quando o serviço do WhatsApp for ligado de novo.
+            </p>
+          )}
 
           {!connected ? (
             <div className="wa-float-connect">
@@ -923,7 +924,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                     aria-label="Etiquetas">
                     {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
                       .map((tag) => {
-                        const active = hasTag(optionsFor, tag);
+                        const active = whatsappHasTag(data, optionsFor, tag);
                         return (
                           <button key={tag} type="button" disabled={busy}
                             className={`wa-float-chip${
@@ -935,6 +936,17 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                           </button>
                         );
                       })}
+                    {whatsappOwnLabels(data, optionsFor.id)
+                      .map(({ label, active }) => (
+                        <button key={label.id} type="button" disabled={busy}
+                          className={`wa-float-chip${
+                            active ? " wa-float-chip-active" : ""}`}
+                          aria-pressed={active}
+                          onClick={() => void act(() => db.toggleSystemTag(
+                            optionsFor.id, { labelId: label.id }, !active))}>
+                          {label.name}
+                        </button>
+                      ))}
                   </div>
                 )}
                 <button type="button" className="wa-options-row"

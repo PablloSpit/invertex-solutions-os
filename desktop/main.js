@@ -47,9 +47,14 @@ function guardNavigation(win) {
       if (url.startsWith("https://")) shell.openExternal(url);
     }
   });
-  // Sem permissões extras (câmera, microfone, localização) sem necessidade.
-  win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === "notifications");
+  // Sem permissões extras (câmera, localização).
+  win.webContents.session.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    // Microfone só para gravar áudio na conversa; câmera segue bloqueada.
+    const audioOnly = permission === "media"
+      && Array.isArray(details?.mediaTypes)
+      && details.mediaTypes.length > 0
+      && details.mediaTypes.every((type) => type === "audio");
+    callback(permission === "notifications" || audioOnly);
   });
 }
 

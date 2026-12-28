@@ -372,21 +372,26 @@ export function parseWhatsappSyncBatch(
         ? c.avatarUrl : null,
     });
   }
+  let notices = 0;
   const messages: WhatsappSyncMessage[] = [];
   for (const item of rawMessages) {
     if (!item || typeof item !== "object") continue;
     const m = item as Record<string, unknown>;
     const parsed = parseWhatsappJid(m.jid);
     if (!parsed) continue;
+    const kind = WORKER_KINDS.includes(m.kind as WhatsappMessageKind)
+      ? m.kind as WhatsappMessageKind : "texto";
+    if (isWhatsappNotice(kind, cleanText(m.body, 10000))) {
+      notices += 1;
+      continue;
+    }
     messages.push({
       ...parsed,
       name: cleanText(m.name, 160),
       externalId: cleanText(m.externalId, 200),
       fromMe: m.fromMe === true,
       realtime: m.realtime === true,
-      kind: WORKER_KINDS.includes(m.kind as WhatsappMessageKind)
-        ? m.kind as WhatsappMessageKind : "texto",
-      body: cleanText(m.body, 10000),
+      kind, body: cleanText(m.body, 10000),
       sentAt: cleanIso(m.sentAt, nowIso),
       participantName: cleanText(m.participantName, 160),
       participantPhone: cleanPhone(m.participantPhone),
@@ -409,7 +414,9 @@ export function parseWhatsappSyncBatch(
     if (!item || typeof item !== "object") continue;
     const l = item as Record<string, unknown>;
     const externalId = cleanText(l.externalId, 64);
-    const name = cleanText(l.name, 120);
+    // Etiqueta apagada no aparelho chega sem nome.
+    const name = cleanText(l.name, 120)
+      ?? (l.deleted === true ? "Etiqueta" : null);
     if (!externalId || !name) continue;
     labels.push({
       externalId, name,
@@ -432,7 +439,9 @@ export function parseWhatsappSyncBatch(
       action: a.action,
     });
   }
-  if (!chats.length && !messages.length && !receipts.length
+  // Lote só com avisos internos é aceito vazio: recusar faria o serviço
+  // reenviar o mesmo lote para sempre.
+  if (!notices && !chats.length && !messages.length && !receipts.length
     && !labels.length && !labelAssociations.length) {
     return { error: "Lote vazio." };
   }
@@ -440,10 +449,49 @@ export function parseWhatsappSyncBatch(
     labelAssociations } };
 }
 
+/** Rótulo interno gravado no lugar do texto -> nome mostrado na tela. */
+const WHATSAPP_MEDIA_NAMES: Record<string, string> = {
+  "[áudio]": "Áudio", "[imagem]": "Foto", "[vídeo]": "Vídeo",
+  "[documento]": "Documento", "[figurinha]": "Figurinha",
+  "[localização]": "Localização", "[contato]": "Contato",
+};
+
+/**
+ * Aviso interno do WhatsApp (chave trocada, contato sincronizado): não é
+ * mensagem. Antes era gravado como "[mensagem]" e fazia cada contato
+ * salvo aparecer como conversa.
+ */
+export const WHATSAPP_NOTICE_BODY = "[mensagem]";
+export function isWhatsappNotice(
+  kind: WhatsappMessageKind, body: string | null | undefined,
+): boolean {
+  const text = body?.trim();
+  return kind === "texto" && (!text || text === WHATSAPP_NOTICE_BODY);
+}
+
+/** O serviço do WhatsApp dá sinal a cada minuto; 5 sem sinal é parado. */
+export function whatsappServiceStopped(
+  lastSeenAt: string | null | undefined, nowMs: number,
+): boolean {
+  return !lastSeenAt || nowMs - new Date(lastSeenAt).getTime() > 5 * 60_000;
+}
+
+/** O aparelho guarda o número da etiqueta em um inteiro pequeno. */
+export function isWhatsappLabelId(value: string): boolean {
+  return /^\d{1,6}$/.test(value);
+}
+/** Começa em 101 para nunca renomear uma etiqueta que já é do dono. */
+export function nextWhatsappLabelId(used: string[]): string {
+  return String(Math.max(100, ...used.filter(isWhatsappLabelId)
+    .map(Number)) + 1);
+}
+
 /** Prévia da lista a partir da mensagem (mídia vira rótulo curto). */
 export function whatsappPreview(
   kind: WhatsappMessageKind, body: string | null,
 ): string {
+  const media = body ? WHATSAPP_MEDIA_NAMES[body.trim()] : undefined;
+  if (media) return media;
   if (body?.trim()) return body.trim().slice(0, 300);
   if (kind === "audio") return "Áudio";
   if (kind === "imagem") return "Foto";

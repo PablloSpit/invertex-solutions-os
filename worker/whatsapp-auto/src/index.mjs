@@ -13,6 +13,7 @@ import {
   isPanelJid, normalizePanelJid, phoneFromJid, shouldHandleJid,
   syncChatFromBaileys, syncLabelAssociationFromBaileys,
   syncLabelFromBaileys, syncMessageFromBaileys, timestampToIso, outgoingContent,
+  mediaOf,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
 import { randomBytes } from "node:crypto";
@@ -69,6 +70,23 @@ function bridgeClient(log) {
     /** Mídia real baixada do WhatsApp -> bucket privado via API. */
     async postMedia(externalId, buffer, mime, name) {
       try {
+        // Acima de 4 MB o arquivo não passa pela Vercel: vai direto ao bucket.
+        if (buffer.length > 4 * 1024 * 1024) {
+          const step = (etapa) => fetch(`${url}/media`, {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({ etapa, externalId, mime,
+              size: buffer.length, name: name || "" }),
+          });
+          const prepared = await step("preparar");
+          const data = await prepared.json().catch(() => null);
+          if (!prepared.ok || !data?.uploadUrl) return prepared.status;
+          const sent = await fetch(data.uploadUrl, { method: "PUT",
+            headers: { "content-type": mime, "x-upsert": "true" },
+            body: buffer });
+          log(`Ponte mídia grande: HTTP ${sent.status}`);
+          return sent.ok ? (await step("concluir")).status : 0;
+        }
         const res = await fetch(`${url}/media`, {
           method: "POST",
           headers: { ...headers, "content-type": mime,
@@ -191,7 +209,8 @@ async function drainBridgeApproved(shared, bridge, log) {
     }
     await applyPendingLabels(shared, bridge, log, queue.etiquetas);
     if (queue.sincronizacao?.id) {
-      void runSyncRequest(shared, bridge, log, queue.sincronizacao.id)
+      void runSyncRequest(shared, bridge, log, queue.sincronizacao.id,
+        queue.sincronizacao.ancoras)
         .catch((e) => log(`Sincronização pedida erro: ${e.message}`));
     }
   } finally {
@@ -252,7 +271,7 @@ async function applyPendingLabels(shared, bridge, log, etiquetas) {
  * conhecidas e confirmação para o servidor reanalisar tudo por
  * regras locais. Um pedido por vez; reconexão não duplica.
  */
-async function runSyncRequest(shared, bridge, log, requestId) {
+async function runSyncRequest(shared, bridge, log, requestId, anchors = []) {
   if (!shared.connected || !shared.sock) return;
   if (shared.syncRequestId === requestId) return;
   shared.syncRequestId = requestId;
@@ -264,6 +283,20 @@ async function runSyncRequest(shared, bridge, log, requestId) {
     });
     if (typeof sock.resyncAppState === "function") {
       await sock.resyncAppState(APP_STATE_COLLECTIONS, false);
+    }
+    // Conversa com mídia faltando: pede o histórico a partir da mensagem
+    // mais nova; cada Sincronizar seguinte continua de onde parou.
+    const sync = ensureSync(shared);
+    sync.anchored = sync.anchored ?? new Set();
+    for (const a of anchors) {
+      const seconds = Math.floor(Date.parse(a?.sentAt) / 1000);
+      if (!isPanelJid(a?.jid) || !a.externalId || !(seconds > 0)
+        || sync.anchored.has(a.jid)) continue;
+      sync.anchored.add(a.jid);
+      sync.oldestByJid.set(a.jid, {
+        key: { remoteJid: a.jid, id: a.externalId, fromMe: a.fromMe === true },
+        timestamp: seconds,
+      });
     }
     await fetchOlderHistory(shared, sock, log, true);
     // Dá tempo de os lotes do resync/histórico chegarem e saírem
@@ -322,7 +355,9 @@ async function flushSync(shared, bridge, log) {
       const messages = [...sync.messages.values()].slice(0, 50);
       const receipts = sync.receipts.slice(0, 50);
       const labels = [...sync.labels.values()].slice(0, 50);
-      const labelAssociations = sync.labelAssociations.slice(0, 50);
+      // Vínculo só vai depois de todas as etiquetas que ele pode citar.
+      const labelAssociations = sync.labels.size > 50
+        ? [] : sync.labelAssociations.slice(0, 50);
       const ok = await bridge.post({
         type: "sincronizar", chats, messages, receipts,
         labels, labelAssociations,
@@ -523,9 +558,7 @@ function queueMedia(shared, bridge, log, rawMessages) {
   sync.mediaSeen = sync.mediaSeen ?? new Set();
   for (const msg of rawMessages ?? []) {
     const id = msg?.key?.id;
-    const m = msg?.message ?? {};
-    const media = m.audioMessage || m.imageMessage || m.videoMessage
-      || m.documentMessage;
+    const media = mediaOf(msg?.message);
     if (!id || !media || sync.mediaSeen.has(id)) continue;
     sync.mediaSeen.add(id);
     sync.mediaQueue.push(msg);
@@ -544,11 +577,16 @@ function queueMedia(shared, bridge, log, rawMessages) {
         try {
           const { downloadMediaMessage } =
             await import("@whiskeysockets/baileys");
-          const buffer = await downloadMediaMessage(msg, "buffer", {});
+          const quiet = () => undefined;
+          // Mídia antiga já saiu do servidor do WhatsApp: pede ao
+          // celular para mandar de novo antes de desistir.
+          const buffer = await downloadMediaMessage(msg, "buffer", {}, {
+            logger: { info: quiet, debug: quiet, warn: quiet,
+              error: quiet, trace: quiet },
+            reuploadRequest: shared.sock.updateMediaMessage,
+          });
           if (!buffer?.length || buffer.length > 16 * 1024 * 1024) continue;
-          const m = msg.message ?? {};
-          const media = m.audioMessage || m.imageMessage
-            || m.videoMessage || m.documentMessage || {};
+          const media = mediaOf(msg.message) ?? {};
           const mime = String(media.mimetype || "")
             .split(";")[0].trim().toLowerCase();
           const status = await bridge.postMedia(
@@ -556,8 +594,12 @@ function queueMedia(shared, bridge, log, rawMessages) {
           if (status === 409) {
             await sleepMs(8000);
             sync.mediaQueue.push(msg);
+          } else if (status === 0 || status >= 500) {
+            // Falha passageira: baixa de novo quando a mensagem voltar.
+            sync.mediaSeen.delete(msg.key.id);
           }
         } catch (e) {
+          sync.mediaSeen.delete(msg?.key?.id);
           log(`Mídia não baixou: ${e.message}`);
         }
         await sleepMs(600);

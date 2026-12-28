@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
-  type WhatsappConversationRow,
+  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO, whatsappHasTag,
+  whatsappOwnLabels,
+  type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
   DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
@@ -12,6 +13,7 @@ import {
   WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
   WHATSAPP_TAG_LABELS, temperatureLabel,
   whatsappFileError, whatsappPanelCounts, whatsappQrValido,
+  whatsappServiceStopped,
   whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
@@ -39,6 +41,15 @@ const todayKey = () => new Date().toLocaleDateString("en-CA", {
  * atualiza sozinha a cada poucos segundos. Nada é conectado de
  * mentira e nenhuma mensagem sai sem aprovação no piloto.
  */
+// Busca de novo as conversas e as mensagens da conversa aberta.
+function reloadWhatsapp(db: ReturnType<typeof createWhatsappAutoData>,
+  slot: number, openId: string | null,
+  setData: (data: WhatsappAutoData) => void) {
+  return db.load(slot, openId).then((result) => {
+    if (!result.error) setData(result.data);
+  }).catch(() => undefined);
+}
+
 export function WhatsappAutoModule() {
   const db = useMemo(() => createWhatsappAutoData(), []);
   const state = useModuleLoad(async () => {
@@ -173,15 +184,19 @@ export function WhatsappAutoModule() {
   // Atualiza sozinha: QR novo, conexão e mensagem recebida aparecem
   // sem recarregar a página. Pausa com a aba do navegador escondida.
   const { setData } = state;
+  const openId = selected?.id ?? null;
+  const refresh = () => reloadWhatsapp(db, slot, openId, setData);
+  // Trocar de conversa busca as mensagens dela na hora.
+  useEffect(() => {
+    if (openId) void reloadWhatsapp(db, slot, openId, setData);
+  }, [db, setData, slot, openId]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.hidden) return;
-      void db.load(slot).then((result) => {
-        if (!result.error) setData(result.data);
-      }).catch(() => undefined);
+      void reloadWhatsapp(db, slot, openId, setData);
     }, 4000);
     return () => clearInterval(timer);
-  }, [db, setData, slot]);
+  }, [db, setData, slot, openId]);
 
   async function run(key: string, action: () => Promise<{ error?: string }>,
     okMessage: string) {
@@ -189,7 +204,7 @@ export function WhatsappAutoModule() {
     const result = await action();
     setBusy(null);
     if (result.error) { setActionError(result.error); return false; }
-    setNotice(okMessage); state.reload();
+    setNotice(okMessage); void refresh();
     return true;
   }
 
@@ -208,7 +223,7 @@ export function WhatsappAutoModule() {
     if (result.error) { setAudioError(result.error); return; }
     closeAudio();
     setNotice("Áudio cadastrado no banco.");
-    state.reload();
+    void refresh();
   }
 
   function simulate(textOverride?: string) {
@@ -273,7 +288,10 @@ export function WhatsappAutoModule() {
                 void db.saveSlotOrder(order);
               }} />
             {sessionStatus === "conectado" ? (
-              <p className="note">Número conectado.</p>
+              <p className="note">{whatsappServiceStopped(
+                data.session?.last_seen_at, new Date().getTime())
+                ? "O WhatsApp parou de atualizar. Conversas e envios voltam quando o serviço do WhatsApp for ligado de novo."
+                : "Número conectado."}</p>
             ) : qrValido && qrMarkup ? (
               <>
                 <p className="note">
@@ -608,7 +626,8 @@ export function WhatsappAutoModule() {
                           ))}
                           {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
                             .map((tag) => {
-                            const active = selected.tags.includes(tag);
+                            const active = whatsappHasTag(
+                              data, selected, tag);
                             return (
                               <Button key={tag} size="sm"
                                 variant={active ? "secondary" : "ghost"}
@@ -626,6 +645,19 @@ export function WhatsappAutoModule() {
                               </Button>
                             );
                           })}
+                          {whatsappOwnLabels(data, selected.id)
+                            .map(({ label, active }) => (
+                              <Button key={label.id} size="sm"
+                                variant={active ? "secondary" : "ghost"}
+                                loading={busy === `tag-${label.id}`}
+                                onClick={() => void run(`tag-${label.id}`,
+                                  () => db.toggleSystemTag(selected.id,
+                                    { labelId: label.id }, !active),
+                                  active ? "Etiqueta saindo do WhatsApp."
+                                    : "Etiqueta indo para o WhatsApp.")}>
+                                {active ? "✓ " : "+ "}{label.name}
+                              </Button>
+                            ))}
                         </div>
                       )}
                       {data.labelsReady

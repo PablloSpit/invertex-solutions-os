@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { whatsappFileExtension } from "@/lib/domain/whatsapp-auto";
 import {
   authenticateAgent, requireAgentScope,
 } from "@/lib/server/agentAuth";
@@ -11,6 +12,9 @@ export const dynamic = "force-dynamic";
  * (corpo binário, chave de agente do dono). Grava no bucket
  * PRIVADO whatsapp-media, pasta do dono, e vincula à mensagem
  * pelo external_id. Leitura só por URL assinada do dono (RLS).
+ * Arquivo acima de 4 MB não passa pela Vercel: o worker pede um
+ * endereço de envio ("preparar"), manda direto ao bucket e confirma
+ * ("concluir").
  */
 const ALLOWED = new Set([
   "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav",
@@ -20,14 +24,11 @@ const ALLOWED = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "audio/x-m4a", "text/csv", "application/zip",
+  "application/x-zip-compressed", "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ]);
-const EXT: Record<string, string> = {
-  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
-  "audio/aac": "aac", "audio/wav": "wav", "image/jpeg": "jpg",
-  "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
-  "application/pdf": "pdf", "text/plain": "txt",
-};
+const MAX_BYTES = 16 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const auth = await authenticateAgent(request);
@@ -42,18 +43,25 @@ export async function POST(request: Request) {
       { status: scopeError.status });
   }
   const owner = auth.agent.profileId;
-  const externalId = (request.headers.get("x-external-id") ?? "")
-    .slice(0, 200);
-  const mime = (request.headers.get("content-type") ?? "")
+  const contentType = (request.headers.get("content-type") ?? "")
     .split(";")[0].trim().toLowerCase();
-  const name = decodeURIComponent(
-    request.headers.get("x-media-name") ?? "").slice(0, 200) || null;
+  const direct = contentType === "application/json"
+    ? await request.json().catch(() => null) as
+      Record<string, unknown> | null : null;
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  const externalId = (direct ? text(direct.externalId)
+    : request.headers.get("x-external-id") ?? "").slice(0, 200);
+  const mime = direct
+    ? text(direct.mime).split(";")[0].trim().toLowerCase() : contentType;
+  const name = (direct ? text(direct.name) : decodeURIComponent(
+    request.headers.get("x-media-name") ?? "")).slice(0, 200) || null;
   if (!externalId || !ALLOWED.has(mime)) {
     return NextResponse.json(
       { ok: false, error: "Mídia inválida." }, { status: 400 });
   }
-  const buffer = Buffer.from(await request.arrayBuffer());
-  if (!buffer.length || buffer.length > 16 * 1024 * 1024) {
+  const buffer = direct ? null : Buffer.from(await request.arrayBuffer());
+  const size = buffer ? buffer.length : Number(direct?.size);
+  if (!Number.isInteger(size) || size <= 0 || size > MAX_BYTES) {
     return NextResponse.json(
       { ok: false, error: "Mídia grande demais." }, { status: 400 });
   }
@@ -71,18 +79,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, duplicated: true });
   }
   const safe = externalId.replace(/[^A-Za-z0-9._-]/g, "_");
-  const path = `${owner}/${safe}.${EXT[mime] ?? "bin"}`;
-  const { error: uploadError } = await db.storage
-    .from("whatsapp-media")
-    .upload(path, buffer, { contentType: mime, upsert: true });
-  if (uploadError) {
-    return NextResponse.json(
-      { ok: false, error: "Não deu para guardar a mídia agora." },
-      { status: 500 });
+  const file = `${safe}.${whatsappFileExtension(mime) ?? "bin"}`;
+  const path = `${owner}/${file}`;
+  const bucket = db.storage.from("whatsapp-media");
+  const notStored = () => NextResponse.json(
+    { ok: false, error: "Não deu para guardar a mídia agora." },
+    { status: 500 });
+  if (direct?.etapa === "preparar") {
+    const { data: signed } = await bucket
+      .createSignedUploadUrl(path, { upsert: true });
+    return signed
+      ? NextResponse.json({ ok: true, uploadUrl: signed.signedUrl })
+      : notStored();
+  }
+  if (buffer) {
+    const { error: uploadError } = await bucket
+      .upload(path, buffer, { contentType: mime, upsert: true });
+    if (uploadError) return notStored();
+  } else {
+    // Só vincula o que realmente chegou ao bucket.
+    const { data: stored } = await bucket.list(owner, { search: file });
+    if (!stored?.some((item) => item.name === file)) return notStored();
   }
   const { error } = await db.from("whatsapp_messages").update({
     media_path: path, media_mime: mime,
-    media_size: buffer.length, media_name: name,
+    media_size: size, media_name: name,
   }).eq("id", message.id).eq("owner_profile_id", owner);
   if (error) {
     return NextResponse.json(
