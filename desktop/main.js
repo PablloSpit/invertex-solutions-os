@@ -4,8 +4,8 @@
 const { app, BrowserWindow, Tray, Menu, shell, ipcMain, dialog, nativeImage, screen } = require("electron");
 const path = require("node:path");
 
-const SYSTEM_URL = "https://invertex-solutions-os.vercel.app";
-const WHATSAPP_URL = `${SYSTEM_URL}/whatsapp-ia`;
+const SYSTEM_URL = "https://invertex-solutions-os.vercel.app/?app=desktop";
+const WHATSAPP_URL = "https://invertex-solutions-os.vercel.app/whatsapp-ia?app=desktop";
 const VERSION_URL = `${SYSTEM_URL}/api/app-version`;
 const ALLOWED_HOSTS = new Set([
   "invertex-solutions-os.vercel.app",

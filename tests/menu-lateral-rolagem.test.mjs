@@ -83,15 +83,12 @@ test("tour guiado rola o conteúdo, não a janela", () => {
   assert.match(tour, /scroller\.scrollTo/);
 });
 
-test("minimizado: Instalar aplicativo só ícone, com dica ao passar o mouse", () => {
-  assert.match(install, /title="Instalar aplicativo"/);
-  assert.match(install, /aria-label="Instalar aplicativo"/);
-  assert.match(install, /<span>Instalar aplicativo<\/span>/);
-  // Ícone padronizado com os do menu: 20px, traço 1.8.
-  assert.match(install, /strokeWidth="1\.8"/);
-  assert.match(css, /\.install-app-btn svg\{width:20px;height:20px/);
-  assert.match(css,
-    /\.shell\.sidebar-collapsed \.install-app-btn span,[^}]*display:none/);
-  assert.match(css,
-    /\.shell\.sidebar-collapsed \.install-app-btn\{width:48px;height:48px/);
+test("instalações compactas e só no navegador (27/12)", () => {
+  assert.match(install, /install-compact/);
+  assert.match(install, /InVertexApp\|Electron/);
+  assert.match(install, /display-mode: standalone/);
+  assert.match(install, />Celular</);
+  assert.match(install, />Windows</);
+  assert.doesNotMatch(install, /Mac \(\.dmg\)|Linux \(\.AppImage\)/);
+  assert.match(css, /\.install-compact-help\{[^}]*overflow-y:auto/);
 });

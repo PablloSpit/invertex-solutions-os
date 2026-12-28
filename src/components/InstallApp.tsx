@@ -1,55 +1,51 @@
 "use client";
-import { useState } from "react";
-/** Baixar aplicativo: celular (Android/iOS), computador (Windows/Mac/Linux)
-    e extensão Chrome só WhatsApp IA. Tudo vinculado ao mesmo sistema. */
+import { useEffect, useState } from "react";
+/** Instalações compactas no fim do menu. Só aparecem na versão pelo link
+    no navegador; dentro dos aplicativos instalados (APK, desktop, extensão)
+    ficam escondidas. */
+function isInstalledApp(): boolean {
+  if (typeof window === "undefined") return true;
+  const ua = navigator.userAgent;
+  if (/InVertexApp|Electron/i.test(ua)) return true;
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("app")) return true;
+  if (window.matchMedia("(display-mode: standalone)").matches) return true;
+  if ((navigator as { standalone?: boolean }).standalone) return true;
+  return false;
+}
 export function InstallApp() {
-  const [open, setOpen] = useState<"none" | "celular" | "computador" | "extensao">("none");
+  const [open, setOpen] = useState<"none" | "celular" | "windows" | "extensao">("none");
+  const [installed, setInstalled] = useState(true);
+  useEffect(() => { setInstalled(isInstalledApp()); }, []);
+  if (installed) return null;
   const toggle = (v: typeof open) => setOpen((cur) => (cur === v ? "none" : v));
   return (
-    <div className="install-app">
-      <button type="button" className="install-app-btn" title="Instalar aplicativo" aria-label="Instalar aplicativo" onClick={() => toggle("celular")}
-        aria-expanded={open === "celular"}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v11M7.5 10 12 14.5 16.5 10" /><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17" /></svg>
-        <span>Instalar aplicativo</span>
-      </button>
+    <div className="install-compact" aria-label="Instalar aplicativo">
+      <span className="install-compact-label">Instalar:</span>
+      <button type="button" onClick={() => toggle("celular")} aria-expanded={open === "celular"}>Celular</button>
+      <button type="button" onClick={() => toggle("windows")} aria-expanded={open === "windows"}>Windows</button>
+      <button type="button" onClick={() => toggle("extensao")} aria-expanded={open === "extensao"}>Extensão</button>
       {open === "celular" && (
-        <div className="install-app-help">
+        <div className="install-compact-help">
           <p><a href="/downloads/invertex-android.apk" download><strong>Android — baixar e instalar</strong></a></p>
-          <p>iPhone/iPad (iOS): sem App Store não instala APK. No Safari, toque em
-            Compartilhar e depois em <strong>Adicionar à Tela de Início</strong> (gratuito, responsivo).</p>
+          <p>iPhone/iPad: no Safari, Compartilhar → <strong>Adicionar à Tela de Início</strong>.</p>
         </div>
       )}
-      <button type="button" className="install-app-btn" onClick={() => toggle("computador")}
-        aria-expanded={open === "computador"}>
-        <span>Computador</span>
-      </button>
-      {open === "computador" && (
-        <div className="install-app-help">
-          <p>Aplicativo InVertex para computador, com bolinha WhatsApp IA sobre os programas:</p>
-          <p><a href="/downloads/invertex-windows.exe" download><strong>Windows (.exe)</strong></a></p>
-          <p><a href="/downloads/invertex-mac.dmg" download><strong>Mac (.dmg)</strong></a></p>
-          <p><a href="/downloads/invertex-linux.AppImage" download><strong>Linux (.AppImage)</strong></a></p>
-          <p>Se o download ainda não iniciar, o instalador está sendo gerado e libera em seguida. Atualização automática pelo próprio aplicativo. Se o Windows/Mac avisar que o
-            desenvolvedor não é reconhecido, clique em Mais informações e Executar assim mesmo
-            (aplicativo ainda sem assinatura paga).</p>
+      {open === "windows" && (
+        <div className="install-compact-help">
+          <p><a href="/downloads/invertex-windows.exe" download><strong>Windows — baixar aplicativo (.exe)</strong></a></p>
+          <p>Sistema completo + bolinha WhatsApp IA sobre os programas. Se o Windows avisar
+            desenvolvedor não reconhecido: Mais informações → Executar assim mesmo.</p>
         </div>
       )}
-      <button type="button" className="install-app-btn" onClick={() => toggle("extensao")}
-        aria-expanded={open === "extensao"}>
-        <span>Instalar extensão</span>
-      </button>
       {open === "extensao" && (
-        <div className="install-app-help">
-          <p>Só as conversas do WhatsApp IA: ícone flutuante no Chrome, clicar abre o painel.</p>
+        <div className="install-compact-help">
+          <p>Só conversas do WhatsApp IA no Chrome:</p>
           <ol>
-            <li><a href="/downloads/invertex-whatsapp-extension.zip" download>Baixar a extensão</a> e extrair o ZIP numa pasta fixa.</li>
-            <li>No Chrome, abrir <code>chrome://extensions</code>.</li>
-            <li>Ligar o <strong>Modo do desenvolvedor</strong> (canto superior direito).</li>
-            <li>Clicar em <strong>Carregar sem compactação</strong> e escolher a pasta extraída.</li>
-            <li>Fixar o ícone na barra. Atalho do painel: <strong>Alt+W</strong>.</li>
+            <li><a href="/downloads/invertex-whatsapp-extension.zip" download>Baixar a extensão</a> e extrair numa pasta fixa.</li>
+            <li>Abrir <code>chrome://extensions</code>, ligar <strong>Modo do desenvolvedor</strong>.</li>
+            <li><strong>Carregar sem compactação</strong> e escolher a pasta. Atalho: <strong>Alt+W</strong>.</li>
           </ol>
-          <p>Atualização: fora da Chrome Web Store o Chrome não atualiza sozinho; a extensão
-            avisa com selo “!” e você baixa o ZIP novo aqui e recarrega na mesma tela.</p>
         </div>
       )}
     </div>
