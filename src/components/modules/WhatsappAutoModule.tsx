@@ -16,6 +16,7 @@ import {
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
+import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
   Button, EmptyState, Field, Modal, SearchInput, StatCard, StatusBadge,
@@ -248,26 +249,17 @@ export function WhatsappAutoModule() {
                 {data.session?.phone ?? "Nenhum número conectado"}
               </StatusBadge>
             </div>
-            <nav className="wa-slot-strip wa-slot-strip-module" aria-label="Telinhas do WhatsApp, números 1 a 10">
-              <span className="wa-slot-strip-label">Números</span>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
-                const sess = data.slotSessions.find((x) => x.slot === n);
-                const on = sess?.status === "conectado";
-                return (
-                  <button key={n} type="button"
-                    className={`wa-slot-btn${n === slot ? " wa-slot-btn-active" : ""}`}
-                    aria-pressed={n === slot}
-                    aria-label={`Telinha ${n}${on ? ", conectado" : ", conectar"}`}
-                    title={on ? `Número ${n} conectado` : `Conectar número ${n}`}
-                    onClick={() => { setSlot(n); setSelectedId(null);
-                      setMobileChat(false); setQrRequested(false);
-                      setPairingRequested(false);
-                      void db.load(n).then((r) => { if (!r.error) setData(r.data); }); }}>
-                    {n}{on && <i className="wa-slot-dot" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </nav>
+            <WhatsappSlotStrip module order={data.slotOrder} slot={slot}
+              sessions={data.slotSessions}
+              onSelect={(n) => { setSlot(n); setSelectedId(null);
+                setMobileChat(false); setQrRequested(false);
+                setPairingRequested(false);
+                void db.load(n).then((r) => { if (!r.error) setData(r.data); }); }}
+              onOrder={(order) => {
+                setData((d) => ({ ...d, slotOrder: order }));
+                try { localStorage.setItem("wa-slot-order", JSON.stringify(order)); } catch {}
+                void db.saveSlotOrder(order);
+              }} />
             {sessionStatus === "conectado" && !expired ? (
               <p className="note">
                 Número conectado{expiresLabel

@@ -104,14 +104,26 @@ export interface WhatsappAutoData {
   /** Migration 060 aplicada (etiquetas/sync/agenda disponíveis). */
   labelsReady: boolean;
   slotSessions: { slot: number; status: string; phone: string | null }[];
+  slotOrder: number[];
 }
 export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   session: null, settings: DEFAULT_WHATSAPP_SETTINGS,
   conversations: [], messages: [], audios: [],
   labels: [], conversationLabels: [], schedules: [],
   syncRequest: null, labelsReady: false, slotSessions: [],
+  slotOrder: [1,2,3,4,5,6,7,8,9,10],
 };
 
+
+export function normalizeSlotOrderValue(raw: unknown): number[] {
+  const base = [1,2,3,4,5,6,7,8,9,10];
+  if (!Array.isArray(raw)) return base;
+  const seen = new Set<number>(); const out: number[] = [];
+  for (const v of raw) { const n = Number(v);
+    if (n >= 1 && n <= 10 && !seen.has(n)) { seen.add(n); out.push(n); } }
+  for (const n of base) if (!seen.has(n)) out.push(n);
+  return out;
+}
 
 /** Painel sem grupo/@lid e sem duplicada por telefone (fica a mais recente). */
 export function dedupeWhatsappConversations(
@@ -200,11 +212,11 @@ export function createWhatsappAutoData(
       const [settings, conversations, messages, audios] =
         await Promise.all([
           client.from("whatsapp_settings")
-            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts")
+            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts,slot_order")
             .eq("owner_profile_id", owner).maybeSingle()
             .then(async (r) => r.error
               ? client.from("whatsapp_settings")
-                .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone")
+                .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts")
                 .eq("owner_profile_id", owner).maybeSingle()
               : r),
           // Painel completo (059): todas as conversas por última
@@ -350,6 +362,8 @@ export function createWhatsappAutoData(
             ? (syncRequest.data as WhatsappSyncRequestRow | null)
               ?? null : null,
           labelsReady, slotSessions,
+          slotOrder: normalizeSlotOrderValue(
+            (s as { slot_order?: unknown } | null)?.slot_order),
         },
       };
     },
@@ -400,6 +414,22 @@ export function createWhatsappAutoData(
       }
       await audit(owner, "pareamento_solicitado",
         "Aguardando o código do worker.");
+      return {};
+    },
+
+    /** Ordem visual das telinhas por dono (migration 064). */
+    async saveSlotOrder(order: number[]): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const clean = normalizeSlotOrderValue(order);
+      const { error } = await client.from("whatsapp_settings")
+        .upsert({ owner_profile_id: owner, slot_order: clean,
+          updated_at: new Date().toISOString() },
+          { onConflict: "owner_profile_id" });
+      if (error) return { error: /slot_order|schema cache/i.test(error.message)
+        ? "Ordem salva neste aparelho; sincroniza após a atualização 064 do banco."
+        : friendlyError(error.message) };
       return {};
     },
 
