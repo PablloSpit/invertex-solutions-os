@@ -101,12 +101,23 @@ function bridgeClient(log) {
         return 0;
       }
     },
+    /** Registra erro/transcrição da mídia na mensagem (070). */
+    async postMediaStatus(externalId, payload) {
+      try {
+        const res = await fetch(`${url}/media`, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ externalId, ...payload }),
+        });
+        return res.status;
+      } catch { return 0; }
+    },
     async approved() {
       try {
         const res = await fetch(`${url}?slot=${SLOT}&midia=1`, { method: "GET", headers });
         if (!res.ok) {
           log(`Ponte aprovadas: HTTP ${res.status}`);
-          return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
+          return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null, midiasRetry: [] };
         }
         const data = await res.json().catch(() => null);
         return {
@@ -115,10 +126,12 @@ function bridgeClient(log) {
             ? data.etiquetas : [],
           sincronizacao: data?.sincronizacao ?? null,
           pareamento: data?.pareamento ?? null,
+          midiasRetry: Array.isArray(data?.midiasRetry)
+            ? data.midiasRetry : [],
         };
       } catch (e) {
         log(`Ponte aprovadas falhou: ${e.message}`);
-        return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
+        return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null, midiasRetry: [] };
       }
     },
   };
@@ -207,6 +220,7 @@ async function drainBridgeApproved(shared, bridge, log) {
         externalId: shared.sentIds.get(id) });
       if (ok) shared.awaitingConfirm.delete(id);
     }
+    retryMedia(shared, bridge, log, queue.midiasRetry);
     await applyPendingLabels(shared, bridge, log, queue.etiquetas);
     if (queue.sincronizacao?.id) {
       void runSyncRequest(shared, bridge, log, queue.sincronizacao.id,
@@ -549,23 +563,52 @@ function processChats(shared, bridge, log, chats) {
 /**
  * Mídia real (áudio/imagem/vídeo/documento): baixa do WhatsApp e
  * manda para a API guardar no bucket privado. Uma por vez, teto
- * 16 MB, retry quando a mensagem ainda não sincronizou (409).
+ * 16 MB. Falha NÃO morre em silêncio (070): tenta de novo com
+ * espera crescente até 5 vezes, registra o erro na mensagem e
+ * guarda a mensagem para o botão "tentar de novo" da tela.
+ * Áudio baixado (recebido, enviado ou sincronizado) é transcrito
+ * internamente; sem chave, fica pendente de configuração.
  */
-function queueMedia(shared, bridge, log, rawMessages) {
+const MEDIA_MAX_ATTEMPTS = 5;
+const MEDIA_BACKOFF_MS = [2000, 5000, 15000, 45000, 120000];
+function queueMedia(shared, bridge, log, rawMessages, resetAttempts = false) {
   if (!bridge?.postMedia) return;
   const sync = ensureSync(shared);
   sync.mediaQueue = sync.mediaQueue ?? [];
   sync.mediaSeen = sync.mediaSeen ?? new Set();
+  sync.mediaFailed = sync.mediaFailed ?? new Map();
+  sync.mediaAttempts = sync.mediaAttempts ?? new Map();
   for (const msg of rawMessages ?? []) {
     const id = msg?.key?.id;
     const media = mediaOf(msg?.message);
-    if (!id || !media || sync.mediaSeen.has(id)) continue;
+    if (!id || !media) continue;
+    if (resetAttempts) {
+      sync.mediaAttempts.delete(id);
+      sync.mediaSeen.delete(id);
+    }
+    if (sync.mediaSeen.has(id)) continue;
     sync.mediaSeen.add(id);
     sync.mediaQueue.push(msg);
   }
   if (sync.mediaRunning) return;
   sync.mediaRunning = true;
   void (async () => {
+    const fail = async (msg, erro, retryable = true) => {
+      const id = msg.key.id;
+      const attempts = (sync.mediaAttempts.get(id) ?? 0) + 1;
+      sync.mediaAttempts.set(id, attempts);
+      sync.mediaFailed.set(id, msg);
+      await bridge.postMediaStatus?.(id,
+        { etapa: "erro", erro, tentativas: attempts });
+      log(`Mídia não baixou (tentativa ${attempts}): ${erro}`);
+      if (retryable && attempts < MEDIA_MAX_ATTEMPTS) {
+        const wait = MEDIA_BACKOFF_MS[attempts - 1] ?? 120000;
+        setTimeout(() => {
+          sync.mediaSeen.delete(id);
+          queueMedia(shared, bridge, log, [msg]);
+        }, wait).unref?.();
+      }
+    };
     try {
       while (sync.mediaQueue.length) {
         const msg = sync.mediaQueue.shift();
@@ -585,27 +628,72 @@ function queueMedia(shared, bridge, log, rawMessages) {
               error: quiet, trace: quiet },
             reuploadRequest: shared.sock.updateMediaMessage,
           });
-          if (!buffer?.length || buffer.length > 16 * 1024 * 1024) continue;
+          if (!buffer?.length) {
+            await fail(msg, "O WhatsApp não entregou o arquivo agora.");
+            continue;
+          }
+          if (buffer.length > 16 * 1024 * 1024) {
+            await fail(msg,
+              "Arquivo maior que 16 MB; não cabe no sistema.", false);
+            continue;
+          }
           const media = mediaOf(msg.message) ?? {};
           const mime = String(media.mimetype || "")
             .split(";")[0].trim().toLowerCase();
           const status = await bridge.postMedia(
             msg.key.id, buffer, mime, media.fileName || "");
           if (status === 409) {
-            await sleepMs(8000);
-            sync.mediaQueue.push(msg);
+            await fail(msg, "Mensagem ainda sincronizando.");
+          } else if (status === 400) {
+            await fail(msg,
+              "Tipo de arquivo não aceito pelo sistema.", false);
           } else if (status === 0 || status >= 500) {
-            // Falha passageira: baixa de novo quando a mensagem voltar.
-            sync.mediaSeen.delete(msg.key.id);
+            await fail(msg, "Falha ao guardar a mídia; tentando de novo.");
+          } else {
+            sync.mediaFailed.delete(msg.key.id);
+            sync.mediaAttempts.delete(msg.key.id);
+            // Áudio de qualquer direção é transcrito para a IA
+            // entender; sem chave, pendente de configuração.
+            if (mime.startsWith("audio/")) {
+              try {
+                const transcription = await transcribeAudio({ buffer });
+                await bridge.postMediaStatus?.(msg.key.id, transcription
+                  ? { etapa: "transcricao", estado: "transcrita",
+                    transcricao: transcription }
+                  : { etapa: "transcricao",
+                    estado: "pendente_configuracao" });
+              } catch (e) {
+                await bridge.postMediaStatus?.(msg.key.id,
+                  { etapa: "transcricao", estado: "erro" });
+                log(`Transcrição falhou: ${e.message}`);
+              }
+            }
           }
-        } catch (e) {
-          sync.mediaSeen.delete(msg?.key?.id);
-          log(`Mídia não baixou: ${e.message}`);
+        } catch {
+          await fail(msg, "Não deu para baixar do WhatsApp agora.");
         }
         await sleepMs(600);
       }
     } finally { sync.mediaRunning = false; }
   })();
+}
+
+/** Botão "tentar de novo" (070): reenfileira o que o worker guarda. */
+function retryMedia(shared, bridge, log, externalIds) {
+  const sync = ensureSync(shared);
+  sync.mediaFailed = sync.mediaFailed ?? new Map();
+  for (const id of externalIds ?? []) {
+    const msg = sync.mediaFailed.get(id);
+    if (msg) {
+      queueMedia(shared, bridge, log, [msg], true);
+    } else {
+      // Worker reiniciou e não guarda mais a mensagem: erro honesto
+      // na tela em vez de placeholder eterno; Sincronizar rebusca.
+      void bridge.postMediaStatus?.(id, { etapa: "erro",
+        erro: "Mídia não está mais no serviço; use Sincronizar.",
+        tentativas: 0 });
+    }
+  }
 }
 
 /** Mensagens do Baileys -> painel, mesmo critério dos chats. */

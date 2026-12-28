@@ -55,6 +55,35 @@ export async function POST(request: Request) {
     ? text(direct.mime).split(";")[0].trim().toLowerCase() : contentType;
   const name = (direct ? text(direct.name) : decodeURIComponent(
     request.headers.get("x-media-name") ?? "")).slice(0, 200) || null;
+  // Registro de erro/transcrição do worker (070): não carrega arquivo,
+  // só o estado da mensagem. Sem a migration, o update falha e o
+  // worker segue tentando baixar — nunca finge que registrou.
+  if (direct && (direct.etapa === "erro" || direct.etapa === "transcricao")) {
+    if (!externalId) {
+      return NextResponse.json(
+        { ok: false, error: "Mídia inválida." }, { status: 400 });
+    }
+    const patch = direct.etapa === "erro"
+      ? {
+        media_error: text(direct.erro).slice(0, 200)
+          || "Não deu para baixar a mídia.",
+        media_attempts: Math.min(99, Math.max(0,
+          Math.round(Number(direct.tentativas) || 0))),
+      }
+      : {
+        transcription: text(direct.transcricao).slice(0, 8000) || null,
+        transcription_status: ["transcrita", "pendente_configuracao",
+          "erro", "pendente"].includes(text(direct.estado))
+          ? text(direct.estado) : "erro",
+      };
+    const { error } = await auth.client.from("whatsapp_messages")
+      .update(patch).eq("owner_profile_id", owner)
+      .eq("external_id", externalId);
+    return error
+      ? NextResponse.json({ ok: false, error: "Não registrou." },
+        { status: 500 })
+      : NextResponse.json({ ok: true });
+  }
   if (!externalId || !ALLOWED.has(mime)) {
     return NextResponse.json(
       { ok: false, error: "Mídia inválida." }, { status: 400 });
@@ -104,11 +133,20 @@ export async function POST(request: Request) {
   const { error } = await db.from("whatsapp_messages").update({
     media_path: path, media_mime: mime,
     media_size: size, media_name: name,
+    media_error: null, media_retry_at: null,
   }).eq("id", message.id).eq("owner_profile_id", owner);
   if (error) {
-    return NextResponse.json(
-      { ok: false, error: "Não deu para vincular a mídia agora." },
-      { status: 500 });
+    // Antes da migration 070 as colunas novas não existem: vincula
+    // só o essencial em vez de perder a mídia já guardada.
+    const { error: retryError } = await db.from("whatsapp_messages")
+      .update({ media_path: path, media_mime: mime,
+        media_size: size, media_name: name })
+      .eq("id", message.id).eq("owner_profile_id", owner);
+    if (retryError) {
+      return NextResponse.json(
+        { ok: false, error: "Não deu para vincular a mídia agora." },
+        { status: 500 });
+    }
   }
   return NextResponse.json({ ok: true });
 }

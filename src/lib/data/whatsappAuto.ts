@@ -66,6 +66,7 @@ export interface WhatsappMessageRow {
   read_at: string | null; delivered_at: string | null;
   media_path?: string | null; media_mime?: string | null;
   media_name?: string | null; media_signed_url?: string | null;
+  media_error?: string | null; transcription_status?: string | null;
   created_at: string;
 }
 export interface WhatsappAudioRow {
@@ -156,7 +157,7 @@ export function dedupeWhatsappConversations(
 
 /** Deixa de fora o aviso interno do WhatsApp gravado como mensagem. */
 const REAL_MESSAGE = `body.is.null,body.neq."${WHATSAPP_NOTICE_BODY}"`;
-const MESSAGE_COLUMNS = "id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,media_path,media_mime,media_name,created_at";
+const MESSAGE_COLUMNS = "id,conversation_id,direction,kind,body,transcription,sender,status,sent_at,participant_name,read_at,delivered_at,media_path,media_mime,media_name,media_error,transcription_status,created_at";
 
 /** Etiqueta marcada na conversa; na fila de envio já conta como marcada. */
 export function whatsappHasTag(
@@ -486,6 +487,8 @@ export function createWhatsappAutoData(
               media_name: m.media_name ?? null,
               media_signed_url: m.media_path
                 ? signedMedia.get(m.media_path)?.url ?? null : null,
+              media_error: m.media_error ?? null,
+              transcription_status: m.transcription_status ?? null,
             })),
           audios: audioRows.map((a) => ({
             ...a,
@@ -749,6 +752,25 @@ export function createWhatsappAutoData(
       }
       await audit(owner, "sincronizacao_pedida",
         "Botão Sincronizar acionado na aba/flutuante.");
+      return {};
+    },
+
+    /** Botão "tentar de novo" da mídia que não baixou (070). */
+    async requestMediaRetry(messageId: string):
+      Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { error } = await client.from("whatsapp_messages")
+        .update({ media_retry_at: new Date().toISOString(),
+          media_error: null })
+        .eq("id", messageId).eq("owner_profile_id", owner)
+        .is("media_path", null);
+      if (error) {
+        return { error: /media_retry|schema cache/i.test(error.message)
+          ? "Tentativa de novo aguarda a atualização 070 do banco."
+          : friendlyError(error.message) };
+      }
       return {};
     },
 

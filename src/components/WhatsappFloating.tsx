@@ -845,7 +845,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                           <div className={`wa-bubble ${
                             m.direction === "recebida" ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-<WhatsappMessageContent m={m} />
+<WhatsappMessageContent m={m} onRetryMedia={(id) => void act(() => db.requestMediaRetry(id))} />
                             <small>
                               {new Date(when).toLocaleTimeString("pt-BR", {
                                 hour: "2-digit", minute: "2-digit",

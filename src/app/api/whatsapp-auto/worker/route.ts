@@ -236,6 +236,7 @@ async function workerExtras(
   sincronizacao: { id: string; ancoras: HistoryAnchor[] } | null;
   pareamento: { telefone: string } | null;
   proxyUrl: string | null;
+  midiasRetry: string[];
 }> {
   const etiquetas: {
     id: string; acao: "adicionar" | "remover"; jid: string;
@@ -245,6 +246,7 @@ async function workerExtras(
   let sincronizacao: { id: string; ancoras: HistoryAnchor[] } | null = null;
   let pareamento: { telefone: string } | null = null;
   let proxyUrl: string | null = null;
+  let midiasRetry: string[] = [];
   try {
     const { data: px } = await db.from("whatsapp_slot_proxies")
       .select("proxy_type,host,port,username,password")
@@ -324,7 +326,22 @@ async function workerExtras(
         ancoras: await missingMediaAnchors(db, owner).catch(() => []) };
     }
   } catch { /* pré-060: sem extras, fila segue */ }
-  return { etiquetas, sincronizacao, pareamento, proxyUrl };
+  try {
+    // Botão "tentar de novo" da mídia (070): entrega os external_id
+    // ao worker e limpa o pedido; sucesso/erro volta pela rota media.
+    const { data: retries } = await db.from("whatsapp_messages")
+      .select("id,external_id").eq("owner_profile_id", owner)
+      .is("media_path", null).not("media_retry_at", "is", null)
+      .not("external_id", "is", null)
+      .order("media_retry_at", { ascending: true }).limit(20);
+    if (retries?.length) {
+      midiasRetry = retries.map((r) => r.external_id as string);
+      await db.from("whatsapp_messages")
+        .update({ media_retry_at: null })
+        .in("id", retries.map((r) => r.id));
+    }
+  } catch { midiasRetry = []; }
+  return { etiquetas, sincronizacao, pareamento, proxyUrl, midiasRetry };
 }
 
 export async function POST(request: Request) {
