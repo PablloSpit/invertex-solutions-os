@@ -23,18 +23,16 @@ import { googleAvatarUrl } from "@/lib/domain/avatar";
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   dashboard: (
     <>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+      <rect x="3.5" y="3.5" width="7" height="10" rx="1.6" />
+      <rect x="13.5" y="3.5" width="7" height="5.5" rx="1.6" />
+      <rect x="3.5" y="16.5" width="7" height="4" rx="1.6" />
+      <rect x="13.5" y="12" width="7" height="8.5" rx="1.6" />
     </>
   ),
   hoje: (
     <>
-      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
-      <circle cx="12" cy="15.5" r="2.6" />
-      <path d="M12 13.8v1.7l1.2.8" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" />
     </>
   ),
   buscar: (
@@ -60,15 +58,16 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   "proximo-lead": (
     <>
-      <path d="M12 21s-6.5-5.1-6.5-10A6.5 6.5 0 0 1 12 4.5 6.5 6.5 0 0 1 18.5 11c0 4.9-6.5 10-6.5 10z" />
-      <path d="m9.5 11 2 2 3.5-4" />
+      <circle cx="5.8" cy="18.2" r="2.3" />
+      <circle cx="18.2" cy="5.8" r="2.3" />
+      <path d="M8.1 18.2h7a3.1 3.1 0 0 0 0-6.2H8.9a3.1 3.1 0 0 1 0-6.2h7" />
     </>
   ),
   "espiao-ticket": (
     <>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m15.8 15.8 4.7 4.7" />
-      <path d="M8.5 11h5M11 8.5v5" />
+      <path d="M3.5 6.5h17v3.2a2.3 2.3 0 0 0 0 4.6v3.2h-17v-3.2a2.3 2.3 0 0 0 0-4.6z" />
+      <path d="M8 12s1.5-2.4 4-2.4 4 2.4 4 2.4-1.5 2.4-4 2.4S8 12 8 12z" />
+      <circle cx="12" cy="12" r=".7" />
     </>
   ),
   leads: (
@@ -87,27 +86,27 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   propostas: (
     <>
-      <path d="M6 3.5h8L19 8v12.5H6z" />
-      <path d="M13.5 3.5V8.5H19M9 12h6M9 15.5h4" />
-      <path d="m15.5 18 1.2 1.2L19 17" />
+      <path d="M20.5 3.5 14.2 20.5 10.4 13.6 3.5 9.8z" />
+      <path d="M20.5 3.5 10.4 13.6" />
     </>
   ),
   onboarding: (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+      <path d="M5.5 21V3.5" />
+      <path d="M5.5 4.5h13l-3 4.2 3 4.3h-13" />
     </>
   ),
   tarefas: (
     <>
-      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
-      <path d="M3.5 10h17M8 3v4M16 3v4M7.5 14.5h4M7.5 17.5h7" />
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 9.8h17M8 3v4M16 3v4" />
+      <path d="m8.8 15 2.2 2.2 4.2-4.4" />
     </>
   ),
   aprovacoes: (
     <>
-      <path d="M12 3.5 5 6v5.5c0 4.4 2.9 7.4 7 9 4.1-1.6 7-4.6 7-9V6z" />
-      <path d="m9 11.8 2.2 2.2 4-4.4" />
+      <path d="M9.6 13.5c0-2.2-1.7-3-1.7-5.6a4.1 4.1 0 0 1 8.2 0c0 2.6-1.7 3.4-1.7 5.6" />
+      <path d="M6.8 13.5h10.4a2 2 0 0 1 2 2v1.7H4.8v-1.7a2 2 0 0 1 2-2zM4.8 20.5h14.4" />
     </>
   ),
   atendimento: (
@@ -126,10 +125,8 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   "assinatura-contratos": (
     <>
-      <path d="M5 3.5h9L19 8v12.5H5z" />
-      <path d="M13.5 3.5V8.5H19" />
-      <path d="M8 17.5c1.6-2.6 2.8-2.6 3.6-.8.7 1.5 1.8 1.4 3.4-.9" />
-      <path d="M8 20h8" />
+      <path d="M3.5 20.5h17" />
+      <path d="M4.5 16.2c3.6-2.6 6.4-7.4 6.2-10.4-.1-1.9-2-1.9-2.6.2-.9 3.2 0 10.3 2.2 10.3 1.7 0 2.2-3.5 3.6-3.5 1.2 0 .5 3 2 3 1 0 1.3-1.1 2-1.1.8 0 .9 1.1 2.6 1.1" />
     </>
   ),
   links: (
@@ -140,8 +137,8 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   cobrancas: (
     <>
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
-      <path d="M3.5 9.5h17M8 3v4M16 3v4M12 12.2v4.6M10.2 14.5h3.6" />
+      <path d="M5.5 3.5h13v17l-2.2-1.5-2.15 1.5L12 19l-2.15 1.5L7.7 19l-2.2 1.5z" />
+      <path d="M9 8h6M9 11.5h6M9 15h3" />
     </>
   ),
   "whatsapp-auto": (
@@ -171,15 +168,15 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   financeiro: (
     <>
-      <path d="M4 20h16" />
-      <path d="M7 20v-6M12 20V9M17 20v-9" />
-      <path d="m5 11 5-4 4 2.5L19 5" />
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" />
+      <path d="M4 7.5V17a2.5 2.5 0 0 0 2.5 2.5h14V8h-14" />
+      <circle cx="16.5" cy="13.8" r="1.1" />
     </>
   ),
   "comercio-fideliza": (
     <>
-      <rect x="3" y="6" width="18" height="12" rx="2.5" />
-      <path d="M3 10h18M7 15h4" />
+      <path d="M4.5 11.5h15v9h-15zM3.5 7.5h17v4h-17zM12 7.5v13" />
+      <path d="M12 7.5C11.5 4.8 10 3.3 8.3 3.5 6 3.8 6.5 7.5 12 7.5zM12 7.5c.5-2.7 2-4.2 3.7-4 2.3.3 1.8 4-3.7 4z" />
     </>
   ),
   estoque: (
@@ -197,8 +194,8 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   configuracoes: (
     <>
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
+      <path d="M10.0 5.7L10.3 3.4L13.7 3.4L14.0 5.7L15.1 6.2L16.9 4.7L19.3 7.1L17.8 8.9L18.3 10.0L20.6 10.3L20.6 13.7L18.3 14.0L17.8 15.1L19.3 16.9L16.9 19.3L15.1 17.8L14.0 18.3L13.7 20.6L10.3 20.6L10.0 18.3L8.9 17.8L7.1 19.3L4.7 16.9L6.2 15.1L5.7 14.0L3.4 13.7L3.4 10.3L5.7 10.0L6.2 8.9L4.7 7.1L7.1 4.7L8.9 6.2z" />
+      <circle cx="12" cy="12" r="3" />
     </>
   ),
   notificacoes: (
@@ -209,9 +206,9 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   auditoria: (
     <>
-      <path d="M6 3.5h8L19 8v12.5H6z" />
-      <path d="M13.5 3.5V8.5H19" />
-      <path d="m9.5 15 2 2 3.5-4" />
+      <path d="M4 5.5h13M4 10h6M4 14.5h4.5M4 19h5" />
+      <circle cx="15" cy="14.3" r="4" />
+      <path d="m18 17.3 2.7 2.7" />
     </>
   ),
   radar: (
@@ -224,14 +221,15 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   checkup: (
     <>
-      <path d="M4 12h4l2.5-6 4 12L17 12h3" />
-      <path d="M4 20h16" />
+      <path d="M5.5 3.5V8.5a4.7 4.7 0 0 0 9.4 0V3.5" />
+      <path d="M10.2 13.2v2.5a4.3 4.3 0 0 0 8.6 0V14" />
+      <circle cx="18.8" cy="11.8" r="2.2" />
     </>
   ),
   relatorios: (
     <>
-      <path d="M6 3.5h8L19 8v12.5H6z" />
-      <path d="M13.5 3.5V8.5H19M9.5 17v-3M12.5 17V11M15.5 17v-5" />
+      <path d="M10.5 4.5a8 8 0 1 0 9 9h-9z" />
+      <path d="M14.5 3.5a7 7 0 0 1 6 6h-6z" />
     </>
   ),
   automacoes: (
@@ -244,21 +242,20 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   intelligence: (
     <>
-      <path d="M12 3.5 14 8l4.5 2-4.5 2-2 4.5L10 12 5.5 10 10 8z" />
-      <path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
+      <path d="M3.5 4.5h17V16h-8.3L7.5 20.5V16h-4z" />
+      <path d="M8.3 12.7v-2.2M12 12.7V7.5M15.7 12.7V9.3" />
     </>
   ),
   "diagnostico-novo": (
     <>
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6" />
+      <path d="M9 5H5.5v15.5h13V5H15" />
+      <path d="M9 3.5h6v3H9zM12 10.5v6M9 13.5h6" />
     </>
   ),
   diagnosticos: (
     <>
-      <path d="M6 3.5h8L19 8v12.5H6z" />
-      <path d="M13.5 3.5V8.5H19M9 13.5h6M9 17h4" />
-      <path d="m15.8 15.6 1.4 1.4 2.3-2.6" />
+      <path d="M9 5H5.5v15.5h13V5H15" />
+      <path d="M9 3.5h6v3H9zM8 14h1.8l1.5-3.5 2 6 1.2-2.5H16" />
     </>
   ),
   "diagnostico-modelos": (
@@ -269,8 +266,8 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   "diagnostico-relatorios": (
     <>
-      <path d="M5 3.5h11L19.5 7v13.5h-14.5z" />
-      <path d="M15.5 3.5V7.5h4M8.5 12.5h7M8.5 16h7" />
+      <path d="M6 3.5h8L19 8v12.5H6z" />
+      <path d="M13.5 3.5v5H19M8.8 16.8l2.5-3 2 1.7 2.7-3.5" />
     </>
   ),
   "diagnostico-configuracoes": (
@@ -294,15 +291,15 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   "portal-clientes": (
     <>
-      <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
-      <circle cx="12" cy="10" r="3" />
-      <path d="M6.5 20c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5" />
+      <circle cx="8" cy="15.8" r="4.3" />
+      <path d="m11.1 12.7 8.9-8.9M16.6 7.2l2.7 2.7M13.8 10l1.9 1.9" />
     </>
   ),
   documentos: (
     <>
-      <path d="M6 3.5h8L19 8v12.5H6z" />
-      <path d="M13.5 3.5V8.5H19M9.5 14.5h5M12 12v5" />
+      <rect x="3.5" y="4" width="17" height="14.5" rx="2.3" />
+      <circle cx="12" cy="11.2" r="3.3" />
+      <path d="M12 7.9v1.5M12 13v1.5M8.7 11.2h1.5M13.8 11.2h1.5M7 18.5v2M17 18.5v2" />
     </>
   ),
   "nfc-qr": (
@@ -320,26 +317,27 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   pendencias: (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
+      <path d="M6.5 3.5h11M6.5 20.5h11" />
+      <path d="M8 3.5c0 4.7 4 5 4 8.5s-4 3.8-4 8.5M16 3.5c0 4.7-4 5-4 8.5s4 3.8 4 8.5" />
     </>
   ),
   solicitacoes: (
     <>
-      <path d="M5 4h14v12H9l-4 4z" />
-      <path d="M8.5 8.5h7M8.5 12h4" />
+      <path d="M3.5 13.5 6.3 5h11.4l2.8 8.5V19h-17z" />
+      <path d="M3.5 13.5h5l1.3 2.5h4.4l1.3-2.5h5" />
     </>
   ),
   escopo: (
     <>
-      <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z" />
-      <path d="m9 12 2 2 4-4" />
+      <path d="M3.5 8h17v8.5h-17z" />
+      <path d="M7 8v3M10.3 8v4.8M13.7 8v3M17 8v4.8" />
     </>
   ),
   "aprovacoes-formais": (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+      <circle cx="12" cy="9" r="5.5" />
+      <path d="m9.7 9.2 1.6 1.6 3-3.2" />
+      <path d="M8.6 13.8 7 21l5-2.6L17 21l-1.6-7.2" />
     </>
   ),
   orcamentos: (
@@ -356,13 +354,13 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   ),
   monitor: (
     <>
-      <path d="M3 12h4l2.5-6 4 12L16 12h5" />
+      <rect x="3" y="4.5" width="18" height="12.5" rx="2.2" />
+      <path d="M6.5 11.2h2.3l1.7-3.2 2.7 5.5 1.5-2.3h2.8M9 20.5h6" />
     </>
   ),
   "google-connect": (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 12h8.5M12 12a3.5 3.5 0 1 1-3.5-3.5" />
+      <path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3.3a5.5 5.5 0 0 1-11 0zM12 16.3v4.2" />
     </>
   ),
   "regras-automacao": (
@@ -379,8 +377,13 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
 };
 
 function NavIconSvg({ icon }: { icon: NavIcon }) {
+  if (icon === "whatsapp-auto") {
+    // Marca oficial: a imagem do WhatsApp, nunca um desenho parecido.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src="/brand/whatsapp.png?v=4" alt="" width={22} height={22} />;
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       {ICON_PATHS[icon]}
     </svg>
