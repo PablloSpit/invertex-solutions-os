@@ -1,7 +1,8 @@
 /* Padrão visual InVertex (lote 3). Entra depois do globals.css.
    Superfície plana, canto curto, linha fina e cor só no dado, no estado e
    na ação principal. O corte inclinado das barras vem do E e do X da marca.
-   Menu lateral aprovado e WhatsApp Auto (.wa-*) ficam como estão. */
+   Menu lateral: mesma estrutura aprovada, só acabamento. WhatsApp Auto (.wa-*)
+   fica como está. */
 :root{
   --font-sans:var(--font-archivo),"Segoe UI",system-ui,-apple-system,sans-serif;
   --bg:#f5f7fa; --border:#e1e7ef; --border-strong:#c8d2e0;
@@ -256,3 +257,107 @@ ul.heat-map{background:transparent;border:0;gap:12px 24px}
 
 /* Etiqueta longa quebra dentro do cartão em vez de vazar */
 .row .badge,.compact-rows .row .badge{flex:0 1 auto;max-width:100%;white-space:normal;overflow-wrap:break-word}
+
+/* Menu lateral: estrutura aprovada, acabamento novo */
+.sidebar,html[data-theme="dark"] .sidebar{padding:18px 12px 14px;gap:16px;box-shadow:none}
+.sidebar{width:276px}
+.sidebar-head{padding:0 4px}
+.sidebar-close,html[data-theme="dark"] .sidebar-close{width:36px;height:36px;border-radius:var(--radius-sm)}
+.sidebar-nav{padding-right:0;scrollbar-color:var(--border-strong) transparent}
+.nav-group,.nav-group.closed{margin-bottom:2px}
+.nav-group:not(.closed){margin-bottom:12px}
+.nav-group-toggle,.nav-group:not(.closed) .nav-group-toggle{min-height:38px;padding:8px 10px;border-radius:var(--radius-sm);
+  font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-2)}
+.nav-group:not(.closed) .nav-group-toggle{color:var(--navy)}
+.nav-group:has(.nav-item.active) .nav-group-toggle{color:var(--navy)}
+.nav-group.closed:has(.nav-item.active) .nav-group-toggle{background:var(--blue-soft);color:var(--blue-dark)}
+.nav-group-toggle:hover,html[data-theme="dark"] .nav-group-toggle:hover{background:var(--fill);color:var(--navy)}
+.nav-group-toggle svg{color:var(--muted)}
+.nav-list{gap:1px}
+.nav-item,html[data-theme="dark"] .nav-item{min-height:40px;padding:4px 10px;gap:10px;border-radius:var(--radius-sm);color:var(--ink-2)}
+.nav-item:hover,html[data-theme="dark"] .nav-item:hover{background:var(--fill);color:var(--navy)}
+.nav-icon,html[data-theme="dark"] .nav-icon{width:28px;height:28px;border-radius:0;color:var(--muted);background:transparent}
+.nav-item:hover .nav-icon{color:var(--navy);background:transparent}
+.nav-icon img{display:block;width:22px;height:22px;object-fit:contain}
+.nav-label{font-size:14.5px;font-weight:500}
+.nav-item.active,.nav-item[aria-current="page"],html[data-theme="dark"] .nav-item.active{
+  background:var(--blue-soft);color:var(--blue-dark);box-shadow:none}
+.nav-item.active .nav-label{font-weight:600}
+.nav-item.active .nav-icon,html[data-theme="dark"] .nav-item.active .nav-icon{background:transparent;color:var(--blue);box-shadow:none}
+html[data-theme="dark"] .nav-item.active .nav-icon{color:var(--blue-dark)}
+/* Marca do item aberto: o mesmo corte inclinado das barras */
+.nav-item.active::before{display:block;content:"";left:0;top:8px;bottom:8px;width:4px;border-radius:0;
+  background:var(--blue);clip-path:polygon(0 0,100% 3px,100% 100%,0 calc(100% - 3px))}
+/* Rodapé fixo e baixo: conta e saída na mesma linha, o resto rola dentro dele */
+.sidebar-foot{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px;
+  max-height:min(34vh,250px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.sidebar-foot>*{flex:1 1 100%;min-width:0}
+.sidebar-foot>.sidebar-profile{flex:1 1 0;padding:2px 4px}
+.sidebar-foot>.sidebar-profile+.sidebar-signout{flex:none;width:auto;min-height:40px;padding:8px 12px}
+.sidebar-signout{border-radius:var(--radius-sm);font-weight:500;font-size:14px}
+.sidebar-avatar{width:38px;height:38px}
+.sidebar-online-dot{border-color:var(--surface)}
+@media (min-width:1025px){
+  .shell.sidebar-collapsed .sidebar{width:76px;padding-left:10px;padding-right:10px}
+  .shell.sidebar-collapsed .nav-item{min-height:44px;padding:4px}
+  .shell.sidebar-collapsed .nav-group,.shell.sidebar-collapsed .nav-group.closed{margin:0;padding:6px 0;border-top:1px solid var(--border)}
+  .shell.sidebar-collapsed .nav-group:first-child{border-top:0;padding-top:0}
+  .shell.sidebar-collapsed .sidebar-foot{flex-direction:column}
+  .shell.sidebar-collapsed .sidebar-foot>*{flex:none}
+}
+@media (max-width:900px){
+  .sidebar{width:min(320px,88vw)}
+  .nav-item,html[data-theme="dark"] .nav-item,.nav-group-toggle,.nav-group:not(.closed) .nav-group-toggle{min-height:44px}
+  .sidebar-foot>.sidebar-profile+.sidebar-signout,.sidebar-close,html[data-theme="dark"] .sidebar-close{min-height:44px}
+}
+
+/* Dashboard: período e moeda na mesma linha */
+.dash-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin:0 0 20px}
+.dash-toolbar .sales-period,.dash-toolbar .currency-bar{margin:0}
+.dash-toolbar .currency-bar .field{display:flex;align-items:center;gap:10px;width:auto;margin:0;color:var(--muted);font-size:13.5px}
+.dash-toolbar .currency-bar .field select{width:auto;min-width:190px;margin:0;color:var(--navy);font-size:14.5px}
+.dash-toolbar .currency-bar .note{margin:0}
+.sales-period-label{font-weight:500}
+.dash-bar-track{overflow:hidden}
+
+/* Funil: cada etapa na mesma escala da primeira */
+.funnel{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:10px}
+.funnel li{display:grid;grid-template-columns:112px minmax(0,1fr) 44px 48px;gap:12px;align-items:center;font-size:14px}
+.funnel-track{display:block;height:22px;background:var(--fill)}
+.funnel-track span{display:block;height:100%;min-width:2px;background:var(--blue);
+  clip-path:polygon(0 0,100% 0,calc(100% - min(8px,50%)) 100%,0 100%)}
+.funnel strong,.funnel small{text-align:right;font-variant-numeric:tabular-nums}
+.funnel small{color:var(--muted);font-size:13px}
+
+/* Mapas de seleção e de resultado: mesmo traço, um só azul */
+.heat-map-layout{display:grid;gap:20px;align-items:start;margin:0 0 24px}
+.heat-map-svg{display:block;width:100%;height:auto;max-height:none;margin:0;padding:12px;border:0;background:var(--fill)}
+.heat-map-state{fill:var(--surface);stroke:var(--border-strong);stroke-width:.8;stroke-linejoin:round}
+.heat-map-state-level{fill:var(--blue);stroke:none}
+.heat-map-point{fill:var(--navy);fill-opacity:.9;stroke:var(--surface);stroke-width:1.2}
+.lead-list-map,html[data-theme="dark"] .lead-list-map{padding:16px;text-align:left;background:var(--fill)}
+.lead-list-state,html[data-theme="dark"] .lead-list-state{fill:var(--surface);stroke:var(--border-strong);stroke-width:.8}
+.lead-list-map [role="button"].lead-list-state:hover,.lead-list-state:focus-visible,
+html[data-theme="dark"] .lead-list-map [role="button"].lead-list-state:hover,html[data-theme="dark"] .lead-list-state:focus-visible{fill:var(--blue-border)}
+.lead-list-state:focus-visible{outline:none;stroke:var(--blue);stroke-width:2.4}
+.lead-list-state.is-selected,html[data-theme="dark"] .lead-list-state.is-selected,
+.lead-list-map [role="button"].lead-list-state.is-selected:hover{fill:#0057ff;stroke:#0057ff}
+.lead-list-state-label,html[data-theme="dark"] .lead-list-state-label{fill:var(--ink-2);stroke:none;font-size:11px;font-weight:600}
+.lead-list-state-label.is-selected,html[data-theme="dark"] .lead-list-state-label.is-selected{fill:#fff;stroke:none;font-size:12px}
+.lead-list-state-leader,html[data-theme="dark"] .lead-list-state-leader{stroke:var(--border-strong)}
+.lead-list-map-pin circle:first-child{fill:var(--navy);fill-opacity:.16}
+.lead-list-map-pin-dot{fill:var(--navy);stroke:var(--surface)}
+.lead-list-map-pin text{font-weight:600;font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.lead-list-map figcaption{margin-top:10px;font-size:13.5px}
+@media (min-width:1000px){.heat-map-layout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  .heat-map-layout ul.heat-map{display:grid;grid-template-columns:1fr;padding:0;margin:0}}
+@media (max-width:640px){
+  .funnel li{grid-template-columns:96px minmax(0,1fr) 34px 42px;gap:8px;font-size:13.5px}
+  .dash-toolbar .currency-bar,.dash-toolbar .currency-bar .field{width:100%}
+  .dash-toolbar .currency-bar .field select{flex:1;min-width:0}
+}
+.table-wrap+h3,.rows+h3,.card>.note+h3,.heat-map-layout+h3{margin-top:24px}
+.sidebar-nav,.sidebar-foot{scrollbar-gutter:auto}
+@media (min-width:1025px){.shell.sidebar-collapsed .sidebar-nav,.shell.sidebar-collapsed .sidebar-foot{scrollbar-width:none}}
+.dash>.dash-card,.dash>.dash-grid{margin-top:16px;margin-bottom:0}
+@media (max-width:900px){.star-btn{min-width:44px;min-height:44px}}
