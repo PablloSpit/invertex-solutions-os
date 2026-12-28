@@ -84,7 +84,7 @@ function bridgeClient(log) {
     },
     async approved() {
       try {
-        const res = await fetch(url, { method: "GET", headers });
+        const res = await fetch(`${url}?slot=${SLOT}`, { method: "GET", headers });
         if (!res.ok) {
           log(`Ponte aprovadas: HTTP ${res.status}`);
           return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
@@ -743,9 +743,20 @@ async function localTestMain(shared = {
   mkdirSync(sessionDir, { recursive: true });
   const { state, saveCreds } = await baileys.useMultiFileAuthState(sessionDir);
   const { version } = await baileys.fetchLatestBaileysVersion().catch(() => ({}));
-  const proxyUrl = env.HTTPS_PROXY || env.https_proxy;
+  // Proxy/IP próprio desta telinha: cadastrado no sistema (ponte,
+  // só dono do slot) ou WHATSAPP_PROXY_SLOT_<n>. Sem proxy, usa o
+  // IP do servidor — aviso honesto, nada de proxy público inseguro.
+  let proxyUrl = env[`WHATSAPP_PROXY_SLOT_${SLOT}`] || env.HTTPS_PROXY || env.https_proxy;
+  if (bridge) {
+    const cfg = await bridge.approved().catch(() => null);
+    if (cfg?.proxyUrl) proxyUrl = cfg.proxyUrl;
+  }
+  log(proxyUrl ? `Painel ${SLOT}: proxy próprio configurado (endereço não exibido).`
+    : `Painel ${SLOT}: sem proxy próprio, usando IP do servidor.`);
   const agent = proxyUrl
-    ? new (await import("https-proxy-agent")).HttpsProxyAgent(proxyUrl)
+    ? (proxyUrl.startsWith("socks")
+      ? new (await import("socks-proxy-agent")).SocksProxyAgent(proxyUrl)
+      : new (await import("https-proxy-agent")).HttpsProxyAgent(proxyUrl))
     : undefined;
   const sock = baileys.default({
     auth: state, printQRInTerminal: false, version, agent,
