@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createWhatsappAutoData, EMPTY_WHATSAPP_AUTO, whatsappHasTag,
   whatsappOwnLabels,
-  type WhatsappConversationRow,
+  type WhatsappAutoData, type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
   DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
@@ -41,6 +41,15 @@ const todayKey = () => new Date().toLocaleDateString("en-CA", {
  * atualiza sozinha a cada poucos segundos. Nada é conectado de
  * mentira e nenhuma mensagem sai sem aprovação no piloto.
  */
+// Busca de novo as conversas e as mensagens da conversa aberta.
+function reloadWhatsapp(db: ReturnType<typeof createWhatsappAutoData>,
+  slot: number, openId: string | null,
+  setData: (data: WhatsappAutoData) => void) {
+  return db.load(slot, openId).then((result) => {
+    if (!result.error) setData(result.data);
+  }).catch(() => undefined);
+}
+
 export function WhatsappAutoModule() {
   const db = useMemo(() => createWhatsappAutoData(), []);
   const state = useModuleLoad(async () => {
@@ -176,18 +185,18 @@ export function WhatsappAutoModule() {
   // sem recarregar a página. Pausa com a aba do navegador escondida.
   const { setData } = state;
   const openId = selected?.id ?? null;
-  const refresh = useCallback(() => db.load(slot, openId).then((result) => {
-    if (!result.error) setData(result.data);
-  }).catch(() => undefined), [db, setData, slot, openId]);
+  const refresh = () => reloadWhatsapp(db, slot, openId, setData);
   // Trocar de conversa busca as mensagens dela na hora.
-  useEffect(() => { if (openId) void refresh(); }, [openId, refresh]);
+  useEffect(() => {
+    if (openId) void reloadWhatsapp(db, slot, openId, setData);
+  }, [db, setData, slot, openId]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.hidden) return;
-      void refresh();
+      void reloadWhatsapp(db, slot, openId, setData);
     }, 4000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [db, setData, slot, openId]);
 
   async function run(key: string, action: () => Promise<{ error?: string }>,
     okMessage: string) {
