@@ -392,3 +392,37 @@ html:has(.modal-overlay) .shell-main{overflow-y:hidden;scrollbar-gutter:stable}
   .page-head-row>.actions,.page-head-row>.actions .btn,.agenda-head>.btn{width:100%}
   .modal-foot .btn{flex:1 1 auto}
 }
+
+/* Radar: uma linha por lead; o motivo abre no clique. */
+.radar-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.radar-list{list-style:none;margin:0;padding:0}
+.radar-list li+li{border-top:1px solid var(--border)}
+.radar-list summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 2px;cursor:pointer;list-style:none}
+.radar-list summary::-webkit-details-marker{display:none}
+.radar-list summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+.radar-score{flex:0 0 40px;height:40px;display:grid;place-items:center;border-radius:10px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--navy);color:#fff}
+.radar-score.radar-alta{background:#0057FF}
+.radar-score.radar-baixa{background:#5B6B82}
+html[data-theme="dark"] .radar-score.radar-media{background:#24406b}
+.radar-name{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.radar-name strong,.radar-name small{overflow-wrap:anywhere}
+.radar-list .radar-reasons{padding:0 2px 8px 54px}
+.radar-source{display:block;padding:0 2px 12px 54px}
+
+/* Configurações: uma parte por vez, coluna confortável de ler. */
+.settings-panel{max-width:880px}
+.settings-panel>.card{margin:0 0 16px}
+.ai-details{width:100%}
+.ai-details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:500}
+.ai-details .field{margin-top:8px}
+@media (max-width:640px){
+  .radar-list .radar-reasons,.radar-source{padding-left:2px}
+  .form-grid.radar-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.radar-list summary .badge{flex:0 0 auto;white-space:nowrap}
+
+/* Botões curtos lado a lado, também no celular. */
+.actions-inline{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.page-head .actions-inline{margin-top:0}
+.actions-inline .btn{flex:1 1 0;width:auto;min-width:fit-content;white-space:nowrap}
+@media (min-width:641px){.actions-inline .btn{flex:0 0 auto}}
