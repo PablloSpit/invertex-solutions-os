@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   buildCellUpdates,
   buildNewRow,
@@ -99,4 +100,22 @@ test("localiza lead pelo ID do Lead e monta letra de coluna", () => {
   assert.equal(columnLetter(0), "A");
   assert.equal(columnLetter(18), "S");
   assert.equal(columnLetter(26), "AA");
+});
+
+test("envio do lead só lê colunas que existem na tabela leads", () => {
+  const root = new URL("../", import.meta.url);
+  const worker = readFileSync(new URL("src/lib/server/syncWorker.ts", root), "utf8");
+  const select = worker.match(/from\("leads"\)\.select\(\s*"(id,external_lead_id,company_name[^"]*)"/);
+  assert.ok(select, "seleção do lead encontrada");
+  const dir = new URL("supabase/migrations/", root);
+  const sql = readdirSync(dir).filter((name) => name.endsWith(".sql"))
+    .map((name) => readFileSync(new URL(name, dir), "utf8")).join("\n");
+  const table = sql.match(/create table public\.leads \(([\s\S]*?)\n\);/)[1];
+  const added = (sql.match(/alter table (?:only )?public\.leads\b[^;]*;/g) ?? []).join("\n");
+  for (const column of select[1].split(",")) {
+    const exists = new RegExp(`(?:^|,)\\s*${column} `, "m").test(table)
+      || new RegExp(`add column (?:if not exists )?${column} `).test(added);
+    assert.ok(exists, `coluna ${column} não existe em leads`);
+  }
+  assert.match(worker, /eq\("batch_id", lead\.search_batch_id\)/);
 });

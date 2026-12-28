@@ -99,7 +99,7 @@ O worker escolhe o transporte em `resolveSheetsTransport`
 1. **Google Apps Script (preferencial)** — `GOOGLE_APPS_SCRIPT_URL` +
    `GOOGLE_APPS_SCRIPT_SECRET`. O worker envia POST JSON
    `{ secret, action, spreadsheet, ... }` (`readTab`, `updateCells`,
-   `appendRow`, `appendRows`, `ensureTab`, `deleteRow`; `spreadsheet` é
+   `appendRow`, `appendRows`, `ensureTab`, `addHeaders`, `deleteRow`; `spreadsheet` é
    `crm`, `otimizacao` ou `financeiro`) para o Web App de
    `spreadsheet/apps-script/Code.gs`, que executa como o dono das
    planilhas. É a alternativa adotada porque a política da organização
@@ -144,7 +144,7 @@ silenciosamente para a service account.
 
 Proteções do script: segredo obrigatório, planilha/aba fora da lista
 recusadas, cabeçalho existente nunca sobrescrito (`ensureTab` só cria o
-que falta), nenhuma ação de limpar aba/planilha, `deleteRow`
+que falta e `addHeaders` só acrescenta colunas depois da última em uso), nenhuma ação de limpar aba/planilha, `deleteRow`
 só como segundo passo do move (destino já gravado pelo worker),
 escritas serializadas com `LockService` e texto começando com `=`
 gravado como texto, nunca como fórmula.
