@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application" version "8.5.2"
+    id "com.google.gms.google-services" version "4.4.2"
+}
+android {
+    namespace "br.com.invertex.whatsapp"
+    compileSdk 34
+    defaultConfig {
+        applicationId "br.com.invertex.whatsapp"
+        minSdk 26
+        targetSdk 34
+        versionCode 12
+        versionName "2.10"
+    }
+    signingConfigs {
+        release {
+            // Mesma chave da 2.9: caminho fora do repo via -PkeystoreFile
+            def ks = findProperty("keystoreFile")
+            if (ks) {
+                storeFile file(ks)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (findProperty("keystoreFile")) signingConfig signingConfigs.release
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile "AndroidManifest.xml"
+            java.srcDirs = ["src", "src-fcm"]
+            res.srcDirs = ["res"]
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation platform("com.google.firebase:firebase-bom:33.1.2")
+    implementation "com.google.firebase:firebase-messaging"
+}

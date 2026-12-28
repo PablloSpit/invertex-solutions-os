@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "175221578744",
+    "project_id": "invertex-solutions",
+    "storage_bucket": "invertex-solutions.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:175221578744:android:ef627632fbffd7758c140d",
+        "android_client_info": {
+          "package_name": "br.com.invertex.whatsapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjp_1t5IClflcxm806wZjYIbYOSVgSss4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

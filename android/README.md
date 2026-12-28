@@ -35,3 +35,16 @@ Sem Firebase, o APK recebe os avisos pela busca periódica nativa
 4. `build.sh` compila `android/src-fcm/` junto quando `fcm-libs/`
    existe. A credencial privada (conta de serviço) nunca vai no APK:
    ela fica só nas variáveis da Vercel.
+
+## APK 2.10 — FCM compilado (28/12/2026)
+
+`google-services.json` do projeto `invertex-solutions` (app
+`br.com.invertex.whatsapp`) integrado: valores em
+`res/values/google-services.xml`, serviço `InVertexMessagingService`
+declarado no manifesto e token buscado ao ativar avisos
+(`PanelActivity.getFcmToken`). Build Gradle em `build.gradle`/
+`settings.gradle` (firebase-bom + firebase-messaging, plugin
+google-services); assinatura com a mesma chave da 2.9 via
+`-PkeystoreFile=<caminho fora do repo>`. A credencial privada do
+Firebase continua só na Vercel (`FIREBASE_SERVICE_ACCOUNT_JSON`),
+nunca no APK/repo.

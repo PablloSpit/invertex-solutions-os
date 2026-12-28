@@ -130,7 +130,7 @@ public class NotificationPollReceiver extends BroadcastReceiver {
             c.setReadTimeout(10000);
             c.setUseCaches(false);
             c.setRequestProperty("Cookie", cookies);
-            c.setRequestProperty("User-Agent", "InVertexApp/2.9 Android");
+            c.setRequestProperty("User-Agent", "InVertexApp/2.10 Android");
             if (c.getResponseCode() != 200) return;
 
             StringBuilder sb = new StringBuilder();

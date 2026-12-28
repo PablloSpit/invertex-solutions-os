@@ -5,6 +5,12 @@ import { join, relative } from "node:path";
 
 const root = process.cwd();
 const skipDirs = new Set(["node_modules", ".next", ".git", "out", "coverage"]);
+// google-services.json/xml: identificador público do app Android (vai
+// dentro do APK); a credencial privada do Firebase nunca entra no repo.
+const publicClientFiles = new Set([
+  "android/google-services.json",
+  "android/res/values/google-services.xml",
+]);
 const patterns = [
   [/sb_secret_[A-Za-z0-9_-]{10,}/, "chave secreta do Supabase"],
   [/service_role["'\s:=]+eyJ[A-Za-z0-9_-]{20,}/i, "service_role JWT"],
@@ -22,7 +28,7 @@ function walk(dir) {
     const path = join(dir, name);
     let st; try { st = statSync(path); } catch { continue; }
     if (st.isDirectory()) walk(path);
-    else if (st.size < 2_000_000 && /\.(ts|tsx|js|mjs|json|md|sql|yml|yaml|toml|txt|example|css|html)$/.test(name)) {
+    else if (!publicClientFiles.has(relative(root, path)) && st.size < 2_000_000 && /\.(ts|tsx|js|mjs|json|md|sql|yml|yaml|toml|txt|example|css|html)$/.test(name)) {
       const text = readFileSync(path, "utf8");
       for (const [re, label] of patterns) {
         if (re.test(text)) {

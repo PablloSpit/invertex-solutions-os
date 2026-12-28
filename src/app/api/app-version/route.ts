@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 11, versionName: "2.9",
+      versionCode: 12, versionName: "2.10",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "Notificações dentro do aplicativo: ative em Configurações → Notificações, sem precisar do Chrome.",
+      notes: "Notificações push Firebase (FCM) dentro do aplicativo: ative em Configurações → Notificações.",
     },
     extension: { version: "2.4.0", notes: "Bolinha no canto: clicar abre o painelzinho WhatsApp IA na própria página, sem janela. Minimizar/fechar volta a bolinha." },
     desktop: {
