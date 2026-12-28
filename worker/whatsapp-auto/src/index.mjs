@@ -32,6 +32,7 @@ const env = process.env;
  * Emergência bloqueia a aprovação na aba; o que a API devolver
  * como aprovada é o que sai, sem decisão nova aqui.
  */
+const SLOT = Math.min(10, Math.max(1, Math.round(Number(env.WHATSAPP_SLOT) || 1)));
 function bridgeClient(log) {
   const url = env.WHATSAPP_BRIDGE_URL;
   const keyFile = env.WHATSAPP_AGENT_KEY_FILE;
@@ -50,7 +51,7 @@ function bridgeClient(log) {
         const res = await fetch(url, {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify(event),
+          body: JSON.stringify({ slot: SLOT, ...event }),
         });
         log(`Ponte ${event.type}: HTTP ${res.status}`);
         return res.ok;
@@ -737,7 +738,8 @@ async function localTestMain(shared = {
   const baileys = await import("@whiskeysockets/baileys");
   const QRCode = (await import("qrcode")).default;
   const sessionDir = env.WHATSAPP_SESSION_DIR
-    || join(homedir(), "workspace", "whatsapp-auto-session");
+    || join(homedir(), "workspace",
+      SLOT === 1 ? "whatsapp-auto-session" : `whatsapp-auto-session-${SLOT}`);
   mkdirSync(sessionDir, { recursive: true });
   const { state, saveCreds } = await baileys.useMultiFileAuthState(sessionDir);
   const { version } = await baileys.fetchLatestBaileysVersion().catch(() => ({}));

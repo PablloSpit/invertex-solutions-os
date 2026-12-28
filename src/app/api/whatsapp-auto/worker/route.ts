@@ -636,10 +636,10 @@ export async function POST(request: Request) {
 
   if (event.type === "qr") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
-      owner_profile_id: owner, status: "aguardando_conexao",
+      owner_profile_id: owner, slot: event.slot, status: "aguardando_conexao",
       qr_code: event.qrCode, qr_expires_at: event.qrExpiresAt,
       last_seen_at: now, updated_at: now,
-    }, { onConflict: "owner_profile_id" });
+    }, { onConflict: "owner_profile_id,slot" });
     if (err) {
       return NextResponse.json(
         { ok: false, error: "Não deu para gravar o QR agora." },
@@ -653,7 +653,7 @@ export async function POST(request: Request) {
       pairing_code: event.pairingCode,
       pairing_code_expires_at: event.pairingExpiresAt,
       last_seen_at: now, updated_at: now,
-    }).eq("owner_profile_id", owner);
+    }).eq("owner_profile_id", owner).eq("slot", event.slot);
     if (err) {
       return NextResponse.json(
         { ok: false, error: "Não deu para gravar o código agora." },
@@ -664,11 +664,11 @@ export async function POST(request: Request) {
 
   if (event.type === "conectado") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
-      owner_profile_id: owner, status: "conectado", phone: event.phone,
+      owner_profile_id: owner, slot: event.slot, status: "conectado", phone: event.phone,
       connected_at: now, expires_at: whatsappSessionExpiresAt(now),
       qr_code: null, qr_expires_at: null,
       last_seen_at: now, updated_at: now,
-    }, { onConflict: "owner_profile_id" });
+    }, { onConflict: "owner_profile_id,slot" });
     if (err) {
       return NextResponse.json(
         { ok: false, error: "Não deu para gravar a conexão agora." },
@@ -686,10 +686,10 @@ export async function POST(request: Request) {
 
   if (event.type === "desconectado") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
-      owner_profile_id: owner, status: "desconectado",
+      owner_profile_id: owner, slot: event.slot, status: "desconectado",
       qr_code: null, qr_expires_at: null,
       last_seen_at: now, updated_at: now,
-    }, { onConflict: "owner_profile_id" });
+    }, { onConflict: "owner_profile_id,slot" });
     if (err) {
       return NextResponse.json(
         { ok: false, error: "Não deu para gravar a queda agora." },

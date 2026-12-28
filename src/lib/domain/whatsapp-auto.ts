@@ -158,13 +158,14 @@ export function whatsappReplyMode(input: {
  * telefone só dígitos, textos com teto, tipo conhecido. Nada aqui
  * envia mensagem: resposta continua piloto sugerida na aba.
  */
+export function cleanWhatsappSlot(v: unknown): number { const n = typeof v === "number" ? Math.round(v) : 1; return n >= 1 && n <= 10 ? n : 1; }
 export type WhatsappWorkerEvent =
-  | { type: "qr"; qrCode: string; qrExpiresAt: string }
-  | { type: "pairing_code"; pairingCode: string; pairingExpiresAt: string }
-  | { type: "conectado"; phone: string }
-  | { type: "desconectado" }
+  | { type: "qr"; slot: number; qrCode: string; qrExpiresAt: string }
+  | { type: "pairing_code"; slot: number; pairingCode: string; pairingExpiresAt: string }
+  | { type: "conectado"; slot: number; phone: string }
+  | { type: "desconectado"; slot: number }
   | {
-      type: "mensagem"; phone: string; name: string | null;
+      type: "mensagem"; slot: number; phone: string; name: string | null;
       kind: WhatsappMessageKind; body: string | null;
       transcription: string | null; externalId: string | null;
     };
@@ -190,6 +191,7 @@ export function parseWhatsappWorkerEvent(
     return { error: "Evento inválido." };
   }
   const raw = input as Record<string, unknown>;
+  const slot = cleanWhatsappSlot(raw.slot);
   if (raw.type === "qr") {
     const qrCode = typeof raw.qrCode === "string" ? raw.qrCode.trim() : "";
     if (!qrCode || qrCode.length > 2048) return { error: "QR inválido." };
@@ -198,7 +200,7 @@ export function parseWhatsappWorkerEvent(
       ? Math.min(300, Math.max(5, Math.round(raw.qrTtlSeconds))) : 60;
     return {
       event: {
-        type: "qr", qrCode,
+        type: "qr", slot, qrCode,
         qrExpiresAt: new Date(
           new Date(nowIso).getTime() + seconds * 1000).toISOString(),
       },
@@ -210,16 +212,16 @@ export function parseWhatsappWorkerEvent(
     if (code.length < 6 || code.length > 12) {
       return { error: "Código de pareamento inválido." };
     }
-    return { event: { type: "pairing_code", pairingCode: code,
+    return { event: { type: "pairing_code", slot, pairingCode: code,
       pairingExpiresAt: new Date(
         new Date(nowIso).getTime() + 180_000).toISOString() } };
   }
   if (raw.type === "conectado") {
     const phone = cleanPhone(raw.phone);
     if (!phone) return { error: "Telefone inválido." };
-    return { event: { type: "conectado", phone } };
+    return { event: { type: "conectado", slot, phone } };
   }
-  if (raw.type === "desconectado") return { event: { type: "desconectado" } };
+  if (raw.type === "desconectado") return { event: { type: "desconectado", slot } };
   if (raw.type === "mensagem") {
     const phone = cleanPhone(raw.phone);
     if (!phone) return { error: "Telefone inválido." };
@@ -227,7 +229,7 @@ export function parseWhatsappWorkerEvent(
       ? raw.kind as WhatsappMessageKind : "texto";
     return {
       event: {
-        type: "mensagem", phone,
+        type: "mensagem", slot, phone,
         name: cleanText(raw.name, 120), kind,
         body: cleanText(raw.body, 10000),
         transcription: cleanText(raw.transcription, 10000),

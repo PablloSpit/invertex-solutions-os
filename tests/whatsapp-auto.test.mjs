@@ -128,10 +128,10 @@ test("evento do worker: QR, conectado, desconectado e mensagem validados", () =>
   assert.deepEqual(
     parseWhatsappWorkerEvent(
       { type: "conectado", phone: "+55 (12) 98852-6733" }, now).event,
-    { type: "conectado", phone: "5512988526733" });
+    { type: "conectado", slot: 1, phone: "5512988526733" });
   assert.deepEqual(
     parseWhatsappWorkerEvent({ type: "desconectado" }, now).event,
-    { type: "desconectado" });
+    { type: "desconectado", slot: 1 });
   const msg = parseWhatsappWorkerEvent({
     type: "mensagem", phone: "5512999998888", name: "Loja X",
     kind: "audio", body: null, transcription: "quanto custa?",
@@ -284,7 +284,7 @@ test("flutuante: desconectado conecta via QR, conectado mostra conversas", () =>
     "../src/components/WhatsappFloating.tsx", import.meta.url), "utf8");
   assert.match(src, /WhatsApp IA/);
   assert.match(src, /Conectar WhatsApp via QR Code/);
-  assert.match(src, /requestConnection\(\)/);
+  assert.match(src, /requestConnection\(slot\)/);
   assert.match(src, /whatsappQrValido/);
   assert.match(src, /qrSvg\(qrCode/);
   assert.match(src, /!connected \? \(/);
