@@ -61,6 +61,7 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "A operação do Perfil da Empresa no Google: onboarding, mensalidade e acesso só pelo gerenciador — nunca a senha do cliente.",
   "/studio":
     "Onde nascem os sites, mini apps e o link inteligente: demonstrativo a Muse cria, site final de cliente o Claude Code executa com as skills e o comando oficial. Você aprova o preview antes de mandar para o cliente.",
+  "/referencias-cliente": "Referências buscadas após o pagamento: aprove ou reprove cada uma ou tudo; aprovado inicia o Studio.",
   "/projetos":
     "Projetos em andamento e entregas, com prazo e etapa de cada um.",
   "/comercio-fideliza":

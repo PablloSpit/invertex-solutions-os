@@ -4,7 +4,7 @@ import {
 } from "@/lib/server/agentAuth";
 import {
   parseWhatsappSyncBatch, parseWhatsappWorkerEvent,
-  whatsappPreview, whatsappSessionExpiresAt,
+  whatsappPreview,
   type WhatsappSyncChat, type WhatsappSyncMessage,
 } from "@/lib/domain/whatsapp-auto";
 import {
@@ -63,14 +63,19 @@ const UUID_RE =
  */
 function parseSentEvent(
   body: unknown,
-): { messageId: string } | { error: string } | null {
+): { messageId: string; externalId: string | null }
+  | { error: string } | null {
   if (!body || typeof body !== "object") return null;
   const raw = body as Record<string, unknown>;
   if (raw.type !== "enviada") return null;
   if (typeof raw.messageId !== "string" || !UUID_RE.test(raw.messageId)) {
     return { error: "messageId inválido." };
   }
-  return { messageId: raw.messageId };
+  return {
+    messageId: raw.messageId,
+    externalId: typeof raw.externalId === "string"
+      && /^[A-Za-z0-9_-]{8,120}$/.test(raw.externalId) ? raw.externalId : null,
+  };
 }
 
 /** GET — aprovadas do dono da chave aguardando envio (fila do piloto). */
@@ -86,10 +91,15 @@ export async function GET(request: Request) {
   const slot = Math.min(10, Math.max(1, Math.round(
     Number(new URL(request.url).searchParams.get("slot")) || 1)));
   const extras = await workerExtras(db, owner, slot);
-  const { data: approved, error } = await db.from("whatsapp_messages")
-    .select("id,body,conversation_id")
+  // Worker antigo só sabe enviar texto: sem o aviso "midia=1" o arquivo
+  // espera na fila em vez de chegar ao cliente como "[imagem]".
+  const acceptsMedia = new URL(request.url).searchParams.get("midia") === "1";
+  let queue = db.from("whatsapp_messages")
+    .select("id,body,conversation_id,kind,media_path,media_mime,media_name")
     .eq("owner_profile_id", owner).eq("status", "aprovada")
-    .eq("direction", "enviada").not("body", "is", null)
+    .eq("direction", "enviada").not("body", "is", null);
+  if (!acceptsMedia) queue = queue.is("media_path", null);
+  const { data: approved, error } = await queue
     .order("created_at", { ascending: true }).limit(5);
   if (error) {
     return NextResponse.json(
@@ -116,12 +126,53 @@ export async function GET(request: Request) {
       telefone: c.contact_phone as string,
       jid: (c.external_jid as string | null) ?? null,
     }]));
+  const paths = rows.map((m) => m.media_path as string | null)
+    .filter(Boolean) as string[];
+  const signedByPath = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await db.storage.from("whatsapp-media")
+      .createSignedUrls(paths, 600);
+    for (const item of signed ?? []) {
+      if (item.path && item.signedUrl) {
+        signedByPath.set(item.path, item.signedUrl);
+      }
+    }
+  }
   const messages = rows.flatMap((m) => {
     const target = targetByConversation.get(m.conversation_id as string);
-    return target ? [{ id: m.id as string, telefone: target.telefone,
-      jid: target.jid, corpo: m.body as string }] : [];
+    if (!target) return [];
+    const base = { id: m.id as string, telefone: target.telefone,
+      jid: target.jid, corpo: m.body as string };
+    if (!m.media_path) return [base];
+    // Sem endereço assinado agora, o arquivo tenta de novo no próximo ciclo.
+    const url = signedByPath.get(m.media_path as string);
+    return url ? [{ ...base, midia: {
+      url, tipo: m.kind as string, mime: m.media_mime as string,
+      nome: (m.media_name as string | null) ?? null,
+    } }] : [];
   });
   return NextResponse.json({ ok: true, messages, ...extras });
+}
+
+/**
+ * Mensagem apagada no WhatsApp: some da conversa e da prévia da lista,
+ * sem excluir a linha do banco.
+ */
+async function hideDeletedMessage(
+  db: WorkerAuth["client"], owner: string,
+  receipt: { externalId: string; at: string },
+) {
+  const { data: hidden } = await db.from("whatsapp_messages")
+    .update({ deleted_at: receipt.at })
+    .eq("owner_profile_id", owner).eq("external_id", receipt.externalId)
+    .select("conversation_id,kind,body").maybeSingle();
+  if (!hidden) return;
+  await db.from("whatsapp_conversations")
+    .update({ last_message_preview: "Mensagem apagada" })
+    .eq("id", hidden.conversation_id).eq("owner_profile_id", owner)
+    .eq("last_message_preview", whatsappPreview(
+      hidden.kind as WhatsappSyncMessage["kind"],
+      hidden.body as string | null));
 }
 
 /**
@@ -276,6 +327,12 @@ export async function POST(request: Request) {
         { ok: false, error: "Mensagem aprovada não encontrada." },
         { status: 404 });
     }
+    // Com o id do WhatsApp, recibos e "apagada" chegam nesta mesma linha.
+    await db.from("whatsapp_messages").update({
+      sent_at: now,
+      ...(sent.externalId ? { external_id: sent.externalId } : {}),
+    }).eq("id", sent.messageId).eq("owner_profile_id", owner)
+      .then(() => undefined, () => undefined);
     await db.from("whatsapp_conversations").update({
       waiting_owner: false, waiting_client: true,
       last_message_at: now, updated_at: now,
@@ -625,6 +682,10 @@ export async function POST(request: Request) {
       }
     }
     for (const receipt of batch.receipts) {
+      if (receipt.status === "apagada") {
+        await hideDeletedMessage(db, owner, receipt);
+        continue;
+      }
       await db.from("whatsapp_messages").update(
         receipt.status === "lida"
           ? { read_at: receipt.at, delivered_at: receipt.at }
@@ -679,7 +740,7 @@ export async function POST(request: Request) {
   if (event.type === "conectado") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
       owner_profile_id: owner, slot: event.slot, status: "conectado", phone: event.phone,
-      connected_at: now, expires_at: whatsappSessionExpiresAt(now),
+      connected_at: now, expires_at: null, // conexão sem prazo
       qr_code: null, qr_expires_at: null,
       last_seen_at: now, updated_at: now,
     }, { onConflict: "owner_profile_id,slot" });
@@ -694,7 +755,7 @@ export async function POST(request: Request) {
     }).eq("owner_profile_id", owner).then(() => undefined, () => undefined);
     await audit("conectado", `Número ${event.phone} conectado.`);
     await notify("whatsapp_conectado", "WhatsApp conectado",
-      "Seu número conectou no WhatsApp Auto. Reconexão em 90 dias.");
+      "Seu número conectou no WhatsApp Auto.");
     return NextResponse.json({ ok: true, status: "conectado" });
   }
 

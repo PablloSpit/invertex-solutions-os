@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
         { key: "Strict-Transport-Security",
           value: "max-age=63072000; includeSubDomains; preload" },
         { key: "Permissions-Policy",
-          value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()" },
+          value: "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), interest-cohort=()" },
         { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         { key: "X-DNS-Prefetch-Control", value: "off" },
         { key: "X-Permitted-Cross-Domain-Policies", value: "none" },

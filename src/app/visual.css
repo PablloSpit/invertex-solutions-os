@@ -42,9 +42,9 @@ th,.data-table th{text-transform:none;letter-spacing:0;font-weight:500;font-size
 .acc-inline,.lead-profile-block,.lead-profile-message,.message-library-item,.ai-connection,.check-card,
 .check-row,.fid-brand-field,.fid-location,.agenda-task,.agenda-mini-day,.agenda-week-day,.agenda-month-day,
 .kanban-card,.markdown-preview,.table-wrap,.notif-row.unread,.qr-preview{border-radius:var(--radius-sm)}
-.kanban-column,.lead-list-map,.dash-map-svg,.heat-map-svg,.lead-score,.notif-prompt,.tour-card,.bell-panel,
+.kanban-column,.lead-list-map,.lead-score,.notif-prompt,.tour-card,.bell-panel,
 .topbar-search-results,.lead-list-suggestions,dialog{border-radius:var(--radius)}
-.lead-list-map,.dash-map-svg,.heat-map,.route-map{background:var(--fill);border-color:var(--border)}
+.lead-list-map,.heat-map,.route-map{background:var(--fill);border-color:var(--border)}
 .empty-state,.dash-empty{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);
   text-align:left;padding:24px;margin:16px 0}
 .empty-state h2,.dash-empty h3{margin:0 0 4px;font-size:16px}
@@ -196,14 +196,6 @@ html[data-theme="dark"] .daily-goal-bar,html[data-theme="dark"] .agenda-progress
 .currency-bar .note{margin:0 0 10px}
 
 /* Mapas */
-.dash-map-svg path.dash-map-land{fill:var(--surface);stroke:var(--border-strong);stroke-width:.8;stroke-linejoin:round}
-.dash-map-svg path.dash-map-border{stroke:var(--border-strong)}
-.dash-map-country-chip,.dash-map-country-chip.is-empty,
-html[data-theme="dark"] .dash-map-country-chip,html[data-theme="dark"] .dash-map-country-chip.is-empty{
-  background:transparent;border:0;padding:0;min-height:22px;font-weight:500;color:var(--muted)}
-.heat-map-country{fill:var(--surface);stroke:var(--border-strong);stroke-width:1.2}
-.heat-map-svg{background:var(--fill)}
-.heat-map-point{fill:var(--blue);fill-opacity:.55;stroke:var(--blue)}
 ul.heat-map{background:transparent;border:0;gap:12px 24px}
 .heat-map li{padding:0;gap:4px;border-radius:0}
 
@@ -331,10 +323,6 @@ html[data-theme="dark"] .nav-item.active .nav-icon{color:var(--blue-dark)}
 
 /* Mapas de seleção e de resultado: mesmo traço, um só azul */
 .heat-map-layout{display:grid;gap:20px;align-items:start;margin:0 0 24px}
-.heat-map-svg{display:block;width:100%;height:auto;max-height:none;margin:0;padding:12px;border:0;background:var(--fill)}
-.heat-map-state{fill:var(--surface);stroke:var(--border-strong);stroke-width:.8;stroke-linejoin:round}
-.heat-map-state-level{fill:var(--blue);stroke:none}
-.heat-map-point{fill:var(--navy);fill-opacity:.9;stroke:var(--surface);stroke-width:1.2}
 .lead-list-map,html[data-theme="dark"] .lead-list-map{padding:16px;text-align:left;background:var(--fill)}
 .lead-list-state,html[data-theme="dark"] .lead-list-state{fill:var(--surface);stroke:var(--border-strong);stroke-width:.8}
 .lead-list-map [role="button"].lead-list-state:hover,.lead-list-state:focus-visible,
@@ -349,8 +337,6 @@ html[data-theme="dark"] .lead-list-map [role="button"].lead-list-state:hover,htm
 .lead-list-map-pin-dot{fill:var(--navy);stroke:var(--surface)}
 .lead-list-map-pin text{font-weight:600;font-size:12px;paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
 .lead-list-map figcaption{margin-top:10px;font-size:13.5px}
-@media (min-width:1000px){.heat-map-layout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
-  .heat-map-layout ul.heat-map{display:grid;grid-template-columns:1fr;padding:0;margin:0}}
 @media (max-width:640px){
   .funnel li{grid-template-columns:96px minmax(0,1fr) 34px 42px;gap:8px;font-size:13.5px}
   .dash-toolbar .currency-bar,.dash-toolbar .currency-bar .field{width:100%}
@@ -426,3 +412,73 @@ html[data-theme="dark"] .radar-score.radar-media{background:#24406b}
 .page-head .actions-inline{margin-top:0}
 .actions-inline .btn{flex:1 1 0;width:auto;min-width:fit-content;white-space:nowrap}
 @media (min-width:641px){.actions-inline .btn{flex:0 0 auto}}
+
+/* WhatsApp: painel só com rolagem vertical, opções e imagem ampliada. */
+.wa-float,.wa-float-list,.wa-float-bubbles{overflow-x:hidden;overscroll-behavior:contain}
+.wa-float .wa-float-chips{flex-wrap:wrap;overflow-x:visible;gap:6px}
+.wa-float .wa-float-tools{max-height:45%;overflow-y:auto}
+.wa-float .wa-item{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.wa-float .wa-bubble{overflow-wrap:anywhere}
+@media (max-width:860px){.wa-float .wa-float-expand{display:none}}
+.wa-media-open{display:block;border:0;padding:0;background:none;cursor:zoom-in;max-width:100%}
+.wa-viewer{border:0;padding:16px;background:transparent;max-width:100vw;max-height:100dvh;margin:auto}
+.wa-viewer::backdrop{background:rgba(10,22,40,.92)}
+.wa-viewer img{display:block;max-width:calc(100vw - 32px);max-height:calc(100dvh - 104px);object-fit:contain;border-radius:8px}
+.wa-viewer button{display:block;margin:12px auto 0;min-height:44px;padding:0 24px;border:0;border-radius:10px;background:#fff;color:#0A1628;font:inherit;font-weight:600;cursor:pointer}
+.wa-options{border:0;padding:0;width:min(420px,calc(100vw - 24px));border-radius:16px;background:#fff;color:#111b21;margin:auto}
+.wa-options::backdrop{background:rgba(10,22,40,.5)}
+.wa-options-body{display:flex;flex-direction:column;gap:6px;padding:18px}
+.wa-options-body>strong{font-size:17px;margin-bottom:6px;overflow-wrap:anywhere}
+.wa-options-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.wa-options-tags .wa-float-chip{min-height:40px}
+.wa-options-row{min-height:46px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.wa-options-row:hover{background:#f0f2f5}
+@media (max-width:860px){.wa-options{margin:auto auto calc(12px + env(safe-area-inset-bottom))}}
+html[data-theme="dark"] .wa-options{background:#202c33;color:#e9edef}
+html[data-theme="dark"] .wa-options-row:hover{background:#2a3942}
+
+/* Mapa-múndi com bandeiras: fundo escuro nos dois temas. */
+.flag-map-frame{position:relative;border-radius:14px;overflow:hidden;background:#0A1628}
+.flag-map-canvas{display:block;width:100%;height:clamp(300px,42vw,560px);cursor:grab;user-select:none;-webkit-user-select:none}
+.flag-map-canvas:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.flag-map-controls{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+.flag-map-controls button{min-width:44px;height:44px;padding:0 12px;border:0;border-radius:10px;background:#fff;color:#0A1628;font:inherit;font-size:20px;font-weight:600;line-height:1;cursor:pointer}
+.flag-map-controls .flag-map-reset{font-size:14px}
+.flag-map-controls button:hover{background:#dfe9ff}
+.flag-map-controls button:focus-visible{outline:3px solid #0057FF;outline-offset:2px}
+.flag-map .flag-map-place{margin:12px 0 0;min-height:28px;font-size:18px;font-weight:600;color:var(--text)}
+.flag-map .flag-map-place.is-empty{color:var(--muted);font-weight:400;font-size:15px}
+.flag-map-error{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;text-align:center;padding:16px}
+.flag-map-error p{margin:0}
+*+.flag-map{margin-top:12px}
+@media (max-width:640px){
+  .flag-map-frame{overflow:visible;background:transparent}
+  .flag-map-canvas{border-radius:14px}
+  .flag-map-controls{position:static;margin-top:8px}
+  .flag-map-controls button{flex:1;border:1px solid var(--border-strong);background:var(--surface);color:var(--text)}
+  .flag-map-controls button:hover{background:var(--fill)}
+  .flag-map-error{bottom:52px}
+}
+
+/* Resposta do WhatsApp: arquivo, gravação e prévia. */
+.wa-composer{flex:none}
+.wa-composer .wa-reply{flex-wrap:nowrap}
+.wa-composer .wa-reply input:not([type=file]){min-width:0}
+.wa-composer .btn{flex:none}
+.wa-composer-icon{flex:none;width:44px;height:44px;padding:10px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.wa-composer-icon svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wa-composer-icon:hover:not(:disabled){color:var(--blue);background:var(--fill)}
+.wa-composer-text{min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+.wa-composer-icon:focus-visible,.wa-composer-text:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.wa-composer-error{margin:0;padding:8px 16px;color:var(--danger);font-size:14px}
+.wa-recording{flex:1;padding:12px 8px;font-weight:600;color:var(--danger);font-variant-numeric:tabular-nums}
+.wa-attach{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid var(--border)}
+.wa-attach audio{min-width:0;flex:1}
+.wa-attach-img{max-width:min(220px,60%);max-height:140px;border-radius:8px;object-fit:contain}
+.wa-attach-name{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.wa-audio-row{display:grid;gap:12px;padding:16px 0;border-top:1px solid var(--border)}
+.wa-audio-row small{display:block;margin-top:4px;color:var(--muted)}
+.wa-audio-capture{display:grid;gap:12px;margin-top:8px}
+.wa-audio-capture audio{width:100%}
+.wa-script-file{display:block;margin:8px 0 20px}
+@media (min-width:700px){.wa-audio-row{grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:center}}

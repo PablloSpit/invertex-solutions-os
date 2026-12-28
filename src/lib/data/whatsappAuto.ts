@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_WHATSAPP_SETTINGS, WHATSAPP_TAG_COLORS,
   WHATSAPP_TAG_LABELS, clampTemperature, normalizeTags,
-  normalizeWhatsappScripts,
+  normalizeWhatsappScripts, whatsappFileError, whatsappFileExtension,
+  whatsappFileKind,
   type WhatsappLabelSyncState, type WhatsappMessageKind,
   type WhatsappMessageStatus, type WhatsappScheduleStatus,
   type WhatsappSender, type WhatsappSessionStatus, type WhatsappSettings,
@@ -69,6 +70,8 @@ export interface WhatsappMessageRow {
 export interface WhatsappAudioRow {
   id: string; title: string; context: string;
   file_url: string | null; duration_seconds: number | null;
+  /** Endereço para ouvir: link antigo ou arquivo assinado do bucket. */
+  play_url?: string | null;
   created_at: string;
 }
 export interface WhatsappLabelRow {
@@ -157,6 +160,19 @@ export function createWhatsappAutoData(
     if (!client) return null;
     const { data } = await client.auth.getUser();
     return data.user?.id ?? null;
+  }
+
+  /** Guarda na pasta do dono, no bucket privado. */
+  async function uploadFile(
+    owner: string, folder: "envio" | "audios", file: File,
+  ): Promise<{ path: string } | { error: string }> {
+    const problem = whatsappFileError(file);
+    if (problem) return { error: problem };
+    const path = `${owner}/${folder}/${crypto.randomUUID()}.${whatsappFileExtension(file.type)}`;
+    const { error } = await client!.storage.from("whatsapp-media")
+      .upload(path, file, { contentType: file.type });
+    return error
+      ? { error: "O arquivo não foi enviado. Tente de novo." } : { path };
   }
 
   async function audit(
@@ -284,10 +300,23 @@ export function createWhatsappAutoData(
         .then((r) => r, () => ({ data: null }));
       const pr = proxyRes.data as { proxy_type: string; host: string; port: number; username: string | null; password: string | null } | null;
       const slotProxy = pr ? { proxyType: pr.proxy_type, host: pr.host, port: pr.port, username: pr.username, hasPassword: Boolean(pr.password) } : null;
+      // Apagada no WhatsApp some da conversa. Antes da atualização 067 a
+      // consulta falha e nada é escondido.
+      const { data: deletedRows } = await client.from("whatsapp_messages")
+        .select("id").eq("owner_profile_id", owner)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }).limit(1000);
+      const deletedIds = new Set(((deletedRows ?? []) as { id: string }[])
+        .map((m) => m.id));
       // URL assinada da mídia (bucket privado, só dono via RLS).
-      const mediaPaths = [...new Set(((messages.data ?? []) as
-        WhatsappMessageRow[]).map((m) => m.media_path)
-        .filter(Boolean) as string[])];
+      const audioRows = (audios.data ?? []) as WhatsappAudioRow[];
+      const isLink = (value: string) => /^https?:\/\//i.test(value);
+      const mediaPaths = [...new Set([
+        ...((messages.data ?? []) as WhatsappMessageRow[])
+          .map((m) => m.media_path),
+        ...audioRows.map((a) => a.file_url && !isLink(a.file_url)
+          ? a.file_url : null),
+      ].filter(Boolean) as string[])];
       const signedByPath = new Map<string, string>();
       if (mediaPaths.length) {
         const { data: signed } = await client.storage
@@ -345,7 +374,8 @@ export function createWhatsappAutoData(
               tags: normalizeTags(c.tags),
             }))),
           messages: [...((messages.data ?? []) as
-            WhatsappMessageRow[])].reverse().map((m) => ({
+            WhatsappMessageRow[])].filter((m) => !deletedIds.has(m.id))
+            .reverse().map((m) => ({
               ...m,
               sent_at: m.sent_at ?? null,
               participant_name: m.participant_name ?? null,
@@ -357,7 +387,13 @@ export function createWhatsappAutoData(
               media_signed_url: m.media_path
                 ? signedByPath.get(m.media_path) ?? null : null,
             })),
-          audios: (audios.data ?? []) as WhatsappAudioRow[],
+          audios: audioRows.map((a) => ({
+            ...a,
+            play_url: a.file_url
+              ? isLink(a.file_url) ? a.file_url
+                : signedByPath.get(a.file_url) ?? null
+              : null,
+          })),
           labels: labelsReady
             ? (labels.data ?? []) as WhatsappLabelRow[] : [],
           conversationLabels: labelsReady
@@ -567,6 +603,30 @@ export function createWhatsappAutoData(
       return {};
     },
 
+    /** Arquivo ou áudio do dono: guarda no bucket e entra na fila. */
+    async sendFile(conversationId: string, file: File, caption: string):
+      Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const upload = await uploadFile(owner, "envio", file);
+      if ("error" in upload) return { error: upload.error };
+      const kind = whatsappFileKind(file.type);
+      const { error } = await client.from("whatsapp_messages").insert({
+        owner_profile_id: owner, conversation_id: conversationId,
+        direction: "enviada", kind,
+        body: caption.trim() || `[${kind === "audio" ? "áudio" : kind}]`,
+        media_path: upload.path, media_mime: file.type,
+        media_size: file.size, media_name: file.name.slice(0, 200),
+        sender: "humano", status: "aprovada",
+        approved_by: owner, approved_at: new Date().toISOString(),
+      });
+      if (error) return { error: friendlyError(error.message) };
+      await audit(owner, "resposta_manual",
+        "Dono enviou arquivo pela conversa.", conversationId);
+      return {};
+    },
+
     /** Botão Sincronizar: registra o pedido; worker executa. */
     async requestSync(): Promise<{ error?: string }> {
       if (!client) return { error: NOT_CONFIGURED };
@@ -697,16 +757,24 @@ export function createWhatsappAutoData(
     },
 
     async addAudio(input: {
-      title: string; context: string; fileUrl: string;
+      title: string; context: string; file: File | null;
+      durationSeconds: number | null;
     }): Promise<{ error?: string }> {
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
       if (!input.title.trim()) return { error: "Dê um título ao áudio." };
+      if (!input.file) return { error: "Grave ou escolha o áudio." };
+      if (!input.file.type.startsWith("audio/")) {
+        return { error: "Escolha um arquivo de áudio." };
+      }
+      const upload = await uploadFile(owner, "audios", input.file);
+      if ("error" in upload) return { error: upload.error };
       const { error } = await client.from("whatsapp_audio_bank").insert({
         owner_profile_id: owner, title: input.title.trim(),
         context: input.context.trim(),
-        file_url: input.fileUrl.trim() || null,
+        file_url: upload.path,
+        duration_seconds: input.durationSeconds,
       });
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, "audio_cadastrado", input.title.trim());

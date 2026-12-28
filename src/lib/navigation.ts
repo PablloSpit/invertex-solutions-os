@@ -22,6 +22,7 @@ export type NavIcon =
   | "atendimento"
   | "otimizacao-google"
   | "studio"
+  | "referencias-cliente"
   | "projetos"
   | "financeiro"
   | "comercio-fideliza"
@@ -92,6 +93,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/atendimento", label: "Atendimento", icon: "atendimento", hint: "Chamados e pós-venda", group: "Operação", module: "atendimento" },
   { href: "/otimizacao-google", label: "Otimização Google", icon: "otimizacao-google", hint: "Perfil da Empresa", group: "Operação", module: "otimizacao_google" },
   { href: "/studio", label: "Studio", icon: "studio", hint: "Sites e projetos", group: "Operação", module: "studio" },
+  { href: "/referencias-cliente", label: "Referências de cliente", icon: "referencias-cliente", hint: "Aprovar referências", group: "Operação", module: "studio" },
   { href: "/projetos", label: "Projetos", icon: "projetos", hint: "Entregas", group: "Operação", module: "projetos" },
   { href: "/comercio-fideliza", label: "Comércio Fideliza", icon: "comercio-fideliza", hint: "Fidelidade digital", group: "Produtos", module: "fideliza", badge: "Teste" },
   { href: "/portal-clientes", label: "Portal do Cliente", icon: "portal-clientes", hint: "Acessos e liberações", group: "Produtos", module: "portal" },

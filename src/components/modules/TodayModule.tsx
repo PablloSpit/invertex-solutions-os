@@ -8,9 +8,9 @@ import {
   DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, dailyGoalProgress,
   followUpCalendar, weeklyReport,
 } from "@/lib/domain/leads";
-import {
-  BRAZIL_MAP_VIEWBOX, BRAZIL_STATE_SHAPES, locateCity, projectBrazil,
-} from "@/lib/domain/brazil-map";
+import { normalizeUf } from "@/lib/domain/brazil-map";
+import { normalizeCountry, summarizeWorldMap } from "@/lib/domain/world-map";
+import { WorldFlagMap } from "@/components/WorldFlagMap";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import type { Lead } from "@/lib/domain/types";
@@ -69,14 +69,28 @@ export function TodayModule() {
       { label: "Vendas", value: sum((entry) => entry.sales) },
     ];
   }, [weekly]);
-  const stateHeat = useMemo(() => {
+  const leadMap = useMemo(() => summarizeWorldMap(leads.map((lead) => ({
+    id: lead.id, name: lead.companyName,
+    city: lead.city, state: lead.state, country: lead.country,
+  }))), [leads]);
+  const leadPoints = useMemo(() => leadMap.points.map((point) => ({
+    key: point.key, lat: point.lat, lng: point.lng,
+    city: point.city, total: point.total,
+    label: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "lead", "leads")}`,
+  })), [leadMap]);
+  // Leads por estado do Brasil, mostrados ao tocar no estado.
+  const regionNote = useMemo(() => {
     const byState = new Map<string, number>();
-    for (const entry of heatMap) {
-      const uf = entry.state.trim().toUpperCase();
-      if (uf) byState.set(uf, (byState.get(uf) ?? 0) + entry.total);
+    for (const lead of leads) {
+      if (lead.country?.trim() && normalizeCountry(lead.country) !== "Brasil") continue;
+      const uf = normalizeUf(lead.state);
+      if (uf) byState.set(`BR-${uf}`, (byState.get(`BR-${uf}`) ?? 0) + 1);
     }
-    return { byState, max: Math.max(1, ...byState.values()) };
-  }, [heatMap]);
+    return (code: string) => {
+      const total = byState.get(code);
+      return total ? plural(total, "lead", "leads") : null;
+    };
+  }, [leads]);
   const contactsBySource = useMemo(
     () => countContactsTodayBySource(leads), [leads]);
   const dailyGoalTotal = dailyGoal * DAILY_GOAL_SOURCES.length;
@@ -326,39 +340,8 @@ export function TodayModule() {
               ? <p className="note">Sem cidade registrada nos leads ainda.</p>
               : (
                 <div className="heat-map-layout">
-                <svg className="heat-map-svg" viewBox={BRAZIL_MAP_VIEWBOX}
-                  role="img" aria-label="Mapa de calor do Brasil por cidade e estado">
-                  {BRAZIL_STATE_SHAPES.map((shape) => {
-                    const total = stateHeat.byState.get(shape.uf) ?? 0;
-                    return (
-                      <g key={shape.uf}>
-                        <path d={shape.path} className="heat-map-state" />
-                        {total > 0 && (
-                          <path d={shape.path} className="heat-map-state-level"
-                            style={{ fillOpacity: 0.16 + 0.5 * (total / stateHeat.max) }}>
-                            <title>{shape.name}: {plural(total, "lead", "leads")}</title>
-                          </path>
-                        )}
-                      </g>
-                    );
-                  })}
-                  {heatMap.map((entry) => {
-                    const place = locateCity(entry.city, entry.state);
-                    if (!place) return null;
-                    const point = projectBrazil(place.lat, place.lng);
-                    return (
-                      <circle key={`${entry.city}/${entry.state}`}
-                        cx={point.x} cy={point.y}
-                        r={4 + entry.heat / 9}
-                        className="heat-map-point">
-                        <title>
-                          {entry.city}/{entry.state}: {plural(entry.total, "lead", "leads")},{" "}
-                          {plural(entry.replies, "resposta", "respostas")}, {plural(entry.sales, "venda", "vendas")}
-                        </title>
-                      </circle>
-                    );
-                  })}
-                </svg>
+                <WorldFlagMap points={leadPoints} fit regionNote={regionNote}
+                  label={`Mapa-múndi com ${plural(leadPoints.length, "cidade", "cidades")} de leads`} />
                 <ul className="heat-map">
                   {heatMap.slice(0, 24).map((entry) => (
                     <li key={`${entry.city}/${entry.state}`}>

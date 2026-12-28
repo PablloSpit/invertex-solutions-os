@@ -392,3 +392,22 @@ export function syncLabelAssociationFromBaileys(event, resolver = null) {
     action: event.type,
   };
 }
+
+/** Conteúdo do envio: texto, ou arquivo com o tipo certo do WhatsApp. */
+export function outgoingContent(corpo, midia) {
+  if (!midia) return { text: corpo };
+  const file = { url: midia.url };
+  // Rótulo interno ("[imagem]") nunca vira legenda para o cliente.
+  const caption = /^\[(áudio|imagem|documento)\]$/.test(corpo)
+    ? undefined : corpo;
+  if (midia.tipo === "audio") {
+    return { audio: file, ptt: true, mimetype: midia.mime === "audio/ogg"
+      ? "audio/ogg; codecs=opus" : midia.mime };
+  }
+  if (midia.tipo === "imagem") return { image: file, caption };
+  if (midia.mime === "video/mp4") {
+    return { video: file, mimetype: midia.mime, caption };
+  }
+  return { document: file, mimetype: midia.mime,
+    fileName: midia.nome || "arquivo", caption };
+}

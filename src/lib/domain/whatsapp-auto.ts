@@ -6,7 +6,6 @@
  * o QR real depende do worker (fase posterior).
  */
 
-export const WHATSAPP_SESSION_DAYS = 90;
 export const WHATSAPP_DEFAULT_DELAY_SECONDS = 60;
 export const WHATSAPP_DEFAULT_HOURLY_LIMIT = 30;
 
@@ -23,6 +22,40 @@ export type WhatsappTag =
   | "interessado" | "comprou";
 export type WhatsappMessageDirection = "recebida" | "enviada";
 export type WhatsappMessageKind = "texto" | "audio" | "imagem" | "documento";
+/** Arquivos que a conversa envia; o bucket aceita a mesma lista. */
+const WHATSAPP_FILE_TYPES: Record<string, string> = {
+  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/wav": "wav",
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+  "image/gif": "gif", "video/mp4": "mp4", "video/quicktime": "mov",
+  "video/webm": "webm", "application/pdf": "pdf", "text/plain": "txt",
+  "text/csv": "csv", "application/zip": "zip",
+  "application/x-zip-compressed": "zip", "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+};
+export const WHATSAPP_FILE_MAX_BYTES = 16 * 1024 * 1024;
+
+export function whatsappFileExtension(mime: string): string | null {
+  return WHATSAPP_FILE_TYPES[mime] ?? null;
+}
+/** Vídeo segue como documento, igual ao que chega do WhatsApp. */
+export function whatsappFileKind(mime: string): Exclude<WhatsappMessageKind, "texto"> {
+  if (mime.startsWith("audio/")) return "audio";
+  return ["image/jpeg", "image/png", "image/webp"].includes(mime)
+    ? "imagem" : "documento";
+}
+export function whatsappFileError(
+  file: { size: number; type: string },
+): string | null {
+  if (!file.size) return "O arquivo está vazio.";
+  if (file.size > WHATSAPP_FILE_MAX_BYTES) return "O arquivo passa de 16 MB.";
+  return whatsappFileExtension(file.type)
+    ? null : "Este tipo de arquivo não pode ser enviado.";
+}
 export type WhatsappSender = "ia" | "humano" | "cliente";
 export type WhatsappMessageStatus =
   | "sugerida" | "aprovada" | "recusada" | "enviada" | "recebida" | "falhou";
@@ -62,22 +95,6 @@ export const DEFAULT_WHATSAPP_SETTINGS: WhatsappSettings = {
   hourlyLimit: WHATSAPP_DEFAULT_HOURLY_LIMIT,
   monthlyAiCapCents: null, tone: "",
 };
-
-/** Vencimento da sessão: 90 dias corridos após conectar. */
-export function whatsappSessionExpiresAt(connectedAtIso: string): string {
-  const start = new Date(connectedAtIso);
-  if (Number.isNaN(start.getTime())) return connectedAtIso;
-  return new Date(
-    start.getTime() + WHATSAPP_SESSION_DAYS * 24 * 60 * 60 * 1000,
-  ).toISOString();
-}
-
-export function whatsappSessionExpired(
-  expiresAtIso: string | null, nowIso: string,
-): boolean {
-  if (!expiresAtIso) return false;
-  return new Date(expiresAtIso).getTime() <= new Date(nowIso).getTime();
-}
 
 /** Temperatura do lead sempre entre 0 e 10, inteiro. */
 export function clampTemperature(value: unknown): number {
@@ -268,7 +285,7 @@ export interface WhatsappSyncMessage {
   participantName: string | null; participantPhone: string | null;
 }
 export interface WhatsappSyncReceipt {
-  externalId: string; status: "entregue" | "lida"; at: string;
+  externalId: string; status: "entregue" | "lida" | "apagada"; at: string;
 }
 /** Etiqueta do WhatsApp Business (labels.edit do Baileys). */
 export interface WhatsappSyncLabel {
@@ -381,7 +398,8 @@ export function parseWhatsappSyncBatch(
     const r = item as Record<string, unknown>;
     const externalId = cleanText(r.externalId, 200);
     if (!externalId) continue;
-    if (r.status !== "entregue" && r.status !== "lida") continue;
+    if (r.status !== "entregue" && r.status !== "lida"
+      && r.status !== "apagada") continue;
     receipts.push({
       externalId, status: r.status, at: cleanIso(r.at, nowIso),
     });
@@ -457,6 +475,7 @@ export const WHATSAPP_PRODUCT_LABELS: Record<WhatsappProduct, string> = {
   nfc_fideliza: "Placa NFC / Fideliza",
   link_inteligente: "Link inteligente / Mini app",
 };
+export const WHATSAPP_SCRIPT_MAX = 4000;
 export const WHATSAPP_SCRIPT_FIELDS: {
   id: keyof WhatsappProductScript; label: string;
 }[] = [
@@ -482,7 +501,7 @@ export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
     qualificacao: "Perguntar nicho, cidade, se já tem site, de onde vêm os clientes e o que mais trava a venda hoje.",
     oferta: "Site profissional a partir dos valores oficiais da área de Links (R$ 997 cheio; ofertas menores só conforme o tamanho do comércio e a conversa, sem parecer desconto desesperado). Nunca inventar preço, prazo ou resultado.",
     objecoes: "Caro: mostrar o custo de não ser encontrado e a opção que cabe. Sem tempo: o material é coletado com ele, sem travar a rotina. Já tem Instagram: Instagram não substitui site no Google.",
-    fechamento: "Estudar conversa, tamanho do comércio, urgência e orçamento antes do link. Enviar o link de pagamento oficial da área de Links e confirmar só após pagamento confirmado." },
+    fechamento: "Estudar conversa, tamanho do comércio, urgência e orçamento antes do link. Enviar o link de pagamento oficial da área de Links, confirmar só após pagamento confirmado e perguntar se o cliente tem referência de site ou explicar o que gostaria (link, print, cores, estilo, animações); site responsivo celular/tablet/computador." },
   otimizacao: { ...BASE,
     qualificacao: "Perguntar cidade, como está o perfil no Google Maps, avaliações, fotos, horário e se aparece nas buscas do bairro.",
     oferta: "Otimização Google: entrada R$ 297 + R$ 117/mês. Nunca garantir posição, venda ou avaliação.",
@@ -513,7 +532,7 @@ export function normalizeWhatsappScripts(
     for (const field of WHATSAPP_SCRIPT_FIELDS) {
       const v = item[field.id];
       if (typeof v === "string" && v.trim()) {
-        script[field.id] = v.slice(0, 4000);
+        script[field.id] = v.slice(0, WHATSAPP_SCRIPT_MAX);
       }
     }
     out[product] = script;

@@ -24,7 +24,7 @@ liberar automático.
 
 ## Comportamento
 
-- Sessão separada por dono, reconexão a cada 90 dias, reconecta
+- Sessão separada por dono, sem prazo de validade, reconecta
   sozinho se cair; sessão caiu avisa na central de notificações.
 - Grupos, status e broadcast ignorados; só conversa individual de
   quem chamou primeiro.

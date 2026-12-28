@@ -5,7 +5,7 @@ import {
   LidResolver, bridgeDelayMs, canOfferNfcOrFideliza, classifyIncoming,
   decideAction, hourlyLimitReached, humanDelayMs, isExcludedJid,
   isLidJid, isPanelJid, phoneFromJid, shouldHandleJid,
-  syncChatFromBaileys, syncMessageFromBaileys,
+  syncChatFromBaileys, syncMessageFromBaileys, outgoingContent,
 } from "../worker/whatsapp-auto/src/rules.mjs";
 import {
   buildScriptsPrompt, buildSystemPrompt, generateReply,
@@ -168,9 +168,35 @@ test("worker ponte busca aprovadas a cada 15s; local-test não envia", () => {
   assert.match(worker, /chats\.upsert/);
   assert.match(worker, /contacts\.upsert/);
   assert.match(worker, /message-receipt\.update/);
-  assert.match(worker, /bridge\.post\(\{ type: "enviada", messageId: id \}\)/);
+  assert.match(worker, /bridge\.post\(\{ type: "enviada", messageId: id,/);
   assert.match(worker, /awaitingConfirm\.has\(id\)/);
   assert.match(worker, /scripts: cfg\.scripts/);
+});
+
+test("envio de arquivo: tipo certo e rótulo interno nunca vira legenda", () => {
+  const midia = (tipo, mime, nome = null) =>
+    ({ url: "https://exemplo.test/a", tipo, mime, nome });
+  assert.deepEqual(outgoingContent("Oi", undefined), { text: "Oi" });
+  assert.deepEqual(outgoingContent("[áudio]", midia("audio", "audio/ogg")),
+    { audio: { url: "https://exemplo.test/a" }, ptt: true,
+      mimetype: "audio/ogg; codecs=opus" });
+  assert.equal(outgoingContent("[imagem]", midia("imagem", "image/png")).caption, undefined);
+  assert.equal(outgoingContent("Veja", midia("imagem", "image/png")).caption, "Veja");
+  assert.equal(outgoingContent("[documento]",
+    midia("documento", "application/pdf", "proposta.pdf")).fileName, "proposta.pdf");
+});
+
+test("arquivo só vai para worker que sabe enviar; apagada some sem excluir", () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const route = read("src/app/api/whatsapp-auto/worker/route.ts");
+  assert.match(route, /if \(!acceptsMedia\) queue = queue\.is\("media_path", null\)/);
+  assert.match(route, /update\(\{ deleted_at: receipt\.at \}\)/);
+  const worker = read("worker/whatsapp-auto/src/index.mjs");
+  assert.match(worker, /midia=1/);
+  assert.match(worker, /sock\.ev\.on\("messages\.delete"/);
+  const sql = read("supabase/migrations/202612280067_whatsapp_envio_midia.sql");
+  assert.doesNotMatch(sql, /drop (table|column)|delete from|truncate/i);
+  assert.match(sql, /storage\.foldername\(name\)\)\[1\] = auth\.uid\(\)::text/);
 });
 
 test("painel: só individual, grupo e @lid fora, fromMe entra", () => {

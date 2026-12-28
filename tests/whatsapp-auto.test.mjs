@@ -3,25 +3,30 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DEFAULT_WHATSAPP_SETTINGS, canOfferNfcOrFideliza, clampTemperature,
-  normalizeTags, parseWhatsappSyncBatch, parseWhatsappWorkerEvent, temperatureLabel, whatsappLinkKind,
+  normalizeTags, parseWhatsappSyncBatch, parseWhatsappWorkerEvent, temperatureLabel, whatsappFileError, whatsappFileKind, whatsappLinkKind,
   whatsappPanelCounts, whatsappQrValido, whatsappReplyMode,
-  whatsappSessionExpired, whatsappSessionExpiresAt,
   DEFAULT_WHATSAPP_SCRIPTS, normalizeWhatsappScripts, whatsappSimReply,
 } from "../src/lib/domain/whatsapp-auto.ts";
 import { qrMatrix, qrSvg } from "../src/lib/domain/qr-code.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
 import { TOUR_TEXT_BY_HREF } from "../src/lib/domain/guided-tour.ts";
 
-test("sessão vence em 90 dias corridos", () => {
-  assert.equal(
-    whatsappSessionExpiresAt("2026-12-27T12:00:00.000Z"),
-    "2027-03-27T12:00:00.000Z");
-  assert.equal(whatsappSessionExpired(
-    "2027-03-27T12:00:00.000Z", "2027-03-27T12:00:00.000Z"), true);
-  assert.equal(whatsappSessionExpired(
-    "2027-03-27T12:00:00.000Z", "2027-03-26T12:00:00.000Z"), false);
-  assert.equal(whatsappSessionExpired(null, "2027-03-27T12:00:00.000Z"),
-    false);
+test("conexão sem prazo: nada vence sozinho", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../src/app/api/whatsapp-auto/worker/route.ts"),
+    /expires_at: null/);
+  for (const path of ["../src/components/WhatsappFloating.tsx",
+    "../src/components/modules/WhatsappAutoModule.tsx"]) {
+    assert.doesNotMatch(read(path), /90 dias|SessionExpired/);
+  }
+});
+
+test("painel: tela cheia no celular e segurar abre etiquetas", () => {
+  const src = readFileSync(new URL(
+    "../src/components/WhatsappFloating.tsx", import.meta.url), "utf8");
+  assert.match(src, /innerWidth <= MOBILE_MAX \? "full" : "panel"/);
+  assert.match(src, /onContextMenu/);
+  assert.match(src, /db\.toggleSystemTag\(/);
 });
 
 test("temperatura sempre entre 0 e 10", () => {
@@ -259,6 +264,10 @@ test("sincronização do painel: grupo e @lid recusados, fromMe e recibo entram"
   assert.equal(batch.messages.length, 1);
   assert.equal(batch.messages[0].fromMe, true);
   assert.equal(batch.receipts[0].status, "lida");
+  assert.equal(parseWhatsappSyncBatch({
+    type: "sincronizar", chats: [], messages: [],
+    receipts: [{ externalId: "A3", status: "apagada" }],
+  }).batch.receipts[0].status, "apagada");
   assert.ok(parseWhatsappSyncBatch(
     { type: "sincronizar", chats: [], messages: [] }, now).error);
   assert.ok(parseWhatsappSyncBatch({
@@ -296,4 +305,14 @@ test("link de referência entra, spam de terceiro é ignorado", () => {
   assert.equal(whatsappLinkKind(
     "cadastre-se e ganhe https://spam.example"), "ignorar");
   assert.equal(whatsappLinkKind("sem link"), null);
+});
+
+test("arquivo da conversa: tipo, tamanho e formato aceitos", () => {
+  assert.equal(whatsappFileKind("image/png"), "imagem");
+  assert.equal(whatsappFileKind("audio/mp4"), "audio");
+  assert.equal(whatsappFileKind("video/mp4"), "documento");
+  assert.equal(whatsappFileError({ size: 10, type: "application/pdf" }), null);
+  assert.match(whatsappFileError({ size: 0, type: "application/pdf" }), /vazio/);
+  assert.match(whatsappFileError({ size: 17 * 1024 * 1024, type: "image/png" }), /16 MB/);
+  assert.match(whatsappFileError({ size: 10, type: "text/html" }), /não pode/);
 });
