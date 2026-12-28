@@ -288,6 +288,8 @@ export function locateWorldCity(
 
 // Projeção equiretangular simples do mundo inteiro.
 export const WORLD_MAP_VIEWBOX = "0 0 720 360";
+/** Enquadramento de tela: corta o vazio polar, sem mudar a projeção. */
+export const WORLD_MAP_FRAME = "20 8 690 290";
 export const WORLD_MAP_WIDTH = 720;
 export const WORLD_MAP_HEIGHT = 360;
 
