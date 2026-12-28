@@ -18,7 +18,7 @@ import {
   COUNTRIES, LANGUAGE_NAMES, countryByCode, isBrazil, messageLanguageFor, regionsFor,
 } from "@/lib/domain/countries";
 import {
-  WORLD_MAP_VIEWBOX, WORLD_OUTLINE_PATHS, WORLD_PLACES, projectWorld,
+  WORLD_MAP_FRAME, WORLD_OUTLINE_PATHS, WORLD_PLACES, projectWorld,
 } from "@/lib/domain/world-map";
 
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
@@ -230,7 +230,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
 
           {!brazil ? (
           <figure className="lead-list-map" aria-label={`Mapa-múndi, ${country.name} selecionado`}>
-            <svg viewBox={WORLD_MAP_VIEWBOX} role="img"
+            <svg viewBox={WORLD_MAP_FRAME} role="img"
               aria-label={`Mapa-múndi com ${country.name} marcado`}>
               {WORLD_OUTLINE_PATHS.map((d, i) => (
                 <path key={i} d={d} className="lead-list-state" />

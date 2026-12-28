@@ -7,7 +7,7 @@ import { goalProgress, saoPauloDay } from "@/lib/domain/dashboard";
 import { resolveSalesPeriod, summarizeSales } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
 import {
-  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_VIEWBOX,
+  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_FRAME,
   WORLD_OUTLINE_PATHS, buildSaleEntries, projectWorld, summarizeWorldMap,
 } from "@/lib/domain/world-map";
 import {
@@ -221,7 +221,10 @@ export function DashboardModule() {
         </div>
       </header>
 
-      <SalesPeriodFilter state={periodState} />
+      <div className="dash-toolbar">
+        <SalesPeriodFilter state={periodState} />
+        {!sales.loading && sales.configured && !sales.error && summary && <CurrencySelector />}
+      </div>
 
       {sales.loading && <p className="dash-note" role="status">Carregando vendas…</p>}
 
@@ -257,7 +260,6 @@ export function DashboardModule() {
             </section>
           )}
 
-          <CurrencySelector />
           <SalesChartCard summary={summary} />
           <SalesKpis summary={summary} />
           <SalesRankings summary={summary} />
@@ -378,9 +380,9 @@ export function DashboardModule() {
             <p className={mapCountry
               ? "dash-map-country-chip" : "dash-map-country-chip is-empty"}
               role="status" aria-live="polite">
-              {mapCountry ?? "Passe o mouse ou toque num país para ver o nome"}
+              {mapCountry ?? "Toque num país"}
             </p>
-            <svg viewBox={WORLD_MAP_VIEWBOX} role="img" className="dash-map-svg"
+            <svg viewBox={WORLD_MAP_FRAME} role="img" className="dash-map-svg"
               aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}
               onMouseLeave={() => setMapCountry(null)}>
               {WORLD_OUTLINE_PATHS.map((path, index) => (

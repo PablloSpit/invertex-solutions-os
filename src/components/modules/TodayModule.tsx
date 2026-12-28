@@ -9,7 +9,7 @@ import {
   followUpCalendar, weeklyReport,
 } from "@/lib/domain/leads";
 import {
-  BRAZIL_MAP_VIEWBOX, BRAZIL_OUTLINE_PATH, locateCity, projectBrazil,
+  BRAZIL_MAP_VIEWBOX, BRAZIL_STATE_SHAPES, locateCity, projectBrazil,
 } from "@/lib/domain/brazil-map";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
@@ -57,6 +57,26 @@ export function TodayModule() {
   const calendar = useMemo(() => followUpCalendar(leads), [leads]);
   const weekly = useMemo(() => weeklyReport(leads), [leads]);
   const heatMap = useMemo(() => cityHeatMap(leads), [leads]);
+  // Etapas somadas das fontes: as mesmas contagens da tabela abaixo.
+  const funnelSteps = useMemo(() => {
+    const sum = (pick: (entry: (typeof weekly.funnel)[number]) => number) =>
+      weekly.funnel.reduce((total, entry) => total + pick(entry), 0);
+    return [
+      { label: "Leads", value: sum((entry) => entry.total) },
+      { label: "Chamados", value: sum((entry) => entry.contacted) },
+      { label: "Responderam", value: sum((entry) => entry.replied) },
+      { label: "Interessados", value: sum((entry) => entry.interested) },
+      { label: "Vendas", value: sum((entry) => entry.sales) },
+    ];
+  }, [weekly]);
+  const stateHeat = useMemo(() => {
+    const byState = new Map<string, number>();
+    for (const entry of heatMap) {
+      const uf = entry.state.trim().toUpperCase();
+      if (uf) byState.set(uf, (byState.get(uf) ?? 0) + entry.total);
+    }
+    return { byState, max: Math.max(1, ...byState.values()) };
+  }, [heatMap]);
   const contactsBySource = useMemo(
     () => countContactsTodayBySource(leads), [leads]);
   const dailyGoalTotal = dailyGoal * DAILY_GOAL_SOURCES.length;
@@ -268,6 +288,23 @@ export function TodayModule() {
               <div><dt>Interessados</dt><dd>{weekly.interested}</dd></div>
               <div><dt>Vendas</dt><dd>{weekly.sales}</dd></div>
             </dl>
+            {funnelSteps[0].value > 0 && (
+              <>
+                <h3>Funil de leads</h3>
+                <ol className="funnel">
+                  {funnelSteps.map((step) => (
+                    <li key={step.label}>
+                      <span className="funnel-label">{step.label}</span>
+                      <span className="funnel-track" aria-hidden="true">
+                        <span style={{ width: `${(step.value / funnelSteps[0].value) * 100}%` }} />
+                      </span>
+                      <strong>{step.value}</strong>
+                      <small>{Math.round((step.value / funnelSteps[0].value) * 100)}%</small>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
             <h3>Conversão por fonte</h3>
             <DataTable caption="Conversão por fonte de lead"
               columns={["Fonte", "Leads", "Chamados", "Responderam", "Interessados", "Vendas", "Resposta", "Fechamento"]}>
@@ -284,14 +321,27 @@ export function TodayModule() {
                 </tr>
               ))}
             </DataTable>
-            <h3>Mapa de calor por cidade</h3>
+            <h3>Leads por estado e cidade</h3>
             {heatMap.length === 0
               ? <p className="note">Sem cidade registrada nos leads ainda.</p>
               : (
-                <>
+                <div className="heat-map-layout">
                 <svg className="heat-map-svg" viewBox={BRAZIL_MAP_VIEWBOX}
                   role="img" aria-label="Mapa de calor do Brasil por cidade e estado">
-                  <path d={BRAZIL_OUTLINE_PATH} className="heat-map-country" />
+                  {BRAZIL_STATE_SHAPES.map((shape) => {
+                    const total = stateHeat.byState.get(shape.uf) ?? 0;
+                    return (
+                      <g key={shape.uf}>
+                        <path d={shape.path} className="heat-map-state" />
+                        {total > 0 && (
+                          <path d={shape.path} className="heat-map-state-level"
+                            style={{ fillOpacity: 0.16 + 0.5 * (total / stateHeat.max) }}>
+                            <title>{shape.name}: {plural(total, "lead", "leads")}</title>
+                          </path>
+                        )}
+                      </g>
+                    );
+                  })}
                   {heatMap.map((entry) => {
                     const place = locateCity(entry.city, entry.state);
                     if (!place) return null;
@@ -322,7 +372,7 @@ export function TodayModule() {
                     </li>
                   ))}
                 </ul>
-                </>
+                </div>
               )}
             <h3>Conferência site x planilha</h3>
             <p className="note">
