@@ -12,9 +12,10 @@ import {
   WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_SCHEDULE_LABELS,
   WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
   WHATSAPP_TAG_LABELS, whatsappQrValido,
-  whatsappSessionExpired, type WhatsappTag,
+  type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
+import { WhatsappComposer } from "@/components/WhatsappComposer";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { qrSvg } from "@/lib/domain/qr-code";
 
@@ -30,6 +31,9 @@ type Mode = "closed" | "panel" | "full";
 type TagFilter = string; // "todas" | etiqueta oficial | "label:<id>"
 
 const FAB_SIZE = 58;
+/** Até esta largura o painel abre direto em tela cheia. */
+const MOBILE_MAX = 860;
+const HOLD_MS = 500;
 const POS_KEY = "invertex-wa-fab-pos";
 const TZ = "America/Sao_Paulo";
 
@@ -106,7 +110,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [mobileChat, setMobileChat] = useState(false);
   const [search, setSearch] = useState("");
   const [tagFilter, setTagFilter] = useState<TagFilter>("todas");
-  const [reply, setReply] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +137,12 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     origX: number; origY: number; moved: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const [optionsId, setOptionsId] = useState<string | null>(null);
+  const optionsRef = useRef<HTMLDialogElement | null>(null);
+  const holdRef = useRef<{
+    timer: ReturnType<typeof setTimeout>; x: number; y: number;
+  } | null>(null);
+  const heldRef = useRef(false);
   const bubblesRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
   const lastSelectedRef = useRef<string | null>(null);
@@ -214,9 +223,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const conversations = data.conversations.filter((c) => !c.is_group);
   // Mesma sessão/QR da aba WhatsApp Auto, sem estado duplicado:
   // desconectado mostra conectar + QR aqui; conectado mostra conversas.
-  const connected = data.session?.status === "conectado"
-    && !whatsappSessionExpired(data.session?.expires_at ?? null,
-      new Date().toISOString());
+  const connected = data.session?.status === "conectado";
   const qrCode = !connected && whatsappQrValido(
     data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
     new Date().toISOString()) ? data.session?.qr_code ?? null : null;
@@ -311,7 +318,37 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   }
 
   function toggleFromFab() {
-    setMode((m) => (m === "closed" ? "panel" : "closed"));
+    const open: Mode = window.innerWidth <= MOBILE_MAX ? "full" : "panel";
+    setMode((m) => (m === "closed" ? open : "closed"));
+  }
+
+  // Segurar a conversa (ou clicar com o botão direito) abre as opções.
+  function openOptions(id: string) {
+    setOptionsId(id);
+    optionsRef.current?.showModal();
+  }
+  function cancelHold() {
+    if (holdRef.current) clearTimeout(holdRef.current.timer);
+    holdRef.current = null;
+  }
+  function startHold(e: ReactPointerEvent<HTMLButtonElement>, id: string) {
+    cancelHold();
+    heldRef.current = false;
+    if (e.button !== 0) return;
+    holdRef.current = {
+      x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        holdRef.current = null;
+        heldRef.current = true;
+        openOptions(id);
+      }, HOLD_MS),
+    };
+  }
+  function moveHold(e: ReactPointerEvent<HTMLButtonElement>) {
+    const hold = holdRef.current;
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) {
+      cancelHold();
+    }
   }
 
   function closeAll() {
@@ -320,7 +357,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     setMobileChat(false);
     setSearch("");
     setTagFilter("todas");
-    setReply("");
     setError(null);
   }
 
@@ -381,6 +417,16 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
         : clamp(above, 8, viewport.h - h - 8);
     return { left, top, width: w, height: h };
   })();
+
+  const optionsFor = conversations.find((c) => c.id === optionsId) ?? null;
+  // Vínculo ainda na fila de envio já conta como marcado.
+  const hasTag = (c: WhatsappConversationRow, tag: WhatsappTag) => {
+    const link = data.conversationLabels.find((cl) =>
+      cl.conversation_id === c.id
+      && labelById.get(cl.label_id)?.system_tag === tag);
+    return link ? link.sync_state !== "pendente_remocao"
+      : c.tags.includes(tag);
+  };
 
   const avatar = (c: WhatsappConversationRow) => (
     <span className="wa-avatar" aria-hidden="true">
@@ -474,7 +520,8 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                   } else window.close();
                 }}>✕</button>
             </>)}
-            {!standalone && (<button type="button" className="wa-float-icon-btn"
+            {!standalone && (<button type="button"
+              className="wa-float-icon-btn wa-float-expand"
               aria-label={mode === "full"
                 ? "Sair da tela cheia" : "Expandir para tela cheia"}
               title={mode === "full" ? "Sair da tela cheia" : "Tela cheia"}
@@ -600,10 +647,6 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                         data.syncRequest.status]}
                     </span>
                   )}
-                  {!data.labelsReady && (
-                    <span>Etiquetas/sincronização aguardam a
-                      atualização 060 do banco.</span>
-                  )}
                 </div>
                 <div className="wa-float-chips" role="group"
                   aria-label="Filtrar conversas">
@@ -651,7 +694,22 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                     <button key={c.id} type="button"
                       className={`wa-item${
                         selected?.id === c.id ? " wa-item-active" : ""}`}
+                      aria-haspopup="dialog"
+                      onPointerDown={(e) => startHold(e, c.id)}
+                      onPointerMove={moveHold}
+                      onPointerUp={cancelHold}
+                      onPointerCancel={cancelHold}
+                      onPointerLeave={cancelHold}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        cancelHold();
+                        if (!optionsRef.current?.open) openOptions(c.id);
+                      }}
                       onClick={() => {
+                        if (heldRef.current) {
+                          heldRef.current = false;
+                          return;
+                        }
                         setSelectedId(c.id);
                         setMobileChat(true);
                         nearBottomRef.current = true;
@@ -837,29 +895,69 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                     })}
                   </div>
 
-                  <div className="wa-reply">
-                    <input value={reply} placeholder="Responder como você…"
-                      aria-label="Responder conversa"
-                      onChange={(e) => setReply(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && reply.trim() && !busy) {
-                          void act(() => db.sendManual(selected.id, reply))
-                            .then((ok) => { if (ok) setReply(""); });
-                        }
-                      }} />
-                    <button type="button" className="btn"
-                      disabled={busy || !reply.trim()}
-                      onClick={() => void act(
-                        () => db.sendManual(selected.id, reply))
-                        .then((ok) => { if (ok) setReply(""); })}>
-                      Enviar
-                    </button>
-                  </div>
+                  <WhatsappComposer key={selected.id} busy={busy}
+                    onText={(text) => act(
+                      () => db.sendManual(selected.id, text))}
+                    onFile={(file, caption) => act(
+                      () => db.sendFile(selected.id, file, caption))} />
                 </div>
               )}
             </div>
           </div>
           )}
+
+          <dialog ref={optionsRef} className="wa-options"
+            aria-label="Opções da conversa"
+            onClose={() => setOptionsId(null)}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) e.currentTarget.close();
+            }}>
+            {optionsFor && (
+              <div className="wa-options-body">
+                <strong>{name(optionsFor)}</strong>
+                {error && (
+                  <p className="wa-float-error" role="alert">{error}</p>
+                )}
+                {data.labelsReady && (
+                  <div className="wa-options-tags" role="group"
+                    aria-label="Etiquetas">
+                    {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
+                      .map((tag) => {
+                        const active = hasTag(optionsFor, tag);
+                        return (
+                          <button key={tag} type="button" disabled={busy}
+                            className={`wa-float-chip${
+                              active ? " wa-float-chip-active" : ""}`}
+                            aria-pressed={active}
+                            onClick={() => void act(() => db.toggleSystemTag(
+                              optionsFor.id, tag, !active))}>
+                            {WHATSAPP_TAG_LABELS[tag]}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+                <button type="button" className="wa-options-row"
+                  onClick={() => {
+                    setSelectedId(optionsFor.id);
+                    setMobileChat(true);
+                    nearBottomRef.current = true;
+                    optionsRef.current?.close();
+                  }}>Abrir conversa</button>
+                <button type="button" className="wa-options-row"
+                  disabled={busy}
+                  onClick={() => void act(() => db.updateConversation(
+                    optionsFor.id,
+                    { human_takeover: !optionsFor.human_takeover }))
+                    .then((ok) => { if (ok) optionsRef.current?.close(); })}>
+                  {optionsFor.human_takeover
+                    ? "Devolver à IA" : "Assumir conversa"}
+                </button>
+                <button type="button" className="wa-options-row"
+                  onClick={() => optionsRef.current?.close()}>Fechar</button>
+              </div>
+            )}
+          </dialog>
         </section>
       )}
     </>

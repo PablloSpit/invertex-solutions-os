@@ -12,9 +12,10 @@ import {
   hourlyLimitReached, humanDelayMs, isExcludedJid, isLidJid,
   isPanelJid, normalizePanelJid, phoneFromJid, shouldHandleJid,
   syncChatFromBaileys, syncLabelAssociationFromBaileys,
-  syncLabelFromBaileys, syncMessageFromBaileys, timestampToIso,
+  syncLabelFromBaileys, syncMessageFromBaileys, timestampToIso, outgoingContent,
 } from "./rules.mjs";
 import { aiConfigured, generateReply, transcribeAudio } from "./ai.mjs";
+import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -84,7 +85,7 @@ function bridgeClient(log) {
     },
     async approved() {
       try {
-        const res = await fetch(`${url}?slot=${SLOT}`, { method: "GET", headers });
+        const res = await fetch(`${url}?slot=${SLOT}&midia=1`, { method: "GET", headers });
         if (!res.ok) {
           log(`Ponte aprovadas: HTTP ${res.status}`);
           return { messages: [], etiquetas: [], sincronizacao: null, pareamento: null };
@@ -118,7 +119,7 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
  * Código de pareamento: enquanto não registrado, consulta a ponte
  * a cada 10s; se a caixinha pediu código para um número, gera pelo
  * Baileys e posta de volta. Conectado/registrado nunca pede de novo
- * (sessão vale 90 dias). Código nunca vai para o log.
+ * (a sessão não tem prazo). Código nunca vai para o log.
  */
 function startPairingPoll(shared, bridge, log, isRegistered) {
   if (!bridge || shared.pairingTimer) return;
@@ -149,7 +150,8 @@ async function drainBridgeApproved(shared, bridge, log) {
   shared.draining = true;
   try {
     for (const messageId of [...shared.awaitingConfirm]) {
-      const ok = await bridge.post({ type: "enviada", messageId });
+      const ok = await bridge.post({ type: "enviada", messageId,
+        externalId: shared.sentIds.get(messageId) });
       if (ok) shared.awaitingConfirm.delete(messageId);
     }
     const queue = await bridge.approved();
@@ -170,8 +172,11 @@ async function drainBridgeApproved(shared, bridge, log) {
       await sleepMs(bridgeDelayMs());
       if (!shared.connected || !shared.sock) break;
       try {
+        // Id definido aqui: o eco do próprio envio não vira outra bolha.
+        const externalId = `3EB0${randomBytes(9).toString("hex").toUpperCase()}`;
+        shared.sentIds.set(id, externalId);
         await shared.sock.sendMessage(jid,
-          { text: corpo });
+          outgoingContent(corpo, msg.midia), { messageId: externalId });
       } catch (e) {
         shared.failedAt.set(id, Date.now());
         log(`Envio aprovado falhou id=${id}: ${e.message}`);
@@ -180,7 +185,8 @@ async function drainBridgeApproved(shared, bridge, log) {
       shared.failedAt.delete(id);
       shared.awaitingConfirm.add(id);
       log(`APROVADA ENVIADA id=${id}`);
-      const ok = await bridge.post({ type: "enviada", messageId: id });
+      const ok = await bridge.post({ type: "enviada", messageId: id,
+        externalId: shared.sentIds.get(id) });
       if (ok) shared.awaitingConfirm.delete(id);
     }
     await applyPendingLabels(shared, bridge, log, queue.etiquetas);
@@ -721,7 +727,7 @@ async function resyncOnConnect(shared, sock, log) {
  */
 async function localTestMain(shared = {
   sock: null, connected: false, draining: false, timer: null,
-  awaitingConfirm: new Set(), failedAt: new Map(),
+  awaitingConfirm: new Set(), failedAt: new Map(), sentIds: new Map(),
 }) {
   const logPath = env.WHATSAPP_LOCAL_LOG
     || join(homedir(), "workspace", "whatsapp-auto-local.log");
@@ -851,8 +857,9 @@ async function localTestMain(shared = {
   sock.ev.on("contacts.update", onContacts);
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     const realtime = type === "notify";
-    const counts = processMessages(
-      shared, bridge, log, messages ?? [], realtime);
+    const ownEchoes = new Set(shared.sentIds.values());
+    const counts = processMessages(shared, bridge, log,
+      (messages ?? []).filter((m) => !ownEchoes.has(m?.key?.id)), realtime);
     drainPendingLid(shared, bridge, log);
     if (counts.resolvedLid || counts.pending) {
       log(`Mensagens: ${counts.synced} sincronizadas, `
@@ -886,6 +893,12 @@ async function localTestMain(shared = {
     const receipts = [];
     for (const update of updates ?? []) {
       const status = update.update?.status;
+      // Apagada para todos: o Baileys avisa com conteúdo nulo.
+      if (update.key?.id && update.update?.message === null) {
+        receipts.push({ externalId: update.key.id, status: "apagada",
+          at: new Date().toISOString() });
+        continue;
+      }
       if (!update.key?.id || typeof status !== "number") continue;
       // Baileys: 3 entregue, 4 lida, 5 reproduzida.
       if (status >= 4) {
@@ -899,6 +912,13 @@ async function localTestMain(shared = {
     if (receipts.length) {
       enqueueSync(shared, bridge, log, { receipts });
     }
+  });
+  // Apagada só neste número: também some do painel.
+  sock.ev.on("messages.delete", (event) => {
+    const receipts = (event?.keys ?? []).filter((key) => key?.id)
+      .map((key) => ({ externalId: key.id, status: "apagada",
+        at: new Date().toISOString() }));
+    if (receipts.length) enqueueSync(shared, bridge, log, { receipts });
   });
   sock.ev.on("message-receipt.update", (updates) => {
     const receipts = [];
@@ -1146,7 +1166,7 @@ async function main() {
         owner_profile_id: ownerId, status: "conectado",
         phone: phoneFromJid(sock.user?.id),
         connected_at: now.toISOString(),
-        expires_at: new Date(now.getTime() + 90 * 864e5).toISOString(),
+        expires_at: null,
         last_seen_at: now.toISOString(),
       }, { onConflict: "owner_profile_id" });
       console.log("WhatsApp conectado.");

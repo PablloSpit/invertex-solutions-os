@@ -16,7 +16,7 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
   },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()",
+    value: "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), interest-cohort=()",
   },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "X-DNS-Prefetch-Control", value: "off" },

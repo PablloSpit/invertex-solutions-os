@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useRef, useState } from "react";
 import { enablePushNotifications, fetchPushStatus } from "@/lib/client/pushClient";
 import { playCashSound, setSaleSoundOn } from "@/lib/client/cashSound";
@@ -69,7 +70,7 @@ export function NotificationPrompt() {
       // liga o som e diz a verdade, sem marcar o aparelho como ativado.
       try { native?.requestNotifications?.(); } catch { /* permissão nativa pedida pelo app */ }
       setSaleSoundOn(true); await playCashSound(); setBusy(false);
-      setError("Som ligado. Para receber avisos neste celular, ative também pelo Chrome: esta versão do aplicativo ainda não recebe avisos.");
+      setError("Som ligado. Para receber avisos neste celular, ative também pelo Chrome.");
       return;
     }
     // Som liga junto e já testa, no mesmo toque que o navegador exige.
@@ -121,7 +122,7 @@ export function NotificationPrompt() {
             ? "Pronto: este aparelho avisa quando a busca das 07h estiver pronta para aprovar, quando fechar venda (com som de caixa) e quando um lead responder."
             : "Receba no celular o aviso da busca das 07h pronta para aprovar, venda fechada com som de caixa registradora e lead que respondeu. É uma vez só neste aparelho."}
         </p>
-        {error && <p className="alert alert-error" role="alert">{error}</p>}
+        {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
         <div className="notif-prompt-actions">
           {done ? (
             <button type="button" className="btn btn-primary" ref={activateRef}

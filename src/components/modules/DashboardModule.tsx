@@ -7,9 +7,9 @@ import { goalProgress, saoPauloDay } from "@/lib/domain/dashboard";
 import { resolveSalesPeriod, summarizeSales } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
 import {
-  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_FRAME,
-  WORLD_OUTLINE_PATHS, buildSaleEntries, projectWorld, summarizeWorldMap,
+  buildSaleEntries, summarizeWorldMap,
 } from "@/lib/domain/world-map";
+import { WorldFlagMap } from "@/components/WorldFlagMap";
 import {
   createModulesData, type ClientRow, type ContractRow, type CostRow,
   type PaymentRow,
@@ -172,9 +172,16 @@ export function DashboardModule() {
     [sales.contracts, sales.clients, sales.countryByClientId],
   );
   const salesMap = useMemo(() => summarizeWorldMap(saleEntries), [saleEntries]);
+  const salesPoints = useMemo(() => salesMap.points.map((point) => ({
+    key: point.key,
+    lat: point.lat,
+    lng: point.lng,
+    city: point.city,
+    total: point.total,
+    label: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "venda", "vendas")}`,
+  })), [salesMap]);
   // País sob o mouse/toque no mapa grande: nome mostrado separado,
   // legível, sem rótulo fixo poluindo o mapa.
-  const [mapCountry, setMapCountry] = useState<string | null>(null);
 
   const clientName = useMemo(() => {
     const byId = new Map(sales.clients.map((c) => [c.id, c.company_name]));
@@ -377,61 +384,8 @@ export function DashboardModule() {
                 Nenhuma venda registrada ainda.
               </p>
             )}
-            <p className={mapCountry
-              ? "dash-map-country-chip" : "dash-map-country-chip is-empty"}
-              role="status" aria-live="polite">
-              {mapCountry ?? "Toque num país"}
-            </p>
-            <svg viewBox={WORLD_MAP_FRAME} role="img" className="dash-map-svg"
-              aria-label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}
-              onMouseLeave={() => setMapCountry(null)}>
-              {WORLD_OUTLINE_PATHS.map((path, index) => (
-                <path key={index} d={path} className="dash-map-land" />
-              ))}
-              {WORLD_BORDER_PATHS.map((path, index) => (
-                <path key={`border-${index}`} d={path} className="dash-map-border" />
-              ))}
-              {WORLD_COUNTRY_LABELS.map((country) => {
-                const { x, y } = projectWorld(country.lat, country.lng);
-                return (
-                  <g key={country.name}>
-                    <circle cx={x} cy={y} r={15} className="dash-map-country-hit"
-                      tabIndex={0} role="button" aria-label={country.name}
-                      onMouseEnter={() => setMapCountry(country.name)}
-                      onClick={() => setMapCountry(country.name)}
-                      onFocus={() => setMapCountry(country.name)}>
-                      <title>{country.name}</title>
-                    </circle>
-                    {mapCountry === country.name && (
-                      <text x={x} y={y - 10} textAnchor="middle"
-                        className="dash-map-country-label">
-                        {country.name}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-              {salesMap.points.map((point) => {
-                const radius = 3 + Math.min(8, Math.sqrt(point.total) * 1.6);
-                const placeLabel = [point.city, point.region, point.country]
-                  .filter(Boolean).join(" / ");
-                return (
-                  <g key={point.key}>
-                    <title>{`${placeLabel}: ${plural(point.total, "venda", "vendas")}`}</title>
-                    <circle cx={point.x} cy={point.y} r={radius + 3}
-                      fill={POINT_BLUE} fillOpacity={0.22} />
-                    <circle cx={point.x} cy={point.y} r={radius} fill={POINT_BLUE}
-                      fillOpacity={0.92} stroke="#fff" strokeWidth={1} />
-                    {radius >= 7 && (
-                      <text x={point.x} y={point.y + 3} textAnchor="middle"
-                        fontSize={8} fontWeight={700} fill="#fff">
-                        {point.total}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
+            <WorldFlagMap points={salesPoints}
+              label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`} />
             <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start", marginTop: 8 }}>
               <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                 {salesMap.byCountry.length === 0 ? (

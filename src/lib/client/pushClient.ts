@@ -19,7 +19,7 @@ export function pushSupport(): PushSupport {
     return {
       supported: false,
       reason: navigator.userAgent.includes("InVertexApp")
-        ? "Esta versão do aplicativo Android ainda não recebe avisos. Ative pelo Chrome do celular para receber neste aparelho."
+        ? "Neste celular, ative os avisos pelo Chrome."
         : isIos && !installed
         ? "No iPhone, instale o aplicativo na tela inicial primeiro (Compartilhar → Adicionar à Tela de Início) e abra por ele para ativar as notificações."
         : "Este navegador não suporta notificações push. Use Chrome, Edge, Firefox ou Safari atualizado.",
@@ -41,6 +41,16 @@ function urlBase64ToUint8Array(base64Url: string): Uint8Array {
   const output = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
   return output;
+}
+
+/** Assinatura feita com chave antiga do servidor nunca recebe aviso. */
+function sameServerKey(subscription: PushSubscription, publicKey: string) {
+  const current = subscription.options.applicationServerKey;
+  if (!current) return true;
+  const bytes = new Uint8Array(current);
+  const expected = urlBase64ToUint8Array(publicKey);
+  return bytes.length === expected.length
+    && bytes.every((value, index) => value === expected[index]);
 }
 
 export interface PushStatus {
@@ -99,7 +109,11 @@ export async function enablePushNotifications(): Promise<void> {
     );
   }
   const registration = await navigator.serviceWorker.ready;
-  const existing = await registration.pushManager.getSubscription();
+  let existing = await registration.pushManager.getSubscription();
+  if (existing && !sameServerKey(existing, status.publicKey)) {
+    await existing.unsubscribe();
+    existing = null;
+  }
   const subscription = existing ?? await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: urlBase64ToUint8Array(status.publicKey) as BufferSource,
@@ -117,6 +131,14 @@ export async function enablePushNotifications(): Promise<void> {
   if (!response.ok) {
     throw new Error(data.error ?? "Registrar este aparelho falhou. Tente de novo.");
   }
+  // Confirmação visível no próprio aparelho. A ativação já está salva:
+  // se o sistema não mostrar este aviso, ela continua valendo.
+  await registration.showNotification("Avisos ativados", {
+    body: "Este aparelho vai receber os avisos do InVertex Solutions.",
+    icon: "/pwa-icons/notification-192.png",
+    badge: "/pwa-icons/badge-96.png",
+    tag: "invertex-ativado",
+  }).catch(() => undefined);
 }
 
 /** Desativa neste aparelho: cancela a assinatura e remove do servidor. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  WORLD_BORDER_PATHS, WORLD_COUNTRY_LABELS, WORLD_MAP_HEIGHT,
+  WORLD_MAP_HEIGHT,
   WORLD_MAP_VIEWBOX, WORLD_MAP_WIDTH, WORLD_OUTLINE_PATHS, WORLD_PLACES,
   buildSaleEntries, locateWorldCity, normalizeCountry, projectWorld,
   summarizeWorldMap,
@@ -132,29 +132,33 @@ test("Dashboard: mapa-múndi só de vendas, sem prospecção nem textos técnico
   assert.match(dashboard, /Sem localização exata/);
 });
 
-test("países separados: linhas de fronteira e nome ao passar/clicar", () => {
-  assert.ok(WORLD_BORDER_PATHS.length >= 20);
-  for (const path of WORLD_BORDER_PATHS) {
-    assert.match(path, /^M[\d.]+,[\d.]+ L/);
-    for (const [, x, y] of path.matchAll(/([\d.]+),([\d.]+)/g)) {
-      assert.ok(Number(x) >= 0 && Number(x) <= WORLD_MAP_WIDTH);
-      assert.ok(Number(y) >= 0 && Number(y) <= WORLD_MAP_HEIGHT);
+test("mapa com bandeiras: países, bandeiras e estados completos", () => {
+  const data = (name) => JSON.parse(readFileSync(
+    new URL(`../public/maps/${name}`, import.meta.url), "utf8"));
+  const world = data("world.json");
+  const byName = new Map(world.countries.map((c) => [c[1], c]));
+  for (const [name, code] of [["Brasil", "BR"], ["Estados Unidos", "US"],
+    ["Portugal", "PT"], ["França", "FR"], ["China", "CN"], ["Austrália", "AU"]]) {
+    assert.equal(byName.get(name)?.[0], code, name);
+  }
+  for (const [code, name, , , groups] of world.countries) {
+    if (code) assert.ok(world.flags.includes(code), `bandeira de ${name}`);
+    assert.ok(groups.length > 0, name);
+    for (const ring of groups.flat()) {
+      assert.ok(ring.length >= 6 && ring.length % 2 === 0, name);
     }
   }
-  const names = WORLD_COUNTRY_LABELS.map((c) => c.name);
-  for (const expected of ["Brasil", "Estados Unidos", "Portugal", "China", "Austrália"]) {
-    assert.ok(names.includes(expected), expected);
-  }
-  assert.equal(new Set(names).size, names.length);
-  for (const country of WORLD_COUNTRY_LABELS) {
-    const { x, y } = projectWorld(country.lat, country.lng);
-    assert.ok(x >= 0 && x <= WORLD_MAP_WIDTH && y >= 0 && y <= WORLD_MAP_HEIGHT,
-      country.name);
-  }
-  const dashboard = readFileSync(
-    new URL("../src/components/modules/DashboardModule.tsx", import.meta.url), "utf8");
-  assert.match(dashboard, /WORLD_BORDER_PATHS/);
-  assert.match(dashboard, /dash-map-country-chip/);
-  assert.match(dashboard, /onMouseEnter=\{\(\) => setMapCountry\(country\.name\)\}/);
-  assert.match(dashboard, /onClick=\{\(\) => setMapCountry\(country\.name\)\}/);
+  const { states, flags } = data("states.json");
+  const brazil = states.filter((s) => s[0] === "BR");
+  assert.equal(brazil.length, 27);
+  assert.ok(brazil.some((s) => s[1] === "Distrito Federal" && s[5] === "BR-DF"));
+  for (const state of states) assert.match(flags[state[0]], /^<svg /);
+});
+
+test("Dashboard e Hoje usam o mesmo mapa-múndi interativo", () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.match(read("src/components/modules/DashboardModule.tsx"), /<WorldFlagMap points=\{salesPoints\}/);
+  assert.match(read("src/components/modules/TodayModule.tsx"), /<WorldFlagMap points=\{leadPoints\} fit/);
+  const map = read("src/components/WorldFlagMap.tsx");
+  for (const label of ["Aproximar", "Afastar", "Mundo"]) assert.ok(map.includes(label), label);
 });

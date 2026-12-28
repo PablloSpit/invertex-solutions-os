@@ -21,6 +21,7 @@ import {
 } from "@/lib/domain/pricing";
 import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
 import { provisionPortalAccess } from "@/lib/server/portalAccess";
+import { buildReferenceSearches } from "@/lib/domain/client-references";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -600,6 +601,33 @@ export async function POST(request: Request) {
           : provisioned.reason;
       } catch {
         portal = "falha ao gerar acesso ao portal";
+      }
+    }
+    if (stateApplied && state === "confirmado" && portalClientId) {
+      try {
+        const name = customer.name
+          ?? (matchedClient?.company_name as string | null) ?? "Cliente";
+        const items = buildReferenceSearches("").map((item) => ({
+          source: item.source, title: item.title, url: item.url,
+          query: item.query, client_id: portalClientId,
+          client_name: name, status: "pendente",
+        }));
+        const { data: created } = await supabase.from("client_references")
+          .upsert(items, {
+            onConflict: "client_id,source,url", ignoreDuplicates: true,
+          }).select("id");
+        // Avisa só quando nasceu referência nova: mensalidade não repete.
+        if (created?.length) {
+          await notifyAdminMasters({
+            type: "pagamento_cakto",
+            title: "Referências buscadas",
+            body: `Referências de ${name} aguardando aprovação.`,
+            url: "/referencias-cliente",
+            tag: `referencias:${portalClientId}`,
+          });
+        }
+      } catch {
+        // Referência é apoio: falha aqui nunca derruba o pagamento.
       }
     }
     results.push({
