@@ -6,7 +6,7 @@ import type { NextConfig } from "next";
  * exige para depurar; em produção a política é a mesma do arquivo acima.
  */
 const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
-const contentSecurityPolicy = [
+const cspBase = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${devEval}`,
   "style-src 'self' 'unsafe-inline'",
@@ -19,8 +19,11 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self' https:",
-  "frame-ancestors 'none'",
-].join("; ");
+];
+const contentSecurityPolicy = [...cspBase, "frame-ancestors 'none'"].join("; ");
+// Só o painel WhatsApp IA pode ser enquadrado, e só pela extensão Chrome
+// (painelzinho na página, pedido do Pabllo em 28/12). Resto segue 'none'.
+const whatsappIaCsp = [...cspBase, "frame-ancestors 'self' chrome-extension:"].join("; ");
 
 const nextConfig: NextConfig = {
   images: { localPatterns: [{ pathname: "/brand/**" }] },
@@ -46,6 +49,10 @@ const nextConfig: NextConfig = {
       // fonte ou script externo, que esta política bloquearia.
       { source: "/((?!preview/).*)", headers: [
         { key: "Content-Security-Policy", value: contentSecurityPolicy },
+      ]},
+      { source: "/whatsapp-ia", headers: [
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: whatsappIaCsp },
       ]},
     ];
   },
