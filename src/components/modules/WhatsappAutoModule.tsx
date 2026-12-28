@@ -92,10 +92,12 @@ export function WhatsappAutoModule() {
     const native = (window as unknown as {
       InVertexNative?: { isBubbleEnabled?: () => boolean };
     }).InVertexNative;
-    if (native?.isBubbleEnabled) {
-      try { setBubbleNative(Boolean(native.isBubbleEnabled())); }
+    if (!native?.isBubbleEnabled) return;
+    const timer = setTimeout(() => {
+      try { setBubbleNative(Boolean(native.isBubbleEnabled?.())); }
       catch { setBubbleNative(false); }
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
   function toggleBubble(next: boolean) {
     const native = (window as unknown as {
