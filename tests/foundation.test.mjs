@@ -40,7 +40,8 @@ test("Sem PWA: sem manifest, service worker só para push", () => {
     assert.ok(existsSync(new URL(`../${icon}`, import.meta.url)), icon);
   }
   assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=4/);
-  assert.match(read("src/components/InstallApp.tsx"), />Extensão</);
+  assert.doesNotMatch(read("src/components/InstallApp.tsx"), />Extensão</);
+  assert.doesNotMatch(read("src/components/InstallApp.tsx"), />Windows</);
   assert.match(read("src/app/api/app-version/route.ts"), /versionCode: 12/);
 });
 
