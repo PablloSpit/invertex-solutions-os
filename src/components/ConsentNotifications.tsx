@@ -8,8 +8,11 @@ export function ConsentNotifications() {
   const [sound, setSound] = useState(true);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    setShowCookies(localStorage.getItem("invertex-cookies-aceito") !== "1");
-    setSound(localStorage.getItem("invertex-som-notificacao") !== "0");
+    const frame = window.requestAnimationFrame(() => {
+      setShowCookies(localStorage.getItem("invertex-cookies-aceito") !== "1");
+      setSound(localStorage.getItem("invertex-som-notificacao") !== "0");
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
   function acceptCookies() {
     localStorage.setItem("invertex-cookies-aceito", "1");
