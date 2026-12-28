@@ -163,6 +163,17 @@ const HEADER_ALIASES: Record<string, string[]> = {
 /** Colunas novas garantidas no fim do cabeçalho, sem apagar/sobrescrever. */
 export const CRM_EXTRA_HEADERS = ["Nota", "Decisor", "Cargo do decisor", "Lista", "País", "Idioma", "Moeda"] as const;
 
+/** Títulos pedidos que ainda não estão no cabeçalho, sem repetição. */
+export function headersToAdd(current: string[], requested: string[]): string[] {
+  const known = new Set(current.map(normalizeHeader));
+  return requested.filter((header) => {
+    const key = normalizeHeader(header);
+    if (!key || known.has(key)) return false;
+    known.add(key);
+    return true;
+  });
+}
+
 export function missingExtraHeaders(headers: string[]): string[] {
   const columns = resolveColumns(headers);
   const fields = ["score", "decisionMakerName", "decisionMakerRole", "listName", "country", "language", "currency"];

@@ -79,12 +79,14 @@ function doPost(e) {
     if (action === 'readTab') {
       result = readTab_(spreadsheet, body.tab);
     } else if (action === 'updateCells' || action === 'appendRow' ||
-        action === 'appendRows' || action === 'ensureTab' || action === 'deleteRow') {
+        action === 'appendRows' || action === 'ensureTab' || action === 'addHeaders' ||
+        action === 'deleteRow') {
       result = withWriteLock_(function () {
         if (action === 'updateCells') return updateCells_(spreadsheet, body.updates);
         if (action === 'appendRow') return appendRow_(spreadsheet, body.tab, body.row);
         if (action === 'appendRows') return appendRows_(spreadsheet, body.tab, body.rows);
         if (action === 'ensureTab') return ensureTab_(spreadsheet, body.tab, body.headers);
+        if (action === 'addHeaders') return addHeaders_(spreadsheet, body.tab, body.headers);
         return deleteRow_(spreadsheet, body.tab, body.rowIndex);
       });
     } else {
@@ -170,6 +172,38 @@ function ensureTab_(spreadsheet, tab, headers) {
     sheet.setFrozenRows(1);
   }
   return { ensured: true, created: created, headersWritten: empty };
+}
+
+/**
+ * Acrescenta colunas ao cabeçalho, sempre depois da última coluna com
+ * conteúdo. Título que já existe não repete e nenhuma célula preenchida é
+ * alterada. É a única ação que escreve na linha 1 de uma aba em uso.
+ */
+function addHeaders_(spreadsheet, tab, headers) {
+  var sheet = getAllowedSheet_(spreadsheet, tab);
+  var requested = sanitizeRow_(headers);
+  var last = sheet.getLastColumn();
+  var current = last > 0 ? sheet.getRange(1, 1, 1, last).getDisplayValues()[0] : [];
+  if (current.every(function (cell) { return String(cell).trim() === ''; })) {
+    throw new Error('Aba "' + tab + '" sem cabeçalho: use ensureTab antes de acrescentar colunas.');
+  }
+  var known = current.map(headerKey_);
+  var missing = requested.filter(function (header) {
+    var key = headerKey_(header);
+    if (key === '' || known.indexOf(key) !== -1) return false;
+    known.push(key);
+    return true;
+  });
+  if (missing.length > 0) {
+    var lacking = last + missing.length - sheet.getMaxColumns();
+    if (lacking > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), lacking);
+    sheet.getRange(1, last + 1, 1, missing.length).setValues([missing]);
+  }
+  return { headers: current.concat(missing), added: missing.length };
+}
+
+function headerKey_(header) {
+  return String(header).trim().toLowerCase();
 }
 
 function deleteRow_(spreadsheet, tab, rowIndex) {

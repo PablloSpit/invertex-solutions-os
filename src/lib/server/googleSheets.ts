@@ -1,4 +1,5 @@
 import { createSign } from "node:crypto";
+import { columnLetter, headersToAdd } from "../domain/sheetSync.ts";
 
 /**
  * Transportes sistema → planilha CRM (somente servidor), em ordem de
@@ -43,6 +44,11 @@ export interface SheetsTransport {
    * cabeçalho nem dado existente.
    */
   ensureTab(tab: string, headers: string[], spreadsheet?: SpreadsheetKey): Promise<void>;
+  /**
+   * Acrescenta colunas depois da última coluna em uso, sem repetir título
+   * nem alterar célula preenchida. Devolve a linha de cabeçalho completa.
+   */
+  addHeaders(tab: string, headers: string[], spreadsheet?: SpreadsheetKey): Promise<string[]>;
   /**
    * Remove a linha de origem (índice zero-based) depois que o lead já
    * existe na aba de destino — segundo passo do move, nunca exclusão solta.
@@ -236,6 +242,43 @@ export class GoogleSheetsClient implements SheetsTransport {
     }
   }
 
+  async addHeaders(
+    tab: string,
+    headers: string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<string[]> {
+    const values = (await this.readTabs([tab], spreadsheet)).get(tab) ?? [];
+    // Última coluna com conteúdo em qualquer linha: dado sem título não
+    // pode ganhar o cabeçalho de outro campo.
+    const used = values.reduce((max, row) => Math.max(max, row.length), 0);
+    const current = Array.from({ length: used }, (_, i) => values[0]?.[i] ?? "");
+    if (current.every((cell) => !cell.trim())) {
+      throw new Error(`Aba "${tab}" sem cabeçalho: crie o cabeçalho antes de acrescentar colunas.`);
+    }
+    const missing = headersToAdd(current, headers);
+    if (missing.length === 0) return current;
+    const data = await this.request<{
+      sheets: { properties: {
+        sheetId: number; title: string; gridProperties: { columnCount: number };
+      } }[];
+    }>("?fields=sheets.properties(sheetId,title,gridProperties.columnCount)", undefined, spreadsheet);
+    const sheet = data.sheets.find((s) => s.properties.title === tab)?.properties;
+    if (!sheet) throw new Error(`Aba "${tab}" não encontrada para acrescentar colunas.`);
+    const lacking = used + missing.length - sheet.gridProperties.columnCount;
+    if (lacking > 0) {
+      await this.request(":batchUpdate", {
+        method: "POST",
+        body: JSON.stringify({ requests: [{
+          appendDimension: { sheetId: sheet.sheetId, dimension: "COLUMNS", length: lacking },
+        }] }),
+      }, spreadsheet);
+    }
+    await this.updateCells([{
+      range: `'${tab}'!${columnLetter(used)}1`, values: [missing],
+    }], spreadsheet);
+    return [...current, ...missing];
+  }
+
   /** sheetId numérico de cada aba (necessário para remover linha de origem no move). */
   async sheetIds(spreadsheet: SpreadsheetKey = "crm"): Promise<Map<string, number>> {
     const data = await this.request<{
@@ -284,7 +327,8 @@ export interface AppsScriptConfig {
 }
 
 export type AppsScriptAction =
-  | "readTab" | "updateCells" | "appendRow" | "appendRows" | "ensureTab" | "deleteRow";
+  | "readTab" | "updateCells" | "appendRow" | "appendRows" | "ensureTab"
+  | "addHeaders" | "deleteRow";
 
 /** Corpo do POST para o Web App: segredo + ação + parâmetros da ação. */
 export function buildAppsScriptPayload(
@@ -378,6 +422,19 @@ export class AppsScriptSheetsClient implements SheetsTransport {
     spreadsheet: SpreadsheetKey = "crm",
   ): Promise<void> {
     await this.call("ensureTab", { tab, headers, spreadsheet });
+  }
+
+  async addHeaders(
+    tab: string,
+    headers: string[],
+    spreadsheet: SpreadsheetKey = "crm",
+  ): Promise<string[]> {
+    const data = await this.call<{ headers?: string[] }>(
+      "addHeaders", { tab, headers, spreadsheet });
+    if (!Array.isArray(data?.headers)) {
+      throw new Error("Apps Script não devolveu o cabeçalho; confira a versão implantada.");
+    }
+    return data.headers;
   }
 
   async deleteRow(
