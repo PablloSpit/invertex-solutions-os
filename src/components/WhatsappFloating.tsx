@@ -115,6 +115,8 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [qrRequested, setQrRequested] = useState(false);
   const [pairingPhone, setPairingPhone] = useState("");
   const [pairingRequested, setPairingRequested] = useState(false);
+  const [slot, setSlot] = useState(1);
+  const [slotMenu, setSlotMenu] = useState(false);
   // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
   // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
   // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
@@ -141,10 +143,10 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   }, [standalone]);
 
   const load = useCallback(() => {
-    void db.load().then((r) => {
+    void db.load(slot).then((r) => {
       if (!r.error) setData(r.data);
     }).catch(() => undefined);
-  }, [db]);
+  }, [db, slot]);
 
   // Atualização automática: 4s aberto, 20s fechado; recarrega ao abrir
   // (o efeito roda de novo a cada troca de modo e chama load()).
@@ -429,6 +431,30 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               ? `conectado${data.session?.phone
                 ? ` · ${formatPhone(data.session.phone)}` : ""}`
               : "desconectado"}</span>
+            <span className="wa-slot-menu">
+              <button type="button" className="wa-float-icon-btn"
+                aria-label={`Número ${slot} de 10. Trocar número`}
+                title="Trocar número" onClick={() => setSlotMenu(!slotMenu)}>
+                {slot} ▾</button>
+              {slotMenu && (
+                <span className="wa-slot-list" role="menu">
+                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+                    const sess = data.slotSessions.find((x) => x.slot === n);
+                    return (
+                      <button key={n} type="button" role="menuitem"
+                        className={n === slot ? "wa-slot-active" : ""}
+                        onClick={() => { setSlot(n); setSlotMenu(false);
+                          setSelectedId(null); setMobileChat(false);
+                          setQrRequested(false); setPairingRequested(false); }}>
+                        {n}{sess?.status === "conectado"
+                          ? ` · ${sess.phone ? formatPhone(sess.phone) : "conectado"}`
+                          : " · conectar"}
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
+            </span>
             {standalone && (<>
               <button type="button" className="wa-float-icon-btn"
                 aria-label="Expandir painel" title="Expandir"
@@ -524,7 +550,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
               <button type="button" className="wa-float-connect-btn"
                 disabled={busy}
                 onClick={() => { setQrRequested(true);
-                  void act(() => db.requestConnection()); }}>
+                  void act(() => db.requestConnection(slot)); }}>
                 Conectar WhatsApp via QR Code
               </button>
               <div className="wa-float-pairing">
@@ -550,7 +576,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                 <button type="button" className="wa-float-connect-btn"
                   disabled={busy || pairingPhone.replace(/\D/g, "").length < 10}
                   onClick={() => { setPairingRequested(true);
-                    void act(() => db.requestPairingCode(pairingPhone)); }}>
+                    void act(() => db.requestPairingCode(pairingPhone, slot)); }}>
                   Conectar por código
                 </button>
               </div>

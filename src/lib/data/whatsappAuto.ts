@@ -103,12 +103,13 @@ export interface WhatsappAutoData {
   syncRequest: WhatsappSyncRequestRow | null;
   /** Migration 060 aplicada (etiquetas/sync/agenda disponíveis). */
   labelsReady: boolean;
+  slotSessions: { slot: number; status: string; phone: string | null }[];
 }
 export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   session: null, settings: DEFAULT_WHATSAPP_SETTINGS,
   conversations: [], messages: [], audios: [],
   labels: [], conversationLabels: [], schedules: [],
-  syncRequest: null, labelsReady: false,
+  syncRequest: null, labelsReady: false, slotSessions: [],
 };
 
 
@@ -157,7 +158,7 @@ export function createWhatsappAutoData(
   }
 
   return {
-    async load(): Promise<WhatsappResult<WhatsappAutoData>> {
+    async load(slot = 1): Promise<WhatsappResult<WhatsappAutoData>> {
       if (!client) {
         return { data: EMPTY_WHATSAPP_AUTO, configured: false };
       }
@@ -172,7 +173,7 @@ export function createWhatsappAutoData(
       // em vez de derrubar a aba inteira.
       let session = await client.from("whatsapp_sessions")
         .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,pairing_code,pairing_code_expires_at,last_seen_at")
-        .eq("owner_profile_id", owner).maybeSingle();
+        .eq("owner_profile_id", owner).eq("slot", slot).maybeSingle();
       if (session.error) {
         const qrOnly = await client.from("whatsapp_sessions")
           .select("id,status,phone,connected_at,expires_at,qr_code,qr_expires_at,last_seen_at")
@@ -210,7 +211,7 @@ export function createWhatsappAutoData(
           // mensagem. Antes da 059, lê sem as colunas novas.
           client.from("whatsapp_conversations")
             .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,created_at")
-            .eq("owner_profile_id", owner).eq("is_group", false)
+            .eq("owner_profile_id", owner).eq("slot", slot).eq("is_group", false)
             .order("last_message_at", { ascending: false, nullsFirst: false })
             .limit(500)
             .then(async (r) => r.error
@@ -260,6 +261,10 @@ export function createWhatsappAutoData(
         ]);
       const labelsReady = !labels.error && !conversationLabels.error
         && !schedules.error && !syncRequest.error;
+      const slotSessionsRes = await client.from("whatsapp_sessions")
+        .select("slot,status,phone").eq("owner_profile_id", owner)
+        .order("slot").limit(10);
+      const slotSessions = (slotSessionsRes.data ?? []) as { slot: number; status: string; phone: string | null }[];
       // URL assinada da mídia (bucket privado, só dono via RLS).
       const mediaPaths = [...new Set(((messages.data ?? []) as
         WhatsappMessageRow[]).map((m) => m.media_path)
@@ -344,23 +349,23 @@ export function createWhatsappAutoData(
           syncRequest: labelsReady
             ? (syncRequest.data as WhatsappSyncRequestRow | null)
               ?? null : null,
-          labelsReady,
+          labelsReady, slotSessions,
         },
       };
     },
 
     /** Registra a intenção de conectar; o QR real é do worker. */
-    async requestConnection(): Promise<{ error?: string }> {
+    async requestConnection(slot = 1): Promise<{ error?: string }> {
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
       const current = await client.from("whatsapp_sessions")
-        .select("status").eq("owner_profile_id", owner).maybeSingle();
+        .select("status").eq("owner_profile_id", owner).eq("slot", slot).maybeSingle();
       if (current.data?.status === "conectado") return {};
       const { error } = await client.from("whatsapp_sessions").upsert({
-        owner_profile_id: owner, status: "aguardando_conexao",
+        owner_profile_id: owner, slot, status: "aguardando_conexao",
         updated_at: new Date().toISOString(),
-      }, { onConflict: "owner_profile_id" });
+      }, { onConflict: "owner_profile_id,slot" });
       if (error) return { error: friendlyError(error.message) };
       await audit(owner, "conexao_solicitada",
         "Aguardando o QR Code do worker.");
@@ -368,7 +373,7 @@ export function createWhatsappAutoData(
     },
 
     /** Pede código de pareamento: worker gera e posta de volta. */
-    async requestPairingCode(phone: string): Promise<{ error?: string }> {
+    async requestPairingCode(phone: string, slot = 1): Promise<{ error?: string }> {
       if (!client) return { error: NOT_CONFIGURED };
       const digits = phone.replace(/\D/g, "");
       const full = digits.length === 10 || digits.length === 11
@@ -379,15 +384,15 @@ export function createWhatsappAutoData(
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
       const current = await client.from("whatsapp_sessions")
-        .select("status").eq("owner_profile_id", owner).maybeSingle();
+        .select("status").eq("owner_profile_id", owner).eq("slot", slot).maybeSingle();
       if (current.data?.status === "conectado") return {};
       const { error } = await client.from("whatsapp_sessions").upsert({
-        owner_profile_id: owner, status: "aguardando_conexao",
+        owner_profile_id: owner, slot, status: "aguardando_conexao",
         pairing_phone: full, pairing_code: null,
         pairing_code_expires_at: null,
         pairing_requested_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }, { onConflict: "owner_profile_id" });
+      }, { onConflict: "owner_profile_id,slot" });
       if (error) {
         return { error: /pairing|schema cache/i.test(error.message)
           ? "Código de pareamento aguarda a atualização 062 do banco."
@@ -418,10 +423,10 @@ export function createWhatsappAutoData(
       };
       let { error } = await client.from("whatsapp_settings").upsert(
         { ...payload, scripts: settings.scripts ?? {} },
-        { onConflict: "owner_profile_id" });
+        { onConflict: "owner_profile_id,slot" });
       if (error && /scripts|schema cache/i.test(error.message)) {
         const retry = await client.from("whatsapp_settings")
-          .upsert(payload, { onConflict: "owner_profile_id" });
+          .upsert(payload, { onConflict: "owner_profile_id,slot" });
         if (!retry.error) {
           return { error: "Configurações salvas, mas os scripts "
             + "aguardam a atualização 058 do banco." };
