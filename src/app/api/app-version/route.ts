@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 5, versionName: "2.3",
+      versionCode: 6, versionName: "2.4",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "Abre direto no sistema, sem tela intermediária. Bolinha vira interruptor na aba WhatsApp Auto.",
+      notes: "Corrige o ciclo de atualização e o ícone duplicado dentro do aplicativo.",
     },
     extension: { version: "2.0.0", notes: "Só WhatsApp IA: ícone flutuante, painel de conversas e Alt+W." },
     desktop: {

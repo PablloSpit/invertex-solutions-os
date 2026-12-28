@@ -113,6 +113,16 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [dragging, setDragging] = useState(false);
   const [qrRequested, setQrRequested] = useState(false);
+  // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
+  // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
+  // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
+  // tocar na bolinha) continua funcionando.
+  const [insideApp, setInsideApp] = useState(false);
+  useEffect(() => {
+    const w = window as unknown as { InVertexNative?: unknown };
+    setInsideApp(Boolean(w.InVertexNative)
+      || /InVertexApp\//.test(window.navigator.userAgent));
+  }, []);
 
   const dragRef = useRef<{
     pointerId: number; startX: number; startY: number;
@@ -364,7 +374,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   return (
     <>
-      {!standalone && mode !== "full" && (
+      {!standalone && !insideApp && mode !== "full" && (
         <button type="button"
           className={`wa-fab${dragging ? " wa-fab-dragging" : ""}`}
           style={pos ? {
@@ -399,7 +409,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
         </button>
       )}
 
-      {mode !== "closed" && (
+      {mode !== "closed" && (standalone || !insideApp) && (
         <section
           className={`wa-float${mode === "full" ? " wa-float-full" : ""}${
             mobileChat && selected ? " wa-float-show-chat" : ""}`}
