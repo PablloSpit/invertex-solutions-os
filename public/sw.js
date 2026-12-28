@@ -13,7 +13,7 @@
  * Push: recebe a notificação, mostra na barra do celular/computador e
  * avisa as janelas abertas (venda toca o som de caixa registradora).
  */
-const CACHE = "invertex-shell-v7";
+const CACHE = "invertex-shell-v8";
 const SHELL = [
   "/manifest.webmanifest",
   "/pwa-icons/icon-192.png?v=4",
@@ -66,13 +66,15 @@ self.addEventListener("fetch", (event) => {
   // Estáticos com hash e casca pública: cache primeiro, rede completa.
   if (SHELL.includes(url.pathname + url.search) || SHELL.includes(url.pathname) || url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      caches.match(event.request).then((hit) => hit || fetch(event.request).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return res;
-      })),
+      caches.match(event.request).then((hit) => hit || fetch(event.request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => new Response("", { status: 504 }))),
     );
   }
 });
