@@ -22,7 +22,7 @@ import {
   TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_STATUSES,
   TICKET_STATUS_LABELS,
 } from "@/lib/domain/operations";
-import { Accordion, brl, ModuleState, useModuleLoad } from "./shared";
+import { Accordion, brl, CreateBox, ModuleState, useModuleLoad } from "./shared";
 import { ScrollableTabRow } from "@/components/ui";
 
 const dateBr = (iso: string | null) => {
@@ -315,6 +315,7 @@ export function TasksModule() {
   const [query, setQuery] = useState("");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [boxOpen, setBoxOpen] = useState(false);
   const [form, setForm] = useState({
     title: "", description: "", priority: "normal", assignee: "",
     clientId: "", projectId: "", parentId: "", due: "",
@@ -386,7 +387,8 @@ export function TasksModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Tarefa criada.");
+      fb.setMessage("Tarefa adicionada.");
+      setBoxOpen(false);
       setForm({ ...form, title: "", description: "", parentId: "" });
       state.reload();
     }
@@ -404,6 +406,10 @@ export function TasksModule() {
       state.reload();
     }
   }
+
+  const toggleBox = (open: boolean) => {
+    fb.setError(null); fb.setMessage(null); setBoxOpen(open);
+  };
 
   const renderTask = (task: TaskRow, compact = false) => {
     const overdue = isTaskOverdue(task.status, task.due_at, now);
@@ -642,9 +648,13 @@ export function TasksModule() {
             <span style={{ width: `${dayProgress}%` }} />
           </div>
         </div>
+        {state.configured && !state.error && (
+          <button type="button" className="btn btn-primary"
+            onClick={() => toggleBox(true)}>Adicionar tarefa</button>
+        )}
       </header>
       <ModuleState {...state} />
-      <Feedback fb={fb} />
+      {!boxOpen && <Feedback fb={fb} />}
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="agenda-summary" aria-label="Resumo da agenda">
@@ -892,7 +902,9 @@ export function TasksModule() {
             </section>
           )}
 
-          <Accordion title="Nova tarefa">
+          <CreateBox open={boxOpen} title="Adicionar tarefa"
+            submitLabel="Salvar tarefa" onSubmit={() => void create()}
+            onClose={() => toggleBox(false)} busy={fb.busy} error={fb.error}>
             <div className="form-grid">
               <label className="field">Título
                 <input value={form.title}
@@ -940,11 +952,7 @@ export function TasksModule() {
                 <input type="datetime-local" value={form.due}
                   onChange={(e) => setForm({ ...form, due: e.target.value })} /></label>
             </div>
-            <button type="button" className="btn btn-primary" disabled={fb.busy}
-              onClick={() => void create()}>
-              Criar tarefa
-            </button>
-          </Accordion>
+          </CreateBox>
         </>
       )}
     </div>
