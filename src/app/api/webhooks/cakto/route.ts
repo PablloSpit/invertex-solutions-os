@@ -21,6 +21,7 @@ import {
 } from "@/lib/domain/pricing";
 import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
 import { provisionPortalAccess } from "@/lib/server/portalAccess";
+import { buildReferenceSearches } from "@/lib/domain/client-references";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -601,6 +602,14 @@ export async function POST(request: Request) {
       } catch {
         portal = "falha ao gerar acesso ao portal";
       }
+    }
+    if (stateApplied && state === "confirmado" && portalClientId) {
+      try {
+        const name = customer.name ?? (matchedClient?.company_name as string | null) ?? "Cliente";
+        const items = buildReferenceSearches(String((matchedClient as any)?.niche ?? ""), "").map(i => ({...i, client_id: portalClientId, client_name: name, status: "pendente"}));
+        await supabase.from("client_references").upsert(items, { onConflict: "client_id,source,url", ignoreDuplicates: true });
+        await notifyAdminMasters({ type: "referencias.buscadas", title: "Referências buscadas", body: `Referências de ${name} aguardando aprovação.`, url: "/referencias-cliente" } as any, `referencias:${portalClientId}`);
+      } catch {}
     }
     results.push({
       externalId, estado: state, portal, categoria: classification.category,
