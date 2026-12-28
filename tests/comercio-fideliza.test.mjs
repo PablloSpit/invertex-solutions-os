@@ -318,9 +318,9 @@ test("fideliza: excluir comércio/programa só ADM Master com confirmação", ()
 test("fideliza: botão no topo e abas com estado vazio sem comércio", () => {
   const ui = read("src/components/modules/ComercioFidelizaModule.tsx");
   // Botão no topo abre o cadastro (Teste/Real mantidos).
-  assert.match(ui, /Adicionar novo comércio/);
+  assert.match(ui, /Adicionar comércio/);
   assert.match(ui, /openNewMerchant/);
-  assert.match(ui, /id="fideliza-novo-comercio"/);
+  assert.match(ui, /<CreateBox open=\{isSuper && showNewMerchant\} title="Adicionar comércio"/);
   assert.match(ui, /<strong>Teste<\/strong>/);
   assert.match(ui, /<strong>Real<\/strong>/);
   // Sem comércio, cada aba mostra estado vazio próprio orientando cadastrar,

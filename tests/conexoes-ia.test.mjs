@@ -111,8 +111,8 @@ test("Fideliza: abas no topo e excluir comércio com digitar o nome", () => {
   const ui = read("src/components/modules/ComercioFidelizaModule.tsx");
   const tabsAt = ui.indexOf('className="fid-tabs-top"');
   const kpisAt = ui.indexOf('aria-label="Indicadores"');
-  const newMerchantAt = ui.indexOf('id="fideliza-novo-comercio"');
-  const addButtonAt = ui.indexOf("Adicionar novo comércio");
+  const newMerchantAt = ui.indexOf("<CreateBox open={isSuper && showNewMerchant}");
+  const addButtonAt = ui.indexOf("Adicionar comércio");
   assert.ok(addButtonAt > 0 && addButtonAt < tabsAt);
   assert.ok(tabsAt > 0 && tabsAt < kpisAt && kpisAt < newMerchantAt);
   assert.match(ui, /Digite o nome do comércio para confirmar/);
