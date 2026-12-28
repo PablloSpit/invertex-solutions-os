@@ -66,10 +66,10 @@ export function WhatsappAutoModule() {
   const [audioFile, setAudioFile] = useState<
     { file: File; seconds: number | null } | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const audioRecorder = useVoiceRecorder((file, seconds) => {
     setAudioError(null); setAudioFile({ file, seconds });
   });
-  const [audioError, setAudioError] = useState<string | null>(null);
   const [settingsForm, setSettingsForm] =
     useState<WhatsappSettings | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
