@@ -124,8 +124,9 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [insideApp, setInsideApp] = useState(false);
   useEffect(() => {
     const w = window as unknown as { InVertexNative?: unknown };
-    setInsideApp(Boolean(w.InVertexNative)
-      || /InVertexApp\//.test(window.navigator.userAgent));
+    const timer = setTimeout(() => setInsideApp(Boolean(w.InVertexNative)
+      || /InVertexApp\//.test(window.navigator.userAgent)), 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const dragRef = useRef<{
@@ -139,7 +140,11 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("c");
-    if (c) { setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full"); }
+    if (!c) return;
+    const timer = setTimeout(() => {
+      setSelectedId(c); setMobileChat(true); if (!standalone) setMode("full");
+    }, 0);
+    return () => clearTimeout(timer);
   }, [standalone]);
 
   const load = useCallback(() => {
@@ -217,7 +222,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     new Date().toISOString()) ? data.session?.qr_code ?? null : null;
   const pairingCode = !connected && data.session?.pairing_code
     && data.session?.pairing_code_expires_at
-    && new Date(data.session.pairing_code_expires_at).getTime() > Date.now()
+    && new Date(data.session.pairing_code_expires_at).getTime() > new Date().getTime()
     ? data.session.pairing_code : null;
   const qrMarkup = useMemo(() => {
     if (!qrCode) return "";

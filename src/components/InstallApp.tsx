@@ -16,7 +16,10 @@ function isInstalledApp(): boolean {
 export function InstallApp() {
   const [open, setOpen] = useState<"none" | "celular" | "windows" | "extensao">("none");
   const [installed, setInstalled] = useState(true);
-  useEffect(() => { setInstalled(isInstalledApp()); }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => setInstalled(isInstalledApp()), 0);
+    return () => clearTimeout(timer);
+  }, []);
   if (installed) return null;
   const toggle = (v: typeof open) => setOpen((cur) => (cur === v ? "none" : v));
   return (
