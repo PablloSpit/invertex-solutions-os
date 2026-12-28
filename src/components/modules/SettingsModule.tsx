@@ -97,6 +97,16 @@ export function SettingsModule() {
   const [account, setAccount] = useState<{
     name: string; email: string; avatarUrl: string | null;
   } | null>(null);
+  // Estado real do Firebase para a lista não divergir do cartão acima.
+  const [fcmStatus, setFcmStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (part !== "integracoes") return;
+    fetch("/api/notifications/fcm", { credentials: "same-origin" })
+      .then((response) => response.json())
+      .then((data: { status?: string }) => setFcmStatus(data.status ?? null))
+      .catch(() => undefined);
+  }, [part]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -398,7 +408,9 @@ export function SettingsModule() {
                   </span>
                   <span className="badge">
                     {item.id === "supabase" && !isSupabaseConfigured
-                      ? "Não conectado" : item.status}
+                      ? "Não conectado"
+                      : item.id === "firebase-fcm" && fcmStatus
+                        ? fcmStatus : item.status}
                   </span>
                 </li>
               ))}

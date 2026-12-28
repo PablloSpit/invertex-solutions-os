@@ -121,8 +121,8 @@ export const INTEGRATIONS: IntegrationCard[] = [
     scopes: "Somente ADM Master ativa, testa e envia pela Central; cada usuário só recebe os próprios avisos.",
     owner: "Sócios",
     status: "pendente de configuração",
-    lastSync: "Aguardando o projeto Firebase e a credencial no servidor; o estado real aparece no cartão abaixo.",
-    reconnect: "Criar o projeto no Firebase, cadastrar a conta de serviço na Vercel e testar a conexão no cartão abaixo.",
+    lastSync: "O estado real (projeto, aparelhos e histórico de envios) aparece no cartão do Firebase nesta mesma tela.",
+    reconnect: "Conferir a conta de serviço na Vercel e testar a conexão no cartão do Firebase nesta mesma tela.",
     docsUrl: "https://firebase.google.com/docs/cloud-messaging",
   },
   {

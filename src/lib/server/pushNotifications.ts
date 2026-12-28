@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   billingDuePayload, followUpDuePayload, leadStatusPayload, offerEscalandoPayload, offerPriceChangedPayload, offerStoppedPayload, pushEventKey, salePayload,
-  searchReadyPayload, type PushPayload,
+  pushSilenced, searchReadyPayload, type PushPayload,
 } from "@/lib/domain/notifications";
 import {
   addDays, billingKindFor, billingServiceLabel, dateInSaoPaulo,
@@ -20,6 +20,10 @@ import { fcmConfigState, sendFcm } from "./fcm";
 
 export interface NotifyResult {
   sent: number;
+  webSent?: number;
+  fcmSent?: number;
+  fcmFailed?: number;
+  fcmError?: string;
   skipped?: string;
   error?: string;
 }
@@ -28,7 +32,16 @@ async function sendToProfiles(
   client: SupabaseClient, profileIds: string[], payload: PushPayload, eventKey: string,
 ): Promise<NotifyResult> {
   const config = vapidConfigFromEnv();
-  const targets = [...new Set(profileIds.filter(Boolean))];
+  let targets = [...new Set(profileIds.filter(Boolean))];
+  // Pabllo 28/12/2026: os dois sócios recebem tudo. Evento automático
+  // sempre inclui os ADM Master ativos, mesmo quando nasce para um dono
+  // (busca, WhatsApp, follow-up, cobrança). Aviso manual da Central
+  // (tipo "aviso", inclui o teste) respeita o público escolhido na tela.
+  if (payload.type !== "aviso") {
+    const { data: admins } = await client.from("profiles")
+      .select("id").eq("role", "admin_master").eq("status", "active");
+    targets = [...new Set([...targets, ...(admins ?? []).map((a) => a.id)])];
+  }
   if (!targets.length) return { sent: 0, skipped: "Sem destinatário para notificar." };
 
   // Reserva o fato antes de enviar: duplicado (retry/clique duplo) não repete.
@@ -38,7 +51,11 @@ async function sendToProfiles(
   });
   if (logError) {
     if (logError.code === "23505") return { sent: 0, skipped: "Evento já notificado." };
-    return { sent: 0, error: `Registrar notificação falhou: ${logError.message}` };
+    // 23514: banco ainda sem a migration 073 (lista antiga de tipos).
+    // O registro de deduplicação não pode impedir o aviso de sair.
+    if (logError.code !== "23514") {
+      return { sent: 0, error: "Não foi possível registrar o aviso no banco. Tente de novo." };
+    }
   }
 
   // Central de notificações interna: o mesmo fato vira aviso persistido
@@ -49,9 +66,18 @@ async function sendToProfiles(
     body: payload.body, link: payload.url, event_key: eventKey,
   }))).then(() => undefined, () => undefined);
 
+  // Silêncio 22h–7h (America/Sao_Paulo): o aviso fica na Central/sino,
+  // mas não toca no aparelho — exceto venda/pagamento, que sempre toca.
+  if (pushSilenced(payload.type)) {
+    return { sent: 0, webSent: 0, fcmSent: 0, fcmFailed: 0,
+      skipped: "Horário de silêncio (22h–7h): aviso guardado na Central." };
+  }
+
   // Firebase (APK): mesmo fato, tokens dos destinatários. Token morto
   // sai do banco. Sem credencial/desativado, nada é simulado.
   let fcmSent = 0;
+  let fcmFailed = 0;
+  let fcmError: string | undefined;
   const { data: fcmSetting } = await client.from("settings")
     .select("value").eq("key", "fcm_notifications").maybeSingle();
   const fcmEnabled = (fcmSetting?.value as { enabled?: boolean } | null)?.enabled !== false;
@@ -64,8 +90,12 @@ async function sendToProfiles(
         fcmSent += 1;
         await client.from("fcm_devices")
           .update({ last_seen_at: new Date().toISOString() }).eq("id", device.id);
-      } else if (result.gone) {
-        await client.from("fcm_devices").delete().eq("id", device.id);
+      } else {
+        fcmFailed += 1;
+        fcmError ??= result.error;
+        if (result.gone) {
+          await client.from("fcm_devices").delete().eq("id", device.id);
+        }
       }
     }
   }
@@ -75,20 +105,23 @@ async function sendToProfiles(
   if (!config) {
     await client.from("push_notification_log")
       .update({ sent_count: fcmSent }).eq("event_key", eventKey);
-    return { sent: fcmSent, skipped: fcmSent ? undefined : VAPID_ENV_HINT };
+    return { sent: fcmSent, webSent: 0, fcmSent, fcmFailed, fcmError,
+      skipped: fcmSent ? undefined : (fcmError ?? VAPID_ENV_HINT) };
   }
 
   const { data: subscriptions, error } = await client
     .from("push_subscriptions")
     .select("id,endpoint,p256dh,auth")
     .in("profile_id", targets);
-  if (error) return { sent: 0, error: error.message };
+  if (error) return { sent: fcmSent, webSent: 0, fcmSent, fcmFailed, fcmError,
+      error: "Não foi possível ler os aparelhos do navegador." };
   if (!subscriptions?.length) {
     await client.from("push_notification_log")
       .update({ sent_count: fcmSent }).eq("event_key", eventKey);
     return {
-      sent: fcmSent,
-      skipped: fcmSent ? undefined : "Nenhum aparelho com notificações ativadas.",
+      sent: fcmSent, webSent: 0, fcmSent, fcmFailed, fcmError,
+      skipped: fcmSent ? undefined
+        : (fcmError ?? "Nenhum aparelho com notificações ativadas."),
     };
   }
 
@@ -111,7 +144,7 @@ async function sendToProfiles(
   }
   await client.from("push_notification_log")
     .update({ sent_count: sent + fcmSent }).eq("event_key", eventKey);
-  return { sent: sent + fcmSent };
+  return { sent: sent + fcmSent, webSent: sent, fcmSent, fcmFailed, fcmError };
 }
 
 function serviceClientOrSkip(): { client?: SupabaseClient; result?: NotifyResult } {

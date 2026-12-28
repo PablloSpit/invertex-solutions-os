@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import {
-  deviceLabelFromUserAgent, leadStatusPayload, offerPriceChangedPayload, pushEventKey, salePayload,
+  deviceLabelFromUserAgent, isSaleOrPayment, leadStatusPayload, pushSilenced, offerPriceChangedPayload, pushEventKey, salePayload,
   notificationPromptSnoozeUntil, saleSoundEnabled, searchReadyPayload,
   shouldShowNotificationPrompt, validatePushSubscription,
 } from "../src/lib/domain/notifications.ts";
@@ -220,4 +220,18 @@ test("pop-up pós-login: uma vez por aparelho, Depois lembra em 3 dias", () => {
   }), true);
   // Valor inválido no storage não trava o pop-up.
   assert.equal(shouldShowNotificationPrompt({ ...base, snoozedUntilStored: "lixo" }), true);
+});
+
+test("configuração 28/12: silêncio 22h–7h, venda/pagamento sempre toca", () => {
+  const at = (utcHour) => new Date(Date.UTC(2026, 11, 28, utcHour, 0));
+  // America/Sao_Paulo = UTC-3: 01h UTC = 22h SP; 09h UTC = 06h SP; 15h UTC = 12h SP.
+  assert.equal(pushSilenced("lead_respondeu", at(1)), true);
+  assert.equal(pushSilenced("whatsapp_ia", at(9)), true);
+  assert.equal(pushSilenced("lead_respondeu", at(15)), false);
+  assert.equal(pushSilenced("venda", at(1)), false);
+  assert.equal(pushSilenced("pagamento_cakto", at(9)), false);
+  assert.equal(pushSilenced("aviso", at(1)), false);
+  assert.equal(isSaleOrPayment("venda"), true);
+  assert.equal(isSaleOrPayment("pagamento_cakto"), true);
+  assert.equal(isSaleOrPayment("lead_respondeu"), false);
 });

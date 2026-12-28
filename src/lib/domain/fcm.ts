@@ -65,6 +65,23 @@ export function validateBroadcast(raw: unknown):
   return { ok: true, value: { title, body: text, link, audience, profileIds } };
 }
 
+/** Erro do Firebase em português curto, sem vazar credencial/token. */
+export function fcmErrorMessage(status: number, errorCode: string | null | undefined): string {
+  if (errorCode === "UNREGISTERED" || errorCode === "INVALID_ARGUMENT" || status === 404) {
+    return "O token deste aparelho não vale mais. Desative e ative as notificações no aplicativo.";
+  }
+  if (errorCode === "SENDER_ID_MISMATCH" || errorCode === "PERMISSION_DENIED" || status === 403) {
+    return "O Firebase recusou: a credencial do servidor não confere com o projeto do aplicativo.";
+  }
+  if (errorCode === "UNAVAILABLE" || errorCode === "INTERNAL" || status >= 500) {
+    return "O Firebase está indisponível agora. Tente de novo em alguns minutos.";
+  }
+  if (status === 401) {
+    return "O Firebase recusou a credencial do servidor. Confira a conta de serviço na Vercel.";
+  }
+  return `O Firebase recusou o envio (${errorCode ?? status}).`;
+}
+
 /** Erro do FCM que significa token morto: remover do banco. */
 export function fcmTokenGone(status: number, errorCode: string | null | undefined): boolean {
   return status === 404

@@ -18,7 +18,8 @@ interface FcmState {
   users?: { id: string; name: string; role: string }[];
   history?: {
     id: string; title: string; audience: string; recipients: number;
-    web_sent: number; error: string | null; created_at: string;
+    web_sent: number; fcm_sent?: number; fcm_failed?: number;
+    error: string | null; created_at: string;
   }[];
 }
 
@@ -199,7 +200,7 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
                     · {new Date(item.created_at).toLocaleString("pt-BR")}
                     {item.error ? ` · ${item.error}` : ""}</small>
                 </span>
-                <span className="badge">{item.web_sent} envio(s)</span>
+                <span className="badge">{item.web_sent + (item.fcm_sent ?? 0)} envio(s)</span>
               </li>
             ))}
           </ul>
