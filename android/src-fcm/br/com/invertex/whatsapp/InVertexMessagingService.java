@@ -70,7 +70,10 @@ public class InVertexMessagingService extends FirebaseMessagingService {
                 (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             try {
-                nm.notify((title + body).hashCode(), n);
+                // Id = chave do fato (mesma da busca periódica): o
+                // mesmo aviso pelos dois caminhos substitui, não duplica.
+                String id = message.getData().get("id");
+                nm.notify((id != null && !id.isEmpty() ? id : title + body).hashCode(), n);
             NotificationIcons.postSummary(this, type);
             } catch (Exception ignored) {
                 // Sem permissão: nada a fingir.

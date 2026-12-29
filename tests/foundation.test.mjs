@@ -42,7 +42,7 @@ test("Sem PWA: sem manifest, service worker só para push", () => {
   assert.match(read("src/app/layout.tsx"), /favicon\.ico\?v=4/);
   assert.doesNotMatch(read("src/components/InstallApp.tsx"), />Extensão</);
   assert.doesNotMatch(read("src/components/InstallApp.tsx"), />Windows</);
-  assert.match(read("src/app/api/app-version/route.ts"), /versionCode: 13/);
+  assert.match(read("src/app/api/app-version/route.ts"), /versionCode: 14/);
 });
 
 test("migration: RLS e tabelas centrais presentes", () => {

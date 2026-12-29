@@ -85,7 +85,7 @@ async function sendToProfiles(
     const { data: fcmDevices } = await client.from("fcm_devices")
       .select("id,token").in("profile_id", targets).eq("enabled", true);
     for (const device of fcmDevices ?? []) {
-      const result = await sendFcm(device.token, payload);
+      const result = await sendFcm(device.token, payload, eventKey);
       if (result.ok) {
         fcmSent += 1;
         await client.from("fcm_devices")

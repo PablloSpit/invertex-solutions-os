@@ -106,7 +106,7 @@ export async function fcmTestConnection(): Promise<{ ok: boolean; error?: string
 export interface FcmSendResult { ok: boolean; gone: boolean; error?: string }
 
 export async function sendFcm(
-  token: string, payload: PushPayload,
+  token: string, payload: PushPayload, eventKey = payload.tag,
 ): Promise<FcmSendResult> {
   const account = serviceAccount();
   const projectId = fcmProjectId();
@@ -126,16 +126,18 @@ export async function sendFcm(
         body: JSON.stringify({
           message: {
             token,
-            // Só dados (sem "notification"): o serviço do APK monta o
-            // aviso com ícone/grupo do tipo; com notification o Android
-            // exibiria sozinho, sem grupo e com ícone padrão.
-            data: { title: payload.title, body: payload.body,
+            // SÓ dados, sem nenhum campo "notification" (nem
+            // android.notification): com ele o Android exibe sozinho
+            // um aviso EM BRANCO (sem título/corpo/grupo) e o serviço
+            // do APK nem é chamado — foi o defeito de 28/12 22:32.
+            // Data-only acorda o InVertexMessagingService, que monta
+            // título, corpo, ícone e grupo pelo tipo. O id é a chave
+            // do fato: a busca periódica usa o mesmo id e o aviso
+            // repetido substitui, não duplica.
+            data: { id: eventKey, title: payload.title, body: payload.body,
               link: payload.url, type: payload.type, icon: pushIconFor(payload.type), group: pushGroupFor(payload.type).key, tag: payload.tag,
               sound: isSaleOrPayment(payload.type) ? "caixa" : "normal" },
-            android: {
-              priority: "high",
-              notification: { channel_id: pushGroupFor(payload.type).key, tag: payload.tag },
-            },
+            android: { priority: "high" },
           },
         }),
       },

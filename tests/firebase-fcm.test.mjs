@@ -85,3 +85,25 @@ test("lista de integrações mostra o estado real do Firebase", () => {
   const settings = read("src/components/modules/SettingsModule.tsx");
   assert.match(settings, /firebase-fcm" && fcmStatus/);
 });
+
+test("FCM só-dados: sem campo notification, aviso não sai em branco", () => {
+  // Defeito 28/12 22:32: android.notification sem título/corpo fazia o
+  // Android exibir aviso em branco e o serviço do APK nem era chamado.
+  const sender = read("src/lib/server/fcm.ts");
+  assert.doesNotMatch(sender, /notification:\s*\{/);
+  assert.match(sender, /android: \{ priority: "high" \}/);
+  assert.match(sender, /data: \{ id: eventKey, title: payload\.title, body: payload\.body/);
+  // Busca do APK: aviso manual (broadcast:) fura o silêncio igual ao FCM
+  // e devolve o mesmo id para não duplicar.
+  const apk = read("src/app/api/notifications/apk/route.ts");
+  assert.match(apk, /startsWith\("broadcast:"\)/);
+  assert.match(apk, /eventKey: row\.event_key/);
+  // Android: resumo nomeia o grupo e id é a chave do fato nos dois caminhos.
+  const icons = read("android/src/br/com/invertex/whatsapp/NotificationIcons.java");
+  assert.match(icons, /setBigContentTitle\(groupTitle\(type\)\)/);
+  assert.match(icons, /"WhatsApp IA" : "InVertex Solutions"/);
+  const service = read("android/src-fcm/br/com/invertex/whatsapp/InVertexMessagingService.java");
+  assert.match(service, /getData\(\)\.get\("id"\)/);
+  const poll = read("android/src/br/com/invertex/whatsapp/NotificationPollReceiver.java");
+  assert.match(poll, /optString\("eventKey"/);
+});
