@@ -27,7 +27,7 @@ import {
   type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
 import {
-  Accordion, AddBox, brl, downloadBlob, downloadText, shareFile,
+  Accordion, AddBox, brl, downloadBlob, downloadText, shareFile, useIsNativeApp,
   STATUS_LABELS, useModuleLoad,
 } from "./shared";
 import { makePdf } from "./documentPdf";
@@ -79,6 +79,7 @@ interface ItemLine { quantity: number; unitAmount: number }
  * faltante visível) e enfileira a planilha.
  */
 export function ContractsModule() {
+  const nativeApp = useIsNativeApp();
   const db = useMemo(() => createModulesData(), []);
   const ops = useMemo(() => createOperationsData(), []);
   const [billingContractId, setBillingContractId] = useState("");
@@ -246,7 +247,7 @@ export function ContractsModule() {
     if (isFullContract(contract.markdown) && !fictional) return contract.markdown!;
     return generated.ok?generated.value:(contract.markdown??"Contrato sem dados suficientes.");
   }
-  async function contractPdf(contract:ContractRow,share=false){setDocBusy(contract.id);setError(null);try{const text=completeContract(contract);const blob=await makePdf({title:`Contrato — ${clientName(contract)}`,subtitle:"InVertex Solutions · Contrato completo",lines:text.split("\n").filter(l=>!l.startsWith("!["))});const file=`contrato-${clientName(contract).toLowerCase().replace(/[^a-z0-9]+/gi,"-")}.pdf`;const r=share?await shareFile(file,blob,"Contrato InVertex Solutions"):(downloadBlob(file,blob),"downloaded");setMessage(r==="shared"?"Contrato compartilhado.":r==="cancelled"?"Compartilhamento cancelado.":"PDF baixado.");}catch{setError("Não foi possível gerar o PDF agora. Tente Baixar texto.");}finally{setDocBusy("")}}
+  async function contractPdf(contract:ContractRow,share=false){setDocBusy(contract.id);setError(null);try{const text=completeContract(contract);const blob=await makePdf({title:`Contrato — ${clientName(contract)}`,subtitle:"InVertex Solutions · Contrato completo",lines:text.split("\n").filter(l=>!l.startsWith("!["))});const file=`contrato-${clientName(contract).toLowerCase().replace(/[^a-z0-9]+/gi,"-")}.pdf`;const r=share?await shareFile(file,blob,"Contrato InVertex Solutions"):((await downloadBlob(file,blob))?"downloaded":"cancelled");setMessage(r==="shared"?"Contrato compartilhado.":r==="cancelled"?"Compartilhamento cancelado.":"PDF baixado.");}catch{setError("Não foi possível gerar o PDF agora. Tente Baixar texto.");}finally{setDocBusy("")}}
 
   async function create() {
     if (!lead) { setError("Selecione o lead interessado, em negociação ou fechado."); return false; }
@@ -731,10 +732,7 @@ export function ContractsModule() {
                               disabled={docBusy === contract.id}
                               onClick={() => void contractPdf(contract)}>
                               {docBusy === contract.id ? "Gerando…" : "Baixar PDF"}</button>
-                            <button type="button" className="btn btn-ghost btn-sm"
-                              disabled={docBusy === contract.id}
-                              onClick={() => void contractPdf(contract, true)}>
-                              Compartilhar</button>
+                            {nativeApp && <button type="button" className="btn btn-ghost btn-sm" disabled={docBusy === contract.id} onClick={() => void contractPdf(contract, true)}>Compartilhar</button>}
                             <button type="button" className="btn btn-ghost btn-sm"
                               onClick={() => downloadText("contrato.txt", completeContract(contract))}>
                               Baixar texto</button>

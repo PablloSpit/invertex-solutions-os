@@ -11,6 +11,7 @@ import {
 } from "@/lib/domain/contract-document";
 import { friendlyError } from "@/lib/domain/display-text";
 import { downloadText } from "./shared";
+import { saveBlob, shareBlob, useIsNativeApp } from "@/lib/client/fileDownload";
 
 /** Contrato na tela, PDF e compartilhamento. O mesmo em Contratos, na
     ficha do cliente, no link de assinatura e no Portal do Cliente. */
@@ -108,42 +109,33 @@ async function contractFile(source: ContractFileSource): Promise<File> {
   return new File([bytes as BlobPart], name, { type: "application/pdf" });
 }
 
-export function saveFile(file: File) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+/** Salva no aparelho: Downloads no APK (ponte nativa), download no navegador. */
+export async function saveFile(file: File): Promise<boolean> {
+  return saveBlob(file.name, file);
 }
 
-/** Abre o compartilhar do aparelho; sem ele, baixa o arquivo. */
+/** Abre o compartilhar do aparelho; sem ele, salva o arquivo. */
 export async function shareFile(file: File): Promise<"shared" | "saved" | "cancelled"> {
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: "Contrato InVertex Solutions" });
-      return "shared";
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
-    }
-  }
-  saveFile(file);
-  return "saved";
+  return shareBlob(file.name, file, "Contrato InVertex Solutions");
 }
 
 export function ContractFileActions({ source, onMessage }: {
   source: ContractFileSource; onMessage?: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const nativeApp = useIsNativeApp();
   const [note, setNote] = useState<string | null>(null);
   const tell = (message: string) => { if (onMessage) onMessage(message); else setNote(message); };
   async function run(share: boolean) {
     setBusy(true); setNote(null);
     try {
       const file = await contractFile(source);
-      if (!share) { saveFile(file); tell("PDF baixado."); }
-      else if (await shareFile(file) === "saved") {
-        tell("Este aparelho não compartilha arquivo direto. O PDF foi baixado para você enviar.");
+      if (!share) {
+        tell(await saveFile(file)
+          ? "PDF salvo neste aparelho (pasta Downloads)."
+          : "Não foi possível salvar o PDF neste aparelho. Tente de novo.");
+      } else if (await shareFile(file) === "saved") {
+        tell("Este aparelho não compartilha arquivo direto. O PDF foi salvo para você enviar.");
       }
     } catch {
       tell("Não foi possível montar o PDF. Tente de novo.");
@@ -154,7 +146,7 @@ export function ContractFileActions({ source, onMessage }: {
   return (
     <>
       <Button loading={busy} onClick={() => void run(false)}>Baixar PDF</Button>
-      <Button variant="secondary" loading={busy} onClick={() => void run(true)}>Compartilhar</Button>
+      {nativeApp && <Button variant="secondary" loading={busy} onClick={() => void run(true)}>Compartilhar</Button>}
       {note && <p className="note" role="status">{note}</p>}
     </>
   );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { starFilterValue } from "@/lib/domain/nfc-search";
+import { saveBlob, shareBlob, useIsNativeApp } from "@/lib/client/fileDownload";
 
 export function LocalModeBanner() {
   if (isSupabaseConfigured) return null;
@@ -19,29 +20,24 @@ export function LocalModeBanner() {
 }
 
 
-/** Download sem navegar/recarregar; anchor no DOM e revogacao tardia
- * para Android/WebView nao cancelar nem abrir link aleatorio. */
-export function downloadBlob(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.rel = "noopener";
-  a.style.display = "none"; document.body.appendChild(a); a.click();
-  window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+/** Baixa de verdade: no APK salva em Downloads pela ponte nativa;
+ * no navegador, download comum. Vale para todo documento do sistema. */
+export async function downloadBlob(filename: string, blob: Blob): Promise<boolean> {
+  return saveBlob(filename, blob);
 }
 export async function downloadUrl(url: string, filename = "documento") {
   const r = await fetch(url);
   if (!r.ok) throw new Error("Download recusado pelo servidor.");
-  downloadBlob(filename, await r.blob());
+  const blob = await r.blob();
+  const name = filename.includes(".") ? filename
+    : filename + (blob.type.includes("pdf") ? ".pdf" : "");
+  if (!(await saveBlob(name, blob))) throw new Error("Não foi possível salvar o arquivo neste aparelho.");
 }
-/** Compartilha arquivo; sem suporte, baixa. Cancelar nao e erro. */
+export { useIsNativeApp };
+/** Compartilha arquivo só no APK; sem suporte, baixa. Cancelar nao e erro. */
 export async function shareFile(filename: string, blob: Blob, title: string): Promise<"shared"|"downloaded"|"cancelled"> {
-  const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
-    try { await nav.share({ title, files: [file] }); return "shared"; }
-    catch (e) { if (e instanceof DOMException && e.name === "AbortError") return "cancelled"; }
-  }
-  downloadBlob(filename, blob); return "downloaded";
+  const result = await shareBlob(filename, blob, title);
+  return result === "saved" ? "downloaded" : result;
 }
 /** Confirmacao em dois cliques (fallback onde modal nao cabe). */
 export function useTwoStepConfirm() {
@@ -55,7 +51,7 @@ export function useTwoStepConfirm() {
 }
 
 export function downloadText(filename: string, content: string) {
-  downloadBlob(filename, new Blob([content], { type: "text/markdown;charset=utf-8" }));
+  void downloadBlob(filename, new Blob([content], { type: "text/markdown;charset=utf-8" }));
 }
 
 export const brl = (v: number) =>

@@ -16,7 +16,7 @@ interface FcmState {
   enabled: boolean;
   migrationPending: boolean;
   deviceCount?: number;
-  users?: { id: string; name: string; role: string }[];
+  users?: { id: string; name: string; email?: string | null; role: string }[];
   history?: {
     id: string; title: string; audience: string; recipients: number;
     web_sent: number; fcm_sent?: number; fcm_failed?: number;
@@ -181,7 +181,7 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
         <ul className="rows compact-rows">
           {(state?.users ?? []).map((user) => (
             <li className="row" key={user.id}>
-              <span>{user.name}</span>
+              <span>{user.name}{user.email && user.email !== user.name ? <small> · {user.email}</small> : null}</span>
               <button type="button" className="btn btn-ghost"
                 onClick={() => setSelected((current) => current.includes(user.id)
                   ? current.filter((id) => id !== user.id)
