@@ -121,7 +121,7 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
       )}
       {state?.migrationPending && (
         <p className="alert alert-warn" role="status">
-          Aguardando a migration 072 ser aplicada no banco.
+          Falta uma atualização do banco para usar esta conexão.
         </p>
       )}
       <div className="actions">

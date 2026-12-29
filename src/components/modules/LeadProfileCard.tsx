@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo } from "react";
 import { buildLeadProfile, type PresenceState } from "@/lib/domain/lead-profile";
 import type { Lead } from "@/lib/domain/types";
@@ -22,7 +23,7 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
   const subtitle = [
     lead.niche?.trim() || null,
     lead.city?.trim() ? `${lead.city.trim()}${lead.state ? `/${lead.state}` : ""}` : null,
-    SOURCE_LABELS[lead.source] ?? lead.source,
+    SOURCE_LABELS[lead.source] ?? displayLabel(lead.source),
   ].filter(Boolean).join(" · ");
 
   return (

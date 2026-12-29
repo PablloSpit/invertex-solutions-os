@@ -1,6 +1,6 @@
 "use client";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BRAND_IMAGE_SPECS, DEFAULT_BRAND_COLOR, LOYALTY_MEMBER_STATUS_LABELS,
@@ -1028,7 +1028,7 @@ export function ComercioFidelizaModule() {
                           .map((t) => (
                             <li key={t.id}>
                               {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
-                              {TX_LABELS[t.type] ?? t.type}:{" "}
+                              {TX_LABELS[t.type] ?? displayLabel(t.type)}:{" "}
                               {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
                             </li>
                           ))}
@@ -1118,7 +1118,7 @@ export function ComercioFidelizaModule() {
                           <li key={t.id}>
                             {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
                             {who?.customer_name ?? "Cliente"}:{" "}
-                            {TX_LABELS[t.type] ?? t.type}{" "}
+                            {TX_LABELS[t.type] ?? displayLabel(t.type)}{" "}
                             {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
                           </li>
                         );
@@ -1287,7 +1287,7 @@ export function ComercioFidelizaModule() {
                     {transactions.map((t) => (
                       <li key={`tx-${t.id}`}>
                         {new Date(t.created_at).toLocaleString("pt-BR")} —{" "}
-                        {TX_LABELS[t.type] ?? t.type}:{" "}
+                        {TX_LABELS[t.type] ?? displayLabel(t.type)}:{" "}
                         {t.points_delta > 0 ? "+" : ""}{t.points_delta} (saldo {t.balance_after})
                       </li>
                     ))}

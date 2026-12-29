@@ -2,7 +2,7 @@
 import { useAccount } from "@/lib/client/account";
 import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { awaitingReturnLeads, buildPartnerRanking, countContactsTodayBySource, DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadStage, leadsByStage, LEAD_STAGES, MAX_REFUSALS, stageMoveAction, type LeadStage } from "@/lib/domain/leads";
@@ -350,7 +350,7 @@ export function LeadsModule() {
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
-                {lead.website ? "Tem site" : "Sem site"} · {otimizacao ? "Otimização Buscar" : nfc ? "NFC Buscar" : SOURCE_LABELS[lead.source] ?? lead.source}
+                {lead.website ? "Tem site" : "Sem site"} · {otimizacao ? "Otimização Buscar" : nfc ? "NFC Buscar" : SOURCE_LABELS[lead.source] ?? displayLabel(lead.source)}
                 {nfcInfo.reviews != null ? ` · ${nfcInfo.reviews} avaliações` : ""}
                 {lead.phone ? ` · ${lead.phone}` : ""}
                 {" · "}{dateBR(lead.lastActivityAt) ? `ativo em ${dateBR(lead.lastActivityAt)}` : "sem data de atividade"}
@@ -755,7 +755,7 @@ export function LeadsModule() {
                             <strong>{lead.companyName}</strong>
                             <small>
                               {lead.city ? `${lead.city}${lead.state ? `/${lead.state}` : ""} · ` : ""}
-                              {lead.niche ?? SOURCE_LABELS[lead.source] ?? lead.source}
+                              {lead.niche ?? SOURCE_LABELS[lead.source] ?? displayLabel(lead.source)}
                             </small>
                           </button>
                           <span className="badge">Nota {score}</span>
@@ -898,7 +898,7 @@ export function LeadsModule() {
                 <select value={status} onChange={(e) => setStatus(e.target.value)}>
                   <option value="todos">Todos ({leads.length})</option>
                   {statusCounts.map(([value, total]) => (
-                    <option key={value} value={value}>{STATUS_LABELS[value] ?? value} ({total})</option>
+                    <option key={value} value={value}>{STATUS_LABELS[value] ?? displayLabel(value)} ({total})</option>
                   ))}
                 </select>
               </label>
@@ -906,7 +906,7 @@ export function LeadsModule() {
                 <select value={source} onChange={(e) => setSource(e.target.value)}>
                   <option value="todas">Todas ({leads.length})</option>
                   {sourceCounts.map(([value, total]) => (
-                    <option key={value} value={value}>{SOURCE_LABELS[value] ?? value} ({total})</option>
+                    <option key={value} value={value}>{SOURCE_LABELS[value] ?? displayLabel(value)} ({total})</option>
                   ))}
                 </select>
               </label>

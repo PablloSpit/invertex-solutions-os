@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
@@ -368,7 +369,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   <span>
                     <strong>{lead.companyName}</strong>
                     <small>
-                      {" "}· {SOURCE_LABELS[lead.source] ?? lead.source}
+                      {" "}· {SOURCE_LABELS[lead.source] ?? displayLabel(lead.source)}
                       {lead.city ? ` · ${lead.city}${lead.state ? `/${lead.state}` : ""}` : ""}
                       {lead.niche ? ` · ${lead.niche}` : ""}
                     </small>

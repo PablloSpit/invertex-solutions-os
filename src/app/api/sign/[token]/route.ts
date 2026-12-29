@@ -20,7 +20,7 @@ async function loadSignature(token: string) {
   const db = adminDb();
   if (!db) return { error: "Servidor não configurado.", status: 503 as const, code: "unconfigured" };
   const { data, error } = await db.from("contract_signatures")
-    .select("id,contract_id,signer_name,signed_at,expires_at,revoked_at")
+    .select("id,contract_id,signer_name,signed_at,expires_at,revoked_at,document_markdown")
     .eq("token_hash", signatureTokenHash(token)).maybeSingle();
   if (error) return { error: error.message, status: 500 as const, code: "error" };
   if (!data) {
@@ -51,7 +51,9 @@ async function loadSignature(token: string) {
   const { data: contract } = await db.from("contracts")
     .select("id,total_amount,status,markdown,client_id").eq("id", data.contract_id)
     .maybeSingle();
-  if (!contract?.markdown?.trim()) {
+  // Vale a cópia guardada neste link; link antigo usa o texto do contrato.
+  const markdown = String(data.document_markdown || contract?.markdown || "").trim();
+  if (!contract || !markdown) {
     return {
       error: "As cláusulas deste contrato ainda não estão disponíveis. "
         + "Avise quem te enviou o link.",
@@ -64,7 +66,7 @@ async function loadSignature(token: string) {
       .eq("id", contract.client_id).maybeSingle();
     companyName = client?.company_name ?? "";
   }
-  return { db, signature: data, contract, companyName };
+  return { db, signature: data, contract, companyName, markdown };
 }
 
 export async function GET(
@@ -82,7 +84,7 @@ export async function GET(
     ok: true,
     companyName: loaded.companyName,
     totalAmount: loaded.contract.total_amount ?? null,
-    markdown: loaded.contract.markdown,
+    markdown: loaded.markdown,
     expiresAt: loaded.signature.expires_at,
     serverNow: new Date().toISOString(),
     ttlMinutes: SIGNATURE_LINK_TTL_MINUTES,
@@ -122,6 +124,8 @@ export async function POST(
   const { data: updated, error } = await loaded.db
     .from("contract_signatures").update({
       signer_name: valid.signerName,
+      signer_document: valid.signerDocument,
+      document_markdown: loaded.markdown,
       signature_png: valid.signaturePng,
       signed_at: signedAt,
       accepted_contract_at: signedAt,
@@ -143,10 +147,16 @@ export async function POST(
     }, { status: 410 });
   }
 
+  // Assinado: o contrato fica salvo com este texto e liberado no portal.
+  await loaded.db.from("contracts")
+    .update({ markdown: loaded.markdown, portal_visible: true })
+    .eq("id", loaded.contract.id);
+
   const pdf = buildSignedContractPdf({
-    markdown: loaded.contract.markdown ?? "",
+    markdown: loaded.markdown,
     companyName: loaded.companyName,
     signerName: valid.signerName,
+    signerDocument: valid.signerDocument,
     signedAt,
     signerIp,
     signatureJpeg: jpegBytes,

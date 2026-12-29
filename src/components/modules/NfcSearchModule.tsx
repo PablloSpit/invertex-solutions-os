@@ -1,7 +1,7 @@
 "use client";
 import { useAccount } from "@/lib/client/account";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   NFC_REVIEW_PRESETS, isNfcLead, nfcReviewInfo, whatsappLink,
@@ -305,7 +305,7 @@ export function NfcSearchModule() {
                     {" "}· {[typeof task.filters.bairro === "string" ? task.filters.bairro : null, task.city, task.state, task.country].filter(Boolean).join(", ") || "sem região"}
                     {" "}· até {task.quantity ?? "—"} · máx. {String(task.filters.max_avaliacoes ?? "—")} avaliações
                     {task.filters.somente_com_whatsapp === true ? " · só WhatsApp" : ""}
-                    {" "}· {STATUS_LABELS[task.status] ?? task.status}
+                    {" "}· {STATUS_LABELS[task.status] ?? displayLabel(task.status)}
                     {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}

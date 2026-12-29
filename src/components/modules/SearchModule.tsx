@@ -1,6 +1,6 @@
 "use client";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_NICHE_ROTATION,
@@ -398,7 +398,7 @@ export function SearchModule() {
       <span>
         <strong>{lead.companyName}</strong>
         <small>
-          {" "}· {SOURCE_LABELS[lead.source] ?? lead.source}
+          {" "}· {SOURCE_LABELS[lead.source] ?? displayLabel(lead.source)}
           {lead.city ? ` · ${lead.city}${lead.state ? `/${lead.state}` : ""}` : ""}
           {lead.niche ? ` · ${lead.niche}` : ""}
           {lead.phone ? ` · ${lead.phone}` : lead.email ? ` · ${lead.email}` : lead.instagramUrl ? " · Instagram" : " · sem contato"}
@@ -453,7 +453,7 @@ export function SearchModule() {
                     <strong>{task.niche ?? "sem nicho"}</strong>
                     <small>
                       {" "}· {[task.city, task.state, task.country].filter(Boolean).join(", ") || "sem região"}
-                      {" "}· até {task.quantity ?? "—"} · {STATUS_LABELS[task.status] ?? task.status}
+                      {" "}· até {task.quantity ?? "—"} · {STATUS_LABELS[task.status] ?? displayLabel(task.status)}
                       {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                       {" "}· {formatDateTime(task.createdAt)}
                       {task.errorMessage ? ` · ${task.errorMessage}` : ""}
@@ -611,7 +611,7 @@ export function SearchModule() {
                 <li key={schedule.id} className="row">
                   <span>
                     <strong>
-                      {schedule.sources.map((s) => SOURCE_LABELS[s] ?? s).join(", ") || "Sem fonte"}
+                      {schedule.sources.map((s) => SOURCE_LABELS[s] ?? displayLabel(s)).join(", ") || "Sem fonte"}
                       {" · "}{schedule.nicheRotation.length > 1
                         ? `rodízio de ${schedule.nicheRotation.length} nichos (hoje: ${nicheForDate(schedule.nicheRotation, schedule.niche, todayInSaoPaulo(), schedule.rotationStartDate)})`
                         : schedule.niche ?? "sem nicho"}

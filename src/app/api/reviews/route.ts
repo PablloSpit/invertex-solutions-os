@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     ref.from("clients").select("id,company_name")
       .is("deleted_at", null).order("company_name").limit(500),
     ref.from("otimizacao_google_projects")
-      .select("id,client_id,business_name,status")
+      .select("id,client_id,company_name,status")
       .order("created_at", { ascending: false }).limit(300),
   ]);
   if (connections.error) {
@@ -45,13 +45,11 @@ export async function GET(request: Request) {
     missing: googleBusinessMissing(request),
     redirectUri: `${appBaseUrl(request)}/api/reviews/oauth/callback`,
     setupSteps: [
-      "No Google Cloud do projeto da InVertex, ative a Business Profile Reviews API.",
-      "Configure a tela de consentimento OAuth e crie credencial de aplicativo Web.",
-      "Autorize exatamente o redirect URI mostrado nesta tela.",
-      "Cadastre GOOGLE_BUSINESS_CLIENT_ID, GOOGLE_BUSINESS_CLIENT_SECRET e VAULT_ENCRYPTION_KEY na Vercel (somente servidor).",
-      "Crie a conexão, informe o location_id numérico do perfil verificado e clique em Autorizar com Google.",
-      "Quem autoriza é o dono/gerente do perfil, na conta dele. Nunca peça a senha do cliente.",
-      "Depois da autorização, sincronize. Resposta só sai após rascunho e aprovação humana nesta tela.",
+      "O administrador ativa o acesso às avaliações na conta Google Cloud da InVertex Solutions.",
+      "O administrador cadastra as chaves do Google no servidor e o endereço de retorno abaixo.",
+      "Crie a conexão com o número do local do perfil verificado e clique em Autorizar com Google.",
+      "Quem autoriza é o dono ou gerente do perfil, na conta dele. Nunca peça a senha do cliente.",
+      "Depois de autorizado, sincronize. Resposta só sai com a sua aprovação nesta tela.",
     ],
   });
 }

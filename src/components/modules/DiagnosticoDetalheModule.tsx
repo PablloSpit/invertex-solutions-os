@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -223,7 +224,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
     <div className="page">
       <PageHeader
         title={item.trade_name || item.company_name}
-        meta={`${CHANNEL_LABELS[item.scope] ?? item.scope} · atualizado em ${formatDate(item.updated_at || item.created_at)}`}
+        meta={`${CHANNEL_LABELS[item.scope] ?? displayLabel(item.scope)} · atualizado em ${formatDate(item.updated_at || item.created_at)}`}
         actions={(
           <Link className="btn btn-ghost" href="/diagnosticos">
             Diagnósticos salvos
@@ -326,7 +327,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
                   ? `${item.city}/${item.state}` : item.city]
                   .filter(Boolean).join(" · ") || "—"}</span></li>
               <li className="row"><span>Canais</span>
-                <span>{CHANNEL_LABELS[item.scope] ?? item.scope}</span></li>
+                <span>{CHANNEL_LABELS[item.scope] ?? displayLabel(item.scope)}</span></li>
               <li className="row"><span>Status</span>
                 <StatusPill status={item.status} /></li>
               {item.google_url && (
@@ -484,7 +485,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
                   {recommendation.priority && (
                     <> <StatusBadge tone="info">
                       Prioridade {PRIORITY_LABELS[recommendation.priority]
-                        ?? recommendation.priority}
+                        ?? displayLabel(recommendation.priority)}
                     </StatusBadge></>
                   )}
                 </span>
@@ -732,7 +733,7 @@ function FindingCard({
         <FindingTypePill type={finding.finding_type} />
         {finding.priority && (
           <StatusBadge tone={finding.priority === "alta" ? "danger" : "neutral"}>
-            Prioridade {PRIORITY_LABELS[finding.priority] ?? finding.priority}
+            Prioridade {PRIORITY_LABELS[finding.priority] ?? displayLabel(finding.priority)}
           </StatusBadge>
         )}
         {finding.needs_validation && (
@@ -741,7 +742,7 @@ function FindingCard({
         {finding.client_visible === false && (
           <StatusBadge tone="neutral">Fora do PDF</StatusBadge>
         )}
-        <small>{CHANNEL_LABELS[finding.channel] ?? finding.channel}</small>
+        <small>{CHANNEL_LABELS[finding.channel] ?? displayLabel(finding.channel)}</small>
       </span>
       <strong>{finding.title}</strong>
       {finding.description && <span className="note">{finding.description}</span>}

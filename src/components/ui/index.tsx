@@ -8,6 +8,7 @@
  */
 import {
   useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
@@ -125,6 +126,22 @@ export function FilterBar({ children }: { children: ReactNode }) {
   return <div className="filter-bar" role="search">{children}</div>;
 }
 
+/** Páginas da lista; some quando tudo cabe em uma página só. */
+export function Pager({ page, hasNext, onChange }: {
+  page: number; hasNext: boolean; onChange: (page: number) => void;
+}) {
+  if (page <= 1 && !hasNext) return null;
+  return (
+    <span className="pager">
+      <Button variant="ghost" size="sm" disabled={page <= 1}
+        onClick={() => onChange(page - 1)}>Anterior</Button>
+      <span>Página {page}</span>
+      <Button variant="ghost" size="sm" disabled={!hasNext}
+        onClick={() => onChange(page + 1)}>Próxima</Button>
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------------ dados */
 export function StatCard({
   label, value, hint,
@@ -149,9 +166,12 @@ export function StatusBadge({
 export function DataTable({
   caption, columns, children,
 }: { caption: string; columns: string[]; children: ReactNode }) {
+  // No celular cada linha vira cartão e o CSS escreve o nome da coluna.
+  const names = Object.fromEntries(columns.map((column, index) =>
+    [`--c${index + 1}`, JSON.stringify(column)])) as CSSProperties;
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <table className="data-table" style={names}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>

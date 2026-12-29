@@ -1,7 +1,7 @@
 "use client";
 import { useAccount } from "@/lib/client/account";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   OTIMIZACAO_REVIEW_PRESETS, isOtimizacaoLead, otimizacaoProfileInfo,
@@ -347,7 +347,7 @@ export function OtimizacaoSearchModule() {
                     {task.filters.fotos === "poucas_fotos" ? ` · máx. ${String(task.filters.max_fotos ?? "—")} fotos` : ""}
                     {task.filters.somente_perfil_incompleto === true ? " · perfil incompleto" : ""}
                     {task.filters.somente_com_whatsapp === true ? " · só WhatsApp" : ""}
-                    {" "}· {STATUS_LABELS[task.status] ?? task.status}
+                    {" "}· {STATUS_LABELS[task.status] ?? displayLabel(task.status)}
                     {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}

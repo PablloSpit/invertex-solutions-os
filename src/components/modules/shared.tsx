@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Modal } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -246,7 +246,7 @@ export function StatusBadge({ status }: { status: string }) {
   const tone = STATUS_TONES[status];
   return (
     <span className={tone ? `badge ${tone}` : "badge"}>
-      {STATUS_LABELS[status] ?? status}
+      {STATUS_LABELS[status] ?? displayLabel(status)}
     </span>
   );
 }

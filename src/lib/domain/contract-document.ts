@@ -1,0 +1,404 @@
+import { roundMoney } from "./types.ts";
+
+/**
+ * Contrato completo: junta cliente, proposta, contrato e financeiro em um
+ * texto só, usado na tela, no PDF e no link de assinatura. Nada é
+ * inventado: o que falta no cadastro sai como [preencher] e entra na lista
+ * de pendências para quem vende completar.
+ */
+
+export const CONTRACT_BLANK = "[preencher]";
+
+export interface ContractParty {
+  name: string;
+  legalName?: string | null;
+  document?: string | null;
+  contactName?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  email?: string | null;
+  phone?: string | null;
+}
+
+export interface ContractFacts {
+  number?: number | null;
+  issuedOn?: string | null;
+  city?: string | null;
+  /** Dados legais da InVertex Solutions (settings.company). */
+  company?: Partial<ContractParty> | null;
+  /** Pablo ou Matheus: quem vendeu. */
+  sellerName?: string | null;
+  client: ContractParty;
+  services: { name: string; amount: number }[];
+  items?: { name: string; sku?: string | null; quantity: number; unitAmount: number }[];
+  scopeIncluded?: string | null;
+  scopeExcluded?: string | null;
+  domain?: {
+    years: number; totalAmount: number;
+    includedAmount: number; clientAdditionalAmount: number;
+  } | null;
+  servicesTotal?: number | null;
+  itemsTotal?: number | null;
+  total: number;
+  entryAmount?: number | null;
+  paymentMethodId?: string | null;
+  paymentMethod: string;
+  paymentLink?: string | null;
+  installments?: number | null;
+  installmentValue?: number | null;
+  chargeAmount?: number | null;
+  feeAmount?: number | null;
+  feePercent?: number | null;
+  entryDueDate?: string | null;
+  dueDate?: string | null;
+  /** null/undefined = não informado; 0 = combinado sem mensalidade. */
+  monthlyAmount?: number | null;
+  monthlyStartsOn?: string | null;
+  deadline?: string | null;
+  /** Condições escritas na proposta aprovada. */
+  conditions?: string | null;
+  proposalNumber?: string | null;
+}
+
+export type ServiceKind = "site" | "google" | "fideliza" | "nfc" | "app" | "outro";
+
+export function serviceKind(name: string): ServiceKind {
+  const text = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/fideliza|fidelidade/.test(text)) return "fideliza";
+  if (/google|maps|gmb|perfil da empresa/.test(text)) return "google";
+  if (/nfc|placa|plaquinha/.test(text)) return "nfc";
+  if (/mini ?app|aplicativo|solucao/.test(text)) return "app";
+  if (/site|landing|pagina/.test(text)) return "site";
+  return "outro";
+}
+
+const SCOPE: Record<ServiceKind, { included: string[]; excluded: string[] }> = {
+  site: {
+    included: [
+      "Criação do site com os textos, fotos e a referência visual aprovados pelo CONTRATANTE.",
+      "Versão adaptada para celular, tablet e computador.",
+      "Publicação do site no domínio contratado.",
+    ],
+    excluded: [
+      "Produção de fotos e vídeos, anúncios pagos e gestão de redes sociais.",
+      "Páginas, funções e integrações que não estejam descritas neste contrato.",
+    ],
+  },
+  google: {
+    included: [
+      "Arrumação do Perfil da Empresa no Google: fotos, horários, serviços e descrição.",
+      "Quando houver mensalidade: manutenção do perfil, com avaliações, postagens e atualização.",
+    ],
+    excluded: [
+      "Anúncios pagos no Google e verba de anúncio.",
+      "Garantia de posição nas buscas, que depende só do Google.",
+    ],
+  },
+  fideliza: {
+    included: [
+      "Instalação do cartão de fidelidade na carteira do Google, com 1 plaquinha NFC no balcão.",
+      "Enquanto a mensalidade estiver em dia: cartão digital ativo, pontos e resgates dos clientes.",
+    ],
+    excluded: [
+      "Prêmios, brindes e descontos oferecidos aos clientes, que são do CONTRATANTE.",
+      "Plaquinhas além da que está inclusa.",
+    ],
+  },
+  nfc: {
+    included: ["Placa NFC configurada com o endereço informado pelo CONTRATANTE."],
+    excluded: ["Troca por perda, quebra ou mau uso."],
+  },
+  app: {
+    included: ["Desenvolvimento do mini app com as funções descritas e aprovadas neste contrato."],
+    excluded: ["Funções novas pedidas depois da aprovação do escopo."],
+  },
+  outro: {
+    included: ["Execução do serviço conforme descrito neste contrato."],
+    excluded: ["Tudo o que não estiver descrito neste contrato."],
+  },
+};
+
+const unique = (values: string[]) => [...new Set(values)];
+const lines = (text?: string | null) => (text ?? "").split(/\r?\n/)
+  .map((line) => line.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+
+export function defaultScope(serviceNames: string[]): {
+  included: string[]; excluded: string[];
+} {
+  const kinds = unique(serviceNames.map(serviceKind)) as ServiceKind[];
+  return {
+    included: unique(kinds.flatMap((kind) => SCOPE[kind].included)),
+    excluded: unique(kinds.flatMap((kind) => SCOPE[kind].excluded)),
+  };
+}
+
+const brl = (value: number) => value.toLocaleString("pt-BR", {
+  style: "currency", currency: "BRL",
+});
+export const contractDateBr = (iso?: string | null) => {
+  if (!iso) return null;
+  // Carimbo com hora vira o dia de Brasília; data pura fica como está.
+  const day = iso.length > 10
+    ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
+    : iso;
+  const [y, m, d] = day.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+
+export function contractNumberLabel(
+  number?: number | null, issuedOn?: string | null,
+): string | null {
+  if (!number) return null;
+  const year = (contractDateBr(issuedOn) ?? "").slice(-4) || String(new Date().getFullYear());
+  return `CT-${year}-${String(number).padStart(4, "0")}`;
+}
+
+export interface ContractPendency { field: string; where: "cliente" | "contrato" | "empresa" }
+
+/** O que falta preencher para o contrato sair sem nenhum [preencher]. */
+export function contractPendencies(facts: ContractFacts): ContractPendency[] {
+  const out: ContractPendency[] = [];
+  const need = (value: unknown, field: string, where: ContractPendency["where"]) => {
+    if (!String(value ?? "").trim()) out.push({ field, where });
+  };
+  need(facts.client.document, "CNPJ ou CPF do cliente", "cliente");
+  need(facts.client.contactName, "Responsável pelo cliente", "cliente");
+  need(facts.client.address, "Endereço do cliente", "cliente");
+  need(facts.client.phone || facts.client.email, "Telefone ou e-mail do cliente", "cliente");
+  need(facts.client.city, "Cidade do cliente", "cliente");
+  need(facts.company?.document, "CNPJ ou CPF da InVertex Solutions", "empresa");
+  need(facts.company?.address, "Endereço da InVertex Solutions", "empresa");
+  need(facts.city || facts.company?.city, "Cidade do contrato", "empresa");
+  need(facts.sellerName, "Quem vendeu", "contrato");
+  need(facts.deadline, "Prazo de entrega", "contrato");
+  if (!(facts.total > 0)) out.push({ field: "Valor total", where: "contrato" });
+  if (facts.monthlyAmount == null && facts.services.some((service) =>
+    ["google", "fideliza"].includes(serviceKind(service.name)))) {
+    out.push({ field: "Mensalidade (ou zero, se não houver)", where: "contrato" });
+  }
+  if ((facts.monthlyAmount ?? 0) > 0) {
+    need(facts.monthlyStartsOn, "Quando a mensalidade começa", "contrato");
+  }
+  return out;
+}
+
+const place = (party: Partial<ContractParty>) =>
+  [party.address, [party.city, party.state].filter(Boolean).join("/")]
+    .filter(Boolean).join(", ");
+
+/** Texto completo do contrato, em marcação simples (títulos, itens, parágrafos). */
+export function buildContractMarkdown(facts: ContractFacts): string {
+  const company = facts.company ?? {};
+  const { client } = facts;
+  const items = facts.items ?? [];
+  const installments = facts.installments ?? 1;
+  const kinds = unique(facts.services.map((service) => serviceKind(service.name)));
+  const hasSite = kinds.includes("site");
+  const hasGoogle = kinds.includes("google");
+  const monthly = facts.monthlyAmount ?? null;
+  const needsMonthly = monthly == null && (hasGoogle || kinds.includes("fideliza"));
+  const scope = defaultScope([
+    ...facts.services.map((service) => service.name),
+    ...items.map((item) => item.name),
+  ]);
+  const included = lines(facts.scopeIncluded).length
+    ? lines(facts.scopeIncluded) : scope.included;
+  const excluded = lines(facts.scopeExcluded).length
+    ? lines(facts.scopeExcluded) : scope.excluded;
+  const domain = facts.domain ?? null;
+  const charged = facts.chargeAmount != null
+    && Math.abs(facts.chargeAmount - facts.total) > 0.005;
+  const conditions = lines(facts.conditions);
+  const fill = (value?: string | null) => value?.trim() || CONTRACT_BLANK;
+
+  const sections: [string, string[]][] = [];
+  const section = (title: string, body: string[]) => sections.push([title, body]);
+
+  section("Partes", [
+    "CONTRATADA",
+    `- Empresa: ${company.legalName?.trim() || "InVertex Solutions"}`,
+    `- CNPJ/CPF: ${fill(company.document)}`,
+    `- Endereço: ${fill(place(company))}`,
+    `- Representada por: ${fill(facts.sellerName)}`,
+    ...(company.phone || company.email
+      ? [`- Contato: ${[company.phone, company.email].filter(Boolean).join(" / ")}`] : []),
+    "",
+    "CONTRATANTE",
+    `- Empresa: ${client.name}`,
+    ...(client.legalName ? [`- Razão social: ${client.legalName}`] : []),
+    `- CNPJ/CPF: ${fill(client.document)}`,
+    `- Responsável: ${fill(client.contactName)}`,
+    `- Endereço: ${client.address ? place(client) : CONTRACT_BLANK}`,
+    `- Cidade: ${fill([client.city, client.state].filter(Boolean).join("/"))}`,
+    `- Contato: ${fill([client.phone, client.email].filter(Boolean).join(" / "))}`,
+  ]);
+
+  section("Objeto do contrato", [
+    "A CONTRATADA prestará ao CONTRATANTE os serviços abaixo"
+      + (facts.proposalNumber ? `, conforme a proposta ${facts.proposalNumber} aprovada:` : ":"),
+    ...facts.services.map((service) => service.amount > 0
+      ? `- ${service.name}: ${brl(service.amount)}` : `- ${service.name}`),
+    ...(items.length ? [
+      "Produtos adicionais:",
+      ...items.map((item) => `- ${item.quantity}x ${item.name}`
+        + `${item.sku ? ` (${item.sku})` : ""}`
+        + (item.unitAmount > 0
+          ? `: ${brl(item.unitAmount)} cada = ${brl(roundMoney(item.quantity * item.unitAmount))}` : "")),
+    ] : []),
+    "O que está incluso:",
+    ...included.map((line) => `- ${line}`),
+    "O que não está incluso:",
+    ...excluded.map((line) => `- ${line}`),
+  ]);
+
+  section("Valor e pagamento", [
+    ...(facts.servicesTotal ? [`- Serviços: ${brl(facts.servicesTotal)}`] : []),
+    ...(facts.itemsTotal ? [`- Produtos adicionais: ${brl(facts.itemsTotal)}`] : []),
+    ...(domain && domain.clientAdditionalAmount > 0
+      ? [`- Adicional de domínio: ${brl(domain.clientAdditionalAmount)}`] : []),
+    `- Total: **${facts.total > 0 ? brl(facts.total) : CONTRACT_BLANK}**`,
+    ...(facts.entryAmount ? [
+      `- Entrada: ${brl(facts.entryAmount)} no Pix`,
+      ...(facts.entryDueDate
+        ? [`- Vencimento da entrada: ${contractDateBr(facts.entryDueDate)}`] : []),
+      `- Restante: ${brl(roundMoney(Math.max(0, facts.total - facts.entryAmount)))}`,
+    ] : []),
+    `- Forma de pagamento: ${facts.paymentMethod}`,
+    ...(charged ? [
+      `- Valor cobrado com taxa da operadora repassada ao cliente: ${brl(facts.chargeAmount!)}`
+      + (facts.feePercent
+        ? ` (taxa de ${facts.feePercent}% = ${brl(facts.feeAmount ?? 0)})` : ""),
+    ] : []),
+    installments > 1
+      ? `- Parcelas: ${installments}x`
+        + (facts.installmentValue ? ` de ${brl(facts.installmentValue)}` : "")
+      : "- Parcelas: à vista",
+    ...(facts.dueDate
+      ? [`- Vencimento${installments > 1 ? " da 1ª parcela" : ""}: ${contractDateBr(facts.dueDate)}`] : []),
+    ...(facts.paymentLink ? [`- Link de pagamento: ${facts.paymentLink}`] : []),
+    ...((monthly ?? 0) > 0 ? [
+      `- Mensalidade: ${brl(monthly!)} por mês`,
+      `- Início da mensalidade: ${facts.monthlyStartsOn
+        ? contractDateBr(facts.monthlyStartsOn) : CONTRACT_BLANK}`,
+    ] : needsMonthly ? [`- Mensalidade: ${CONTRACT_BLANK}`] : []),
+    "Quando houver parcelamento no cartão, os juros e as taxas da operadora são por conta do CONTRATANTE.",
+    ...conditions.map((line) => `Condição da proposta: ${line}`),
+  ]);
+
+  section("Prazo de entrega", [
+    `- Prazo: ${fill(facts.deadline)}`,
+    "O prazo começa a contar quando o CONTRATANTE entregar tudo o que o serviço depende:",
+    "- material (textos, fotos, logo e informações da empresa);",
+    "- acessos necessários para executar o serviço;",
+    ...(hasSite ? ["- aprovação da referência visual do site."] : ["- aprovação do que for apresentado para conferência."]),
+    "Atraso do CONTRATANTE em qualquer um desses pontos adia o prazo pelo mesmo tempo.",
+  ]);
+
+  if (domain && (hasSite || domain.clientAdditionalAmount > 0)) {
+    section("Domínio", [
+      `- Período: ${domain.years} ano(s) — Registro.br ${brl(domain.totalAmount)} no total`,
+      `- Incluso neste contrato: 1º ano (${brl(domain.includedAmount)})`,
+      domain.clientAdditionalAmount > 0
+        ? `- Adicional pago pelo cliente (além do 1º ano): ${brl(domain.clientAdditionalAmount)}`
+        : "- Sem adicional de domínio para o cliente",
+      "Depois desse período, a renovação do domínio é por conta do CONTRATANTE.",
+    ]);
+  } else if (hasSite) {
+    section("Domínio", [
+      "- 1 ano de domínio no Registro.br incluso.",
+      "Depois desse período, a renovação do domínio é por conta do CONTRATANTE.",
+    ]);
+  }
+
+  section("Garantia e alterações", [
+    "- Garantia de 15 dias após a entrega, para corrigir defeito do que foi entregue.",
+    "- 2 alterações gratuitas em até 1 semana após a entrega.",
+    "- Alterações fora do escopo ou depois desse prazo são orçadas à parte, com aprovação prévia.",
+  ]);
+
+  section("Obrigações da CONTRATADA", [
+    "- Executar o serviço descrito neste contrato e manter o CONTRATANTE informado do andamento.",
+    "- Apresentar o trabalho para aprovação antes da entrega final.",
+    "- Usar os dados e acessos recebidos somente para executar este contrato.",
+    ...(hasGoogle ? [
+      "- Acessar o Perfil da Empresa no Google somente como gerente convidado. A senha do CONTRATANTE nunca é pedida.",
+    ] : ["- Nunca pedir a senha pessoal do CONTRATANTE."]),
+  ]);
+
+  section("Obrigações do CONTRATANTE", [
+    "- Entregar material, informações e acessos corretos e no prazo combinado.",
+    "- Ter o direito de uso dos textos, fotos e marcas que enviar.",
+    "- Conferir e responder as aprovações.",
+    "- Pagar os valores nas datas combinadas.",
+    ...(hasGoogle ? ["- Convidar a CONTRATADA como gerente do perfil no Google, sem informar senha."] : []),
+  ]);
+
+  section("Atraso no pagamento", [
+    "Parcela vencida e não paga será cobrada com os encargos permitidos em lei.",
+    "Enquanto houver valor em atraso, a CONTRATADA pode pausar o serviço, avisando antes por escrito.",
+    ...((monthly ?? 0) > 0 || needsMonthly ? [
+      "O serviço mensal pode ser suspenso por falta de pagamento, depois do aviso, e volta quando o pagamento for regularizado.",
+    ] : []),
+  ]);
+
+  section("Cancelamento", [
+    "Qualquer uma das partes pode encerrar este contrato avisando a outra por escrito.",
+    "No encerramento antes da entrega, é devido o valor do que já foi executado; o que tiver sido pago a mais é devolvido.",
+    ...((monthly ?? 0) > 0 || needsMonthly ? [
+      "O serviço mensal pode ser cancelado por escrito antes do próximo vencimento. Meses já prestados continuam devidos.",
+    ] : []),
+    "Ficam preservados os direitos do CONTRATANTE previstos em lei.",
+  ]);
+
+  section("Dados pessoais e assinatura", [
+    "Os dados das partes são usados somente para cumprir este contrato e as obrigações legais, conforme a LGPD.",
+    "A assinatura é feita por link único e temporário, com registro de nome, documento, data, hora e desenho da assinatura.",
+    "Uma cópia assinada fica disponível para as duas partes.",
+  ]);
+
+  const number = contractNumberLabel(facts.number, facts.issuedOn);
+  return [
+    `# Contrato de prestação de serviços — ${client.name}`,
+    "",
+    `- Número: ${number ?? CONTRACT_BLANK}`,
+    `- Data: ${contractDateBr(facts.issuedOn) ?? CONTRACT_BLANK}`,
+    `- Local: ${fill(facts.city || company.city)}`,
+    "",
+    ...sections.flatMap(([title, body], index) => [
+      `## ${index + 1}. ${title}`, ...body, "",
+    ]),
+  ].join("\n").trimEnd();
+}
+
+export type ContractBlock =
+  | { kind: "title" | "heading" | "party" | "text" | "bullet"; text: string }
+  | { kind: "field"; label: string; text: string };
+
+/** Lê o texto do contrato (novo ou antigo) em blocos para tela e PDF. */
+export function parseContractBlocks(markdown: string): ContractBlock[] {
+  const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1").replace(/`([^`]+)`/g, "$1").trim();
+  const blocks: ContractBlock[] = [];
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^#\s/.test(line)) blocks.push({ kind: "title", text: plain(line.slice(2)) });
+    else if (/^#{2,6}\s/.test(line)) {
+      blocks.push({ kind: "heading", text: plain(line.replace(/^#+\s/, "")) });
+    } else if (/^[-*•]\s/.test(line)) {
+      const text = plain(line.slice(2));
+      const field = /^([^:.;]{2,64}):\s+(.+)$/.exec(text);
+      if (field) blocks.push({ kind: "field", label: field[1], text: field[2] });
+      else blocks.push({ kind: "bullet", text });
+    } else if (/^[A-ZÀ-Ú ]{4,40}$/.test(line)) blocks.push({ kind: "party", text: line });
+    else blocks.push({ kind: "text", text: plain(line.replace(/^>\s?/, "")) });
+  }
+  return blocks;
+}
+
+/** Contrato antigo, de poucas linhas, ainda não tem as cláusulas novas. */
+export function isFullContract(markdown?: string | null): boolean {
+  return /^## \d+\. Partes$/m.test(markdown ?? "")
+    && /^## \d+\. Cancelamento$/m.test(markdown ?? "");
+}

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -230,7 +231,7 @@ export function IntelligenceModule() {
               {answer.rows.map((row, index) => (
                 <tr key={`${row.name}-${index}`}>
                   <td>{row.name}</td>
-                  <td>{row.status}</td>
+                  <td>{displayLabel(row.status)}</td>
                   <td>{row.date ? formatDateBR(row.date) : "—"}</td>
                   <td>{row.value ?? "—"}</td>
                 </tr>

@@ -1,12 +1,13 @@
 "use client";
-import { confirmar } from "@/components/ui/confirm";
+import { confirmar, perguntar } from "@/components/ui/confirm";
 import { displayLabel, friendlyError, reaisToCents } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument,
+  EXPANSION_MODULE_LABELS, formatCentsBRL, maskDocument, nextRequestStates,
+  QUOTE_DECIDABLE, QUOTE_ISSUABLE,
 } from "@/lib/domain/expansion";
 import {
   caktoSellerLabel, formatCaktoAmount, summarizeCaktoBySeller,
@@ -19,7 +20,7 @@ import {
 } from "@/lib/domain/pricing";
 import {
   Button, DataTable, EmptyState, ErrorState, Field, FilterBar,
-  LoadingState, PageHeader, SearchInput, Select, StatCard, StatusBadge,
+  LoadingState, PageHeader, Pager, SearchInput, Select, StatCard, StatusBadge,
   TextInput, Textarea,
 } from "@/components/ui";
 
@@ -338,11 +339,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             `/api/expansao?recurso=${resourceByTab[tab]}&formato=csv`, "_blank")}>
           Exportar CSV
         </Button>
-        <Button variant="ghost" size="sm" disabled={page <= 1}
-          onClick={() => setPage(page - 1)}>Anterior</Button>
-        <span>Página {page}</span>
-        <Button variant="ghost" size="sm" disabled={rows.length < 25}
-          onClick={() => setPage(page + 1)}>Próxima</Button>
+        <Pager page={page} hasNext={rows.length >= 25} onChange={setPage} />
       </FilterBar>
       )}
       {loading && <LoadingState text="Carregando…" />}
@@ -464,28 +461,32 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
                       <td>{dateBr(row.created_at)}</td>
                       <td>
-                        <Select aria-label="Mudar estado" defaultValue=""
-                          onChange={(event) => {
-                            const to = event.target.value;
-                            if (!to) return;
-                            const reason = ["recusada", "cancelada", "liberada"].includes(to)
-                              ? window.prompt("Motivo (obrigatório):") ?? ""
-                              : "";
-                            void run({
-                              action: "transicionar_solicitacao",
-                              request_id: row.id, to_state: to, reason,
-                              manual_release: to === "liberada",
-                            }, "Estado atualizado.");
-                          }}>
-                          <option value="">Mudar estado…</option>
-                          {["em_analise", "aguardando_informacoes", "classificada",
-                            "aguardando_orcamento", "aguardando_aprovacao",
-                            "aguardando_pagamento", "liberada", "em_execucao",
-                            "em_revisao", "concluida", "recusada", "cancelada"]
-                            .map((state) => (
+                        {nextRequestStates(row.state).length > 0 && (
+                          <Select aria-label={`Mudar estado de ${text(row, "title")}`}
+                            value="" onChange={async (event) => {
+                              const to = event.target.value;
+                              if (!to) return;
+                              let reason = "";
+                              if (["recusada", "cancelada", "liberada"].includes(to)) {
+                                const typed = await perguntar({
+                                  title: `${displayLabel(to)}: ${text(row, "title")}`,
+                                  label: "Motivo",
+                                });
+                                if (!typed) return;
+                                reason = typed;
+                              }
+                              void run({
+                                action: "transicionar_solicitacao",
+                                request_id: row.id, to_state: to, reason,
+                                manual_release: to === "liberada",
+                              }, "Estado atualizado.");
+                            }}>
+                            <option value="">Mudar estado…</option>
+                            {nextRequestStates(row.state).map((state) => (
                               <option key={state} value={state}>{displayLabel(state)}</option>
                             ))}
-                        </Select>
+                          </Select>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -609,14 +610,17 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
                       <td>{dateBr(row.created_at)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={async () => {
-                          if (await confirmar("Enviar o link de aprovação?")) {
-                            void run({
-                              action: "enviar_aprovacao", approval_id: row.id,
-                              validity_days: 7,
-                            }, "Links gerados.");
-                          }
-                        }}>Enviar link</Button>
+                        {row.state === "rascunho" && (
+                          <Button size="sm" variant="ghost" onClick={async () => {
+                            if (await confirmar("Enviar o link de aprovação?")) {
+                              void run({
+                                action: "enviar_aprovacao", approval_id: row.id,
+                                validity_days: 7,
+                              }, "Links gerados.");
+                            }
+                          }}>Enviar link</Button>
+                        )}
+                        {["rascunho", "enviada", "visualizada"].includes(String(row.state)) && (
                         <Button size="sm" variant="ghost" onClick={async () => {
                           if (await confirmar("Revogar esta aprovação?")) {
                             void run({
@@ -624,6 +628,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                             }, "Aprovação revogada.");
                           }
                         }}>Revogar</Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -728,13 +733,27 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{cents(row.recurring_cents)}</td>
                       <td>{cents(row.total_cents)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={async () => {
-                          if (await confirmar("Emitir este orçamento?")) {
-                            void run({
-                              action: "emitir_orcamento", quote_id: row.id,
-                            }, "Orçamento emitido.");
-                          }
-                        }}>Emitir</Button>
+                        {QUOTE_ISSUABLE.includes(String(row.state)) && (
+                          <Button size="sm" variant="secondary" onClick={async () => {
+                            if (await confirmar("Emitir este orçamento?")) {
+                              void run({
+                                action: "emitir_orcamento", quote_id: row.id,
+                              }, "Orçamento emitido.");
+                            }
+                          }}>Emitir</Button>
+                        )}
+                        {QUOTE_DECIDABLE.includes(String(row.state))
+                          && (["aprovado", "recusado"] as const).map((decision) => (
+                            <Button key={decision} size="sm"
+                              variant={decision === "aprovado" ? "secondary" : "ghost"}
+                              onClick={async () => {
+                                if (await confirmar(`Marcar o orçamento ${text(row, "number")} como ${decision}?`)) {
+                                  void run({
+                                    action: "decidir_orcamento", quote_id: row.id, decision,
+                                  }, `Orçamento ${decision}.`);
+                                }
+                              }}>{decision === "aprovado" ? "Aprovar" : "Recusar"}</Button>
+                          ))}
                       </td>
                     </tr>
                   ))}
@@ -824,10 +843,12 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{dayBr(row.received_on)}</td>
                       <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => void run({
-                          action: "conferir_infinity", entry_id: row.id,
-                          approve: true,
-                        }, "Lançamento conferido.")}>Conferir</Button>
+                        {!["confirmado", "rejeitado"].includes(String(row.state)) && (
+                          <Button size="sm" variant="ghost" onClick={() => void run({
+                            action: "conferir_infinity", entry_id: row.id,
+                            approve: true,
+                          }, "Lançamento conferido.")}>Conferir</Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -926,14 +947,18 @@ export function ExpansionModule({ section = "pendencias" }: {
                         {displayLabel(row.state)}</StatusBadge></td>
                       <td>{dateBr(row.started_at)}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => void run({
-                          action: "transicionar_incidente",
-                          incident_id: row.id, to_state: "reconhecido",
-                        }, "Incidente reconhecido.")}>Reconhecer</Button>
-                        <Button size="sm" variant="ghost" onClick={() => void run({
-                          action: "transicionar_incidente",
-                          incident_id: row.id, to_state: "encerrado",
-                        }, "Incidente encerrado.")}>Encerrar</Button>
+                        {row.state === "aberto" && (
+                          <Button size="sm" variant="ghost" onClick={() => void run({
+                            action: "transicionar_incidente",
+                            incident_id: row.id, to_state: "reconhecido",
+                          }, "Incidente reconhecido.")}>Reconhecer</Button>
+                        )}
+                        {!["encerrado", "falso_positivo"].includes(String(row.state)) && (
+                          <Button size="sm" variant="ghost" onClick={() => void run({
+                            action: "transicionar_incidente",
+                            incident_id: row.id, to_state: "encerrado",
+                          }, "Incidente encerrado.")}>Encerrar</Button>
+                        )}
                       </td>
                     </tr>
                   ))}

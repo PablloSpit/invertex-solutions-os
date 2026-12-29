@@ -17,6 +17,9 @@ import {
   proposalTotals, validateProposal, PROPOSAL_STATUS_LABELS,
   PROPOSAL_TRANSITIONS, type ProposalStatus, type TimelineEvent,
 } from "@/lib/domain/operations";
+import { contractNumberLabel } from "@/lib/domain/contract-document";
+import { CompactCard, CompactGrid } from "./CompactList";
+import { ContractBox } from "./ContractView";
 import { Accordion, brl, CreateBox, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
 
 const leadStatus = (status: string) => STATUS_LABELS[status] ?? displayLabel(status);
@@ -45,6 +48,7 @@ interface ClientsData {
 }
 
 export function ClientsModule() {
+  const [openContract, setOpenContract] = useState<string | null>(null);
   const db = useMemo(() => createModulesData(), []);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
@@ -352,7 +356,7 @@ export function ClientsModule() {
               <ul className="rows">
                 {related.proposals.map((p) => (
                   <li key={p.id} className="row"><span>
-                    <strong>{p.number}</strong><small> · {p.title} · {PROPOSAL_STATUS_LABELS[p.status] ?? p.status} · {brl(Number(p.total_amount))}</small>
+                    <strong>{p.number}</strong><small> · {p.title} · {PROPOSAL_STATUS_LABELS[p.status] ?? displayLabel(p.status)} · {brl(Number(p.total_amount))}</small>
                   </span></li>
                 ))}
                 {related.contracts.map((c) => (
@@ -389,9 +393,12 @@ export function ClientsModule() {
               <ul className="rows">
                 {related.contracts.filter((c) => c.markdown).map((c) => (
                   <li key={`doc-${c.id}`} className="row"><span>
-                    <strong>Contrato em Markdown</strong>
-                    <small> · {dateBr(c.created_at)} · ver em Contratos</small>
-                  </span></li>
+                    <strong>Contrato {contractNumberLabel(c.contract_number, c.created_at) ?? ""}</strong>
+                    <small> · {dateBr(c.created_at)} · {displayLabel(c.status)}</small>
+                  </span>
+                  <button type="button" className="btn btn-ghost btn-sm"
+                    onClick={() => setOpenContract(c.id)}>Abrir contrato</button>
+                  </li>
                 ))}
                 {related.deliverables.map((d) => (
                   <li key={d.id} className="row"><span>
@@ -494,6 +501,8 @@ export function ClientsModule() {
           </CreateBox>
         </>
       )}
+      <ContractBox contractId={openContract} onClose={() => setOpenContract(null)}
+        onChanged={state.reload} />
     </div>
   );
 }
@@ -506,6 +515,7 @@ interface ItemLine {
 }
 
 export function ProposalsModule() {
+  const [openContract, setOpenContract] = useState<string | null>(null);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
   const state = useModuleLoad<{
@@ -653,7 +663,8 @@ export function ProposalsModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Contrato gerado a partir da proposta. Gere o faturamento em Contratos.");
+      fb.setMessage("Contrato gerado a partir da proposta.");
+      if (result.data) setOpenContract(result.data.id);
       state.reload();
     }
   }
@@ -748,53 +759,50 @@ export function ProposalsModule() {
             {visible.length === 0 ? (
               <p className="note">Nenhuma proposta encontrada.</p>
             ) : (
-              <ul className="rows">
+              <CompactGrid>
                 {visible.map((proposal) => {
                   const effective = proposalEffectiveStatus(
                     proposal.status, proposal.valid_until, todayIso());
+                  const contractId = proposal.converted_contract_id;
                   return (
-                    <li key={proposal.id} className="row">
-                      <span>
-                        <strong>{proposal.number} — {proposal.title}</strong>
-                        <small>
-                          {" · "}{clientName(proposal.client_id)
-                            ?? leadName(proposal.lead_id) ?? "sem vínculo"}
-                          {" · "}{PROPOSAL_STATUS_LABELS[effective] ?? effective}
-                          {" · "}{brl(Number(proposal.total_amount))}
-                          {proposal.valid_until
-                            ? ` · validade ${dateBr(proposal.valid_until)}` : ""}
-                          {proposal.converted_contract_id ? " · contrato gerado" : ""}
-                        </small>
-                      </span>
-                      <span className="actions">
-                        <button type="button" className="btn btn-ghost"
-                          onClick={() => edit(proposal)}>Editar</button>
-                        <button type="button" className="btn btn-ghost"
-                          onClick={() => preview(proposal)}>Prévia/PDF</button>
-                        <button type="button" className="btn btn-ghost"
-                          disabled={fb.busy}
-                          onClick={() => void duplicate(proposal)}>Duplicar</button>
-                        {(PROPOSAL_TRANSITIONS[proposal.status as ProposalStatus] ?? [])
-                          .map((next) => (
-                            <button key={next} type="button"
-                              className="btn btn-secondary" disabled={fb.busy}
-                              onClick={() => void changeStatus(proposal, next)}>
-                              {PROPOSAL_STATUS_LABELS[next]}
-                            </button>
-                          ))}
-                        {proposal.status === "aprovada"
-                          && !proposal.converted_contract_id && (
-                          <button type="button" className="btn btn-primary"
+                    <CompactCard key={proposal.id} title={proposal.title}
+                      badge={<span className={`badge${effective === "aprovada" ? " badge-ok" : ""}`}>
+                        {PROPOSAL_STATUS_LABELS[effective] ?? displayLabel(effective)}</span>}
+                      meta={[proposal.number,
+                        clientName(proposal.client_id) ?? leadName(proposal.lead_id) ?? "sem vínculo",
+                        brl(Number(proposal.total_amount)),
+                        proposal.valid_until && `validade ${dateBr(proposal.valid_until)}`]}
+                      actions={(
+                        <>
+                          <button type="button" className="btn btn-ghost btn-sm"
+                            onClick={() => edit(proposal)}>Editar</button>
+                          <button type="button" className="btn btn-ghost btn-sm"
+                            onClick={() => preview(proposal)}>Prévia/PDF</button>
+                          <button type="button" className="btn btn-ghost btn-sm"
                             disabled={fb.busy}
-                            onClick={() => void convert(proposal)}>
-                            Gerar contrato
-                          </button>
-                        )}
-                      </span>
-                    </li>
+                            onClick={() => void duplicate(proposal)}>Duplicar</button>
+                          {(PROPOSAL_TRANSITIONS[proposal.status as ProposalStatus] ?? [])
+                            .map((next) => (
+                              <button key={next} type="button"
+                                className="btn btn-secondary btn-sm" disabled={fb.busy}
+                                onClick={() => void changeStatus(proposal, next)}>
+                                {PROPOSAL_STATUS_LABELS[next]}
+                              </button>
+                            ))}
+                          {proposal.status === "aprovada" && !contractId && (
+                            <button type="button" className="btn btn-primary btn-sm"
+                              disabled={fb.busy}
+                              onClick={() => void convert(proposal)}>Gerar contrato</button>
+                          )}
+                          {contractId && (
+                            <button type="button" className="btn btn-secondary btn-sm"
+                              onClick={() => setOpenContract(contractId)}>Abrir contrato</button>
+                          )}
+                        </>
+                      )} />
                   );
                 })}
-              </ul>
+              </CompactGrid>
             )}
           </section>
 
@@ -877,6 +885,8 @@ export function ProposalsModule() {
           </CreateBox>
         </>
       )}
+      <ContractBox contractId={openContract} onClose={() => setOpenContract(null)}
+        onChanged={state.reload} />
     </div>
   );
 }

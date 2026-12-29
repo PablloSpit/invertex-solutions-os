@@ -54,12 +54,17 @@ test("link morre após assinar e ao ser substituído", () => {
 test("finalizar exige nome, desenho e as duas caixas de aceite", () => {
   const base = {
     signerName: "Maria Cliente",
+    signerDocument: "529.982.247-25",
     signaturePng: "data:image/png;base64,iVBORw0KGgo=",
     signatureJpeg: "data:image/jpeg;base64,/9j/4AAQ",
     acceptedContract: true,
     acceptedPrivacy: true,
   };
   assert.equal(validateSignatureAcceptance(base).ok, true);
+  assert.equal(validateSignatureAcceptance(base).signerDocument, "529.982.247-25");
+  assert.match(validateSignatureAcceptance({
+    ...base, signerDocument: "111.111.111-11",
+  }).error, /CPF ou CNPJ/);
   // Aceite antigo único não substitui contrato + privacidade.
   assert.equal(validateSignatureAcceptance({
     ...base, acceptedContract: undefined, acceptedPrivacy: undefined,

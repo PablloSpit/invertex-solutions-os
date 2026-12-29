@@ -96,6 +96,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     ok: true,
+    canPreview: guard.profile.role === "admin_master",
     clients: clients.data ?? [], users: usersData ?? [],
     invites: invitesData ?? [], logs: logs.data ?? [], releasable,
   });
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
     if (!admin) {
       return NextResponse.json({
         ok: false,
-        error: "Pendente de configuração: SUPABASE_SERVICE_ROLE_KEY é necessária para gerar o acesso com segurança.",
+        error: "Falta uma configuração do servidor para gerar o acesso. Avise o administrador.",
       }, { status: 503 });
     }
     const clientId = String(body.clientId ?? "");

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 /**
  * Base compartilhada do Diagnóstico Digital (InVertex Intelligence):
  * tipos do contrato de API /api/diagnosticos, rótulos em pt-BR e
@@ -164,7 +165,7 @@ export const PRIORITY_LABELS: Record<string, string> = {
 export function StatusPill({ status }: { status: string }) {
   return (
     <StatusBadge tone={STATUS_TONES[status] ?? "neutral"}>
-      {STATUS_LABELS[status] ?? status}
+      {STATUS_LABELS[status] ?? displayLabel(status)}
     </StatusBadge>
   );
 }
@@ -172,7 +173,7 @@ export function StatusPill({ status }: { status: string }) {
 export function FindingTypePill({ type }: { type: string }) {
   return (
     <StatusBadge tone={FINDING_TONES[type] ?? "neutral"}>
-      {FINDING_TYPE_LABELS[type] ?? type}
+      {FINDING_TYPE_LABELS[type] ?? displayLabel(type)}
     </StatusBadge>
   );
 }

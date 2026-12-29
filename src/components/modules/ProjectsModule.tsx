@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   PROJECT_STATUSES, PROJECT_STATUS_LABELS,
@@ -60,7 +60,7 @@ export function ProjectsModule() {
     setBusy(false);
     if (result.error) setError(result.error);
     else {
-      setMessage(`${project.name}: ${PROJECT_STATUS_LABELS[status] ?? status}.`);
+      setMessage(`${project.name}: ${PROJECT_STATUS_LABELS[status] ?? displayLabel(status)}.`);
       state.reload();
     }
   }

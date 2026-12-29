@@ -1,7 +1,7 @@
 "use client";
 import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
-import { displayLabel } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
 import {
   Button, EmptyState, Field, PageHeader, Select, StatCard, StatusBadge,
@@ -112,7 +112,7 @@ export function ReviewsModule() {
                   <option value="">Sem projeto</option>
                   {data.projects.map((p) => (
                     <option key={String(p.id)} value={String(p.id)}>
-                      {String(p.business_name)} · {displayLabel(p.status)}
+                      {String(p.company_name)} · {displayLabel(p.status)}
                     </option>
                   ))}
                 </Select>
@@ -145,9 +145,9 @@ export function ReviewsModule() {
             <section className="card">
               <p className="alert alert-warn" role="status">
                 <strong>Pendente de configuração.</strong>
-                <span>Faltam: {data.missing.join(", ")}.</span>
+                <span>Faltam as chaves de acesso do Google no servidor. Nenhuma avaliação é simulada.</span>
               </p>
-              <h2>Passo a passo exato</h2>
+              <h2>Como conectar</h2>
               <ol>
                 {data.setupSteps.map((step) => <li key={step}>{step}</li>)}
               </ol>
@@ -155,8 +155,8 @@ export function ReviewsModule() {
                 <code>{data.redirectUri}</code>
                 <Button variant="secondary"
                   onClick={() => void copyText(data.redirectUri)
-                    .then(() => fb.setMessage("Redirect URI copiado."))}>
-                  Copiar redirect URI
+                    .then(() => fb.setMessage("Endereço de retorno copiado."))}>
+                  Copiar endereço de retorno
                 </Button>
               </div>
             </section>
@@ -189,10 +189,10 @@ export function ReviewsModule() {
                         {connection.review_count
                           ? ` · ${plural(Number(connection.review_count), "avaliação", "avaliações")}` : ""}
                         {connection.last_sync_at
-                          ? ` · sync ${formatDateTimeBR(String(connection.last_sync_at))}` : ""}
+                          ? ` · atualizado ${formatDateTimeBR(String(connection.last_sync_at))}` : ""}
                       </small>
                       {connection.last_error
-                        ? <><br /><small>{String(connection.last_error)}</small></> : null}
+                        ? <><br /><small>{friendlyError(String(connection.last_error))}</small></> : null}
                     </span>
                     <div className="actions">
                       <StatusBadge tone={connection.status === "conectado" ? "ok"

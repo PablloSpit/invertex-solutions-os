@@ -48,6 +48,10 @@ function cnpjValid(doc: string): boolean {
   return digit(12) === Number(doc[12]) && digit(13) === Number(doc[13]);
 }
 
+/** Orçamento: quando ainda dá para emitir e quando o cliente responde. */
+export const QUOTE_ISSUABLE = ["rascunho", "aguardando_revisao_interna"];
+export const QUOTE_DECIDABLE = ["emitido", "enviado"];
+
 export type DocumentKind = "cpf" | "cnpj" | null;
 
 export function validateDocument(
@@ -179,6 +183,11 @@ export function canTransitionRequest(
   from: RequestState, to: RequestState,
 ): boolean {
   return REQUEST_FLOW[from]?.includes(to) ?? false;
+}
+
+/** Próximos estados possíveis: a tela só oferece o que o servidor aceita. */
+export function nextRequestStates(from: unknown): RequestState[] {
+  return REQUEST_FLOW[String(from) as RequestState] ?? [];
 }
 
 /**

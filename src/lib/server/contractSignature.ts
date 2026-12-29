@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   SIGNATURE_LINK_TTL_MINUTES, signatureExpiresAt,
 } from "@/lib/domain/contract-signature";
+import { refreshContractDocument } from "@/lib/data/contractDocument";
 
 export function signatureTokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -20,23 +21,21 @@ export function adminDb(): SupabaseClient | null {
 /**
  * Gera o link único de assinatura (15 minutos). Gerar um novo revoga os
  * anteriores ainda não assinados do mesmo contrato — só o último link
- * enviado funciona. Contrato cancelado, sem cláusulas ou já assinado não
- * gera link novo.
+ * enviado funciona. Contrato cancelado ou já assinado não gera link novo.
+ * O link guarda a cópia exata do contrato completo daquele momento: é ela
+ * que o cliente lê, assina e baixa.
  */
-export async function createSignatureLink(contractId: string, createdBy: string) {
+export async function createSignatureLink(contractId: string, createdBy: string | null) {
   const db = adminDb();
   if (!db) return { error: "Servidor sem chave de serviço configurada." };
 
   const { data: contract, error: contractError } = await db
-    .from("contracts").select("id,status,markdown")
+    .from("contracts").select("id,status")
     .eq("id", contractId).maybeSingle();
   if (contractError) return { error: contractError.message };
   if (!contract) return { error: "Contrato não encontrado." };
   if (contract.status === "cancelado") {
     return { error: "Contrato cancelado não gera link de assinatura." };
-  }
-  if (!contract.markdown?.trim()) {
-    return { error: "Este contrato ainda não tem as cláusulas geradas." };
   }
 
   const { data: signed, error: signedError } = await db
@@ -45,6 +44,9 @@ export async function createSignatureLink(contractId: string, createdBy: string)
     .limit(1).maybeSingle();
   if (signedError) return { error: signedError.message };
   if (signed) return { error: "Este contrato já foi assinado." };
+
+  const document = await refreshContractDocument(db, contractId);
+  if (document.error !== undefined) return { error: document.error };
 
   const now = new Date();
   const { error: revokeError } = await db.from("contract_signatures")
@@ -60,6 +62,7 @@ export async function createSignatureLink(contractId: string, createdBy: string)
     token_hash: signatureTokenHash(token),
     created_by: createdBy,
     expires_at: expiresAt,
+    document_markdown: document.data.markdown,
   });
   if (error) return { error: error.message };
   return { token, expiresAt, ttlMinutes: SIGNATURE_LINK_TTL_MINUTES };

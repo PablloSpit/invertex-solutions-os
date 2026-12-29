@@ -1,6 +1,6 @@
 "use client";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -147,7 +147,7 @@ export function StudioModule() {
                     <p className="note">{card.contact || "Contato não informado"}</p>
                     <p className="note">
                       Contrato: {card.contractStatus
-                        ? `${CONTRACT_STATUS_LABELS[card.contractStatus] ?? card.contractStatus}`
+                        ? `${CONTRACT_STATUS_LABELS[card.contractStatus] ?? displayLabel(card.contractStatus)}`
                           + (card.contractTotal != null ? ` · ${brl(Number(card.contractTotal))}` : "")
                         : "sem contrato"}
                       {" · "}Pagamento: {card.paymentStatus}
@@ -155,7 +155,7 @@ export function StudioModule() {
                     {card.projects.length > 0 && (
                       <p className="note">
                         Projeto: {card.projects.map((p) =>
-                          `${p.name} (${PROJECT_STATUS_LABELS[p.status] ?? p.status})`).join(" · ")}
+                          `${p.name} (${PROJECT_STATUS_LABELS[p.status] ?? displayLabel(p.status)})`).join(" · ")}
                       </p>
                     )}
                     <div className="actions">
@@ -182,7 +182,7 @@ export function StudioModule() {
                       <strong>{p.name}</strong>
                       <small>
                         {p.niche ? ` · ${p.niche}` : ""}
-                        {` · ${PROJECT_STATUS_LABELS[p.status] ?? p.status}`}
+                        {` · ${PROJECT_STATUS_LABELS[p.status] ?? displayLabel(p.status)}`}
                         {orphanProjects.some((o) => o.id === p.id) ? " · sem cliente ligado" : ""}
                       </small>
                     </span>

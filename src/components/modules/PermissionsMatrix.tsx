@@ -82,8 +82,8 @@ export function PermissionsMatrix() {
         <p className="alert alert-warn" role="status">
           <strong>Pendente de configuração.</strong>
           <span>
-            A tabela de permissões ainda não existe neste ambiente
-            (migration 033). A matriz abaixo mostra o padrão vigente.
+            As permissões ainda não podem ser gravadas aqui. A matriz abaixo
+            mostra o padrão em uso.
           </span>
         </p>
       )}

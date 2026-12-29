@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useRef, useState } from "react";
 import { Button, Modal } from "@/components/ui";
 import { confirmar } from "@/components/ui/confirm";
@@ -148,7 +148,7 @@ export function InventoryModule() {
     const result = await db.transitionUnit(unit, toStatus);
     setBusy(false);
     if (result.error) setError(result.error);
-    else { setMessage(`Unidade: ${UNIT_STATUS[toStatus] ?? toStatus}.`); state.reload(); }
+    else { setMessage(`Unidade: ${UNIT_STATUS[toStatus] ?? displayLabel(toStatus)}.`); state.reload(); }
   }
 
   return (
@@ -292,7 +292,7 @@ export function InventoryModule() {
                           <strong>{unit.serial ?? unit.uid ?? "sem série"}</strong>
                           <small>
                             {unit.batch ? ` · lote ${unit.batch}` : ""}
-                            {" · "}{UNIT_STATUS[unit.status] ?? unit.status}
+                            {" · "}{UNIT_STATUS[unit.status] ?? displayLabel(unit.status)}
                           </small>
                         </span>
                         <span className="actions">
@@ -327,7 +327,7 @@ export function InventoryModule() {
                       {state.data.movements.slice(0, 50).map((m) => (
                         <li key={m.id} className="row">
                           <span>
-                            {KIND_LABELS[m.movement_type] ?? m.movement_type} · {m.quantity}
+                            {KIND_LABELS[m.movement_type] ?? displayLabel(m.movement_type)} · {m.quantity}
                             {" · "}{state.data.products.find((p) => p.id === m.product_id)?.name ?? "produto"}
                             <small>
                               {" · "}{new Date(m.created_at).toLocaleString("pt-BR")}

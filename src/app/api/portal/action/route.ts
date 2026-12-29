@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/server/accessGuard";
+import { createSignatureLink } from "@/lib/server/contractSignature";
 import { DOCUMENT_BUCKET } from "@/lib/domain/products";
 import { portalMustChangePassword } from "@/lib/domain/portal-access";
 
@@ -81,6 +82,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "sign_contract") {
+    const contractId = String(body.id ?? "");
+    // Só passa daqui o contrato liberado do próprio cliente da sessão.
+    const { data: own, error: ownError } = await supabase.rpc(
+      "portal_contract", { p_contract_id: contractId });
+    if (ownError || !own) {
+      return NextResponse.json(
+        { ok: false, error: "Contrato não encontrado." }, { status: 404 });
+    }
+    const link = await createSignatureLink(contractId, null);
+    if (link.error || !link.token) {
+      return NextResponse.json({ ok: false, error: link.error }, { status: 400 });
+    }
+    return NextResponse.json({ ok: true, url: `/assinar/${link.token}` });
+  }
+
   if (action === "download_document") {
     const documentId = String(body.id ?? "");
     const { data: allowed, error: accessError } = await supabase.rpc(
@@ -93,7 +110,7 @@ export async function POST(request: Request) {
     if (!admin) {
       return NextResponse.json({
         ok: false,
-        error: "Pendente de configuração: download seguro exige SUPABASE_SERVICE_ROLE_KEY no servidor.",
+        error: "Download indisponível agora. Avise a InVertex Solutions.",
       }, { status: 503 });
     }
     const { data: doc } = await admin.from("documents")

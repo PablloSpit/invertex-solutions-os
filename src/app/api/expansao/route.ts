@@ -4,12 +4,14 @@ import {
   APPROVAL_DEFAULT_ACCEPTANCE_TEXT, APPROVAL_DEFAULT_PRIVACY_TEXT,
   approvalOutcome, approvalValidityDays, calculateQuote, canTransitionRequest, clientQuoteView,
   infinityCanRelease, infinityDuplicateWarning, normalizeDocument,
+  QUOTE_DECIDABLE, QUOTE_ISSUABLE,
   quoteViewLeaksSecret, releaseDecision, scopeBalance, suggestClassification,
   validateDocument, type QuoteItemInput, type RequestState,
   type ScopeClassification,
 } from "@/lib/domain/expansion";
 import { validateMonitorUrl } from "@/lib/domain/automations";
 import type { PermissionModule } from "@/lib/domain/permissions";
+import { displayLabel } from "@/lib/domain/display-text";
 import { auditEvent } from "@/lib/server/authAudit";
 import {
   contentHash, emitInternalEvent, enqueueJob, featureEnabled,
@@ -171,6 +173,7 @@ export async function GET(request: Request) {
   let query = guard.supabase.from(def.table)
     .select(def.select ?? "*", { count: "exact" })
     .order(def.order, { ascending: false })
+    .order("id")
     .range((page - 1) * perPage, page * perPage - 1);
   const search = url.searchParams.get("busca")?.trim();
   if (search && def.searchColumns.length) {
@@ -339,7 +342,7 @@ const ACTIONS: Record<string, {
       const row = current as Record<string, unknown>;
       const from = String(row.state) as RequestState;
       if (!canTransitionRequest(from, to)) {
-        return bad(`Transição não permitida: ${from} → ${to}.`);
+        return bad(`Esta solicitação está em “${displayLabel(from)}” e não pode ir direto para “${displayLabel(to)}”.`);
       }
       if (to === "liberada") {
         const { data: items } = await ctx.supabase
@@ -759,12 +762,15 @@ const ACTIONS: Record<string, {
         (rulesRow as { rules?: { ordem_aprovada?: boolean } } | null)
           ?.rules?.ordem_aprovada);
       if (!approved) {
-        return bad("Ordem de cálculo ainda não registrada: aprove em Orçamentos (sócio) ou aplique a migration 052. Orçamento não emitido.", 422);
+        return bad("Falta aprovar a ordem de cálculo em Orçamentos. Orçamento não emitido.", 422);
       }
       const { data: quote } = await ctx.supabase.from("quotes")
         .select("*").eq("id", quoteId).maybeSingle();
       if (!quote) return bad("Orçamento não encontrado.", 404);
       const row = quote as Record<string, unknown>;
+      if (!QUOTE_ISSUABLE.includes(String(row.state))) {
+        return bad("Este orçamento já foi emitido.", 409);
+      }
       if (row.needs_partner_approval && !row.partner_approved_by) {
         if (!ctx.isPartner) {
           return bad("Desconto/margem exige aprovação de sócio antes de emitir.", 403);
@@ -777,9 +783,29 @@ const ACTIONS: Record<string, {
       const { data, error } = await ctx.supabase.from("quotes").update({
         state: "emitido", issued_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }).eq("id", quoteId).select("*").maybeSingle();
+      }).eq("id", quoteId).in("state", QUOTE_ISSUABLE).select("*").maybeSingle();
       if (error) return jsonError(error, "Não foi possível emitir.", 500);
+      if (!data) return bad("Este orçamento já mudou de situação. Atualize a tela.", 409);
       await audit(ctx, "orcamento.emitir", "quotes", quoteId, {});
+      return NextResponse.json({ ok: true, item: data });
+    },
+  },
+
+  /** Resposta do cliente ao orçamento já emitido. Valores não mudam. */
+  decidir_orcamento: {
+    module: "orcamentos", action: "edit",
+    run: async (ctx) => {
+      const quoteId = str(ctx.body, "quote_id");
+      const decision = str(ctx.body, "decision");
+      if (!quoteId || !["aprovado", "recusado"].includes(decision ?? "")) {
+        return bad("Orçamento e decisão são obrigatórios.");
+      }
+      const { data, error } = await ctx.supabase.from("quotes").update({
+        state: decision, updated_at: new Date().toISOString(),
+      }).eq("id", quoteId).in("state", QUOTE_DECIDABLE).select("*").maybeSingle();
+      if (error) return jsonError(error, "Não foi possível registrar a resposta.", 500);
+      if (!data) return bad("Só orçamento emitido pode ser aprovado ou recusado.", 409);
+      await audit(ctx, `orcamento.${decision}`, "quotes", quoteId, {});
       return NextResponse.json({ ok: true, item: data });
     },
   },
