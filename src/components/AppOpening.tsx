@@ -1,7 +1,7 @@
 /**
  * Abertura do app: a logo oficial monta peça por peça, o nome entra em
  * seguida e a tela revela o Dashboard. As peças são recortes do próprio PNG
- * da marca (nada redesenhado). Só na partida a frio e direto no Dashboard:
+ * da marca (nada redesenhado). Só na partida a frio e direto no Dashboard; no APK 2.14+ a abertura já é nativa, então a web não repete:
  * a marca em sessionStorage some quando o app fecha. Começa direto nas peças
  * montando, sem logo grande estática, e termina em cerca de 2,35 s pelo CSS,
  * mesmo se o resto da página demorar ou falhar; endOpening() não corta antes
@@ -30,6 +30,8 @@ const NAME = [
 
 const START = `(function(){try{var r=document.documentElement,s=sessionStorage,
 cold=!s.getItem("abertura");s.setItem("abertura","1");
+var app=/InVertexApp\/(\d+)\.(\d+)/.exec(navigator.userAgent);
+if(app&&(+app[1]>2||(+app[1]===2&&+app[2]>=14)))return;
 if(!cold||location.pathname!=="/dashboard"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
 var wait=2,set=function(v){if(v)r.setAttribute("data-abertura",v);else r.removeAttribute("data-abertura")};
 set("espera");
@@ -61,3 +63,4 @@ export function AppOpening() {
     </>
   );
 }
+

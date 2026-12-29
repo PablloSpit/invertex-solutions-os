@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(i);
+        overridePendingTransition(0, 0);
         finish();
     }
 }

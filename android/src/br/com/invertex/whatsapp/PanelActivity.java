@@ -143,23 +143,26 @@ public class PanelActivity extends Activity {
         webView=new WebView(this);
         WebSettings st=webView.getSettings(); st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true); st.setLoadWithOverviewMode(true); st.setUseWideViewPort(true);
-        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.10 Android");
+        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.14 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView,true);
-        webView.setWebViewClient(new WebViewClient()); webView.setWebChromeClient(new WebChromeClient());
+        final OpeningView[] openingRef=new OpeningView[1];
+        webView.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView v,String u){
+                if(openingRef[0]!=null) openingRef[0].setPageReady();
+            }
+        }); webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new NativeBridge(),"InVertexNative");
         root.addView(webView,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        // Abertura leve: logo InVertex com fade+escala rápida, sem travar.
-        LinearLayout splash=new LinearLayout(this); splash.setGravity(Gravity.CENTER);
-        splash.setBackgroundColor(0xFFFFFFFF);
-        ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_launcher_foreground);
-        int dp=(int)(120*getResources().getDisplayMetrics().density);
-        splash.addView(logo,new LinearLayout.LayoutParams(dp,dp));
-        root.addView(splash,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        logo.setAlpha(0f); logo.setScaleX(0.85f); logo.setScaleY(0.85f);
-        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(450).start();
-        splash.postDelayed(() -> splash.animate().alpha(0f).setDuration(250)
-            .withEndAction(() -> root.removeView(splash)).start(), 800);
+        // Abertura nativa: pecas montando direto, sem logo estatica.
+        // So no sistema; a caixinha do WhatsApp abre direto.
+        if(!isWhatsappPanel()){
+            OpeningView opening=new OpeningView(this);
+            openingRef[0]=opening;
+            root.addView(opening,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+            opening.setOnDone(() -> root.removeView(opening));
+            opening.start();
+        }
         setContentView(root);
         String path=getIntent()!=null?getIntent().getStringExtra(EXTRA_PATH):null;
         webView.loadUrl(path!=null && path.startsWith("/") && !isWhatsappPanel()?BASE+path:url());
