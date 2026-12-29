@@ -97,6 +97,6 @@ test("instalações compactas e só no navegador (27/12)", () => {
   assert.match(css, /\.install-compact\{[^}]*flex-wrap:wrap/);
   assert.match(css, /\.install-compact-help\{[^}]*flex:1 1 100%/);
   assert.match(css, /@media \(max-width:900px\)[\s\S]*\.install-compact-help\{max-height:30dvh\}/);
-  assert.match(install, /Android — baixar e instalar/);
+  assert.match(install, /Android — baixar o APK e instalar/);
   assert.match(install, /iPhone\/iPad: no Safari/);
 });

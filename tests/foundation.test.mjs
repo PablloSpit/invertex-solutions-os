@@ -30,9 +30,9 @@ test("Studio: geração de sites em massa dentro da aba, com aprovação", () =>
   assert.match(generation, /Ver mensagem/);
 });
 
-test("Sem PWA: sem manifest, service worker só para push", () => {
-  assert.ok(!existsSync(new URL("../public/manifest.webmanifest", import.meta.url)));
-  assert.doesNotMatch(read("src/app/layout.tsx"), /manifest/);
+test("Manifest de instalação presente e service worker sem cache autenticado", () => {
+  assert.ok(existsSync(new URL("../public/manifest.webmanifest", import.meta.url)));
+  assert.match(read("src/app/layout.tsx"), /manifest: "\/manifest\.webmanifest"/);
   const sw = read("public/sw.js");
   assert.match(sw, /Nunca cacheia HTML autenticado/);
   assert.ok(!existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));
