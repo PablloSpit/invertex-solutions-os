@@ -14,8 +14,8 @@
  * arquivo (versão + hash) no mesmo commit/PR. Ver docs/PADRAO-VERSAO-APK.md.
  */
 export const ANDROID_APP_VERSION = {
-  versionCode: 16,
-  versionName: "2.14",
-  apkSha256: "21408ab66a0f75f7ba327e16c756d39db61ad33e19f834920cd057a5b7327230",
-  notes: "Abertura direta nas pecas da logo montando, sem imagem estatica.",
+  versionCode: 17,
+  versionName: "2.15",
+  apkSha256: "941e38f2ae795d5462fb2a7528c18f147d47b9943a0ea0fa924dd17850833f96",
+  notes: "Abertura sem tela branca, IN mais lento, recentes e botoes corrigidos.",
 } as const;

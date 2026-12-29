@@ -1,5 +1,5 @@
 "use client";
-import { displayLabel, friendlyError } from "@/lib/domain/display-text";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
   PROJECT_STATUSES, PROJECT_STATUS_LABELS,
@@ -9,6 +9,7 @@ import {
   type PersonOption, type ProjectRow,
 } from "@/lib/data/modules";
 import { Accordion, ModuleState, useModuleLoad } from "./shared";
+import { PeriodFilter, useListPeriod } from "./SalesOverview";
 
 interface ProjectsData {
   projects: ProjectRow[]; clients: ClientRow[]; people: PersonOption[];
@@ -34,6 +35,10 @@ export function ProjectsModule() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const periodState = useListPeriod(
+    new Date().toISOString(), state.data.projects.map((p) => p.created_at));
+  const visibleProjects = state.data.projects.filter(
+    (p) => periodState.inRange(p.created_at));
   const selected = state.data.projects.find((p) => p.id === selectedId);
   const clientName = (id: string | null) =>
     id ? state.data.clients.find((c) => c.id === id)?.company_name ?? "Cliente" : "sem cliente";
@@ -41,7 +46,7 @@ export function ProjectsModule() {
     id ? state.data.people.find((p) => p.id === id)?.fullName ?? "—" : "—";
   const byStatus = PROJECT_STATUSES.map((status) => ({
     status,
-    total: state.data.projects.filter((p) => p.status === status).length,
+    total: visibleProjects.filter((p) => p.status === status).length,
   }));
 
   async function openProject(project: ProjectRow) {
@@ -87,16 +92,18 @@ export function ProjectsModule() {
   return (
     <div className="page">
       <header className="page-head">
+        <p className="eyebrow">Entregas ligadas a contrato, Studio e financeiro</p>
         <h1>Projetos</h1>
+        <p className="lead">Projetos com status e checklist.</p>
       </header>
 
       <ModuleState {...state} />
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && (
         <>
-          <section className="grid stats-grid" aria-label="Projetos por etapa">
+          <section className="grid" aria-label="Projetos por etapa">
             {byStatus.map(({ status, total }) => (
               <article key={status} className="card">
                 <p className="metric-label">{PROJECT_STATUS_LABELS[status]}</p>
@@ -106,16 +113,17 @@ export function ProjectsModule() {
           </section>
 
           <section className="card">
-            <h2>Projetos ({state.data.projects.length})</h2>
-            {state.data.projects.length === 0 ? (
+            <PeriodFilter state={periodState} />
+            <h2>Projetos ({visibleProjects.length})</h2>
+            {visibleProjects.length === 0 ? (
               <p className="note">
-                Nenhum projeto real ainda. Ele nasce ao criar um contrato em{" "}
+                Nenhum projeto neste período. Ele nasce ao criar um contrato em{" "}
                 <strong>Contratos</strong> ou no wizard do{" "}
                 <strong>Studio</strong>.
               </p>
             ) : (
               <ul className="rows">
-                {state.data.projects.map((project) => (
+                {visibleProjects.map((project) => (
                   <li key={project.id} className="row">
                     <span>
                       <strong>{project.name}</strong>

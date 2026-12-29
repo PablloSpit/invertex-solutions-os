@@ -272,6 +272,8 @@ export async function POST(request: Request) {
       product_name: order.productName,
       // Dono da venda: conta Cakto de origem (migration 049).
       seller, seller_profile_id: sellerProfileId,
+      sale_country_code: order.countryCode,
+      sale_city: order.city, sale_state: order.state,
     };
     let paymentId: string | null = null;
     let stateApplied = false;
@@ -308,7 +310,7 @@ export async function POST(request: Request) {
           .select("id").maybeSingle();
         let payment = insertedPayment.data;
         if (insertedPayment.error
-          && /currency|_brl_cents|exchange_|lead_id|official_product|product_name|seller|column/.test(
+          && /currency|_brl_cents|exchange_|lead_id|official_product|product_name|seller|sale_|column/.test(
             insertedPayment.error.message)) {
           // Migrations 045/046 ainda não aplicadas: não perde o pagamento.
           const { lead_id: _lead, ...legacyBase } = base;
@@ -397,6 +399,7 @@ export async function POST(request: Request) {
         valorCentavos: grossCents, valorBrlCentavos: money.gross_brl_cents,
         produto: order.productExternalId, oferta: order.offerExternalId,
         socio: seller, socioNome: caktoSellerLabel(seller),
+        paisOrigem: order.countryCode, cidadeOrigem: order.city,
       },
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -605,30 +608,15 @@ export async function POST(request: Request) {
     }
     if (stateApplied && state === "confirmado" && portalClientId) {
       try {
-        const name = customer.name
-          ?? (matchedClient?.company_name as string | null) ?? "Cliente";
-        const items = buildReferenceSearches("").map((item) => ({
-          source: item.source, title: item.title, url: item.url,
-          query: item.query, client_id: portalClientId,
-          client_name: name, status: "pendente",
-        }));
-        const { data: created } = await supabase.from("client_references")
-          .upsert(items, {
-            onConflict: "client_id,source,url", ignoreDuplicates: true,
-          }).select("id");
-        // Avisa só quando nasceu referência nova: mensalidade não repete.
-        if (created?.length) {
-          await notifyAdminMasters({
-            type: "pagamento_cakto",
-            title: "Referências buscadas",
-            body: `Referências de ${name} aguardando aprovação.`,
-            url: "/referencias-cliente",
-            tag: `referencias:${portalClientId}`,
-          });
-        }
-      } catch {
-        // Referência é apoio: falha aqui nunca derruba o pagamento.
-      }
+        const name = customer.name ?? (matchedClient?.company_name as string | null) ?? "Cliente";
+        const items = buildReferenceSearches(String(matchedClient?.niche ?? ""), "").map(i => ({...i, client_id: portalClientId, client_name: name, status: "pendente"}));
+        await supabase.from("client_references").upsert(items, { onConflict: "client_id,source,url", ignoreDuplicates: true });
+        await notifyAdminMasters({
+          type: "aviso", title: "Referências buscadas",
+          body: `Referências de ${name} aguardando aprovação.`,
+          url: "/referencias-cliente", tag: `referencias:${portalClientId}`,
+        }, `referencias:${portalClientId}`);
+      } catch {}
     }
     results.push({
       externalId, estado: state, portal, categoria: classification.category,
@@ -636,6 +624,7 @@ export async function POST(request: Request) {
       moeda: order.currency, identificacao: identification.action,
       cliente: identification.clientId, lead: leadId, contrato: contractId,
       socio: seller, socioNome: caktoSellerLabel(seller),
+        paisOrigem: order.countryCode, cidadeOrigem: order.city,
     });
   }
   return NextResponse.json({ ok: true, resultados: results });

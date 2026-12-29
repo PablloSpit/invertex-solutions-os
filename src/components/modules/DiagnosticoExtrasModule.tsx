@@ -1,4 +1,5 @@
 "use client";
+import { downloadUrl } from "./shared";
 import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -213,7 +214,7 @@ export function DiagnosticoRelatoriosModule() {
       const payload = await apiFetch<{ signed_url?: string }>(
         `/api/diagnosticos/${report.diagnosticId}/pdf?report_id=${report.id}`);
       if (payload.signed_url) {
-        window.open(payload.signed_url, "_blank", "noopener,noreferrer");
+        await downloadUrl(payload.signed_url, "diagnostico.pdf");
       } else {
         showToast("PDF ainda não disponível para baixar.", "error");
       }
@@ -317,20 +318,20 @@ const INTEGRATIONS: {
   {
     key: "ai",
     label: "IA generativa (análise assistida)",
-    hint: "Enquanto não estiver conectada, a análise usa só as verificações e os materiais enviados.",
-    missing: "Falta os sócios escolherem o provedor de IA, em Usuários · Conexões IA.",
+    hint: "Sem credencial configurada, a análise usa só verificações e materiais enviados — nada é simulado.",
+    missing: "Falta: sócios escolherem o provedor de IA e conectarem a credencial dele no servidor. Registro em Usuários · Conexões IA.",
   },
   {
     key: "google",
-    label: "Google (Perfil da Empresa e Maps)",
-    hint: "Enquanto não estiver conectado, o Google é avaliado pelos links e prints fornecidos.",
-    missing: "Falta conectar a conta em Google Connect.",
+    label: "APIs do Google (Perfil da Empresa/Maps)",
+    hint: "Sem credencial, o Google é avaliado pelos links e prints fornecidos.",
+    missing: "Falta: credencial do Google Cloud (OAuth) conectada em Google Connect.",
   },
   {
     key: "instagram",
-    label: "Instagram (Meta)",
-    hint: "Enquanto não estiver conectado, o Instagram é avaliado pelos links e prints fornecidos.",
-    missing: "Falta os sócios conectarem a conta da empresa na Meta.",
+    label: "API do Instagram (Meta)",
+    hint: "Sem credencial, o Instagram é avaliado pelos links e prints fornecidos.",
+    missing: "Falta: aplicativo Meta aprovado e token da conta conectados pelos sócios.",
   },
 ];
 
@@ -453,6 +454,9 @@ export function DiagnosticoConfigModule() {
             <h2 className="section-title" style={{ marginTop: 0 }}>
               Contatos oficiais no PDF
             </h2>
+            <p className="note">
+              São os contatos da página final do relatório do cliente.
+            </p>
             <div className="form-grid">
               <Field label="Nome / responsável">
                 <TextInput value={form.contact_name}
@@ -487,6 +491,10 @@ export function DiagnosticoConfigModule() {
                   ...current, show_score_default: event.target.checked }))} />
               Mostrar score no PDF por padrão
             </label>
+            <p className="note">
+              O score é avaliação própria da InVertex, nunca nota oficial do
+              Google ou da Meta, e pode ser ocultado em cada diagnóstico.
+            </p>
             <div className="actions">
               <Button loading={saving} disabled={saving}
                 onClick={() => void save()}>
@@ -499,6 +507,10 @@ export function DiagnosticoConfigModule() {
             <h2 className="section-title" style={{ marginTop: 0 }}>
               Integrações
             </h2>
+            <p className="note">
+              Pendente não quebra o diagnóstico: ele usa links e prints
+              fornecidos. Nada é simulado enquanto a credencial não entra.
+            </p>
             <ul className="rows">
               {INTEGRATIONS.map((integration) => {
                 const configured = integrationStatus(integration.key);

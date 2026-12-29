@@ -65,6 +65,12 @@ export function formatSignatureCountdown(totalSeconds: number): string {
 export interface SignatureAcceptanceInput {
   signerName?: unknown;
   signerDocument?: unknown;
+  signerEmail?: unknown;
+  signerPhone?: unknown;
+  signerAddress?: unknown;
+  signerCity?: unknown;
+  signerState?: unknown;
+  signerPostalCode?: unknown;
   signaturePng?: unknown;
   signatureJpeg?: unknown;
   acceptedContract?: unknown;
@@ -76,6 +82,8 @@ export interface SignatureAcceptanceInput {
 export type SignatureAcceptanceValidation =
   | {
     ok: true; signerName: string; signerDocument: string;
+    signerEmail: string; signerPhone: string; signerAddress: string;
+    signerCity: string; signerState: string; signerPostalCode: string;
     signaturePng: string; signatureJpeg: string;
   }
   | { ok: false; error: string };
@@ -102,7 +110,29 @@ export function validateSignatureAcceptance(
   }
   const signerDocument = formatSignerDocument(input.signerDocument);
   if (!signerDocument) {
-    return { ok: false, error: "Informe um CPF ou CNPJ válido de quem assina." };
+    return {
+      ok: false,
+      error: "Informe CPF ou CNPJ válido. O pagamento deve ser feito no mesmo documento.",
+    };
+  }
+  const signerEmail = typeof input.signerEmail === "string"
+    ? input.signerEmail.trim().toLowerCase() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signerEmail)) {
+    return { ok: false, error: "Informe um e-mail válido." };
+  }
+  const signerPhone = typeof input.signerPhone === "string"
+    ? input.signerPhone.trim() : "";
+  const signerAddress = typeof input.signerAddress === "string"
+    ? input.signerAddress.trim() : "";
+  const signerCity = typeof input.signerCity === "string"
+    ? input.signerCity.trim() : "";
+  const signerState = typeof input.signerState === "string"
+    ? input.signerState.trim().toUpperCase() : "";
+  const signerPostalCode = typeof input.signerPostalCode === "string"
+    ? input.signerPostalCode.trim() : "";
+  if (signerPhone.replace(/\D/g, "").length < 10 || signerAddress.length < 5
+      || signerCity.length < 2 || !/^[A-Z]{2}$/.test(signerState)) {
+    return { ok: false, error: "Preencha telefone, endereço, cidade e UF." };
   }
   if (input.acceptedContract !== true) {
     return {
@@ -130,7 +160,11 @@ export function validateSignatureAcceptance(
       || signatureJpeg.length > MAX_SIGNATURE_DATA_URL) {
     return { ok: false, error: "Desenhe sua assinatura no quadro." };
   }
-  return { ok: true, signerName, signerDocument, signaturePng, signatureJpeg };
+  return {
+    ok: true, signerName, signerDocument, signerEmail, signerPhone,
+    signerAddress, signerCity, signerState, signerPostalCode,
+    signaturePng, signatureJpeg,
+  };
 }
 
 export function signedContractFileName(companyName?: string | null): string {
@@ -149,6 +183,8 @@ export interface SignedContractPdfInput {
   companyName?: string | null;
   signerName: string;
   signerDocument?: string | null;
+  signerEmail?: string | null;
+  signerAddress?: string | null;
   signedAt: string;
   signerIp?: string | null;
   /** JPEG da assinatura desenhada (fundo branco), para embutir no PDF. */
@@ -165,6 +201,8 @@ export function buildSignedContractPdf(
     signature: {
       signerName: input.signerName,
       signerDocument: input.signerDocument,
+      signerEmail: input.signerEmail,
+      signerAddress: input.signerAddress,
       signedAt: input.signedAt,
       signerIp: input.signerIp,
       jpeg: input.signatureJpeg,
@@ -172,3 +210,6 @@ export function buildSignedContractPdf(
     },
   });
 }
+
+/** CPF/CNPJ numérico com dígito verificador (formulário de assinatura). */
+export function validCpfCnpj(value:string){const d=value.replace(/\D/g,"");if(/^([0-9])\1+$/.test(d))return false;const digit=(base:string,weights:number[])=>{const sum=weights.reduce((a,w,i)=>a+Number(base[i])*w,0);const r=sum%11;return r<2?0:11-r};if(d.length===11)return digit(d,[10,9,8,7,6,5,4,3,2])===Number(d[9])&&digit(d,[11,10,9,8,7,6,5,4,3,2])===Number(d[10]);if(d.length===14)return digit(d,[5,4,3,2,9,8,7,6,5,4,3,2])===Number(d[12])&&digit(d,[6,5,4,3,2,9,8,7,6,5,4,3,2])===Number(d[13]);return false}

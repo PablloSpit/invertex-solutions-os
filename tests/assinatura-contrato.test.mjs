@@ -51,10 +51,16 @@ test("link morre após assinar e ao ser substituído", () => {
   "revoked");
 });
 
-test("finalizar exige nome, desenho e as duas caixas de aceite", () => {
+test("finalizar exige dados completos, desenho e as duas caixas de aceite", () => {
   const base = {
     signerName: "Maria Cliente",
     signerDocument: "529.982.247-25",
+    signerEmail: "maria@exemplo.com.br",
+    signerPhone: "(12) 99999-0000",
+    signerAddress: "Rua Exemplo, 100",
+    signerCity: "São José dos Campos",
+    signerState: "SP",
+    signerPostalCode: "12200-000",
     signaturePng: "data:image/png;base64,iVBORw0KGgo=",
     signatureJpeg: "data:image/jpeg;base64,/9j/4AAQ",
     acceptedContract: true,
@@ -79,6 +85,13 @@ test("finalizar exige nome, desenho e as duas caixas de aceite", () => {
   assert.equal(validateSignatureAcceptance({
     ...base, signaturePng: "",
   }).ok, false);
+  // Formulário do pacote 29/12: contato e endereço são obrigatórios.
+  assert.match(validateSignatureAcceptance({
+    ...base, signerEmail: "sem-arroba",
+  }).error, /e-mail/);
+  assert.match(validateSignatureAcceptance({
+    ...base, signerAddress: "",
+  }).error, /telefone, endereço, cidade e UF/);
 });
 
 test("PDF assinado traz cláusulas, desenho embutido e evidência", () => {

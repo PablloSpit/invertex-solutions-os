@@ -46,6 +46,8 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/assinar/") || pathname.startsWith("/api/sign/")
     || pathname.startsWith("/aprovacao/")
     || pathname.startsWith("/api/aprovacao-publica/")
+    || pathname.startsWith("/orcamento/")
+    || pathname.startsWith("/api/orcamento-publico/")
     || pathname.startsWith("/api/webhooks/")
     || pathname.startsWith("/fideliza/") || pathname.startsWith("/api/fideliza/")
     || pathname.startsWith("/r/") || pathname.startsWith("/compartilhado/")

@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read=(p)=>readFileSync(new URL(p,import.meta.url),"utf8");
+const shared=read("../src/components/modules/shared.tsx");
+assert.match(shared,/loadedOnce/);assert.match(shared,/shareFile/);assert.doesNotMatch(shared,/window\.confirm\(/);
+const billing=read("../src/components/modules/BillingRemindersModule.tsx");
+assert.match(billing,/billing-card/);assert.match(billing,/Confirmar que caiu/);
+const contracts=read("../src/components/modules/ContractsModule.tsx");
+assert.match(contracts,/Baixar PDF/);assert.match(contracts,/Compartilhar/);
+const sign=read("../src/app/assinar/[token]/page.tsx");
+assert.match(sign,/mesmo CPF\/CNPJ/);assert.match(sign,/role="tab"/);assert.match(sign,/Continuar para aceite/);
+const wa=read("../src/lib/domain/whatsapp-contract.ts");
+assert.match(wa,/client_owned/);assert.match(wa,/SERVICE_RULES/);
+const {contractBreakdown}=await import("../src/lib/domain/contracts.ts");
+const adjusted=contractBreakdown({companyName:"X",services:[{name:"Site",amount:1000}],items:[],domainYears:2,discountPercent:10,increasePercent:10,paymentMethod:"Pix",sellerName:"Pablo"});
+assert.equal(adjusted.subtotal,1000);assert.equal(adjusted.increaseAmount,100);assert.equal(adjusted.discountAmount,110);assert.equal(adjusted.total,1026);
+console.log("commercial-contract ok");

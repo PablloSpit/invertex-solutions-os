@@ -20,6 +20,7 @@ import { GuidedTour } from "@/components/GuidedTour";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ConfirmHost } from "@/components/ui/confirm";
 import { googleAvatarUrl } from "@/lib/domain/avatar";
+import { ANDROID_APP_VERSION } from "@/lib/appVersion";
 
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   dashboard: (
@@ -407,6 +408,74 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLElement | null>(null);
+
+  // Overscroll elástico (Pabllo, 29/12/2026): ao passar do fim (ou do
+  // topo) da página arrastando, o conteúdo acompanha com resistência e
+  // volta suave ao soltar. Só transform (GPU), sem perder qualidade e
+  // sem brigar com a rolagem normal nem com cliques.
+  useEffect(() => {
+    const scroller = mainRef.current;
+    const content = contentRef.current;
+    if (!scroller || !content) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let startY = 0;
+    let startX = 0;
+    let offset = 0;
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      content.style.transform = offset
+        ? `translate3d(0, ${offset.toFixed(1)}px, 0)` : "";
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(apply); };
+    const release = () => {
+      if (!offset) return;
+      offset = 0;
+      content.style.transition =
+        "transform .45s cubic-bezier(.22,1.36,.36,1)";
+      schedule();
+      window.setTimeout(() => { content.style.transition = ""; }, 480);
+    };
+    const onStart = (event: TouchEvent) => {
+      startY = event.touches[0]?.clientY ?? 0;
+      startX = event.touches[0]?.clientX ?? 0;
+      content.style.transition = "";
+    };
+    const onMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      const dy = touch.clientY - startY;
+      const dx = touch.clientX - startX;
+      if (Math.abs(dx) > Math.abs(dy)) return;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      const atTop = scroller.scrollTop <= 0 && dy > 0;
+      const atBottom = scroller.scrollTop >= maxScroll - 1 && dy < 0;
+      if (!atTop && !atBottom) {
+        if (offset) { offset = 0; schedule(); }
+        return;
+      }
+      // Resistência progressiva: teto de 72px, fluido em qualquer aparelho.
+      const pull = Math.abs(dy);
+      const damped = 72 * (1 - Math.exp(-pull / 140));
+      offset = atTop ? damped : -damped;
+      event.preventDefault();
+      schedule();
+    };
+    scroller.addEventListener("touchstart", onStart, { passive: true });
+    scroller.addEventListener("touchmove", onMove, { passive: false });
+    scroller.addEventListener("touchend", release, { passive: true });
+    scroller.addEventListener("touchcancel", release, { passive: true });
+    return () => {
+      scroller.removeEventListener("touchstart", onStart);
+      scroller.removeEventListener("touchmove", onMove);
+      scroller.removeEventListener("touchend", release);
+      scroller.removeEventListener("touchcancel", release);
+      if (raf) cancelAnimationFrame(raf);
+      content.style.transform = "";
+      content.style.transition = "";
+    };
+  }, []);
   const menuPrefsLoaded = useRef(false);
 
   // Preferências do menu (grupos fechados e menu recolhido) ficam
@@ -619,6 +688,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <InstallApp />
           <ConsentNotifications />
+          <p className="sidebar-version"
+            title={`InVertex Solutions · App Android ${ANDROID_APP_VERSION.versionName}`}>
+            <span className="sidebar-version-full">
+              InVertex Solutions · App Android v{ANDROID_APP_VERSION.versionName}
+            </span>
+            <span className="sidebar-version-short">
+              v{ANDROID_APP_VERSION.versionName}
+            </span>
+          </p>
         </div>
       </aside>
 
@@ -653,7 +731,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {isSupabaseConfigured ? "Sair" : "Ir para o login"}
           </button>
         </header>
-        <main className="content">{children}</main>
+        <main className="content" ref={contentRef}>{children}</main>
       </div>
       {/* Pós-login: pop-up uma vez por aparelho p/ notificações + som */}
       <NotificationPrompt />

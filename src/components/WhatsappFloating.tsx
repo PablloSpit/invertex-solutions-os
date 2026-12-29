@@ -219,7 +219,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode]);
+  }, [mode, standalone]);
 
   const conversations = data.conversations.filter((c) => !c.is_group);
   // Mesma sessão/QR da aba WhatsApp Auto, sem estado duplicado:

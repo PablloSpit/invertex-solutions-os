@@ -1,25 +1,21 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO, whatsappHasTag,
-  whatsappOwnLabels,
-  type WhatsappAutoData, type WhatsappConversationRow,
+  createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
+  type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
   DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
   WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_PRODUCT_LABELS,
-  WHATSAPP_SCHEDULE_LABELS, WHATSAPP_SCRIPT_FIELDS, WHATSAPP_SCRIPT_MAX,
+  WHATSAPP_SCHEDULE_LABELS, WHATSAPP_SCRIPT_FIELDS,
   WHATSAPP_SESSION_LABELS, WHATSAPP_SIM_SCENARIOS,
   WHATSAPP_STAGE_LABELS, WHATSAPP_SYNC_REQUEST_LABELS,
   WHATSAPP_TAG_LABELS, temperatureLabel,
-  whatsappFileError, whatsappPanelCounts, whatsappQrValido,
-  whatsappServiceStopped,
+  whatsappPanelCounts, whatsappQrValido,
   whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
-import { FilePreview, WhatsappComposer } from "@/components/WhatsappComposer";
-import { formatSeconds, useVoiceRecorder } from "@/lib/client/useVoiceRecorder";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
@@ -41,15 +37,6 @@ const todayKey = () => new Date().toLocaleDateString("en-CA", {
  * atualiza sozinha a cada poucos segundos. Nada é conectado de
  * mentira e nenhuma mensagem sai sem aprovação no piloto.
  */
-// Busca de novo as conversas e as mensagens da conversa aberta.
-function reloadWhatsapp(db: ReturnType<typeof createWhatsappAutoData>,
-  slot: number, openId: string | null,
-  setData: (data: WhatsappAutoData) => void) {
-  return db.load(slot, openId).then((result) => {
-    if (!result.error) setData(result.data);
-  }).catch(() => undefined);
-}
-
 export function WhatsappAutoModule() {
   const db = useMemo(() => createWhatsappAutoData(), []);
   const state = useModuleLoad(async () => {
@@ -73,14 +60,8 @@ export function WhatsappAutoModule() {
   const [notice, setNotice] = useState<string | null>(null);
   const [audioModal, setAudioModal] = useState(false);
   const [audioForm, setAudioForm] = useState(
-    { title: "", context: "" });
-  const [audioFile, setAudioFile] = useState<
-    { file: File; seconds: number | null } | null>(null);
-  const audioInputRef = useRef<HTMLInputElement | null>(null);
+    { title: "", context: "", fileUrl: "" });
   const [audioError, setAudioError] = useState<string | null>(null);
-  const audioRecorder = useVoiceRecorder((file, seconds) => {
-    setAudioError(null); setAudioFile({ file, seconds });
-  });
   const [settingsForm, setSettingsForm] =
     useState<WhatsappSettings | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -101,22 +82,20 @@ export function WhatsappAutoModule() {
   const [proxyForm, setProxyForm] = useState(
     { proxyType: "http", host: "", port: "", username: "", password: "" });
   const [mobileChat, setMobileChat] = useState(false);
+  const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
     useState<WhatsappProduct>("sites");
   // Interruptor da bolinha: só existe dentro do aplicativo Android,
   // que expõe a ponte nativa InVertexNative.
-  const [bubbleNative, setBubbleNative] = useState<boolean | null>(null);
-  useEffect(() => {
+  const [bubbleNative, setBubbleNative] = useState<boolean | null>(() => {
+    if (typeof window === "undefined") return null;
     const native = (window as unknown as {
       InVertexNative?: { isBubbleEnabled?: () => boolean };
     }).InVertexNative;
-    if (!native?.isBubbleEnabled) return;
-    const timer = setTimeout(() => {
-      try { setBubbleNative(Boolean(native.isBubbleEnabled?.())); }
-      catch { setBubbleNative(false); }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+    if (!native?.isBubbleEnabled) return null;
+    try { return Boolean(native.isBubbleEnabled()); }
+    catch { return false; }
+  });
   function toggleBubble(next: boolean) {
     const native = (window as unknown as {
       InVertexNative?: { setBubbleEnabled?: (v: boolean) => void };
@@ -170,6 +149,9 @@ export function WhatsappAutoModule() {
     ? data.messages.filter((m) => m.conversation_id === selected.id)
     : [];
   const sessionStatus = data.session?.status ?? "aguardando_conexao";
+  // Conexão eterna: sem prazo; só desconecta se o WhatsApp
+  // desconectar (status), nunca por data guardada.
+  const expired = sessionStatus === "desconectado";
   const qrValido = sessionStatus !== "conectado" && whatsappQrValido(
     data.session?.qr_code ?? null, data.session?.qr_expires_at ?? null,
     new Date().toISOString());
@@ -180,50 +162,37 @@ export function WhatsappAutoModule() {
       return qrSvg(qrCode, "QR Code para conectar o WhatsApp");
     } catch { return ""; }
   }, [qrCode]);
-
   // Atualiza sozinha: QR novo, conexão e mensagem recebida aparecem
   // sem recarregar a página. Pausa com a aba do navegador escondida.
   const { setData } = state;
-  const openId = selected?.id ?? null;
-  const refresh = () => reloadWhatsapp(db, slot, openId, setData);
-  // Trocar de conversa busca as mensagens dela na hora.
-  useEffect(() => {
-    if (openId) void reloadWhatsapp(db, slot, openId, setData);
-  }, [db, setData, slot, openId]);
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.hidden) return;
-      void reloadWhatsapp(db, slot, openId, setData);
+      void db.load(slot).then((result) => {
+        if (!result.error) setData(result.data);
+      }).catch(() => undefined);
     }, 4000);
     return () => clearInterval(timer);
-  }, [db, setData, slot, openId]);
+  }, [db, setData, slot]);
 
   async function run(key: string, action: () => Promise<{ error?: string }>,
     okMessage: string) {
     setBusy(key); setActionError(null); setNotice(null);
     const result = await action();
     setBusy(null);
-    if (result.error) { setActionError(result.error); return false; }
-    setNotice(okMessage); void refresh();
-    return true;
-  }
-
-  function closeAudio() {
-    audioRecorder.cancel();
-    setAudioModal(false); setAudioError(null); setAudioFile(null);
-    setAudioForm({ title: "", context: "" });
+    if (result.error) setActionError(result.error);
+    else { setNotice(okMessage); state.reload(); }
   }
 
   async function submitAudio() {
     setBusy("audio"); setAudioError(null);
-    const result = await db.addAudio({ ...audioForm,
-      file: audioFile?.file ?? null,
-      durationSeconds: audioFile?.seconds ?? null });
+    const result = await db.addAudio({ title: audioForm.title, context: audioForm.context, file: null, durationSeconds: null, fileUrl: audioForm.fileUrl } as Parameters<typeof db.addAudio>[0]);
     setBusy(null);
     if (result.error) { setAudioError(result.error); return; }
-    closeAudio();
-    setNotice("Áudio cadastrado no banco.");
-    void refresh();
+    setAudioModal(false);
+    setAudioForm({ title: "", context: "", fileUrl: "" });
+    setNotice("Áudio cadastrado no banco e disponível para a IA usar no contexto certo.");
+    state.reload();
   }
 
   function simulate(textOverride?: string) {
@@ -268,10 +237,11 @@ export function WhatsappAutoModule() {
         <>
           <section className="card compact-card">
             <div className="paylink-head">
-              <h2>{sessionStatus === "conectado"
+              <h2>{sessionStatus === "conectado" && !expired
                 ? "WhatsApp conectado"
+                : expired ? "Conexão vencida"
                 : WHATSAPP_SESSION_LABELS[sessionStatus]}</h2>
-              <StatusBadge tone={sessionStatus === "conectado"
+              <StatusBadge tone={sessionStatus === "conectado" && !expired
                 ? "ok" : "warn"}>
                 {data.session?.phone ?? "Nenhum número conectado"}
               </StatusBadge>
@@ -287,11 +257,11 @@ export function WhatsappAutoModule() {
                 try { localStorage.setItem("wa-slot-order", JSON.stringify(order)); } catch {}
                 void db.saveSlotOrder(order);
               }} />
-            {sessionStatus === "conectado" ? (
-              <p className="note">{whatsappServiceStopped(
-                data.session?.last_seen_at, new Date().getTime())
-                ? "O WhatsApp parou de atualizar. Conversas e envios voltam quando o serviço do WhatsApp for ligado de novo."
-                : "Número conectado."}</p>
+            {sessionStatus === "conectado" && !expired ? (
+              <p className="note">
+                Número conectado, sem prazo de validade.
+                Mensagem que chegar aparece aqui sozinha.
+              </p>
             ) : qrValido && qrMarkup ? (
               <>
                 <p className="note">
@@ -314,7 +284,7 @@ export function WhatsappAutoModule() {
               </p>
             )}
             <div className="paylink-filters">
-              {sessionStatus !== "conectado" && (
+              {!(sessionStatus === "conectado" && !expired) && (
                 <Button loading={busy === "conectar"}
                   onClick={() => { setQrRequested(true);
                     void run("conectar", () => db.requestConnection(slot),
@@ -345,7 +315,7 @@ export function WhatsappAutoModule() {
                   ? "Liberar atendimento" : "Pausar tudo (emergência)"}
               </Button>
             </div>
-            {sessionStatus !== "conectado" && (
+            {!(sessionStatus === "conectado" && !expired) && (
               <div className="paylink-filters" style={{ marginTop: 10, alignItems: "center" }}>
                 <input type="tel" inputMode="tel" value={pairingPhone}
                   placeholder="Número com DDD: o código é digitado no WhatsApp desse número (SMS só na ativação do chip)"
@@ -596,6 +566,10 @@ export function WhatsappAutoModule() {
                               : ""}
                           </p>
                         </div>
+                        <Button variant="primary" size="sm" loading={busy==="contrato"}
+                          onClick={()=>void run("contrato",async()=>{const r=await fetch("/api/whatsapp-auto/contract-link",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:selected.id})});const b=await r.json();if(!b.ok)return{error:b.error??"Falha ao gerar contrato."};setReplyText(b.message);return{}},"Link do contrato gerado com valor/serviços da conversa e mensagem pronta para aprovação/envio.")}>
+                          Gerar link do contrato
+                        </Button>
                         <Button variant="secondary" size="sm"
                           loading={busy === "assumir"}
                           onClick={() => void run("assumir",
@@ -626,8 +600,7 @@ export function WhatsappAutoModule() {
                           ))}
                           {(Object.keys(WHATSAPP_TAG_LABELS) as WhatsappTag[])
                             .map((tag) => {
-                            const active = whatsappHasTag(
-                              data, selected, tag);
+                            const active = selected.tags.includes(tag);
                             return (
                               <Button key={tag} size="sm"
                                 variant={active ? "secondary" : "ghost"}
@@ -645,19 +618,6 @@ export function WhatsappAutoModule() {
                               </Button>
                             );
                           })}
-                          {whatsappOwnLabels(data, selected.id)
-                            .map(({ label, active }) => (
-                              <Button key={label.id} size="sm"
-                                variant={active ? "secondary" : "ghost"}
-                                loading={busy === `tag-${label.id}`}
-                                onClick={() => void run(`tag-${label.id}`,
-                                  () => db.toggleSystemTag(selected.id,
-                                    { labelId: label.id }, !active),
-                                  active ? "Etiqueta saindo do WhatsApp."
-                                    : "Etiqueta indo para o WhatsApp.")}>
-                                {active ? "✓ " : "+ "}{label.name}
-                              </Button>
-                            ))}
                         </div>
                       )}
                       {data.labelsReady
@@ -731,7 +691,7 @@ export function WhatsappAutoModule() {
                             m.direction === "recebida"
                               ? "wa-in" : "wa-out"}${
                             m.status === "sugerida" ? " wa-suggested" : ""}`}>
-<WhatsappMessageContent m={m} onRetryMedia={(id) => void run("midia-retry", () => db.requestMediaRetry(id), "Tentando baixar a mídia de novo.")} />
+<WhatsappMessageContent m={m} />
                             <small>
                               {m.participant_name
                                 ?? (m.sender === "cliente" ? "Cliente"
@@ -780,14 +740,25 @@ export function WhatsappAutoModule() {
                           </div>
                         ))}
                       </div>
-                      <WhatsappComposer key={selected.id}
-                        busy={busy === "manual"}
-                        onText={(text) => run("manual",
-                          () => db.sendManual(selected.id, text),
-                          "Mensagem na fila de envio.")}
-                        onFile={(file, caption) => run("manual",
-                          () => db.sendFile(selected.id, file, caption),
-                          "Arquivo na fila de envio.")}>
+                      <div className="wa-reply">
+                        <TextInput value={replyText}
+                          placeholder="Responder como você…"
+                          onChange={(e) => setReplyText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && replyText.trim()) {
+                              void run("manual", () => db.sendManual(
+                                selected.id, replyText),
+                                "Mensagem na fila de envio.")
+                                .then(() => setReplyText(""));
+                            }
+                          }} />
+                        <Button loading={busy === "manual"}
+                          onClick={() => void run("manual",
+                            () => db.sendManual(selected.id, replyText),
+                            "Mensagem na fila de envio.")
+                            .then(() => setReplyText(""))}>
+                          Enviar
+                        </Button>
                         <Button variant="ghost" loading={busy === "resolver"}
                           onClick={() => void run("resolver",
                             () => db.updateConversation(selected.id, {
@@ -796,7 +767,7 @@ export function WhatsappAutoModule() {
                               ? "Conversa reaberta." : "Conversa resolvida.")}>
                           {selected.resolved ? "Reabrir" : "Resolver"}
                         </Button>
-                      </WhatsappComposer>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -866,16 +837,8 @@ export function WhatsappAutoModule() {
                 <EmptyState title="Nenhum áudio cadastrado"
                   text="Cadastre o primeiro áudio com título e o contexto em que ele deve ser usado." />
               ) : data.audios.map((a) => (
-                <div key={a.id} className="wa-audio-row">
-                  <div>
-                    <strong>{a.title}</strong>
-                    {a.context && <small>{a.context}</small>}
-                  </div>
-                  {a.play_url && (
-                    <audio controls preload="none" src={a.play_url}
-                      className="wa-media-audio" />
-                  )}
-                </div>
+                <p key={a.id}><strong>{a.title}</strong>
+                  {a.context ? ` — ${a.context}` : ""}</p>
               ))}
             </section>
           )}
@@ -942,8 +905,7 @@ export function WhatsappAutoModule() {
                 const scripts = settings.scripts
                   ?? DEFAULT_WHATSAPP_SCRIPTS;
                 return (
-                  <div key={field.id}>
-                  <Field label={field.label}>
+                  <Field key={field.id} label={field.label}>
                     <Textarea rows={3}
                       value={scripts[scriptProduct][field.id]}
                       onChange={(e) => setSettingsForm({
@@ -955,14 +917,6 @@ export function WhatsappAutoModule() {
                           } },
                       })} />
                   </Field>
-                    <ScriptFileButton onText={(text) => setSettingsForm({
-                      ...settings,
-                      scripts: { ...scripts,
-                        [scriptProduct]: {
-                          ...scripts[scriptProduct], [field.id]: text,
-                        } },
-                    })} />
-                  </div>
                 );
               })}
               <Button loading={busy === "config"}
@@ -1073,12 +1027,11 @@ export function WhatsappAutoModule() {
       )}
 
       <Modal open={audioModal} title="Adicionar áudio"
-        onClose={closeAudio} footer={(
+        onClose={() => setAudioModal(false)} footer={(
           <>
             <Button variant="ghost"
-              onClick={closeAudio}>Cancelar</Button>
+              onClick={() => setAudioModal(false)}>Cancelar</Button>
             <Button loading={busy === "audio"}
-              disabled={audioRecorder.recording}
               onClick={() => void submitAudio()}>Salvar áudio</Button>
           </>
         )}>
@@ -1097,83 +1050,13 @@ export function WhatsappAutoModule() {
             onChange={(e) => setAudioForm(
               { ...audioForm, context: e.target.value })} />
         </Field>
-        <div className="wa-audio-capture">
-          {audioRecorder.error && (
-            <p className="alert alert-error" role="alert">
-              {audioRecorder.error}
-            </p>
-          )}
-          {audioFile && <FilePreview file={audioFile.file} />}
-          <input ref={audioInputRef} type="file" accept="audio/*" hidden
-            aria-label="Escolher áudio"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              const problem = whatsappFileError(file);
-              setAudioError(problem);
-              if (!problem) setAudioFile({ file, seconds: null });
-            }} />
-          <div className="actions">
-            {audioRecorder.recording ? (
-              <>
-                <Button onClick={audioRecorder.stop}>
-                  Concluir {formatSeconds(audioRecorder.seconds)}
-                </Button>
-                <Button variant="ghost"
-                  onClick={audioRecorder.cancel}>Descartar</Button>
-              </>
-            ) : (
-              <>
-                <Button variant="secondary"
-                  onClick={() => void audioRecorder.start()}>
-                  {audioFile ? "Gravar de novo" : "Gravar áudio"}
-                </Button>
-                <Button variant="ghost"
-                  onClick={() => audioInputRef.current?.click()}>
-                  Escolher arquivo
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
+        <Field label="Link do arquivo de áudio">
+          <TextInput value={audioForm.fileUrl}
+            placeholder="Cole o link do áudio gravado"
+            onChange={(e) => setAudioForm(
+              { ...audioForm, fileUrl: e.target.value })} />
+        </Field>
       </Modal>
     </div>
-  );
-}
-
-/** Carrega o texto de um arquivo .txt no campo do script. */
-function ScriptFileButton({ onText }: { onText: (text: string) => void }) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  async function load(file: File) {
-    setError(null);
-    if (!/\.(txt|md)$/i.test(file.name)) {
-      setError("Envie o script em arquivo .txt.");
-      return;
-    }
-    const text = (await file.text()).replace(/^\uFEFF/, "").trim();
-    if (!text) { setError("O arquivo está vazio."); return; }
-    if (text.length > WHATSAPP_SCRIPT_MAX) {
-      setError(`O script passa de ${WHATSAPP_SCRIPT_MAX} letras.`);
-      return;
-    }
-    onText(text);
-  }
-  return (
-    <span className="wa-script-file">
-      <input ref={inputRef} type="file" accept=".txt,.md,text/plain" hidden
-        aria-label="Escolher arquivo do script"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) void load(file);
-        }} />
-      <Button size="sm" variant="ghost"
-        onClick={() => inputRef.current?.click()}>
-        Enviar arquivo do script
-      </Button>
-      {error && <span className="wa-composer-error" role="alert">{error}</span>}
-    </span>
   );
 }

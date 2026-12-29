@@ -1,6 +1,5 @@
 "use client";
-import { confirmar } from "@/components/ui/confirm";
-import { plural } from "@/lib/domain/plural";
+import { useTwoStepConfirm } from "./shared";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader, Select,
@@ -9,7 +8,6 @@ import {
 import {
   Feedback, LoadState, apiPost, useApiData, useFeedback,
 } from "./productsShared";
-import { AddBox } from "./shared";
 import { formatDateBR, formatDateTimeBR } from "@/lib/domain/products";
 
 /** Sites/domínios por cliente + monitoramento real da Fase 3. */
@@ -29,6 +27,7 @@ const EXPIRY_LABEL: Record<string, string> = {
 };
 
 export function SitesDomainsModule() {
+  const confirmTwice = useTwoStepConfirm();
   const state = useApiData<SitesData>("/api/sites-dominios", EMPTY);
   const fb = useFeedback();
   const [tab, setTab] = useState<"dominios" | "sites" | "historico">("dominios");
@@ -68,7 +67,7 @@ export function SitesDomainsModule() {
   }, [data.sites]);
 
   async function act(body: Record<string, unknown>, success: string) {
-    return fb.run(async () => {
+    await fb.run(async () => {
       await apiPost("/api/sites-dominios", body);
       await state.reload();
       return success;
@@ -77,32 +76,40 @@ export function SitesDomainsModule() {
 
   return (
     <div className="page">
-      <PageHeader title="Sites e Domínios" actions={!state.loading && !state.error && (<>
-              <AddBox label="Adicionar domínio" submitLabel="Salvar domínio"
-                onSubmit={async () => {
-                        const ok = await act({
-                          action: "create_domain", domain,
-                          clientId: domainClient || undefined,
-                          projectId: domainProject || undefined,
-                          contractId: domainContract || undefined,
-                          registrar, provider, ownerName,
-                          responsiblePersonId: responsible || undefined,
-                          expiresAt: expiresAt || undefined, autoRenew,
-                          renewalAlertDays: Number(alertDays), dnsRecords,
-                          portalVisible: domainPortal, status: "ativo",
-                        }, "Domínio cadastrado com alerta de vencimento.");
-                        if (ok) { setDomain(""); setTab("dominios"); }
-                        return ok;
-                      }
-              } error={fb.error}
-                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
-                variant={tab === "sites" ? "secondary" : "primary"} wide canSubmit={Boolean(domain.trim())}>
+      <PageHeader title="Sites e Domínios" />
+      <LoadState {...state} text="Carregando sites e domínios…" />
+      <Feedback fb={fb} />
+      {!state.loading && !state.error && (
+        <>
+          <div className="grid stats-grid">
+            <StatCard label="Domínios" value={data.domains.length} />
+            <StatCard label="Vencendo/vencidos"
+              value={data.domains.filter((d) => {
+                const expiry = d.expiry as Row | undefined;
+                return expiry?.state === "vencido"
+                  || expiry?.state === "vence_em_breve";
+              }).length} />
+            <StatCard label="Sites monitorados"
+              value={data.sites.filter((s) => s.active).length} />
+            <StatCard label="Sites com falha"
+              value={data.sites.filter((s) => s.last_status === "falha").length} />
+          </div>
+          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
+            { id: "dominios", label: "Domínios", count: data.domains.length },
+            { id: "sites", label: "Sites", count: data.sites.length },
+            { id: "historico", label: "Histórico" },
+          ]} />
+
+          {tab === "dominios" && (
+            <>
+              <section className="card">
+                <h2>Cadastrar domínio</h2>
                 <div className="form-grid">
                   <Field label="Domínio" hint="Ex.: empresa.com.br">
                     <TextInput value={domain} inputMode="url"
                       onChange={(e) => setDomain(e.target.value)} />
                   </Field>
-                  <Field label="Cliente">
+                  <Field label="Cliente" hint="Dono do site">
                     <Select value={domainClient}
                       onChange={(e) => setDomainClient(e.target.value)}>
                       <option value="">Sem cliente</option>
@@ -113,7 +120,7 @@ export function SitesDomainsModule() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Projeto">
+                  <Field label="Projeto" hint="Vínculo opcional">
                     <Select value={domainProject}
                       onChange={(e) => setDomainProject(e.target.value)}>
                       <option value="">Sem projeto</option>
@@ -145,7 +152,7 @@ export function SitesDomainsModule() {
                     <TextInput value={registrar}
                       onChange={(e) => setRegistrar(e.target.value)} />
                   </Field>
-                  <Field label="Provedor DNS/hospedagem">
+                  <Field label="Provedor DNS/hospedagem" hint="Registro manual">
                     <TextInput value={provider}
                       onChange={(e) => setProvider(e.target.value)} />
                   </Field>
@@ -153,7 +160,7 @@ export function SitesDomainsModule() {
                     <TextInput value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)} />
                   </Field>
-                  <Field label="Responsável">
+                  <Field label="Responsável" hint="Quem acompanha a renovação">
                     <Select value={responsible}
                       onChange={(e) => setResponsible(e.target.value)}>
                       <option value="">Sem responsável</option>
@@ -188,124 +195,25 @@ export function SitesDomainsModule() {
                     onChange={(e) => setDomainPortal(e.target.checked)} />
                   Mostrar no Portal do Cliente
                 </label>
-              </AddBox>
-              <AddBox label="Adicionar site" submitLabel="Salvar site"
-                onSubmit={async () => {
-                        const ok = await act({
-                          action: "create_site", name: siteName, url: siteUrl,
-                          clientId: siteClient || undefined,
-                          projectId: siteProject || undefined,
-                          domainId: siteDomain || undefined, platform,
-                          hostingProvider: hosting, builderTemplate: template,
-                          publicationStatus: publication,
-                          portalVisible: sitePortal, active: true,
-                        }, "Site cadastrado e ligado ao monitoramento.");
-                        if (ok) { setSiteName(""); setSiteUrl(""); setTab("sites"); }
-                        return ok;
-                      }
-              } error={fb.error}
-                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
-                variant={tab === "sites" ? "primary" : "secondary"} wide canSubmit={Boolean(siteName.trim() && siteUrl.trim())}>
-                <div className="form-grid">
-                  <Field label="Nome" hint="Ex.: Site institucional">
-                    <TextInput value={siteName}
-                      onChange={(e) => setSiteName(e.target.value)} />
-                  </Field>
-                  <Field label="URL https">
-                    <TextInput value={siteUrl} inputMode="url"
-                      placeholder="https://empresa.com.br"
-                      onChange={(e) => setSiteUrl(e.target.value)} />
-                  </Field>
-                  <Field label="Cliente">
-                    <Select value={siteClient}
-                      onChange={(e) => setSiteClient(e.target.value)}>
-                      <option value="">Sem cliente</option>
-                      {data.clients.map((c) => (
-                        <option key={String(c.id)} value={String(c.id)}>
-                          {String(c.company_name)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Projeto">
-                    <Select value={siteProject}
-                      onChange={(e) => setSiteProject(e.target.value)}>
-                      <option value="">Sem projeto</option>
-                      {data.projects
-                        .filter((p) => !siteClient
-                          || String(p.client_id ?? "") === siteClient)
-                        .map((p) => (
-                          <option key={String(p.id)} value={String(p.id)}>
-                            {String(p.name)}
-                          </option>
-                        ))}
-                    </Select>
-                  </Field>
-                  <Field label="Domínio">
-                    <Select value={siteDomain}
-                      onChange={(e) => setSiteDomain(e.target.value)}>
-                      <option value="">Sem domínio</option>
-                      {data.domains.map((d) => (
-                        <option key={String(d.id)} value={String(d.id)}>
-                          {String(d.domain)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Plataforma" hint="Ex.: Next.js, WordPress">
-                    <TextInput value={platform}
-                      onChange={(e) => setPlatform(e.target.value)} />
-                  </Field>
-                  <Field label="Hospedagem" hint="Ex.: Vercel">
-                    <TextInput value={hosting}
-                      onChange={(e) => setHosting(e.target.value)} />
-                  </Field>
-                  <Field label="Modelo/base">
-                    <TextInput value={template}
-                      onChange={(e) => setTemplate(e.target.value)} />
-                  </Field>
-                  <Field label="Publicação">
-                    <Select value={publication}
-                      onChange={(e) => setPublication(e.target.value)}>
-                      <option value="rascunho">Rascunho</option>
-                      <option value="preview">Preview</option>
-                      <option value="publicado">Publicado</option>
-                      <option value="pausado">Pausado</option>
-                    </Select>
-                  </Field>
+                <div className="actions">
+                  <Button loading={fb.busy} disabled={!domain.trim()}
+                    onClick={() => void act({
+                      action: "create_domain", domain,
+                      clientId: domainClient || undefined,
+                      projectId: domainProject || undefined,
+                      contractId: domainContract || undefined,
+                      registrar, provider, ownerName,
+                      responsiblePersonId: responsible || undefined,
+                      expiresAt: expiresAt || undefined, autoRenew,
+                      renewalAlertDays: Number(alertDays), dnsRecords,
+                      portalVisible: domainPortal, status: "ativo",
+                    }, "Domínio cadastrado com alerta de vencimento.")
+                      .then(() => setDomain(""))}>
+                    Cadastrar domínio
+                  </Button>
                 </div>
-                <label className="check-inline">
-                  <input type="checkbox" checked={sitePortal}
-                    onChange={(e) => setSitePortal(e.target.checked)} />
-                  Mostrar no Portal do Cliente
-                </label>
-              </AddBox>
-      </>)} />
-      <LoadState {...state} text="Carregando sites e domínios…" />
-      <Feedback fb={fb} />
-      {!state.loading && !state.error && (
-        <>
-          <div className="grid stats-grid">
-            <StatCard label="Domínios" value={data.domains.length} />
-            <StatCard label="Vencendo/vencidos"
-              value={data.domains.filter((d) => {
-                const expiry = d.expiry as Row | undefined;
-                return expiry?.state === "vencido"
-                  || expiry?.state === "vence_em_breve";
-              }).length} />
-            <StatCard label="Sites monitorados"
-              value={data.sites.filter((s) => s.active).length} />
-            <StatCard label="Sites com falha"
-              value={data.sites.filter((s) => s.last_status === "falha").length} />
-          </div>
-          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
-            { id: "dominios", label: "Domínios", count: data.domains.length },
-            { id: "sites", label: "Sites", count: data.sites.length },
-            { id: "historico", label: "Histórico" },
-          ]} />
+              </section>
 
-          {tab === "dominios" && (
-            <>
               <section className="card">
                 <h2>Domínios cadastrados</h2>
                 {data.domains.length === 0 ? (
@@ -329,12 +237,12 @@ export function SitesDomainsModule() {
                             : stateName === "vencido" ? "danger" : "warn"}>
                             {EXPIRY_LABEL[stateName] ?? stateName}
                             {expiry?.daysLeft !== null && expiry?.daysLeft !== undefined
-                              ? ` (${plural(Number(expiry.daysLeft), "dia", "dias")})` : ""}
+                              ? ` (${expiry.daysLeft} dia(s))` : ""}
                           </StatusBadge></td>
                           <td>{row.portal_visible ? "Liberado" : "Oculto"}</td>
                           <td><Button size="sm" variant="danger" loading={fb.busy}
-                            onClick={async () => {
-                              if (await confirmar("Remover este cadastro de domínio?")) {
+                            onClick={() => {
+                              if (confirmTwice("Remover este cadastro de domínio?")) {
                                 void act({ action: "delete_domain", id: row.id },
                                   "Cadastro de domínio removido.");
                               }
@@ -357,6 +265,103 @@ export function SitesDomainsModule() {
           {tab === "sites" && (
             <>
               <section className="card">
+                <h2>Cadastrar site monitorado</h2>
+                <div className="form-grid">
+                  <Field label="Nome" hint="Ex.: Site institucional">
+                    <TextInput value={siteName}
+                      onChange={(e) => setSiteName(e.target.value)} />
+                  </Field>
+                  <Field label="URL https" hint="Endereço público monitorado">
+                    <TextInput value={siteUrl} inputMode="url"
+                      placeholder="https://empresa.com.br"
+                      onChange={(e) => setSiteUrl(e.target.value)} />
+                  </Field>
+                  <Field label="Cliente" hint="Dono do site">
+                    <Select value={siteClient}
+                      onChange={(e) => setSiteClient(e.target.value)}>
+                      <option value="">Sem cliente</option>
+                      {data.clients.map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>
+                          {String(c.company_name)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Projeto" hint="Vínculo opcional">
+                    <Select value={siteProject}
+                      onChange={(e) => setSiteProject(e.target.value)}>
+                      <option value="">Sem projeto</option>
+                      {data.projects
+                        .filter((p) => !siteClient
+                          || String(p.client_id ?? "") === siteClient)
+                        .map((p) => (
+                          <option key={String(p.id)} value={String(p.id)}>
+                            {String(p.name)}
+                          </option>
+                        ))}
+                    </Select>
+                  </Field>
+                  <Field label="Domínio" hint="Liga vencimento e monitoramento">
+                    <Select value={siteDomain}
+                      onChange={(e) => setSiteDomain(e.target.value)}>
+                      <option value="">Sem domínio</option>
+                      {data.domains.map((d) => (
+                        <option key={String(d.id)} value={String(d.id)}>
+                          {String(d.domain)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Plataforma" hint="Ex.: Next.js, WordPress">
+                    <TextInput value={platform}
+                      onChange={(e) => setPlatform(e.target.value)} />
+                  </Field>
+                  <Field label="Hospedagem" hint="Ex.: Vercel">
+                    <TextInput value={hosting}
+                      onChange={(e) => setHosting(e.target.value)} />
+                  </Field>
+                  <Field label="Modelo/base" hint="Template usado, se houver">
+                    <TextInput value={template}
+                      onChange={(e) => setTemplate(e.target.value)} />
+                  </Field>
+                  <Field label="Publicação" hint="Estado real do site">
+                    <Select value={publication}
+                      onChange={(e) => setPublication(e.target.value)}>
+                      <option value="rascunho">Rascunho</option>
+                      <option value="preview">Preview</option>
+                      <option value="publicado">Publicado</option>
+                      <option value="pausado">Pausado</option>
+                    </Select>
+                  </Field>
+                </div>
+                <label className="check-inline">
+                  <input type="checkbox" checked={sitePortal}
+                    onChange={(e) => setSitePortal(e.target.checked)} />
+                  Mostrar no Portal do Cliente
+                </label>
+                <div className="actions">
+                  <Button loading={fb.busy}
+                    disabled={!siteName.trim() || !siteUrl.trim()}
+                    onClick={() => void act({
+                      action: "create_site", name: siteName, url: siteUrl,
+                      clientId: siteClient || undefined,
+                      projectId: siteProject || undefined,
+                      domainId: siteDomain || undefined, platform,
+                      hostingProvider: hosting, builderTemplate: template,
+                      publicationStatus: publication,
+                      portalVisible: sitePortal, active: true,
+                    }, "Site cadastrado e ligado ao monitoramento.")
+                      .then(() => { setSiteName(""); setSiteUrl(""); })}>
+                    Cadastrar site
+                  </Button>
+                </div>
+                <p className="note">
+                  Website Builder não é simulado: esta tela cadastra o site,
+                  o estado de publicação e o monitoramento real.
+                </p>
+              </section>
+
+              <section className="card">
                 <h2>Sites</h2>
                 {data.sites.length === 0 ? (
                   <EmptyState title="Nenhum site monitorado"
@@ -373,8 +378,7 @@ export function SitesDomainsModule() {
                           : site.last_status === "falha" ? "danger" : "neutral"}>
                           {site.last_status === "ok" ? "No ar"
                             : site.last_status === "falha" ? "Falha" : "Não verificado"}
-                          {site.last_status === "falha" && site.last_http_status
-                            ? ` · código ${site.last_http_status}` : ""}
+                          {site.last_http_status ? ` · HTTP ${site.last_http_status}` : ""}
                         </StatusBadge></td>
                         <td>{site.ssl_expires_at
                           ? formatDateBR(String(site.ssl_expires_at)) : "—"}</td>
@@ -384,12 +388,12 @@ export function SitesDomainsModule() {
                           <Button size="sm" loading={fb.busy}
                             onClick={() => void act(
                               { action: "check_now", id: site.id },
-                              "Verificação concluída e registrada no histórico.")}>
+                              "Verificação real concluída e registrada no histórico.")}>
                             Verificar agora
                           </Button>
                           <Button size="sm" variant="danger" loading={fb.busy}
-                            onClick={async () => {
-                              if (await confirmar("Remover este site do monitoramento?")) {
+                            onClick={() => {
+                              if (confirmTwice("Remover este site do monitoramento?")) {
                                 void act({ action: "delete_site", id: site.id },
                                   "Site removido do monitoramento.");
                               }
@@ -412,7 +416,7 @@ export function SitesDomainsModule() {
                 ? <p className="note">Nenhuma verificação registrada ainda.</p>
                 : (
                   <DataTable caption="Histórico de monitoramento"
-                    columns={["Quando", "Site", "Resultado", "Código", "Tempo", "Certificado até"]}>
+                    columns={["Quando", "Site", "Resultado", "HTTP", "Tempo", "SSL"]}>
                     {data.checks.map((check) => (
                       <tr key={String(check.id)}>
                         <td>{formatDateTimeBR(String(check.checked_at ?? ""))}</td>

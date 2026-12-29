@@ -27,7 +27,8 @@ interface SignedResult {
 }
 
 /**
- * Assinatura de contrato por link único temporário (15 minutos):
+ * Assinatura de contrato por link único temporário (15 minutos), em
+ * 3 etapas: dados completos do assinante (pagamento no mesmo CPF/CNPJ),
  * cláusulas completas, painel para desenhar a assinatura, caixinhas de
  * aceite do contrato e da privacidade e botão Finalizar. Depois de
  * assinar, o link morre e esta mesma tela mostra "Contrato assinado"
@@ -42,8 +43,14 @@ export default function SignContractPage() {
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const [info, setInfo] = useState<SignInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [signerDocument, setSignerDocument] = useState("");
+  const [form, setForm] = useState({
+    email: "", phone: "", address: "", city: "", state: "", postalCode: "",
+  });
+  const setField = (key: keyof typeof form, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
   const [shared, setShared] = useState<string | null>(null);
   const [acceptedContract, setAcceptedContract] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
@@ -143,6 +150,12 @@ export default function SignContractPage() {
         body: JSON.stringify({
           signerName: name,
           signerDocument,
+          signerEmail: form.email,
+          signerPhone: form.phone,
+          signerAddress: form.address,
+          signerCity: form.city,
+          signerState: form.state,
+          signerPostalCode: form.postalCode,
           acceptedContract,
           acceptedPrivacy,
           signaturePng: canvas.toDataURL("image/png"),
@@ -178,6 +191,12 @@ export default function SignContractPage() {
   }
 
   const documentOk = formatSignerDocument(signerDocument) !== null;
+  const formOk = name.trim().length >= 2 && documentOk
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)
+    && form.phone.replace(/\D/g, "").length >= 10
+    && form.address.trim().length >= 5
+    && form.city.trim().length >= 2
+    && /^[A-Za-z]{2}$/.test(form.state);
 
   return (
     <main className="page sign-page">
@@ -193,8 +212,9 @@ export default function SignContractPage() {
             </p>
             <p className="note">
               Baixe agora a sua cópia em PDF, com as cláusulas, a sua
-              assinatura e o registro do aceite. Este link já foi usado e
-              não abre mais.
+              assinatura e o registro do aceite. Já entrou automaticamente
+              na aba Contratos do sistema. Este link já foi usado e não
+              abre mais.
             </p>
             <div className="actions">
               <button type="button" className="btn btn-primary"
@@ -235,32 +255,112 @@ export default function SignContractPage() {
                       + `para assinar (validade de ${info.ttlMinutes} minutos). `
                       + "Depois de assinar, o link deixa de funcionar."}
                 </p>
-                {info.markdown && (
+                <ol className="actions" role="tablist" aria-label="Etapas">
+                  {["1 Dados", "2 Cláusulas", "3 Aceite e assinatura"]
+                    .map((label, index) => (
+                      <li key={label} role="tab"
+                        aria-selected={step === index + 1}
+                        className={step === index + 1
+                          ? "badge badge-ok" : "badge"}>
+                        {label}
+                      </li>
+                    ))}
+                </ol>
+                {step === 1 && (
                   <>
-                    <h2>Cláusulas do contrato</h2>
-                    <div className="contract-frame">
-                      <ContractDocument markdown={info.markdown} />
+                    <h2>Seus dados</h2>
+                    <div className="form-grid">
+                      <label className="field">Nome completo
+                        <input value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          autoComplete="name" placeholder="Nome de quem assina"
+                          disabled={expired} />
+                      </label>
+                      <label className="field">CPF ou CNPJ
+                        <input value={signerDocument} inputMode="text"
+                          onChange={(e) => setSignerDocument(e.target.value)}
+                          onBlur={() => setSignerDocument((value) =>
+                            formatSignerDocument(value) ?? value)}
+                          aria-invalid={signerDocument.trim().length >= 11 && !documentOk}
+                          placeholder="Documento de quem assina" disabled={expired} />
+                        {signerDocument.trim().length >= 11 && !documentOk && (
+                          <small className="field-error">Confira os números do documento.</small>
+                        )}
+                      </label>
+                      <label className="field">E-mail
+                        <input type="email" value={form.email}
+                          onChange={(e) => setField("email", e.target.value)}
+                          autoComplete="email" disabled={expired} />
+                      </label>
+                      <label className="field">Telefone/WhatsApp
+                        <input value={form.phone}
+                          onChange={(e) => setField("phone", e.target.value)}
+                          autoComplete="tel" disabled={expired} />
+                      </label>
+                      <label className="field">Endereço completo
+                        <input value={form.address}
+                          onChange={(e) => setField("address", e.target.value)}
+                          autoComplete="street-address" disabled={expired} />
+                      </label>
+                      <label className="field">Cidade
+                        <input value={form.city}
+                          onChange={(e) => setField("city", e.target.value)}
+                          disabled={expired} />
+                      </label>
+                      <label className="field">UF
+                        <input value={form.state} maxLength={2}
+                          onChange={(e) => setField("state", e.target.value.toUpperCase())}
+                          disabled={expired} />
+                      </label>
+                      <label className="field">CEP
+                        <input value={form.postalCode} inputMode="numeric"
+                          onChange={(e) => setField("postalCode", e.target.value)}
+                          disabled={expired} />
+                      </label>
                     </div>
+                    <p className="alert alert-warn">
+                      <strong>Atenção:</strong> o pagamento deve ser feito no
+                      mesmo CPF/CNPJ informado neste formulário. Confira o
+                      documento antes de continuar.
+                    </p>
+                    {!formOk && (
+                      <p className="note">Preencha nome, CPF/CNPJ válido,
+                        e-mail, telefone, endereço, cidade e UF.</p>
+                    )}
+                    <button type="button" className="btn btn-primary"
+                      disabled={expired || !formOk}
+                      onClick={() => setStep(2)}>
+                      Continuar para as cláusulas
+                    </button>
                   </>
                 )}
-
-                <label className="field">Seu nome completo
-                  <input value={name} onChange={(e) => setName(e.target.value)}
-                    autoComplete="name" placeholder="Nome de quem assina"
-                    disabled={expired} />
-                </label>
-                <label className="field">Seu CPF ou CNPJ
-                  <input value={signerDocument} inputMode="text"
-                    onChange={(e) => setSignerDocument(e.target.value)}
-                    onBlur={() => setSignerDocument((value) =>
-                      formatSignerDocument(value) ?? value)}
-                    aria-invalid={signerDocument.trim().length >= 11 && !documentOk}
-                    placeholder="Documento de quem assina" disabled={expired} />
-                  {signerDocument.trim().length >= 11 && !documentOk && (
-                    <small className="field-error">Confira os números do documento.</small>
-                  )}
-                </label>
-
+                {step === 2 && (
+                  <>
+                    <h2>Cláusulas do contrato</h2>
+                    {info.markdown && (
+                      <div className="contract-frame">
+                        <ContractDocument markdown={info.markdown} />
+                      </div>
+                    )}
+                    <span className="actions">
+                      <button type="button" className="btn btn-ghost"
+                        onClick={() => setStep(1)}>Voltar aos dados</button>
+                      <button type="button" className="btn btn-primary"
+                        disabled={expired} onClick={() => setStep(3)}>
+                        Continuar para aceite e assinatura
+                      </button>
+                    </span>
+                  </>
+                )}
+                {step === 3 && (
+                  <>
+                    <h2>Confira seus dados</h2>
+                    <ul className="scope-list">
+                      <li>{name} · {signerDocument}</li>
+                      <li>{form.email} · {form.phone}</li>
+                      <li>{form.address} · {form.city}/{form.state} {form.postalCode}</li>
+                      <li>Pagamento no mesmo CPF/CNPJ informado.</li>
+                    </ul>
                 <p className="note">
                   Desenhe sua assinatura no quadro, com o dedo ou o mouse:
                 </p>
@@ -316,17 +416,23 @@ export default function SignContractPage() {
                   </span>
                 </label>
 
-                <button type="button" className="btn btn-primary"
-                  disabled={busy || expired || name.trim().length < 2 || !documentOk
-                    || !acceptedContract || !acceptedPrivacy || !hasDrawing}
-                  onClick={() => void submit()}>
-                  {busy ? "Finalizando…" : "Finalizar assinatura"}
-                </button>
-                <p className="note">
-                  Ao finalizar, guardamos nome, documento, desenho da
-                  assinatura, data, hora e IP como registro do aceite, e você
-                  baixa o contrato assinado em PDF nesta mesma tela.
-                </p>
+                    <span className="actions">
+                      <button type="button" className="btn btn-ghost"
+                        onClick={() => setStep(2)}>Voltar às cláusulas</button>
+                      <button type="button" className="btn btn-primary"
+                        disabled={busy || expired || !formOk
+                          || !acceptedContract || !acceptedPrivacy || !hasDrawing}
+                        onClick={() => void submit()}>
+                        {busy ? "Finalizando…" : "Finalizar assinatura"}
+                      </button>
+                    </span>
+                    <p className="note">
+                      Ao finalizar, contrato completo, dados, aceite e
+                      assinatura entram automaticamente na aba Contratos, e
+                      você baixa o contrato assinado em PDF nesta mesma tela.
+                    </p>
+                  </>
+                )}
               </>
             )}
           </>

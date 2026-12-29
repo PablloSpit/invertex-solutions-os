@@ -65,7 +65,7 @@ test("sem inventar ponto: desconhecida, ambígua ou contraditória fica sem loca
   assert.equal(locateWorldCity("Mérida", null, "Venezuela").country, "Venezuela");
 });
 
-test("agrupamento: pontos por cidade exata, lista por país/cidade/UF e sem localização", () => {
+test("agrupamento: cidade exata, alfinete do país sem cidade conhecida e sem localização", () => {
   const summary = summarizeWorldMap([
     { id: "1", name: "A", city: "São José dos Campos", state: "SP", country: "Brasil" },
     { id: "2", name: "B", city: "Jacareí", state: "SP", country: "Brasil" },
@@ -75,16 +75,19 @@ test("agrupamento: pontos por cidade exata, lista por país/cidade/UF e sem loca
     { id: "6", name: "F" },
   ]);
   assert.equal(summary.total, 6);
-  assert.equal(summary.locatedTotal, 4);
-  assert.equal(summary.points.length, 3);
+  // Cidade fora da tabela com país conhecido vira alfinete do país
+  // (pacote 29/12), nunca ponto inventado numa cidade.
+  assert.equal(summary.locatedTotal, 5);
+  assert.equal(summary.points.length, 4);
+  assert.ok(summary.points.some((p) => p.city === "Brasil" && p.country === "Brasil"));
   assert.equal(summary.points[0].city, "São José dos Campos");
   assert.equal(summary.points[0].total, 2);
   assert.deepEqual(summary.byCountry.map((g) => [g.country, g.total]),
-    [["Brasil", 3], ["México", 1]]);
+    [["Brasil", 4], ["México", 1]]);
   assert.deepEqual(summary.byCountry[0].cities.map((c) => [c.city, c.region, c.total]),
-    [["São José dos Campos", "SP", 2], ["Jacareí", "SP", 1]]);
+    [["São José dos Campos", "SP", 2], ["Brasil", undefined, 1], ["Jacareí", "SP", 1]]);
   assert.deepEqual(summary.unlocated.map((u) => [u.id, u.placeLabel]),
-    [["5", "Cidade Inventada / SP / Brasil"], ["6", "cidade não informada"]]);
+    [["6", "cidade não informada"]]);
 });
 
 test("vendas: lead fechado + contrato sem contar a mesma venda duas vezes", () => {
@@ -157,8 +160,10 @@ test("mapa com bandeiras: países, bandeiras e estados completos", () => {
 
 test("Dashboard e Hoje usam o mesmo mapa-múndi interativo", () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-  assert.match(read("src/components/modules/DashboardModule.tsx"), /<WorldFlagMap points=\{salesPoints\}/);
-  assert.match(read("src/components/modules/TodayModule.tsx"), /<WorldFlagMap points=\{leadPoints\} fit/);
-  const map = read("src/components/WorldFlagMap.tsx");
-  for (const label of ["Aproximar", "Afastar", "Mundo"]) assert.ok(map.includes(label), label);
+  // Mapa interativo do pacote 29/12 (alfinetes, zoom, busca de país)
+  // nas duas telas, com os mesmos pontos agrupados.
+  assert.match(read("src/components/modules/DashboardModule.tsx"), /<WorldMapInteractive/);
+  assert.match(read("src/components/modules/TodayModule.tsx"), /<WorldMapInteractive pins=\{leadPoints\}/);
+  const map = read("src/components/modules/WorldMapInteractive.tsx");
+  for (const label of ["Buscar país", "Diminuir zoom", "Voltar ao mapa-múndi"]) assert.ok(map.includes(label), label);
 });

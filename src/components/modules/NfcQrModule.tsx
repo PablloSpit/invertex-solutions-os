@@ -1,7 +1,5 @@
 "use client";
-import { confirmar } from "@/components/ui/confirm";
-import { plural } from "@/lib/domain/plural";
-import { displayLabel } from "@/lib/domain/display-text";
+import { useTwoStepConfirm } from "./shared";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, EmptyState, Field, PageHeader, Select, StatCard,
@@ -10,7 +8,6 @@ import {
 import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
-import { AddBox } from "./shared";
 import { qrSvg } from "@/lib/domain/qr-code";
 import { formatDateTimeBR, normalizeDynamicCode } from "@/lib/domain/products";
 
@@ -33,6 +30,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function NfcQrModule() {
+  const confirmTwice = useTwoStepConfirm();
   const state = useApiData<NfcData>("/api/nfc-qr", EMPTY);
   const fb = useFeedback();
   const [tab, setTab] = useState<"placas" | "historico">("placas");
@@ -68,7 +66,7 @@ export function NfcQrModule() {
   const previewUrl = `${data.baseUrl || "https://invertex-solutions-os.vercel.app"}/r/${previewCode}`;
 
   async function create() {
-    return fb.run(async () => {
+    await fb.run(async () => {
       const result = await apiPost("/api/nfc-qr", {
         action: "create", code, kind, label, destinationUrl: destination,
         clientId: clientId || undefined, merchantId: merchantId || undefined,
@@ -94,77 +92,7 @@ export function NfcQrModule() {
 
   return (
     <div className="page">
-      <PageHeader title="NFC e QR Dinâmico" actions={!state.loading && !state.error && (
-              <AddBox label="Adicionar placa ou QR" submitLabel="Salvar placa ou QR"
-                onSubmit={create} error={fb.error}
-                onToggle={() => { fb.setError(null); fb.setMessage(null); }}
-                wide canSubmit={Boolean(code.trim() && label.trim() && destination.trim())}>
-                <div className="form-grid">
-                  <Field label="Código curto" hint="Letras minúsculas, números e hífen">
-                    <TextInput value={code} placeholder="padaria-centro"
-                      onChange={(e) => setCode(e.target.value)} />
-                  </Field>
-                  <Field label="Tipo">
-                    <Select value={kind} onChange={(e) => setKind(e.target.value)}>
-                      <option value="ambos">NFC + QR</option>
-                      <option value="nfc">Somente NFC</option>
-                      <option value="qr">Somente QR Code</option>
-                    </Select>
-                  </Field>
-                  <Field label="Nome" hint="Ex.: Placa do balcão">
-                    <TextInput value={label} onChange={(e) => setLabel(e.target.value)} />
-                  </Field>
-                  <Field label="Destino atual (https)" hint="Pode trocar depois sem trocar a placa">
-                    <TextInput value={destination} inputMode="url"
-                      placeholder="https://…"
-                      onChange={(e) => setDestination(e.target.value)} />
-                  </Field>
-                  <Field label="Cliente">
-                    <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                      <option value="">Sem cliente</option>
-                      {data.clients.map((c) => (
-                        <option key={String(c.id)} value={String(c.id)}>
-                          {String(c.company_name)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Comércio Fideliza">
-                    <Select value={merchantId}
-                      onChange={(e) => setMerchantId(e.target.value)}>
-                      <option value="">Sem comércio</option>
-                      {data.merchants.map((m) => (
-                        <option key={String(m.id)} value={String(m.id)}>
-                          {String(m.display_name)}{m.is_test ? " (teste)" : ""}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Unidade do estoque" hint="Vincular dá baixa uma única vez">
-                    <Select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-                      <option value="">Sem baixa de estoque</option>
-                      {data.units.map((u) => (
-                        <option key={String(u.id)} value={String(u.id)}>
-                          {productName(u.product_id)} · {String(u.serial ?? u.qr_code ?? u.uid ?? u.id)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-                <Field label="Notas">
-                  <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
-                </Field>
-                <label className="check-inline">
-                  <input type="checkbox" checked={delivered}
-                    onChange={(e) => setDelivered(e.target.checked)} />
-                  Já entregue/instalado
-                </label>
-                <div className="copy-row">
-                  <code>{previewUrl}</code>
-                  <span className="note">Grave esta URL na placa NFC ou imprima o QR dela.</span>
-                </div>
-              </AddBox>
-      )} />
+      <PageHeader title="NFC e QR Dinâmico" />
       <LoadState {...state} text="Carregando placas e QR Codes…" />
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
@@ -186,10 +114,89 @@ export function NfcQrModule() {
           {tab === "placas" && (
             <>
               <section className="card">
+                <h2>Nova placa / QR</h2>
+                <div className="form-grid">
+                  <Field label="Código curto" hint="Letras minúsculas, números e hífen">
+                    <TextInput value={code} placeholder="padaria-centro"
+                      onChange={(e) => setCode(e.target.value)} />
+                  </Field>
+                  <Field label="Tipo" hint="O que será entregue ao cliente">
+                    <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+                      <option value="ambos">NFC + QR</option>
+                      <option value="nfc">Somente NFC</option>
+                      <option value="qr">Somente QR Code</option>
+                    </Select>
+                  </Field>
+                  <Field label="Nome" hint="Ex.: Placa do balcão">
+                    <TextInput value={label} onChange={(e) => setLabel(e.target.value)} />
+                  </Field>
+                  <Field label="Destino atual (https)" hint="Pode trocar depois sem trocar a placa">
+                    <TextInput value={destination} inputMode="url"
+                      placeholder="https://…"
+                      onChange={(e) => setDestination(e.target.value)} />
+                  </Field>
+                  <Field label="Cliente" hint="Dono da placa">
+                    <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                      <option value="">Sem cliente</option>
+                      {data.clients.map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>
+                          {String(c.company_name)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Comércio Fideliza" hint="Vínculo opcional">
+                    <Select value={merchantId}
+                      onChange={(e) => setMerchantId(e.target.value)}>
+                      <option value="">Sem comércio</option>
+                      {data.merchants.map((m) => (
+                        <option key={String(m.id)} value={String(m.id)}>
+                          {String(m.display_name)}{m.is_test ? " (teste)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Unidade do estoque" hint="Vincular dá baixa uma única vez">
+                    <Select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                      <option value="">Sem baixa de estoque</option>
+                      {data.units.map((u) => (
+                        <option key={String(u.id)} value={String(u.id)}>
+                          {productName(u.product_id)} · {String(u.serial ?? u.qr_code ?? u.uid ?? u.id)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Notas" hint="Local de instalação, responsável…">
+                  <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </Field>
+                <label className="check-inline">
+                  <input type="checkbox" checked={delivered}
+                    onChange={(e) => setDelivered(e.target.checked)} />
+                  Já entregue/instalado
+                </label>
+                <div className="copy-row">
+                  <code>{previewUrl}</code>
+                  <span className="note">Grave esta URL na placa NFC ou imprima o QR dela.</span>
+                </div>
+                <div className="actions">
+                  <Button loading={fb.busy}
+                    disabled={!code.trim() || !label.trim() || !destination.trim()}
+                    onClick={() => void create()}>
+                    Criar placa/QR
+                  </Button>
+                </div>
+                <p className="note">
+                  Limite real: NFC passivo já gravado com a URL final antiga
+                  não muda daqui; ele precisa ter sido gravado com a URL curta.
+                </p>
+              </section>
+
+              <section className="card">
                 <h2>Cadastrados</h2>
                 {data.links.length === 0 ? (
                   <EmptyState title="Nenhuma placa/QR ainda"
-                    text="Use Adicionar placa ou QR para criar a primeira." />
+                    text="Crie o primeiro código curto acima." />
                 ) : (
                   <DataTable caption="Placas e QR Codes dinâmicos"
                     columns={["Nome", "Código", "Destino", "Acessos", "Status", "Ações"]}>
@@ -254,7 +261,7 @@ export function NfcQrModule() {
                       </p>
                     </div>
                     <div>
-                      <Field label="Nome">
+                      <Field label="Nome" hint="Identificação interna">
                         <TextInput value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)} />
                       </Field>
@@ -288,8 +295,8 @@ export function NfcQrModule() {
                         )}
                         {selected.status !== "archived" && (
                           <Button variant="danger" loading={fb.busy}
-                            onClick={async () => {
-                              if (await confirmar(
+                            onClick={() => {
+                              if (confirmTwice(
                                 "Arquivar esta placa/QR? O estoque não volta automaticamente.")) {
                                 void update({
                                   id: selected.id, status: "archived",
@@ -313,7 +320,7 @@ export function NfcQrModule() {
                               .map((day) => (
                                 <li className="row" key={String(day.access_day)}>
                                   <span>{String(day.access_day)}</span>
-                                  <strong>{plural(Number(day.access_count), "acesso", "acessos")}</strong>
+                                  <strong>{String(day.access_count)} acesso(s)</strong>
                                 </li>
                               ))}
                           </ul>
@@ -340,12 +347,12 @@ export function NfcQrModule() {
                         <tr key={String(item.id)}>
                           <td>{formatDateTimeBR(String(item.created_at ?? ""))}</td>
                           <td>{String(link?.label ?? "Placa/QR")}</td>
-                          <td>{displayLabel(item.action)}</td>
+                          <td>{String(item.action)}</td>
                           <td><small>
                             {item.previous_destination
                               ? `${item.previous_destination} → ${item.new_destination}`
                               : item.previous_status
-                                ? `${displayLabel(item.previous_status)} → ${displayLabel(item.new_status)}`
+                                ? `${item.previous_status} → ${item.new_status}`
                                 : String(item.new_destination ?? "—")}
                           </small></td>
                         </tr>

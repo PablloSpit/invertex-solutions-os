@@ -21,6 +21,11 @@ export interface ContractInput {
   address?: string;
   email?: string;
   phone?: string;
+  contractNumber?: string; issuedAt?: string; fictional?: boolean;
+  domainMode?: "included" | "client_owned" | "none"; domainName?: string;
+  serviceRules?: string[];
+  discountPercent?: number; discountAmount?: number;
+  increasePercent?: number; increaseAmount?: number;
   city?: string;
   state?: string;
   services: ContractService[];
@@ -88,6 +93,9 @@ export function domainPricing(years: number): DomainPricing | null {
 export interface ContractBreakdown {
   servicesTotal: number;
   itemsTotal: number;
+  subtotal: number;
+  discountPercent: number; discountAmount: number;
+  increasePercent: number; increaseAmount: number;
   domain: DomainPricing;
   total: number;
 }
@@ -97,14 +105,21 @@ export function contractBreakdown(input: ContractInput): ContractBreakdown {
   const servicesTotal = roundMoney(input.services.reduce((sum, s) => sum + (Number(s.amount) || 0), 0));
   const itemsTotal = roundMoney((input.items ?? []).reduce(
     (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitAmount) || 0), 0));
-  const domain = domainPricing(input.domainYears) ?? {
+  const priced = domainPricing(input.domainYears) ?? {
     years: input.domainYears, totalAmount: 0,
     includedAmount: DOMAIN_INCLUDED_AMOUNT, clientAdditionalAmount: 0,
   };
-  return {
-    servicesTotal, itemsTotal, domain,
-    total: roundMoney(servicesTotal + itemsTotal + domain.clientAdditionalAmount),
-  };
+  // Domínio do cliente ou nenhum: nada de adicional do Registro.br.
+  const domain = input.domainMode && input.domainMode !== "included"
+    ? { ...priced, clientAdditionalAmount: 0 } : priced;
+  const subtotal=roundMoney(servicesTotal+itemsTotal);
+  const increasePercent=Math.max(0,Number(input.increasePercent)||0);
+  const discountPercent=Math.min(100,Math.max(0,Number(input.discountPercent)||0));
+  const increaseAmount=roundMoney(subtotal*increasePercent/100+Math.max(0,Number(input.increaseAmount)||0));
+  const discountBase=roundMoney(subtotal+increaseAmount);
+  const discountAmount=Math.min(discountBase,roundMoney(discountBase*discountPercent/100+Math.max(0,Number(input.discountAmount)||0)));
+  return {servicesTotal,itemsTotal,subtotal,discountPercent,discountAmount,increasePercent,increaseAmount,domain,
+    total:roundMoney(Math.max(0,discountBase-discountAmount)+domain.clientAdditionalAmount)};
 }
 
 export function contractTotal(input: ContractInput): number {
@@ -125,7 +140,9 @@ export function validateContract(input: ContractInput): Result<ContractInput> {
       || !(item.unitAmount >= 0))) {
     return err("Produto adicional: quantidade inteira maior que zero e valor unitário válido.");
   }
-  if (!domainPricing(input.domainYears)) {
+  if (!domainPricing(input.domainYears)
+      && !(input.domainMode && input.domainMode !== "included"
+        && input.domainYears === 0)) {
     return err(`Domínio: escolha ${DOMAIN_OPTIONS.map((o) => o.years).join(", ")} ano(s) (tabela Registro.br).`);
   }
   if (input.installments !== undefined
@@ -138,6 +155,8 @@ export function validateContract(input: ContractInput): Result<ContractInput> {
   if (input.paymentMethodId === "cakto" && !input.paymentLink?.trim()) {
     return err("Informe o link Cakto da cobrança para fechar o contrato.");
   }
+  if ([input.discountPercent,input.discountAmount,input.increasePercent,input.increaseAmount].some(v=>v!==undefined&&(!Number.isFinite(v)||v<0))) return err("Desconto e aumento devem ser valores válidos, sem negativos.");
+  if ((input.discountPercent??0)>100) return err("Desconto percentual não pode passar de 100%.");
   if (!(contractTotal(input) > 0)) return err("Informe o valor do serviço ou do produto adicional.");
   if (input.entryAmount != null
       && !(input.entryAmount >= 0 && input.entryAmount < contractTotal(input))) {
@@ -153,7 +172,16 @@ export function validateContract(input: ContractInput): Result<ContractInput> {
 export function contractFactsFromInput(input: ContractInput): ContractFacts {
   const breakdown = contractBreakdown(input);
   return {
-    issuedOn: new Date().toISOString(),
+    issuedOn: input.issuedAt ?? new Date().toISOString(),
+    numberLabel: input.contractNumber,
+    fictional: input.fictional,
+    domainMode: input.domainMode, domainName: input.domainName,
+    serviceRules: input.serviceRules,
+    subtotal: breakdown.subtotal,
+    discountPercent: breakdown.discountPercent,
+    discountAmount: breakdown.discountAmount,
+    increasePercent: breakdown.increasePercent,
+    increaseAmount: breakdown.increaseAmount,
     city: null,
     sellerName: input.sellerName,
     client: {
@@ -165,7 +193,8 @@ export function contractFactsFromInput(input: ContractInput): ContractFacts {
     services: input.services,
     items: input.items ?? [],
     scopeIncluded: input.scopeIncluded, scopeExcluded: input.scopeExcluded,
-    domain: breakdown.domain,
+    domain: input.domainMode && input.domainMode !== "included"
+      ? null : breakdown.domain,
     servicesTotal: breakdown.servicesTotal, itemsTotal: breakdown.itemsTotal,
     total: breakdown.total, entryAmount: input.entryAmount,
     paymentMethodId: input.paymentMethodId, paymentMethod: input.paymentMethod,

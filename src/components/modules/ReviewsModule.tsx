@@ -1,6 +1,5 @@
 "use client";
-import { confirmar } from "@/components/ui/confirm";
-import { plural } from "@/lib/domain/plural";
+import { AddBox, useTwoStepConfirm } from "./shared";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -10,7 +9,6 @@ import {
 import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
-import { AddBox } from "./shared";
 import { formatDateTimeBR } from "@/lib/domain/products";
 
 /** Reviews Google por OAuth oficial; resposta só com aprovação humana. */
@@ -32,6 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export function ReviewsModule() {
+  const confirmTwice = useTwoStepConfirm();
   const state = useApiData<ReviewsData>("/api/reviews", EMPTY);
   const fb = useFeedback();
   const [displayName, setDisplayName] = useState("");
@@ -48,8 +47,8 @@ export function ReviewsModule() {
     const params = new URLSearchParams(window.location.search);
     const oauth = params.get("oauth");
     if (oauth === "conectado") fb.setMessage("Google conectado e avaliações sincronizadas.");
-    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o número do local e sincronize.");
-    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "O Google não concluiu a autorização. Tente de novo.");
+    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o location_id e sincronize.");
+    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "Falha no OAuth do Google.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -172,6 +171,67 @@ export function ReviewsModule() {
           </div>
 
           <section className="card">
+            <h2>Nova conexão</h2>
+            <div className="form-grid">
+              <Field label="Nome do perfil" hint="Como a equipe reconhece">
+                <TextInput value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)} />
+              </Field>
+              <Field label="Cliente" hint="Dono do perfil no Google">
+                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">Sem cliente</option>
+                  {data.clients.map((c) => (
+                    <option key={String(c.id)} value={String(c.id)}>
+                      {String(c.company_name)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Projeto Otimização Google" hint="Vínculo opcional">
+                <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                  <option value="">Sem projeto</option>
+                  {data.projects.map((p) => (
+                    <option key={String(p.id)} value={String(p.id)}>
+                      {String(p.business_name)} · {String(p.status)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="location_id" hint="Somente o número do local verificado">
+                <TextInput value={locationId} inputMode="numeric"
+                  onChange={(e) => setLocationId(e.target.value)} />
+              </Field>
+              <Field label="Nome do local" hint="Como aparece no Google">
+                <TextInput value={locationName}
+                  onChange={(e) => setLocationName(e.target.value)} />
+              </Field>
+              <Field label="Link para avaliar" hint="Link oficial https do Google">
+                <TextInput value={reviewLink} inputMode="url"
+                  placeholder="https://g.page/r/…"
+                  onChange={(e) => setReviewLink(e.target.value)} />
+              </Field>
+            </div>
+            <div className="actions">
+              <Button loading={fb.busy} disabled={!displayName.trim()}
+                onClick={() => void act("/api/reviews", {
+                  action: "create_connection", displayName,
+                  clientId: clientId || undefined,
+                  projectId: projectId || undefined,
+                  locationId, locationName, reviewLink,
+                }, data.configured
+                  ? "Conexão criada. Autorize com a conta do dono/gerente do perfil."
+                  : "Conexão registrada como pendente de configuração.")
+                  .then(() => setDisplayName(""))}>
+                Criar conexão
+              </Button>
+            </div>
+            <p className="note">
+              Nunca peça a senha Google do cliente. A autorização é OAuth
+              oficial, revogável pelo cliente na conta dele.
+            </p>
+          </section>
+
+          <section className="card">
             <h2>Conexões</h2>
             {data.connections.length === 0 ? (
               <EmptyState title="Nenhuma conexão ainda"
@@ -183,11 +243,11 @@ export function ReviewsModule() {
                     <span><strong>{String(connection.display_name)}</strong>
                       <br /><small>{clientName(connection.client_id)}
                         {connection.location_id
-                          ? ` · local ${connection.location_id}` : " · sem número do local"}
+                          ? ` · location ${connection.location_id}` : " · sem location_id"}
                         {connection.average_rating
                           ? ` · média ${connection.average_rating}` : ""}
                         {connection.review_count
-                          ? ` · ${plural(Number(connection.review_count), "avaliação", "avaliações")}` : ""}
+                          ? ` · ${connection.review_count} avaliação(ões)` : ""}
                         {connection.last_sync_at
                           ? ` · atualizado ${formatDateTimeBR(String(connection.last_sync_at))}` : ""}
                       </small>
@@ -217,7 +277,7 @@ export function ReviewsModule() {
                         disabled={!data.configured || !connection.location_id}
                         onClick={() => void act("/api/reviews/sync",
                           { id: connection.id },
-                          "Avaliações sincronizadas com o Google.")}>
+                          "Avaliações sincronizadas da API oficial.")}>
                         Sincronizar
                       </Button>
                       {connection.review_link ? (
@@ -240,8 +300,8 @@ export function ReviewsModule() {
               {reviews.length === 0 ? (
                 <EmptyState title="Nenhuma avaliação sincronizada"
                   text={data.configured
-                    ? "Autorize com Google, confira o número do local e sincronize."
-                    : "Pendente de configuração: siga o passo a passo acima."} />
+                    ? "Autorize com Google, confira o location_id verificado e sincronize."
+                    : "Pendente de configuração: siga o passo a passo acima. Nada é simulado."} />
               ) : reviews.map((review) => {
                 const id = String(review.id);
                 const draft = drafts[id] ?? String(review.reply_draft ?? "");
@@ -251,7 +311,7 @@ export function ReviewsModule() {
                       <div>
                         <h3>{String(review.reviewer_name ?? "Cliente Google")}</h3>
                         <p className="card-sub">
-                          {review.star_rating ? `${plural(Number(review.star_rating), "estrela", "estrelas")}` : "Sem nota"}
+                          {review.star_rating ? `${review.star_rating} estrela(s)` : "Sem nota"}
                           {review.review_updated_at
                             ? ` · ${formatDateTimeBR(String(review.review_updated_at))}` : ""}
                         </p>
@@ -284,8 +344,8 @@ export function ReviewsModule() {
                           </Button>
                           <Button loading={fb.busy}
                             disabled={!data.configured || !review.reply_draft}
-                            onClick={async () => {
-                              if (await confirmar(
+                            onClick={() => {
+                              if (confirmTwice(
                                 "Aprovar e publicar esta resposta no Google agora?")) {
                                 void act("/api/reviews/reply",
                                   { id, approved: true },

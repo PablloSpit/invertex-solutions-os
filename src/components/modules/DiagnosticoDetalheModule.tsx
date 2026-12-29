@@ -1,4 +1,5 @@
 "use client";
+import { downloadUrl } from "./shared";
 import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -142,7 +143,7 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
       const payload = await apiFetch<{ signed_url?: string }>(
         `/api/diagnosticos/${diagnosticoId}/pdf?report_id=${report.id}`);
       if (payload.signed_url) {
-        window.open(payload.signed_url, "_blank", "noopener,noreferrer");
+        await downloadUrl(payload.signed_url, "diagnostico.pdf");
       } else {
         showToast("PDF ainda não disponível para baixar.", "error");
       }
@@ -418,6 +419,10 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
                 </li>
               ))}
             </ul>
+            <p className="note">
+              O PDF nunca é enviado automaticamente: baixar e enviar é sempre
+              uma ação sua.
+            </p>
           </section>
 
           <section className="card">
@@ -498,7 +503,8 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
             ))}
           </ul>
           <p className="note">
-            Os valores entram na proposta em rascunho, para você revisar.
+            Preço nunca é inventado aqui: valores entram na proposta em
+            rascunho, revisados por você.
           </p>
         </section>
       )}
@@ -595,7 +601,11 @@ export function DiagnosticoDetalheModule({ diagnosticoId }: { diagnosticoId: str
             </Button>
           </>
         )}>
-        <p>A proposta nasce em rascunho e só sai depois da sua revisão.</p>
+        <p className="note">
+          A proposta nasce em rascunho, vinculada a este diagnóstico, com os
+          serviços recomendados. Valores e condições você revisa antes de
+          qualquer envio — nada sai automaticamente.
+        </p>
       </Modal>
     </div>
   );

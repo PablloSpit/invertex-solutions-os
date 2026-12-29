@@ -148,6 +148,7 @@ export interface SaleContractLike {
   id: string;
   status: string;
   total_amount: number | null;
+  currency?: string | null;
   created_at: string;
   sold_by?: string | null;
   payment_method?: string | null;
@@ -158,6 +159,7 @@ export interface SaleContractLike {
 
 export interface SalePaymentLike {
   amount: number;
+  currency?: string | null;
   fee_amount?: number | null;
   net_amount?: number | null;
   status: string;
@@ -169,6 +171,7 @@ export interface SalePaymentLike {
 
 export interface SaleCostLike {
   amount: number;
+  currency?: string | null;
   incurred_at?: string | null;
   created_at?: string;
 }
@@ -239,6 +242,13 @@ export interface SalesSummary {
   hasData: boolean;
 }
 
+/** Moeda original do registro; sem moeda gravada = BRL (legado). */
+export const recordCurrency = (currency?: string | null) =>
+  (typeof currency === "string" ? currency : "BRL").trim().toUpperCase() || "BRL";
+export const inCurrency = (
+  record: { currency?: string | null }, currency: string,
+) => recordCurrency(record.currency) === recordCurrency(currency);
+
 const isSale = (contract: SaleContractLike) =>
   contract.status !== "cancelado" && contract.status !== "rascunho";
 const isPaid = (payment: SalePaymentLike) =>
@@ -271,8 +281,17 @@ export function summarizeSales(input: {
   people?: { id: string; fullName: string }[];
   range: SalesPeriodRange;
   nowIso: string;
+  /** Só registros vendidos/recebidos NESTA moeda; nunca converte. */
+  currency?: string;
 }): SalesSummary {
   const { range } = input;
+  const currency = recordCurrency(input.currency);
+  input = {
+    ...input,
+    contracts: input.contracts.filter((c) => inCurrency(c, currency)),
+    payments: input.payments.filter((pay) => inCurrency(pay, currency)),
+    costs: (input.costs ?? []).filter((c) => inCurrency(c, currency)),
+  };
   const today = saoPauloDay(input.nowIso) ?? range.endDay;
   const nameById = new Map((input.people ?? []).map((p) => [p.id, p.fullName]));
 
@@ -484,7 +503,15 @@ export function availableSalesMonths(input: {
   contracts: SaleContractLike[];
   payments: SalePaymentLike[];
   nowIso: string;
+  currency?: string;
 }): string[] {
+  if (input.currency) {
+    input = {
+      ...input,
+      contracts: input.contracts.filter((c) => inCurrency(c, input.currency!)),
+      payments: input.payments.filter((pay) => inCurrency(pay, input.currency!)),
+    };
+  }
   const months = new Set<string>();
   const today = saoPauloDay(input.nowIso);
   if (today) months.add(today.slice(0, 7));

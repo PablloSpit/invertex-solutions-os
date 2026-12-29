@@ -190,6 +190,9 @@ export function StudioGeneration() {
     try {
       const data = await api<Detail>(`/api/studio/generations/${generation.id}`);
       setDetail(data);
+      setNotice(`Preview de ${data.generation.business_name} aberto abaixo (${GENERATION_STATUS_LABELS[data.generation.status]}).`);
+      window.setTimeout(() => document.getElementById("studio-preview-detalhe")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       setFeedback(data.generation.feedback ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao abrir o preview.");
@@ -207,14 +210,14 @@ export function StudioGeneration() {
         body: JSON.stringify({ action, feedback: feedback.trim() || undefined }),
       });
       setNotice(action === "aprovar"
-        ? "Preview aprovado e publicado no endereço único. Use \"Ver mensagem\" para copiar a mensagem com o link."
+        ? `${detail.generation.business_name}: preview aprovado e publicado. Use “Ver mensagem” abaixo para copiar a mensagem com o link (envio manual).`
         : action === "rejeitar"
-          ? "Rejeitado. Ajuste o feedback e clique em regenerar quando quiser."
+          ? `${detail.generation.business_name}: preview rejeitado. Ajuste o feedback e clique em regenerar quando quiser.`
           : action === "regenerar"
-            ? `Regeneração na fila do executor `
+            ? `${detail.generation.business_name}: regeneração na fila do executor `
               + `(${GENERATION_EXECUTOR_LABELS[executorForMode(detail.generation.mode)]}), `
               + "com as mesmas especificações e o feedback."
-            : "Geração cancelada.");
+            : `${detail.generation.business_name}: geração cancelada.`);
       await load();
       await openDetail(detail.generation);
     } catch (err) {
@@ -399,7 +402,7 @@ export function StudioGeneration() {
       </div>
 
       {detail && (
-        <section className="card" aria-label="Preview do site gerado">
+        <section className="card" id="studio-preview-detalhe" aria-label="Preview do site gerado">
           <div className="card-head">
             <h3>{detail.generation.business_name}</h3>
             <StatusBadge status={detail.generation.status} />
@@ -517,13 +520,13 @@ export function StudioGeneration() {
                     <button type="button" className="btn btn-secondary"
                       onClick={() => {
                         void navigator.clipboard?.writeText(detail.message ?? "");
-                        setNotice("Mensagem copiada. Envie manualmente pelo canal de origem.");
+                        setNotice(`Mensagem de ${detail.generation.business_name} copiada. Envie manualmente pelo canal de origem, em horário comercial.`);
                       }}>
                       Copiar mensagem
                     </button>
                     {whatsappMessageLink(detailPhone, detail.message) && (
                       <a className="btn btn-ghost"
-                        href={whatsappMessageLink(detailPhone, detail.message) ?? "#"}
+                        href={whatsappMessageLink(detailPhone, detail.message) ?? undefined}
                         target="_blank" rel="noreferrer">
                         Abrir WhatsApp com a mensagem
                       </a>

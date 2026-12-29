@@ -18,7 +18,10 @@ import {
 import {
   createFidelizaData, type FidelizaData, type MemberRow,
 } from "@/lib/data/comercioFideliza";
-import { AddBox, CreateBox, ModuleState, useModuleLoad } from "./shared";
+import {
+  AddBox, CreateBox, downloadBlob, ModuleState, useModuleLoad,
+} from "./shared";
+import { makePdf } from "./documentPdf";
 import { ScrollableTabRow } from "@/components/ui";
 
 const EMPTY: FidelizaData = {
@@ -442,20 +445,17 @@ export function ComercioFidelizaModule() {
       setTimeout(() => setCopied(false), 2000);
     } catch { setCopied(false); }
   }
-  function printQr() {
-    const printWindow = window.open("", "_blank", "width=520,height=680");
-    if (!printWindow || !merchant) return;
-    printWindow.document.write(
-      `<html><head><title>QR ${merchant.display_name}</title></head>` +
-      `<body style="font-family:sans-serif;text-align:center;padding:32px">` +
-      `<h1>${merchant.display_name}</h1>` +
-      `<p>Escaneie o QR Code ou aproxime o celular da placa NFC para participar.</p>` +
-      qrSvg(publicUrl, `QR de inscrição ${merchant.display_name}`) +
-      `<p>${publicUrl}</p></body></html>`,
-    );
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+  async function printQr() {
+    if (!merchant) return;
+    const blob = await makePdf({
+      title: merchant.display_name,
+      subtitle: "InVertex Solutions · Fideliza",
+      lines: [
+        "Escaneie o QR Code ou aproxime o celular da placa NFC para participar.",
+        publicUrl,
+      ],
+    });
+    downloadBlob("qr-fideliza.pdf", blob);
   }
 
   return (
@@ -784,6 +784,13 @@ export function ComercioFidelizaModule() {
               {tab === "Cartão" && (
                 <section className="card">
                   <h2>Personalização do cartão</h2>
+                  <p className="note">
+                    Cada comércio tem seu cartão: logo, cor de fundo e faixa de
+                    imagem da marca. O Google Wallet usa layout fixo — logo
+                    pequeno no topo, nome do programa e faixa larga de imagem;
+                    não é design livre de ponta a ponta. Ao salvar, os cartões
+                    já emitidos atualizam sozinhos.
+                  </p>
                   {!canConfigure && (
                     <p className="alert alert-warn">Atendente não altera a personalização.</p>
                   )}

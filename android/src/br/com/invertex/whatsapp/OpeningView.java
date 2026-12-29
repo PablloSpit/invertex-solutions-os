@@ -28,9 +28,9 @@ import android.view.animation.PathInterpolator;
 public class OpeningView extends View implements Choreographer.FrameCallback {
     public interface OnDone { void onDone(); }
 
-    private static final long PIECE_MS = 850;
+    private static final long PIECE_MS = 1250;
     private static final long NAME_MS = 650;
-    private static final long LEAVE_AT = 1900;
+    private static final long LEAVE_AT = 2950;
     private static final long LEAVE_MS = 450;
     private static final long MAX_WAIT_MS = 5000;
     private static final float[][] LOGO = {
@@ -80,6 +80,7 @@ public class OpeningView extends View implements Choreographer.FrameCallback {
 
     public OpeningView(Context context) {
         super(context);
+        startAt = SystemClock.uptimeMillis();
         density = getResources().getDisplayMetrics().density;
         setLayerType(LAYER_TYPE_HARDWARE, null);
         icon = decode(R.drawable.opening_icon, (int) (288 * density));
@@ -108,7 +109,8 @@ public class OpeningView extends View implements Choreographer.FrameCallback {
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         } catch (Exception ignored) { }
         if (scale == 0f) { finish(); return; }
-        startAt = SystemClock.uptimeMillis();
+        if (startAt == 0) startAt = SystemClock.uptimeMillis();
+        invalidate();
         Choreographer.getInstance().postFrameCallback(this);
     }
 
@@ -188,7 +190,7 @@ public class OpeningView extends View implements Choreographer.FrameCallback {
             logoBox.bottom + gap + nameH);
 
         for (int i = 0; i < LOGO.length; i++) {
-            float raw = (elapsed - i * 90L) / (float) PIECE_MS;
+            float raw = (elapsed - i * 130L) / (float) PIECE_MS;
             if (raw <= 0f) continue;
             float t = ease.getInterpolation(Math.min(1f, raw));
             float[] from = FROM[i];
@@ -198,7 +200,7 @@ public class OpeningView extends View implements Choreographer.FrameCallback {
                 from[2] * (1f - t), scale, t * alphaAll);
         }
         for (int i = 0; i < NAME.length; i++) {
-            float raw = (elapsed - 760L - i * 60L) / (float) NAME_MS;
+            float raw = (elapsed - 1500L - i * 60L) / (float) NAME_MS;
             if (raw <= 0f) continue;
             float t = ease.getInterpolation(Math.min(1f, raw));
             drawPiece(canvas, wordmark, NAME[i], nameBox,
