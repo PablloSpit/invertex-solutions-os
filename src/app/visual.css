@@ -636,7 +636,7 @@ td small{color:var(--muted)}
 .load-progress{display:block;width:min(260px,100%);height:4px;margin-top:8px;border-radius:2px;background:var(--fill);overflow:hidden}
 .load-progress i{display:block;height:100%;background:var(--blue);transform-origin:0 50%;transition:transform var(--dur-base) var(--ease)}
 
-/* Abertura do app (components/AppOpening.tsx): termina em 860 ms. */
+/* Abertura do app (components/AppOpening.tsx): peças e nome montando, cerca de 2,35 s. */
 #abertura{display:none}
 html[data-abertura] #abertura{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:16px;background:#fff;pointer-events:none}
@@ -646,13 +646,16 @@ html[data-abertura] #abertura{position:fixed;inset:0;z-index:9999;display:flex;f
 .abertura-nome{width:220px;height:42.6px}
 html[data-abertura] .abertura-logo i{background-image:url(/brand/abertura-logo.png)}
 html[data-abertura] .abertura-nome i{background-image:url(/brand/abertura-nome.png)}
-html[data-abertura="monta"] #abertura i{animation:peca 240ms var(--ease) both}
-html[data-abertura="monta"] #abertura .abertura-nome i{animation-duration:200ms}
-html[data-abertura="monta"] #abertura{animation:abertura-sai 180ms ease-out 680ms both}
-html[data-abertura="fim"] #abertura{opacity:0;transition:opacity var(--dur-fast) ease-out}
+html[data-abertura="monta"] #abertura i{animation:peca 850ms var(--ease) both}
+html[data-abertura="monta"] #abertura .abertura-nome i{animation-duration:650ms}
+html[data-abertura="monta"] #abertura{animation:abertura-fundo 450ms ease-out 1900ms both}
+html[data-abertura="monta"] .abertura-logo,html[data-abertura="monta"] .abertura-nome{animation:abertura-sobe 450ms cubic-bezier(.22,.9,.28,1) 1900ms both}
+html[data-abertura="fim"] #abertura{opacity:0;transition:opacity 450ms ease-out}
+html[data-abertura="fim"] .abertura-logo,html[data-abertura="fim"] .abertura-nome{opacity:0;transform:translateY(-72px) scale(.94);transition:transform 450ms cubic-bezier(.22,.9,.28,1),opacity 450ms ease-out}
 html[data-abertura="fim"] #abertura i{opacity:1}
 .abertura-logo{--de:translateY(14px)} .abertura-nome{--de:translateY(8px)}
 .from-blue{--de:translate(22px,-22px) rotate(18deg)} .from-left{--de:translate(-24px,0) rotate(-18deg)}
 .from-down{--de:translateY(24px)} .from-pop{--de:scale(.9)}
 @keyframes peca{from{opacity:0;transform:var(--de)}to{opacity:1;transform:none}}
-@keyframes abertura-sai{from{opacity:1}to{opacity:0;visibility:hidden}}
+@keyframes abertura-fundo{from{background-color:#fff}to{background-color:transparent;visibility:hidden}}
+@keyframes abertura-sobe{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-72px) scale(.94)}}

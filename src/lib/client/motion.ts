@@ -141,10 +141,23 @@ export function useExpand(openId: string | null) {
 }
 
 /* ----------------------------------------------------------- abertura */
-/** A tela já tem os dados: corta a abertura e entra. */
+/** A tela já tem os dados: entra sem cortar a montagem das peças e do nome. */
 export function endOpening() {
   const root = document.documentElement;
-  if (!root.dataset.abertura) return;
+  if (!root.dataset.abertura || root.dataset.abertura === "fim") return;
+  const startedAt = Number(root.dataset.aberturaInicio || 0);
+  const remaining = startedAt ? 1900 - (performance.now() - startedAt) : 0;
+  if (remaining > 0) {
+    if (!root.dataset.aberturaFimAgendado) {
+      root.dataset.aberturaFimAgendado = "1";
+      setTimeout(endOpening, remaining);
+    }
+    return;
+  }
   root.dataset.abertura = "fim";
-  setTimeout(() => { delete root.dataset.abertura; }, MOTION.fast);
+  setTimeout(() => {
+    delete root.dataset.abertura;
+    delete root.dataset.aberturaInicio;
+    delete root.dataset.aberturaFimAgendado;
+  }, 470);
 }

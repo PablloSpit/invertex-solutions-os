@@ -2,9 +2,10 @@
  * Abertura do app: a logo oficial monta peça por peça, o nome entra em
  * seguida e a tela revela o Dashboard. As peças são recortes do próprio PNG
  * da marca (nada redesenhado). Só na partida a frio e direto no Dashboard:
- * a marca em sessionStorage some quando o app fecha. A última etapa termina
- * em 860 ms pelo CSS, mesmo se o resto da página demorar ou falhar; quando
- * os dados chegam antes, endOpening() corta.
+ * a marca em sessionStorage some quando o app fecha. Começa direto nas peças
+ * montando, sem logo grande estática, e termina em cerca de 2,35 s pelo CSS,
+ * mesmo se o resto da página demorar ou falhar; endOpening() não corta antes
+ * de as peças e o nome terminarem de montar.
  */
 const LOGO: [string, string][] = [
   ["blue", "29.3% 24.41%, 32.81% 25.59%, 41.02% 22.95%, 48.83% 22.27%, 57.62% 23.24%, 66.41% 27.83%, 74.22% 38.09%, 76.37% 46.88%, 74.22% 56.64%, 65.23% 68.95%, 67.38% 69.53%, 79.59% 59.77%, 85.74% 49.32%, 100% 39.06%, 100% 0%, 29.3% 0%"],
@@ -34,8 +35,9 @@ var wait=2,set=function(v){if(v)r.setAttribute("data-abertura",v);else r.removeA
 set("espera");
 var late=setTimeout(function(){wait=-1;set("")},250);
 ["logo","nome"].forEach(function(n){var i=new Image();i.onload=function(){
-if(--wait===0&&r.getAttribute("data-abertura")==="espera"){clearTimeout(late);set("monta");
-setTimeout(function(){set("")},880)}};i.src="/brand/abertura-"+n+".png"})
+if(--wait===0&&r.getAttribute("data-abertura")==="espera"){clearTimeout(late);
+r.setAttribute("data-abertura-inicio",String(performance.now()));set("monta");
+setTimeout(function(){set("");r.removeAttribute("data-abertura-inicio")},2380)}};i.src="/brand/abertura-"+n+".png"})
 }catch(e){}})()`;
 
 export function AppOpening() {
@@ -45,13 +47,13 @@ export function AppOpening() {
         <div className="abertura-logo">
           {LOGO.map(([from, shape], index) => (
             <i key={shape} className={`from-${from}`}
-              style={{ clipPath: `polygon(${shape})`, animationDelay: `${index * 35}ms` }} />
+              style={{ clipPath: `polygon(${shape})`, animationDelay: `${index * 90}ms` }} />
           ))}
         </div>
         <div className="abertura-nome">
           {NAME.map((shape, index) => (
             <i key={shape}
-              style={{ clipPath: `polygon(${shape})`, animationDelay: `${280 + index * 22}ms` }} />
+              style={{ clipPath: `polygon(${shape})`, animationDelay: `${760 + index * 60}ms` }} />
           ))}
         </div>
       </div>
