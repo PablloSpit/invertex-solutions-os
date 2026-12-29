@@ -57,7 +57,7 @@ export function ServiceWorkerRegister() {
       window.location.reload();
     };
 
-    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
       .then((reg) => {
         registration = reg;
         offerUpdate(reg.waiting);

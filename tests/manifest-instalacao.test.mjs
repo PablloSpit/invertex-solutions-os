@@ -15,3 +15,8 @@ test("manifest de instalação válido, público e ligado",()=>{
   const sw=read("public/sw.js");
   assert.match(sw,/Promise\.allSettled/); assert.doesNotMatch(sw,/cache\.addAll/);
 });
+test("service worker nunca fica waiting segurando instalação",()=>{
+  const sw=read("public/sw.js");
+  assert.match(sw,/skipWaiting\(\)/);
+  assert.match(read("src/components/ServiceWorkerRegister.tsx"),/updateViaCache:\s*"none"/);
+});

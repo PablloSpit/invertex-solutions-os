@@ -13,7 +13,7 @@
  * Push: recebe a notificação, mostra na barra do celular/computador e
  * avisa as janelas abertas (venda toca o som de caixa registradora).
  */
-const CACHE = "invertex-shell-v10";
+const CACHE = "invertex-shell-v11";
 const SHELL = [
   "/manifest.webmanifest",
   "/pwa-icons/icon-192.png?v=4",
@@ -25,13 +25,13 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
-  // Sem skipWaiting aqui: se já existe uma versão rodando, a nova espera
-  // a pessoa tocar em "atualizar". Na primeira instalação não há versão
-  // anterior, então ela ativa sozinha.
+  // skipWaiting imediato: worker novo nunca fica "waiting" segurando a
+  // instalação do Chrome (causa do "Instalando..." infinito em 29/12).
   // Um arquivo da casca falhando não pode travar a instalação inteira.
   event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      Promise.allSettled(SHELL.map((url) => cache.add(url)))),
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting()),
   );
 });
 
