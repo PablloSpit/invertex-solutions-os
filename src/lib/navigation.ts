@@ -106,6 +106,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/escopo", label: "Escopo contratado", icon: "escopo", hint: "Consumo e saldo", group: "Operação", module: "escopo" },
   { href: "/aprovacoes-formais", label: "Aprovações formais", icon: "aprovacoes-formais", hint: "Link e evidência", group: "Operação", module: "solicitacoes" },
   { href: "/orcamentos", label: "Orçamentos", icon: "orcamentos", hint: "Catálogo e cálculo", group: "Comercial", module: "orcamentos" },
+  { href: "/quoteflow", label: "QuoteFlow", icon: "orcamentos", hint: "Link de aprovação e follow-up", group: "Comercial", module: "orcamentos" },
   { href: "/cakto-infinity", label: "Cakto e Infinity", icon: "cakto-infinity", hint: "Pagamentos e conciliação", group: "Comercial", module: "financeiro" },
   { href: "/monitor", label: "InVertex Monitor", icon: "monitor", hint: "Incidentes e SSL", group: "Produtos", module: "monitor" },
   { href: "/google-connect", label: "Google Connect", icon: "google-connect", hint: "Conexões Google", group: "Inteligência", module: "google_connect" },

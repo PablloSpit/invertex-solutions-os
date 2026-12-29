@@ -18,13 +18,44 @@ export function LocalModeBanner() {
   );
 }
 
-export function downloadText(filename: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+
+/** Download sem navegar/recarregar; anchor no DOM e revogacao tardia
+ * para Android/WebView nao cancelar nem abrir link aleatorio. */
+export function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = filename; a.rel = "noopener";
+  a.style.display = "none"; document.body.appendChild(a); a.click();
+  window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+export async function downloadUrl(url: string, filename = "documento") {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Download recusado pelo servidor.");
+  downloadBlob(filename, await r.blob());
+}
+/** Compartilha arquivo; sem suporte, baixa. Cancelar nao e erro. */
+export async function shareFile(filename: string, blob: Blob, title: string): Promise<"shared"|"downloaded"|"cancelled"> {
+  const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.share && (!nav.canShare || nav.canShare({ files: [file] }))) {
+    try { await nav.share({ title, files: [file] }); return "shared"; }
+    catch (e) { if (e instanceof DOMException && e.name === "AbortError") return "cancelled"; }
+  }
+  downloadBlob(filename, blob); return "downloaded";
+}
+/** Confirmacao em dois cliques (fallback onde modal nao cabe). */
+export function useTwoStepConfirm() {
+  const [pending, setPending] = useState("");
+  return (key: string) => {
+    if (pending === key) { setPending(""); return true; }
+    setPending(key);
+    window.setTimeout(() => setPending((c) => c === key ? "" : c), 8000);
+    return false;
+  };
+}
+
+export function downloadText(filename: string, content: string) {
+  downloadBlob(filename, new Blob([content], { type: "text/markdown;charset=utf-8" }));
 }
 
 export const brl = (v: number) =>
@@ -63,10 +94,11 @@ export function useModuleLoad<T>(loader: () => Promise<{ data: T; configured: bo
   const [configured, setConfigured] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [loadedOnce, setLoadedOnce] = useState(false);
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (!loadedOnce) setLoading(true);
       try {
         const result = await loader();
         if (cancelled) return;
@@ -76,7 +108,7 @@ export function useModuleLoad<T>(loader: () => Promise<{ data: T; configured: bo
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Falha ao carregar.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) { setLoading(false); setLoadedOnce(true); }
       }
     })();
     return () => { cancelled = true; };

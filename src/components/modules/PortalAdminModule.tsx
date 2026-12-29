@@ -1,5 +1,5 @@
 "use client";
-import { confirmar } from "@/components/ui/confirm";
+import { useTwoStepConfirm } from "./shared";
 import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./productsShared";
 import { formatBRL, formatDateTimeBR } from "@/lib/domain/products";
 import {
-  PORTAL_ACCESS_ORIGIN_LABEL,
+  PORTAL_ACCESS_ORIGIN_LABEL, PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE,
   type PortalAccessOrigin,
 } from "@/lib/domain/portal-access";
 
@@ -44,22 +44,23 @@ const RELEASE_SECTIONS: {
   key: string; entity: string; title: string; label: (row: Row) => string;
 }[] = [
   { key: "projects", entity: "project", title: "Projetos",
-    label: (r) => `${r.name} · ${displayLabel(r.status)}` },
+    label: (r) => `${r.name} · ${r.status}` },
   { key: "deliverables", entity: "deliverable", title: "Entregas para aprovação",
-    label: (r) => `${r.title} · v${r.version} · ${displayLabel(r.status)}` },
+    label: (r) => `${r.title} · v${r.version} · ${r.status}` },
   { key: "contracts", entity: "contract", title: "Contratos",
-    label: (r) => `${displayLabel(r.status)} · ${formatBRL(Number(r.total_amount ?? 0))}` },
+    label: (r) => `${r.status} · ${formatBRL(Number(r.total_amount ?? 0))}` },
   { key: "payments", entity: "payment", title: "Faturas e pagamentos",
-    label: (r) => `Parcela ${r.installment_number ?? "—"}/${r.installments ?? "—"} · ${formatBRL(Number(r.amount ?? 0))} · ${displayLabel(r.status)}` },
+    label: (r) => `Parcela ${r.installment_number ?? "—"}/${r.installments ?? "—"} · ${formatBRL(Number(r.amount ?? 0))} · ${r.status}` },
   { key: "documents", entity: "document", title: "Documentos",
-    label: (r) => `${r.title} · ${displayLabel(r.category)} · ${displayLabel(r.sensitivity)}` },
+    label: (r) => `${r.title} · ${r.category} · ${r.sensitivity}` },
   { key: "domains", entity: "domain", title: "Domínios",
-    label: (r) => `${r.domain} · ${displayLabel(r.status)}` },
+    label: (r) => `${r.domain} · ${r.status}` },
   { key: "sites", entity: "site", title: "Sites",
     label: (r) => `${r.name} · ${{ rascunho: "Rascunho", preview: "Prévia", publicado: "Publicado", pausado: "Pausado" }[String(r.publication_status)] ?? r.publication_status}` },
 ];
 
 export function PortalAdminModule() {
+  const confirmTwice = useTwoStepConfirm();
   const [tab, setTab] = useState<
     "enviar" | "acessos" | "liberar" | "auditoria">("enviar");
   const [clientId, setClientId] = useState("");
@@ -193,6 +194,11 @@ export function PortalAdminModule() {
                     Reenviar acesso (novo link e senha)
                   </Button>
                 </div>
+                <p className="note">
+                  Venda Cakto identificada e contrato gerado já criam este
+                  acesso automaticamente com o e-mail da compra. Aqui é o
+                  envio/reenvio manual. {PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE}
+                </p>
               </>
             )}
             {inviteUrl && (
@@ -283,8 +289,8 @@ export function PortalAdminModule() {
                           )}
                           {user.status !== "revoked" && (
                             <Button size="sm" variant="danger" loading={fb.busy}
-                              onClick={async () => {
-                                if (await confirmar("Revogar este acesso ao portal?")) {
+                              onClick={() => {
+                                if (confirmTwice("Revogar este acesso ao portal?")) {
                                   void act({
                                     action: "set_user_status", id: user.id,
                                     status: "revoked",

@@ -19,10 +19,14 @@ test("menu: cada item abre rota própria existente, sem href duplicado", () => {
 test("Financeiro não repete o Dashboard (KPIs/gráfico/rankings só lá)", () => {
   const finance = read("src/components/modules/FinanceModule.tsx");
   const dashboard = read("src/components/modules/DashboardModule.tsx");
-  for (const block of ["SalesKpis", "SalesChartCard", "SalesRankings", "CurrencySelector"]) {
+  for (const block of ["SalesKpis", "SalesChartCard", "SalesRankings"]) {
     assert.doesNotMatch(finance, new RegExp(block), block);
     assert.match(dashboard, new RegExp(block), block);
   }
+  // Pacote 29/12: filtro BRL/USD (sem conversão) também no Financeiro;
+  // seletor de moeda não é KPI/gráfico/ranking duplicado.
+  assert.match(finance, /CurrencySelector/);
+  assert.match(dashboard, /CurrencySelector/);
   // Financeiro é a tela completa: assinaturas e Cakto/Infinity próprios.
   assert.match(finance, /Assinaturas e mensalidades/);
   assert.match(finance, /listBillingReminders/);

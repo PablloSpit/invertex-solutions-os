@@ -34,6 +34,8 @@ export function jpegDimensions(
 export interface ContractPdfSignature {
   signerName: string;
   signerDocument?: string | null;
+  signerEmail?: string | null;
+  signerAddress?: string | null;
   signedAt: string;
   signerIp?: string | null;
   jpeg?: Uint8Array | null;
@@ -241,6 +243,8 @@ export function buildContractPdf(input: ContractPdfInput): Uint8Array {
     ops.push(`0.36 0.42 0.51 RG 0.8 w ${LEFT} ${y.toFixed(2)} m 352 ${y.toFixed(2)} l S`);
     paragraph(signature.signerName, { bold: true, size: 11.5 });
     if (signature.signerDocument) paragraph(`CPF/CNPJ: ${signature.signerDocument}`);
+    if (signature.signerEmail) paragraph(`E-mail: ${signature.signerEmail}`);
+    if (signature.signerAddress) paragraph(`Endereço: ${signature.signerAddress}`);
     if (input.companyName) paragraph(`CONTRATANTE: ${input.companyName}`);
     y -= 12;
     const when = new Date(signature.signedAt).toLocaleString("pt-BR", {

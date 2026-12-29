@@ -30,6 +30,10 @@ export interface CaktoOrder {
   productName: string | null;
   offerExternalId: string | null;
   subscriptionExternalId: string | null;
+  /** País/cidade de origem da venda, quando o payload trouxer. */
+  countryCode: string | null;
+  city: string | null;
+  state: string | null;
   customer: {
     document: string | null;
     name: string | null;
@@ -63,6 +67,14 @@ export function normalizeCurrencyCode(value: unknown): string | null {
 export function parseCaktoOrder(event: string, raw: unknown): CaktoOrder {
   const data = rec(raw);
   const customer = rec(data.customer);
+  const address = rec(customer.address ?? data.address ?? data.billingAddress);
+  const checkout = rec(data.checkout);
+  const rawCountry = str(data.countryCode ?? data.country_code ?? data.country
+    ?? customer.countryCode ?? customer.country_code ?? customer.country
+    ?? address.countryCode ?? address.country_code ?? address.country
+    ?? checkout.countryCode ?? checkout.country);
+  const countryCode = rawCountry && /^[A-Za-z]{2}$/.test(rawCountry)
+    ? rawCountry.toUpperCase() : null;
   const product = rec(data.product);
   const offer = rec(data.offer);
   const currency = normalizeCurrencyCode(data.currency)
@@ -93,6 +105,9 @@ export function parseCaktoOrder(event: string, raw: unknown): CaktoOrder {
     offerExternalId: str(offer.id),
     subscriptionExternalId: str(rec(data.subscription).id
       ?? data.subscriptionId ?? data.subscription_id),
+    countryCode,
+    city: str(data.city ?? customer.city ?? address.city ?? checkout.city),
+    state: str(data.state ?? customer.state ?? address.state ?? checkout.state),
     customer: {
       document: str(customer.docNumber ?? customer.document),
       name: str(customer.name),

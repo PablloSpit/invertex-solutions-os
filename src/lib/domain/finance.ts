@@ -448,3 +448,27 @@ export function profitSplitDefined(settings: FinanceSettings): boolean {
   if (Math.abs(total - 100) > 0.01) return false;
   return settings.cashReserveAmount != null || settings.cashReservePercent != null;
 }
+
+/** Regra Cakto dos sócios: quem vende fica com 60%, o outro com 40%. */
+export const SELLER_SHARE_PERCENT = 60;
+export const PARTNER_SHARE_PERCENT = 40;
+
+export function sellerProfitSplit(
+  distributable: number, sellerReceived: Record<string, number>,
+): Record<string, number> | null {
+  const names = ["Pablo", "Matheus"];
+  const total = names.reduce(
+    (sum, name) => sum + Math.max(0, sellerReceived[name] ?? 0), 0);
+  if (total <= 0) return null;
+  const shares: Record<string, number> = { Pablo: 0, Matheus: 0 };
+  for (const seller of names) {
+    const part = distributable
+      * Math.max(0, sellerReceived[seller] ?? 0) / total;
+    const other = seller === "Pablo" ? "Matheus" : "Pablo";
+    shares[seller] = roundMoney(
+      shares[seller] + part * (SELLER_SHARE_PERCENT / 100));
+    shares[other] = roundMoney(
+      shares[other] + part * (PARTNER_SHARE_PERCENT / 100));
+  }
+  return shares;
+}

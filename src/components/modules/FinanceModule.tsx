@@ -1,9 +1,9 @@
 "use client";
-import { displayLabel, friendlyError } from "@/lib/domain/display-text";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
-  deriveFinance, paymentMethodLabel, profitSplit, profitSplitDefined,
+  deriveFinance, paymentMethodLabel, profitSplit, sellerProfitSplit,
 } from "@/lib/domain/finance";
 import { saoPauloDay } from "@/lib/domain/dashboard";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
@@ -13,9 +13,9 @@ import {
 } from "@/lib/data/modules";
 import { billingServiceLabel } from "@/lib/domain/billing-reminders";
 import Link from "next/link";
-import { brl, useModuleLoad } from "./shared";
+import { useModuleLoad } from "./shared";
 import { centsToAmount, summarizeBilling } from "@/lib/domain/operations";
-import { SalesPeriodFilter, useSalesPeriod } from "./SalesOverview";
+import { CurrencySelector, formatNativeMoney, SalesPeriodFilter, useSalesPeriod } from "./SalesOverview";
 
 interface FinanceData {
   payments: PaymentRow[]; costs: CostRow[]; contracts: ContractRow[];
@@ -83,35 +83,39 @@ export function FinanceModule() {
   });
   const summary = periodState.summary;
   const range = periodState.range;
+  const currencyCode = periodState.currency.code;
+  const money = (v: number) => formatNativeMoney(v, currencyCode);
+  const inCurrency = (r: { currency?: string | null }) =>
+    (r.currency ?? "BRL").toUpperCase() === currencyCode;
 
   // Totais gerais (sem recorte) para o contrato antigo sem cobrança gerada.
   const totals = useMemo(
     () => deriveFinance({
-      payments: state.data.payments, contracts: state.data.contracts,
-      costs: state.data.costs, todayIso: nowIso,
+      payments: state.data.payments.filter(inCurrency),
+      contracts: state.data.contracts.filter(inCurrency),
+      costs: state.data.costs.filter(inCurrency), todayIso: nowIso,
     }),
-    [state.data.payments, state.data.contracts, state.data.costs, nowIso],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.data.payments, state.data.contracts, state.data.costs, nowIso, currencyCode],
   );
 
-  const splitDefined = profitSplitDefined(state.data.settings);
-  const split = splitDefined && summary
-    ? profitSplit({
-      netRevenue: summary.received, costs: summary.costs, commissions: 0,
-      settings: state.data.settings,
-    })
-    : null;
+  const split = summary ? profitSplit({netRevenue:summary.received,costs:summary.costs,commissions:0,settings:{...state.data.settings,profitSharePercent:{Pablo:60,Matheus:40}}}) : null;
 
   const inPeriod = (day: string | null) =>
     range !== null && day !== null && day >= range.startDay && day <= range.endDay;
+  const sellerReceived:Record<string,number>={Pablo:0,Matheus:0};
+  for(const payment of state.data.payments.filter(inCurrency)){if(payment.status!=="pago"||!payment.paid_at||!inPeriod(saoPauloDay(payment.paid_at)))continue;const contract=state.data.contracts.find(c=>c.id===payment.contract_id);const sellerId=contract?.sold_by??contract?.created_by;const seller=state.data.people.find(p=>p.id===sellerId)?.fullName;const key=seller?.startsWith("Matheus")?"Matheus":seller?.startsWith("Pablo")||seller?.startsWith("Pabllo")?"Pablo":null;if(key)sellerReceived[key]+=Number(payment.net_amount??payment.amount)}
+  const sellerShares=split?.ok?sellerProfitSplit(split.value.distributable,sellerReceived):null;
   const periodContracts = state.data.contracts.filter(
-    (contract) => inPeriod(saoPauloDay(contract.created_at)));
+    (contract) => inCurrency(contract)
+      && inPeriod(saoPauloDay(contract.created_at)));
   // Pagamentos: em aberto sempre visíveis (para marcar pago) + pagos do período.
   const visiblePayments = state.data.payments.filter((payment) =>
-    payment.status === "previsto" || payment.status === "atrasado"
+    inCurrency(payment) && (payment.status === "previsto" || payment.status === "atrasado"
     || (payment.status === "pago" && payment.paid_at
-      && inPeriod(saoPauloDay(payment.paid_at))));
+      && inPeriod(saoPauloDay(payment.paid_at)))));
   const periodCosts = state.data.costs.filter(
-    (cost) => inPeriod(cost.incurred_at.slice(0, 10)));
+    (cost) => inCurrency(cost) && inPeriod(cost.incurred_at.slice(0, 10)));
 
   const clientName = (contract: ContractRow) =>
     state.data.clients.find((c) => c.id === contract.client_id)?.company_name ?? "Cliente";
@@ -125,7 +129,7 @@ export function FinanceModule() {
     state.data.clients.find((c) => c.id === payment.client_id)?.company_name
     ?? projectName(payment.project_id);
   const contractPayments = (contractId: string) =>
-    state.data.payments.filter((p) => p.contract_id === contractId);
+    state.data.payments.filter((p) => p.contract_id === contractId && inCurrency(p));
 
   async function changePaymentStatus(payment: PaymentRow, next: string) {
     setBusy(true); setError(null); setMessage(null);
@@ -134,24 +138,30 @@ export function FinanceModule() {
     if (result.error) setError(result.error);
     else {
       setMessage(next === "pago" ? "Parcela marcada como paga." : "Pagamento atualizado.");
-      state.reload();
+      state.setData({...state.data,payments:state.data.payments.map(p=>p.id===payment.id?{...p,status:next,paid_at:next==="pago"?new Date().toISOString():p.paid_at}:p)});
     }
   }
 
   return (
     <div className="page dash">
       <header className="page-head">
+        <p className="eyebrow">Gestão · caixa completo</p>
         <h1>Financeiro</h1>
+        <p className="lead">
+          Recebido, a receber, parcelas, assinaturas e divisão de lucro.
+          O resumo de vendas fica no Dashboard.
+        </p>
       </header>
 
       <SalesPeriodFilter state={periodState} />
+      <CurrencySelector />
 
       {state.loading && <p className="loading-note" role="status">Carregando…</p>}
       {!state.loading && !state.configured && (
         <section className="empty-state">
           <div className="empty-line" aria-hidden="true" />
           <h2>Conexão não configurada neste ambiente</h2>
-          <p>Nada é exibido nem salvo sem conexão. Fale com o administrador.</p>
+          <p>Nada é exibido nem salvo sem a conexão real.</p>
         </section>
       )}
       {!state.loading && state.configured && state.error && (
@@ -164,24 +174,24 @@ export function FinanceModule() {
           </button>
         </section>
       )}
-      {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
       {message && <p className="alert alert-ok" role="status">{message}</p>}
 
       {!state.loading && state.configured && !state.error && summary && (
         <>
           {(() => {
             const billing = summarizeBilling({
-              contracts: state.data.contracts.map((c) => ({
+              contracts: state.data.contracts.filter(inCurrency).map((c) => ({
                 totalAmount: c.total_amount, status: c.status,
               })),
-              payments: state.data.payments.map((p) => ({
+              payments: state.data.payments.filter(inCurrency).map((p) => ({
                 amount: Number(p.amount), status: p.status,
                 dueDate: p.due_date, paidAt: p.paid_at,
               })),
               todayIso: nowIso,
             });
             return (
-              <section className="grid stats-grid" aria-label="Faturado, recebido e previsto">
+              <section className="grid" aria-label="Faturado, recebido e previsto">
                 {([
                   ["Faturado (contratos)", billing.billedCents],
                   ["Recebido", billing.receivedCents],
@@ -190,7 +200,7 @@ export function FinanceModule() {
                 ] as const).map(([label, cents]) => (
                   <article key={label} className="card">
                     <p className="metric-label">{label}</p>
-                    <p className="metric-value">{brl(centsToAmount(cents))}</p>
+                    <p className="metric-value">{money(centsToAmount(cents))}</p>
                   </article>
                 ))}
               </section>
@@ -198,22 +208,22 @@ export function FinanceModule() {
           })()}
           {totals.pendingFromContractsWithoutPayments > 0 && (
             <p className="dash-note">
-              Além das parcelas, há {brl(totals.pendingFromContractsWithoutPayments)} de{" "}
+              Além das parcelas, há {money(totals.pendingFromContractsWithoutPayments)} de{" "}
               {plural(totals.contractsWithoutPayments, "contrato antigo", "contratos antigos")} sem cobrança
               gerada, contados uma única vez no a receber geral (
-              {brl(totals.receivable)}).
+              {money(totals.receivable)}).
             </p>
           )}
           {(() => {
             const today = saoPauloDay(nowIso) ?? nowIso.slice(0, 10);
-            const open = state.data.reminders.filter(
+            const open = state.data.reminders.filter((r) => inCurrency(r)).filter(
               (r) => r.status === "pendente" || r.status === "cobrado");
             const overdue = open.filter((r) => r.due_on < today);
             const monthlyTotal = open.reduce(
               (sum, r) => sum + (r.monthly_cents ?? 0), 0);
             const next = [...open].sort(
               (a, b) => a.due_on.localeCompare(b.due_on)).slice(0, 5);
-            const gatewayCount = (name: string) => state.data.payments
+            const gatewayCount = (name: string) => state.data.payments.filter(inCurrency)
               .filter((p) => (p.gateway ?? "").toLowerCase().includes(name))
               .length;
             return (
@@ -222,7 +232,7 @@ export function FinanceModule() {
                   <h2>Assinaturas e mensalidades ({open.length} em aberto)</h2>
                   <p className="note">
                     Recorrência de Otimização Google e Fideliza:{" "}
-                    {brl(centsToAmount(monthlyTotal))}/mês em aberto
+                    {money(centsToAmount(monthlyTotal))}/mês em aberto
                     {overdue.length > 0
                       ? ` · ${plural(overdue.length, "vencida", "vencidas")}` : ""}.
                     Cobrar e baixar fica em{" "}
@@ -245,7 +255,7 @@ export function FinanceModule() {
                               <small>
                                 {" · "}{billingServiceLabel(reminder.service)}
                                 {reminder.monthly_cents != null
-                                  ? ` · ${brl(centsToAmount(reminder.monthly_cents))}/mês`
+                                  ? ` · ${money(centsToAmount(reminder.monthly_cents))}/mês`
                                   : ""}
                                 {" · vence "}{dateBr(reminder.due_on)}
                                 {reminder.due_on < today ? " (vencida)" : ""}
@@ -279,10 +289,10 @@ export function FinanceModule() {
             {split?.ok ? (
               <ul className="scope-list">
                 <li>
-                  Reserva de caixa: {brl(split.value.reserve)}
+                  Reserva de caixa: {money(split.value.reserve)}
                   {split.value.reserveMode === "amount" ? (
                     <small>
-                      {" "}(valor fixo configurado: {brl(split.value.reserveConfigured)}
+                      {" "}(valor fixo configurado: {money(split.value.reserveConfigured)}
                       {split.value.reserve < split.value.reserveConfigured
                         ? "; separada até o limite do lucro do período" : ""})
                     </small>
@@ -293,16 +303,13 @@ export function FinanceModule() {
                     </small>
                   )}
                 </li>
-                <li>Distribuível: {brl(split.value.distributable)}</li>
-                {Object.entries(split.value.shares).map(([person, value]) => (
-                  <li key={person}>{person}: {brl(value)}</li>
-                ))}
+                <li>Distribuível: {money(split.value.distributable)}</li>
+                {sellerShares ? Object.entries(sellerShares).map(([person, value]) => (
+                  <li key={person}><strong>{person}: {money(value)}</strong> <small>(quem vendeu 60%, outro 40%)</small></li>
+                )) : <li>Identifique quem vendeu nos contratos para dividir 60/40 sem inventar vendedor.</li>}
               </ul>
             ) : (
-              <p className="note">
-                Divisão de lucro a definir em{" "}
-                <strong>Configurações</strong>.
-              </p>
+              <p className="note">Reserva de caixa a definir em <strong>Configurações</strong>. A divisão é fixa: quem vendeu 60%, outro 40%.</p>
             )}
           </section>
 
@@ -329,7 +336,7 @@ export function FinanceModule() {
                         <span>
                           <strong>{clientName(contract)}</strong>
                           {" · "}{contract.total_amount != null
-                            ? brl(Number(contract.total_amount)) : "sem valor"}
+                            ? money(Number(contract.total_amount)) : "sem valor"}
                           <small>
                             {" · "}{dateBr(contract.created_at)}
                             {sellerName(contract) ? ` · vendeu: ${sellerName(contract)}` : ""}
@@ -354,7 +361,7 @@ export function FinanceModule() {
                             {payments.length === 0
                               ? "Sem cobrança gerada (contrato anterior à integração)."
                               : `${paid.length}/${plural(payments.length, "parcela paga", "parcelas pagas")} · ` +
-                                `recebido ${brl(received)} · a receber ${brl(receivable)}`}
+                                `recebido ${money(received)} · a receber ${money(receivable)}`}
                           </small>
                         </span>
                       </li>
@@ -366,6 +373,10 @@ export function FinanceModule() {
 
           <section className="card">
             <h2>Pagamentos ({visiblePayments.length})</h2>
+            <p className="note">
+              Parcelas em aberto de qualquer data, para marcar pago, mais as
+              pagas dentro do período selecionado.
+            </p>
             {visiblePayments.length === 0
               ? <p className="note">
                   Nenhum pagamento em aberto nem pago neste período. Eles são
@@ -376,7 +387,7 @@ export function FinanceModule() {
                   {visiblePayments.map((payment) => (
                     <li key={payment.id} className="row">
                       <span>
-                        <strong>{brl(Number(payment.amount))}</strong>
+                        <strong>{money(Number(payment.amount))}</strong>
                         <small>
                           {" · "}{PAYMENT_STATUS[payment.status] ?? displayLabel(payment.status)}
                           {payment.installment_number && payment.installments
@@ -392,7 +403,7 @@ export function FinanceModule() {
                           {payment.status === "pago" && payment.paid_at
                             ? ` · pago em ${dateBr(payment.paid_at)}` : ""}
                           {Number(payment.fee_amount) > 0
-                            ? ` · taxa ${brl(Number(payment.fee_amount))} repassada ao cliente`
+                            ? ` · taxa ${money(Number(payment.fee_amount))} repassada ao cliente`
                             : ""}
                           {payment.payment_link
                             ? <> · <a className="btn btn-ghost btn-sm" href={payment.payment_link} target="_blank" rel="noreferrer">link Cakto</a></>
@@ -423,7 +434,7 @@ export function FinanceModule() {
                   {periodCosts.map((cost) => (
                     <li key={cost.id} className="row">
                       <span>
-                        <strong>{cost.category}</strong> · {brl(Number(cost.amount))}
+                        <strong>{cost.category}</strong> · {money(Number(cost.amount))}
                         <small>
                           {" · "}{dateBr(cost.incurred_at)}
                           {cost.description ? ` · ${cost.description}` : ""}

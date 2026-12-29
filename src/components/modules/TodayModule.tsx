@@ -8,9 +8,8 @@ import {
   DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, dailyGoalProgress,
   followUpCalendar, weeklyReport,
 } from "@/lib/domain/leads";
-import { normalizeUf } from "@/lib/domain/brazil-map";
-import { normalizeCountry, summarizeWorldMap } from "@/lib/domain/world-map";
-import { WorldFlagMap } from "@/components/WorldFlagMap";
+import { summarizeWorldMap } from "@/lib/domain/world-map";
+import { WorldMapInteractive } from "./WorldMapInteractive";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
 import type { Lead } from "@/lib/domain/types";
@@ -74,23 +73,9 @@ export function TodayModule() {
     city: lead.city, state: lead.state, country: lead.country,
   }))), [leads]);
   const leadPoints = useMemo(() => leadMap.points.map((point) => ({
-    key: point.key, lat: point.lat, lng: point.lng,
-    city: point.city, total: point.total,
-    label: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "lead", "leads")}`,
+    ...point,
+    detail: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "lead", "leads")}`,
   })), [leadMap]);
-  // Leads por estado do Brasil, mostrados ao tocar no estado.
-  const regionNote = useMemo(() => {
-    const byState = new Map<string, number>();
-    for (const lead of leads) {
-      if (lead.country?.trim() && normalizeCountry(lead.country) !== "Brasil") continue;
-      const uf = normalizeUf(lead.state);
-      if (uf) byState.set(`BR-${uf}`, (byState.get(`BR-${uf}`) ?? 0) + 1);
-    }
-    return (code: string) => {
-      const total = byState.get(code);
-      return total ? plural(total, "lead", "leads") : null;
-    };
-  }, [leads]);
   const contactsBySource = useMemo(
     () => countContactsTodayBySource(leads), [leads]);
   const dailyGoalTotal = dailyGoal * DAILY_GOAL_SOURCES.length;
@@ -340,8 +325,8 @@ export function TodayModule() {
               ? <p className="note">Sem cidade registrada nos leads ainda.</p>
               : (
                 <div className="heat-map-layout">
-                <WorldFlagMap points={leadPoints} fit regionNote={regionNote}
-                  label={`Mapa-múndi com ${plural(leadPoints.length, "cidade", "cidades")} de leads`} />
+                <WorldMapInteractive pins={leadPoints}
+                  ariaLabel={`Mapa-múndi interativo com ${plural(leadPoints.length, "cidade", "cidades")} de leads`} />
                 <ul className="heat-map">
                   {heatMap.slice(0, 24).map((entry) => (
                     <li key={`${entry.city}/${entry.state}`}>

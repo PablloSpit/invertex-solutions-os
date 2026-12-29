@@ -1,7 +1,9 @@
 "use client";
+import { AddBox, downloadUrl, useTwoStepConfirm } from "./shared";
+import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
+import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
 import { confirmar, perguntar } from "@/components/ui/confirm";
-import { displayLabel, friendlyError, reaisToCents } from "@/lib/domain/display-text";
-import { plural } from "@/lib/domain/plural";
+import { displayLabel, reaisToCents } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -12,9 +14,6 @@ import {
 import {
   caktoSellerLabel, formatCaktoAmount, summarizeCaktoBySeller,
 } from "@/lib/domain/cakto";
-import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
-import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
-import { AddBox } from "./shared";
 import {
   OFFICIAL_PRODUCTS, officialProductLabel, type OfficialProductId,
 } from "@/lib/domain/pricing";
@@ -34,16 +33,43 @@ type TabId = "pendencias" | "solicitacoes" | "escopo" | "aprovacoes"
  * Orçamentos, entrar por Solicitações mostra Solicitações — sem
  * misturar uma coisa com a outra no cabeçalho.
  */
-const SECTIONS: Record<TabId, { title: string }> = {
-  pendencias: { title: "Pendências" },
-  solicitacoes: { title: "Solicitações" },
-  escopo: { title: "Escopo contratado" },
-  aprovacoes: { title: "Aprovações formais" },
-  orcamentos: { title: "Orçamentos" },
-  financeiro: { title: "Cakto e Infinity" },
-  monitor: { title: "InVertex Monitor" },
-  google: { title: "Google Connect" },
-  regras: { title: "Regras de automação" },
+const SECTIONS: Record<TabId, { eyebrow: string; title: string; help: string }> = {
+  pendencias: {
+    eyebrow: "Operação", title: "Pendências",
+    help: "Só o que espera decisão, pagamento, conferência ou tratamento.",
+  },
+  solicitacoes: {
+    eyebrow: "Operação", title: "Solicitações",
+    help: "Pedidos do cliente: criar, acompanhar o estado e tratar um por um.",
+  },
+  escopo: {
+    eyebrow: "Operação", title: "Escopo contratado",
+    help: "O que o contrato cobre, o que já foi consumido e o saldo.",
+  },
+  aprovacoes: {
+    eyebrow: "Operação", title: "Aprovações formais",
+    help: "Aprovação do cliente por link, com evidência e comprovante.",
+  },
+  orcamentos: {
+    eyebrow: "Comercial", title: "Orçamentos",
+    help: "Catálogo de serviços e preços dos sócios e os orçamentos montados.",
+  },
+  financeiro: {
+    eyebrow: "Comercial", title: "Cakto e Infinity",
+    help: "Pagamentos da Cakto automáticos e Infinity Pay manual, separados.",
+  },
+  monitor: {
+    eyebrow: "Produtos", title: "InVertex Monitor",
+    help: "Sites monitorados, incidentes abertos e recuperação. Só monitoramento fica aqui.",
+  },
+  google: {
+    eyebrow: "Inteligência", title: "Google Connect",
+    help: "Conexões Google somente leitura (Agenda, GA4, Search Console, Ads e Perfil da Empresa).",
+  },
+  regras: {
+    eyebrow: "Inteligência", title: "Regras de automação",
+    help: "Regras por evento interno (gatilho, condições e ações), com simulação. As regras fixas A–I ficam em Automações.",
+  },
 };
 
 async function api(path: string, init?: RequestInit) {
@@ -89,18 +115,18 @@ const connectionStateLabel = (value: unknown) =>
 const CONNECT_GUIDES: Record<string, { steps: string[]; href: string; label: string }> = {
   assinatura_eletronica: {
     steps: ["A assinatura interna por link de 15 minutos já está ativa em Assinatura de contratos.",
-      "Para usar outro provedor, os sócios escolhem e contratam o fornecedor.",
-      "Com a conta contratada, a conexão é ligada e testada com um contrato."],
+      "Para provedor externo: escolha o fornecedor, contrate e cadastre a credencial dele nas configurações do servidor.",
+      "Depois cadastre o webhook do provedor apontando para o sistema e faça um contrato de teste."],
     href: "/assinatura-contratos", label: "Abrir assinatura de contratos",
   },
   google_calendar: {
-    steps: ["Separe a conta Google dona da agenda.", "Autorize a leitura da agenda.",
-      "Volte aqui para conferir a conexão."],
+    steps: ["Entre com a conta Google dona da agenda.", "Autorize somente leitura da Agenda no Google Cloud (OAuth).",
+      "Cadastre a credencial no servidor e volte aqui para conferir a sincronização."],
     href: "/google-connect", label: "Conectar Google Agenda",
   },
   google_connect: {
-    steps: ["Separe a conta Google dona dos acessos.", "Autorize a leitura de Analytics, Search Console, Ads e Perfil da Empresa.",
-      "Volte aqui para conferir cada conexão."],
+    steps: ["Entre com a conta Google dona dos acessos.", "No Google Cloud, crie o projeto e autorize GA4, Search Console, Ads e Perfil da Empresa somente leitura.",
+      "Cadastre a credencial no servidor e confira cada conexão aqui."],
     href: "/google-connect", label: "Conectar Google",
   },
 };
@@ -108,25 +134,6 @@ const dateBr = (value: unknown) => value
   ? new Date(String(value)).toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
   }) : "—";
-/** Data sem hora (AAAA-MM-DD) em dia, mês e ano. */
-const dayBr = (value: unknown) => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : "—";
-};
-const period = (from: unknown, until: unknown) => {
-  if (!from && !until) return "—";
-  if (!until) return `Desde ${dayBr(from)}`;
-  if (!from) return `Até ${dayBr(until)}`;
-  return `${dayBr(from)} a ${dayBr(until)}`;
-};
-/** Resumo da simulação em palavras, no lugar do dado bruto. */
-const simulationText = (plans: unknown) => {
-  const list = Array.isArray(plans) ? plans as { decision?: string }[] : [];
-  const total = list.filter((plan) => plan.decision === "executar").length;
-  return total > 0
-    ? `Simulação: ${plural(total, "regra seria executada", "regras seriam executadas")}. Nada foi gravado nem enviado.`
-    : "Simulação: nenhuma regra seria executada. Nada foi gravado nem enviado.";
-};
 const cents = (value: unknown) => formatCentsBRL(
   typeof value === "number" ? value : null);
 /** Valor na moeda original do pagamento (BRL/USD), nunca disfarçado. */
@@ -144,12 +151,17 @@ const centsCurrency = (value: unknown, currency: unknown) => (
 export function ExpansionModule({ section = "pendencias" }: {
   section?: TabId;
 }) {
+  const confirmTwice = useTwoStepConfirm();
   // Cada item do menu abre só a sua tela (26/12/2026): sem fileira de
   // abas misturando Solicitações, Orçamentos, Monitor e o resto.
   const tab = section;
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => (
+    section !== "google" || typeof window === "undefined" ? null
+      : new URLSearchParams(window.location.search).get("erro")));
+  const [notice, setNotice] = useState<string | null>(() => (
+    section !== "google" || typeof window === "undefined" ? null
+      : new URLSearchParams(window.location.search).get("resultado")));
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [clients, setClients] = useState<Row[]>([]);
@@ -164,6 +176,49 @@ export function ExpansionModule({ section = "pendencias" }: {
   const [caktoPayments, setCaktoPayments] = useState<Row[]>([]);
   const [form, setForm] = useState<Row>({});
   const [busySite, setBusySite] = useState<string | null>(null);
+  const [googleBusy, setGoogleBusy] = useState<string | null>(null);
+  const [googleSetup, setGoogleSetup] = useState<Row | null>(null);
+
+  // Retorno do OAuth Google (?resultado= / ?erro=) vira aviso na tela
+  // e sai da URL; nunca volta em silêncio.
+  useEffect(() => {
+    if (tab !== "google") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("resultado") || params.get("erro")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    void api("/api/google-connect")
+      .then((payload) => setGoogleSetup(payload))
+      .catch(() => setGoogleSetup(null));
+  }, [tab]);
+
+  const googleAction = async (
+    provider: string, action: "iniciar" | "sincronizar" | "desconectar",
+    connectionId?: string,
+  ) => {
+    setGoogleBusy(`${provider}:${action}`);
+    setError(null); setNotice(null);
+    try {
+      const result = await api("/api/google-connect", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action, provider, connection_id: connectionId,
+        }),
+      });
+      if (action === "iniciar" && typeof result.authUrl === "string") {
+        window.location.assign(result.authUrl);
+        return;
+      }
+      setNotice(String(result.aviso ?? "Pronto."));
+      await load();
+    } catch (err) {
+      // Sem credencial no servidor, o erro diz exatamente o que falta.
+      setError(err instanceof Error ? err.message : "Falha no Google Connect.");
+    } finally {
+      setGoogleBusy(null);
+    }
+  };
 
   const resourceByTab: Record<TabId, string> = {
     pendencias: "solicitacoes", solicitacoes: "solicitacoes",
@@ -238,17 +293,6 @@ export function ExpansionModule({ section = "pendencias" }: {
     }
   };
 
-  // Erro sobe para a caixa, que mostra o aviso sem perder o preenchido.
-  const saveQuote = async (body: Row) => {
-    const result = await act(body);
-    setError(null);
-    setNotice(result.needsPartnerApproval
-      ? "Orçamento salvo. Aguarda aprovação de sócio."
-      : "Orçamento salvo como rascunho.");
-    if (page === 1 && !search) await load();
-    else { setSearch(""); setPage(1); }
-  };
-
   // Ações do ativo monitorado (antes ficavam em Automações).
   const checkSiteNow = async (row: Row) => {
     setBusySite(String(row.id)); setError(null); setNotice(null);
@@ -266,7 +310,7 @@ export function ExpansionModule({ section = "pendencias" }: {
       }
       const first = payload?.checks?.results[0];
       setNotice(first?.ok
-        ? `${text(row, "name")} está no ar.`
+        ? `${text(row, "name")} respondeu (HTTP ${first.httpStatus ?? "—"}).`
         : `${text(row, "name")} falhou: ${first?.error ?? "sem resposta."}`);
       await load();
     } catch (err) {
@@ -288,6 +332,17 @@ export function ExpansionModule({ section = "pendencias" }: {
     } finally { setBusySite(null); }
   };
 
+  // Erro sobe para a caixa, que mostra o aviso sem perder o preenchido.
+  const saveQuote = async (body: Row) => {
+    const result = await act(body);
+    setError(null);
+    setNotice(result.needsPartnerApproval
+      ? "Orçamento salvo. Aguarda aprovação de sócio."
+      : "Orçamento salvo como rascunho.");
+    if (page === 1 && !search) await load();
+    else { setSearch(""); setPage(1); }
+  };
+
   const set = (key: string) => (
     event: { target: { value: string } },
   ) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -302,16 +357,6 @@ export function ExpansionModule({ section = "pendencias" }: {
       ))}
     </>
   );
-  const contractOption = (contract: Row) => {
-    const client = clients.find((c) => c.id === contract.client_id);
-    return [
-      client ? text(client, "company_name") : "Contrato",
-      displayLabel(contract.status),
-      typeof contract.total_amount === "number"
-        ? centsCurrency(Math.round(contract.total_amount * 100), contract.currency) : null,
-      contract.created_at ? dateBr(contract.created_at).split(",")[0] : null,
-    ].filter(Boolean).join(" · ");
-  };
   const flagFor = (module: string) => flags.find((f) => f.module === module);
   const pendingBanner = (module: string) => {
     const flag = flagFor(module);
@@ -328,25 +373,23 @@ export function ExpansionModule({ section = "pendencias" }: {
     <div className="page">
       <PageHeader title={SECTIONS[tab].title} />
       {notice && <p className="note" role="status">{notice}</p>}
-      {error && <ErrorState title="Não foi possível concluir" text={error}
-        onRetry={() => void load()} />}
+      {error && <ErrorState text={error} onRetry={() => void load()} />}
       {tab !== "pendencias" && (
       <FilterBar>
         <SearchInput label="Buscar nesta lista" placeholder="Buscar…"
           value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         <Button variant="ghost" size="sm"
-          onClick={() => window.open(
-            `/api/expansao?recurso=${resourceByTab[tab]}&formato=csv`, "_blank")}>
+          onClick={() => void downloadUrl(`/api/expansao?recurso=${resourceByTab[tab]}&formato=csv`, "expansao.csv")}>
           Exportar CSV
         </Button>
         <Pager page={page} hasNext={rows.length >= 25} onChange={setPage} />
       </FilterBar>
       )}
-      {loading && <LoadingState text="Carregando…" />}
+      {loading && <LoadingState text="Carregando dados reais…" />}
 
       {!loading && tab === "pendencias" && (
         <>
-          <div className="grid stats-grid">
+          <div className="grid">
             {([
               ["Solicitações em análise", panel.solicitacoesEmAnalise, "/solicitacoes"],
               ["Aprovações vencendo", panel.aprovacoesVencendo, "/aprovacoes-formais"],
@@ -356,7 +399,8 @@ export function ExpansionModule({ section = "pendencias" }: {
               ["Itens excedentes de escopo", panel.limitesEscopo, "/escopo"],
             ] as const).map(([label, value, href]) => (
               <Link key={label} href={href} aria-label={`Abrir ${label}`}>
-                <StatCard label={label} value={String(value ?? 0)} />
+                <StatCard label={label} value={String(value ?? 0)}
+                  hint="Abrir tela" />
               </Link>
             ))}
           </div>
@@ -379,9 +423,9 @@ export function ExpansionModule({ section = "pendencias" }: {
                     {enabled ? "Ativo" : "Aguardando configuração"}
                   </StatusBadge>
                   {enabled && flag.module === "cakto"
-                    ? <><br /><small>Recebendo vendas automaticamente.</small></>
+                    ? <><br /><small>Webhook conectado e recebendo vendas automaticamente.</small></>
                     : null}
-                  {!enabled && !guide && flag.pending_reason
+                  {!enabled && flag.pending_reason
                     ? <><br /><small>{String(flag.pending_reason)}</small></>
                     : null}
                   {!enabled && guide ? (
@@ -403,14 +447,8 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "solicitacoes" && (
         <>
           <section className="card">
-            <div className="card-head">
-              <h2 className="section-title">Solicitações</h2>
-          <AddBox label="Adicionar solicitação" submitLabel="Salvar solicitação"
-            onSubmit={async () => Boolean(await run({
-                        action: "criar_solicitacao", ...form,
-                      }, "Solicitação criada."))} error={error}
-            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
-            <div className="form-grid">
+            <h2 className="section-title">Nova solicitação</h2>
+            <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -444,11 +482,15 @@ export function ExpansionModule({ section = "pendencias" }: {
               <Textarea value={String(form.description ?? "")}
                 onChange={set("description")} />
             </Field>
-          </AddBox>
-            </div>
+            <Button onClick={() => void run({
+              action: "criar_solicitacao", ...form,
+            }, "Solicitação criada.")}>Criar solicitação</Button>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Solicitações</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhuma solicitação"
-                  text="O cliente também pode abrir pelo Portal." />
+                  text="Crie a primeira solicitação acima; cliente também pode abrir pelo Portal." />
               : (
                 <DataTable caption="Solicitações"
                   columns={["Nº", "Título", "Tipo", "Estado", "Criada", "Ação"]}>
@@ -457,8 +499,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{text(row, "number")}</td>
                       <td>{text(row, "title")}<br />
                         <small>{text(row, "description")}</small></td>
-                      <td>{displayLabel(row.type)}</td>
-                      <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
+                      <td>{text(row, "type")}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
                       <td>{dateBr(row.created_at)}</td>
                       <td>
                         {nextRequestStates(row.state).length > 0 && (
@@ -499,27 +541,15 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "escopo" && (
         <>
           <section className="card">
-            <div className="card-head">
-              <h2 className="section-title">Versões de escopo</h2>
-          <AddBox label="Adicionar escopo" submitLabel="Salvar escopo"
-            onSubmit={async () => Boolean(await run({
-                        action: "criar_escopo", contract_id: form.contract_id,
-                        vigente: true,
-                        itens: [{
-                          description: form.scope_item,
-                          quantity: Number(form.scope_qty ?? 1),
-                          unit: form.scope_unit ?? "unidade",
-                        }],
-                      }, "Versão de escopo criada."))} error={error}
-            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
-            <div className="form-grid">
+            <h2 className="section-title">Nova versão de escopo</h2>
+            <div className="grid">
               <Field label="Contrato">
                 <Select value={String(form.contract_id ?? "")}
                   onChange={set("contract_id")}>
                   <option value="">Selecione o contrato</option>
                   {contracts.map((contract) => (
                     <option key={String(contract.id)} value={String(contract.id)}>
-                      {contractOption(contract)}
+                      {String(contract.id).slice(0, 8)} · {text(contract, "status")}
                     </option>
                   ))}
                 </Select>
@@ -537,21 +567,36 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("scope_unit")} />
               </Field>
             </div>
-          </AddBox>
-            </div>
+            <Button onClick={() => void run({
+              action: "criar_escopo", contract_id: form.contract_id,
+              vigente: true,
+              itens: [{
+                description: form.scope_item,
+                quantity: Number(form.scope_qty ?? 1),
+                unit: form.scope_unit ?? "unidade",
+              }],
+            }, "Versão de escopo criada.")}>Criar versão vigente</Button>
+            <p className="note">
+              Aditivo cria nova versão sem apagar a anterior. Classificação
+              é sugerida pelo sistema e confirmada por pessoa autorizada;
+              indefinido bloqueia cobrança e execução.
+            </p>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Versões de escopo</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum escopo cadastrado"
-                  text="Vale também para contratos antigos." />
+                  text="Cadastre o escopo do contrato acima, inclusive de contratos antigos." />
               : (
                 <DataTable caption="Versões de escopo"
                   columns={["Versão", "Origem", "Estado", "Vigência", "Criada"]}>
                   {rows.map((row) => (
                     <tr key={String(row.id)}>
                       <td>{text(row, "version")}</td>
-                      <td>{displayLabel(row.origin)}</td>
+                      <td>{text(row, "origin")}</td>
                       <td><StatusBadge tone={row.state === "vigente" ? "ok" : "neutral"}>
-                        {displayLabel(row.state)}</StatusBadge></td>
-                      <td>{period(row.valid_from, row.valid_until)}</td>
+                        {text(row, "state")}</StatusBadge></td>
+                      <td>{text(row, "valid_from")} → {text(row, "valid_until")}</td>
                       <td>{dateBr(row.created_at)}</td>
                     </tr>
                   ))}
@@ -565,18 +610,8 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("client_approval")}
           <section className="card">
-            <div className="card-head">
-              <h2 className="section-title">Aprovações</h2>
-          <AddBox label="Adicionar aprovação" submitLabel="Salvar rascunho"
-            onSubmit={async () => Boolean(await run({
-                        action: "criar_aprovacao", client_id: form.client_id,
-                        title: form.title,
-                        aprovadores: [{
-                          name: form.approver_name, email: form.approver_email,
-                        }],
-                      }, "Aprovação criada em rascunho."))} error={error}
-            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
-            <div className="form-grid">
+            <h2 className="section-title">Nova aprovação formal</h2>
+            <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -594,11 +629,19 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("approver_email")} />
               </Field>
             </div>
-          </AddBox>
-            </div>
+            <Button onClick={() => void run({
+              action: "criar_aprovacao", client_id: form.client_id,
+              title: form.title,
+              aprovadores: [{
+                name: form.approver_name, email: form.approver_email,
+              }],
+            }, "Aprovação criada em rascunho.")}>Criar rascunho</Button>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Aprovações</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhuma aprovação"
-                  text="Crie o rascunho e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
+                  text="Crie o rascunho acima e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
               : (
                 <DataTable caption="Aprovações formais"
                   columns={["Título", "Versão", "Valor", "Estado", "Criada", "Ação"]}>
@@ -607,7 +650,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{text(row, "title")}</td>
                       <td>{text(row, "version")}</td>
                       <td>{cents(row.value_cents)}</td>
-                      <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
                       <td>{dateBr(row.created_at)}</td>
                       <td>
                         {row.state === "rascunho" && (
@@ -767,27 +810,8 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("cakto")}
           <section className="card">
-            <div className="card-head">
-              <h2 className="section-title">Lançamentos Infinity</h2>
-          <AddBox label="Adicionar recebimento" submitLabel="Salvar recebimento"
-            onSubmit={async () => {
-                        const grossCents = reaisToCents(String(form.gross_reais ?? ""));
-                        if (!grossCents) {
-                          setNotice(null);
-                          setError("Informe o valor recebido. Exemplo: 1.500,00.");
-                          return false;
-                        }
-                        return Boolean(await run({
-                          action: "registrar_infinity", client_id: form.client_id,
-                          service_description: form.service_description,
-                          gross_cents: grossCents,
-                          received_on: form.received_on,
-                          payment_method: form.payment_method ?? "cartao",
-                          transaction_id: form.transaction_id || null,
-                        }, "Lançamento registrado para conferência."));
-                      }} error={error}
-            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
-            <div className="form-grid">
+            <h2 className="section-title">Lançamento manual — Infinity Pay</h2>
+            <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
                   {clientOptions}
@@ -797,7 +821,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                 <TextInput value={String(form.service_description ?? "")}
                   onChange={set("service_description")} />
               </Field>
-              <Field label="Valor recebido (R$)" hint="Valor cheio, sem descontar a taxa">
+              <Field label="Valor bruto (R$)" hint="Ex.: 1.500,00">
                 <TextInput inputMode="decimal" placeholder="0,00"
                   value={String(form.gross_reais ?? "")}
                   onChange={set("gross_reais")} />
@@ -819,16 +843,34 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("transaction_id")} />
               </Field>
             </div>
-
+            <Button onClick={() => {
+              const grossCents = reaisToCents(String(form.gross_reais ?? ""));
+              if (!grossCents) {
+                setNotice(null);
+                setError("Confira o valor bruto. Exemplo: 1.500,00.");
+                return;
+              }
+              void run({
+              action: "registrar_infinity", client_id: form.client_id,
+              service_description: form.service_description,
+              gross_cents: grossCents,
+              received_on: form.received_on,
+              payment_method: form.payment_method ?? "cartao",
+              transaction_id: form.transaction_id || null,
+              }, "Lançamento registrado para conferência.");
+            }}>
+              Registrar (origem: Manual — Infinity Pay)
+            </Button>
             <p className="note">
-              O registro é manual. Para liberar a execução, é preciso
-              comprovante e conferência por uma segunda pessoa.
+              Sem integração automática. Comprovante e conferência por
+              segunda pessoa são obrigatórios para liberar execução.
             </p>
-          </AddBox>
-            </div>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Lançamentos Infinity</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum lançamento manual"
-                  text="Use Adicionar recebimento para registrar o primeiro." />
+                  text="Registre o recebimento acima." />
               : (
                 <DataTable caption="Infinity Pay manual"
                   columns={["Serviço", "Origem", "Valor", "Data", "Estado", "Ação"]}>
@@ -840,8 +882,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                           : null}</td>
                       <td>{text(row, "origin")}</td>
                       <td>{cents(row.gross_cents)}</td>
-                      <td>{dayBr(row.received_on)}</td>
-                      <td><StatusBadge tone="neutral">{displayLabel(row.state)}</StatusBadge></td>
+                      <td>{text(row, "received_on")}</td>
+                      <td><StatusBadge tone="neutral">{text(row, "state")}</StatusBadge></td>
                       <td>
                         {!["confirmado", "rejeitado"].includes(String(row.state)) && (
                           <Button size="sm" variant="ghost" onClick={() => void run({
@@ -858,23 +900,28 @@ export function ExpansionModule({ section = "pendencias" }: {
 
           <section className="card">
             <h2 className="section-title">Cakto — total e por sócio</h2>
+            <p className="note">
+              Cada sócio tem a própria Cakto; tudo cai aqui junto, com o
+              dono identificado. Confirmado em real (dólar pelo
+              equivalente da cotação do evento).
+            </p>
             {(() => {
               const totals = summarizeCaktoBySeller(caktoPayments);
               return (
                 <div className="grid">
                   <StatCard label="Total confirmado (os dois)"
                     value={formatCaktoAmount(totals.totalBrlCents, "BRL")}
-                    hint={`${plural(totals.count, "pagamento", "pagamentos")}`} />
+                    hint={`${totals.count} pagamento(s)`} />
                   <StatCard label="Pabllo"
                     value={formatCaktoAmount(totals.bySeller.pabllo.brlCents, "BRL")}
-                    hint={`${plural(totals.bySeller.pabllo.count, "pagamento", "pagamentos")}`} />
+                    hint={`${totals.bySeller.pabllo.count} pagamento(s)`} />
                   <StatCard label="Matheus"
                     value={formatCaktoAmount(totals.bySeller.matheus.brlCents, "BRL")}
-                    hint={`${plural(totals.bySeller.matheus.count, "pagamento", "pagamentos")}`} />
+                    hint={`${totals.bySeller.matheus.count} pagamento(s)`} />
                   {totals.bySeller.sem_dono.count > 0 && (
                     <StatCard label="Sócio não identificado"
                       value={formatCaktoAmount(totals.bySeller.sem_dono.brlCents, "BRL")}
-                      hint={`${plural(totals.bySeller.sem_dono.count, "pagamento", "pagamentos")} para conferir`} />
+                      hint={`${totals.bySeller.sem_dono.count} pagamento(s) — conferir secret/produtos`} />
                   )}
                 </div>
               );
@@ -884,7 +931,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Pagamentos Cakto por produto</h2>
             {caktoPayments.length === 0
               ? <EmptyState title="Nenhum pagamento Cakto ainda"
-                  text="Site, Otimização, Fideliza e placa NFC caem aqui sozinhos, separados por produto." />
+                  text="Site, Otimização, Fideliza e placa NFC caem aqui pelo webhook, já reconhecidos pelo produto." />
               : (
                 <DataTable caption="Pagamentos Cakto"
                   columns={["Produto", "Sócio", "Valor", "Estado", "Quando"]}>
@@ -899,7 +946,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                       <td>{caktoSellerLabel(
                         typeof row.seller === "string" ? row.seller : null)}</td>
                       <td>{centsCurrency(row.gross_cents, row.currency)}</td>
-                      <td>{displayLabel(row.state)}</td>
+                      <td>{text(row, "state")}</td>
                       <td>{dateBr(row.paid_at ?? row.created_at)}</td>
                     </tr>
                   ))}
@@ -909,8 +956,8 @@ export function ExpansionModule({ section = "pendencias" }: {
           <section className="card">
             <h2 className="section-title">Cakto — não identificados</h2>
             {extra.length === 0
-              ? <EmptyState title="Nenhum pagamento sem dono"
-                  text="Pagamento sem CPF ou CNPJ correspondente aparece aqui para você vincular." />
+              ? <EmptyState title="Fila vazia"
+                  text="Pagamento sem CPF/CNPJ exato cai aqui para conciliação manual." />
               : (
                 <DataTable caption="Não identificados Cakto"
                   columns={["Cliente informado", "Documento", "Valor", "Estado"]}>
@@ -920,7 +967,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                         <small>{text(row, "customer_email")}</small></td>
                       <td>{maskDocument(String(row.document_normalized ?? ""))}</td>
                       <td>{centsCurrency(row.amount_cents, row.currency)}</td>
-                      <td>{displayLabel(row.state)}</td>
+                      <td>{text(row, "state")}</td>
                     </tr>
                   ))}
                 </DataTable>
@@ -932,6 +979,34 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "monitor" && (
         <>
           <section className="card">
+            <h2 className="section-title">Novo ativo monitorado</h2>
+            <div className="grid">
+              <Field label="Nome">
+                <TextInput value={String(form.asset_name ?? "")}
+                  onChange={set("asset_name")} />
+              </Field>
+              <Field label="URL">
+                <TextInput inputMode="url" placeholder="https://empresa.com.br"
+                  value={String(form.asset_url ?? "")} onChange={set("asset_url")} />
+              </Field>
+              <Field label="Cliente">
+                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
+                  {clientOptions}
+                </Select>
+              </Field>
+            </div>
+            <Button onClick={() => void run({
+              action: "criar_ativo_monitor", name: form.asset_name,
+              url: form.asset_url, client_id: form.client_id || null,
+              monitoring_authorized: true,
+            }, "Ativo cadastrado.")}>Cadastrar ativo</Button>
+            <p className="note">
+              Endereço interno/local é bloqueado, inclusive após
+              redirecionamento. Incidente abre após N falhas e recupera
+              após M sucessos. Aviso ao cliente: somente interno.
+            </p>
+          </section>
+          <section className="card">
             <h2 className="section-title">Incidentes</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum incidente"
@@ -941,10 +1016,10 @@ export function ExpansionModule({ section = "pendencias" }: {
                   columns={["Tipo", "Severidade", "Estado", "Início", "Ação"]}>
                   {rows.map((row) => (
                     <tr key={String(row.id)}>
-                      <td>{displayLabel(row.failure_type)}</td>
-                      <td>{displayLabel(row.severity)}</td>
+                      <td>{text(row, "failure_type")}</td>
+                      <td>{text(row, "severity")}</td>
                       <td><StatusBadge tone={row.state === "aberto" ? "danger" : "neutral"}>
-                        {displayLabel(row.state)}</StatusBadge></td>
+                        {text(row, "state")}</StatusBadge></td>
                       <td>{dateBr(row.started_at)}</td>
                       <td>
                         {row.state === "aberto" && (
@@ -966,35 +1041,10 @@ export function ExpansionModule({ section = "pendencias" }: {
               )}
           </section>
           <section className="card">
-            <div className="card-head">
-              <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
-          <AddBox label="Adicionar ativo" submitLabel="Salvar ativo"
-            onSubmit={async () => Boolean(await run({
-                        action: "criar_ativo_monitor", name: form.asset_name,
-                        url: form.asset_url, client_id: form.client_id || null,
-                        monitoring_authorized: true,
-                      }, "Ativo cadastrado."))} error={error}
-            onToggle={() => { setError(null); setNotice(null); setForm({}); }}>
-            <div className="form-grid">
-              <Field label="Nome">
-                <TextInput value={String(form.asset_name ?? "")}
-                  onChange={set("asset_name")} />
-              </Field>
-              <Field label="Endereço do site">
-                <TextInput inputMode="url" placeholder="https://empresa.com.br"
-                  value={String(form.asset_url ?? "")} onChange={set("asset_url")} />
-              </Field>
-              <Field label="Cliente">
-                <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
-                  {clientOptions}
-                </Select>
-              </Field>
-            </div>
-          </AddBox>
-            </div>
+            <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
             {extra.filter((r) => !r.deleted_at).length === 0
               ? <EmptyState title="Nenhum ativo monitorado"
-                  text="Use Adicionar ativo para acompanhar o primeiro site." />
+                  text="Cadastre o primeiro ativo acima; a verificação é real (HTTP/SSL)." />
               : (
                 <ul className="rows">
                   {extra.filter((r) => !r.deleted_at).map((row) => (
@@ -1009,16 +1059,18 @@ export function ExpansionModule({ section = "pendencias" }: {
                               : row.last_status === "falha" ? "Falha"
                                 : "Nunca verificado"}
                         </StatusBadge>
+                  {row.account_label
+                    ? <><br /><small>{String(row.account_label)}</small></> : null}
                         <br /><small>
                           {text(row, "url")}
                           {row.check_interval_minutes
                             ? ` · a cada ${String(row.check_interval_minutes)} min` : ""}
-                          {row.last_status === "falha" && row.last_http_status
-                            ? ` · código ${String(row.last_http_status)}` : ""}
+                          {row.last_http_status
+                            ? ` · HTTP ${String(row.last_http_status)}` : ""}
                           {row.last_checked_at
                             ? ` · última verificação: ${dateBr(row.last_checked_at)}` : ""}
                           {row.ssl_expires_at
-                            ? ` · certificado até ${dateBr(row.ssl_expires_at)}` : ""}
+                            ? ` · SSL até ${dateBr(row.ssl_expires_at)}` : ""}
                         </small>
                       </span>
                       <span className="actions">
@@ -1038,8 +1090,8 @@ export function ExpansionModule({ section = "pendencias" }: {
                         </Button>
                         <Button size="sm" variant="danger"
                           loading={busySite === String(row.id)}
-                          onClick={async () => {
-                            if (await confirmar(
+                          onClick={() => {
+                            if (confirmTwice(
                               `Excluir "${text(row, "name")}" do monitoramento?`)) {
                               void updateSite(row, {
                                 deleted_at: new Date().toISOString(),
@@ -1060,19 +1112,67 @@ export function ExpansionModule({ section = "pendencias" }: {
 
       {!loading && tab === "google" && (
         <>
-          {pendingBanner("google_connect")}
-          {pendingBanner("google_calendar")}
+          {googleSetup && googleSetup.configurado === false && (
+            <section className="card" role="status">
+              <h2 className="section-title">Falta só a chave do Google</h2>
+              <p className="note">
+                O sistema já está pronto. Falta cadastrar no servidor
+                (Vercel, Production):{" "}
+                <strong>
+                  {Array.isArray(googleSetup.faltam)
+                    ? googleSetup.faltam.join(", ") : ""}
+                </strong>
+                . No Google Cloud, o endereço de retorno autorizado é{" "}
+                <strong>{String(googleSetup.redirectUri ?? "")}</strong>.
+              </p>
+            </section>
+          )}
           <section className="card">
             <h2 className="section-title">Conexões</h2>
+            <p className="note">
+              GA4, Search Console, Business Profile e Ads somente leitura,
+              com OAuth de escopos mínimos. Sem dado, zero e sem permissão
+              são situações diferentes. Nenhuma escrita externa.
+            </p>
             <div className="grid">
               {["google_calendar", "google_ga4", "google_search_console",
-                "google_ads", "google_business"].map((provider) => (
-                <Button key={provider} variant="ghost" onClick={() => void run({
-                  action: "conectar_integracao", provider,
-                }, "Conexão registrada.")}>
-                  Conectar {providerLabel(provider)}
-                </Button>
-              ))}
+                "google_ads", "google_business"].map((provider) => {
+                const connection = extra.find(
+                  (row) => row.provider === provider
+                    && row.state !== "nao_conectado");
+                return (
+                  <div key={provider} className="google-connect-item">
+                    <Button variant="ghost"
+                      loading={googleBusy === `${provider}:iniciar`}
+                      onClick={() => void googleAction(provider, "iniciar")}>
+                      {connection
+                        ? <>Reconectar {providerLabel(provider)}</>
+                        : <>Conectar {providerLabel(provider)}</>}
+                    </Button>
+                    {connection && (
+                      <span className="actions">
+                        <Button size="sm" variant="secondary"
+                          loading={googleBusy === `${provider}:sincronizar`}
+                          onClick={() => void googleAction(
+                            provider, "sincronizar", String(connection.id))}>
+                          Sincronizar
+                        </Button>
+                        <Button size="sm" variant="danger"
+                          loading={googleBusy === `${provider}:desconectar`}
+                          onClick={async () => {
+                            if (await confirmar(
+                              `Desconectar ${providerLabel(provider)}?`)) {
+                              void googleAction(provider, "desconectar",
+                                String(connection.id));
+                            }
+                          }}>
+                          Desconectar
+                        </Button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <ul className="rows">
               {extra.map((row) => (
@@ -1080,7 +1180,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                   <strong>{providerLabel(row.provider)}</strong>{" "}
                   <StatusBadge tone="warn">{connectionStateLabel(row.state)}</StatusBadge>
                   {row.last_error
-                    ? <><br /><small>{friendlyError(String(row.last_error))}</small></> : null}
+                    ? <><br /><small>{String(row.last_error)}</small></> : null}
                 </li>
               ))}
             </ul>
@@ -1089,15 +1189,15 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Recursos Google vinculados</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum recurso vinculado"
-                  text="Aguardando os sócios conectarem as contas Google." />
+                  text="Aguardando configuração do Google Cloud e dos acessos (DP-18)." />
               : (
                 <DataTable caption="Recursos Google"
                   columns={["Produto", "Recurso", "Estado", "Última coleta"]}>
                   {rows.map((row) => (
                     <tr key={String(row.id)}>
-                      <td>{displayLabel(row.product)}</td>
+                      <td>{text(row, "product")}</td>
                       <td>{text(row, "label")}</td>
-                      <td>{displayLabel(row.state)}</td>
+                      <td>{text(row, "state")}</td>
                       <td>{dateBr(row.last_collected_at)}</td>
                     </tr>
                   ))}
@@ -1112,7 +1212,9 @@ export function ExpansionModule({ section = "pendencias" }: {
           <section className="card">
             <h2 className="section-title">Regras de automação</h2>
             <p className="note">
-              Simular não grava nem envia nada.
+              Regras iniciais nascem desativadas. Simulação não produz
+              efeito. Ação externa exige autorização de sócio; automação
+              nunca aprova orçamento, confirma pagamento, dá desconto ou assina.
             </p>
             <Button variant="ghost" onClick={async () => {
               const result = await run({
@@ -1120,11 +1222,11 @@ export function ExpansionModule({ section = "pendencias" }: {
                 context: { titulo: "Simulação" },
               }, "Simulação concluída sem efeitos.");
               if (result) {
-                setNotice(simulationText(result.planos));
+                setNotice(`Simulação: ${JSON.stringify(result.planos ?? [])}`);
               }
             }}>Simular nova solicitação</Button>
-            <Button variant="danger" onClick={async () => {
-              if (await confirmar("Ativar a parada geral das automações?")) {
+            <Button variant="danger" onClick={() => {
+              if (confirmTwice("Ativar a parada geral das automações?")) {
                 void run({
                   action: "parada_geral_automacoes", parada_geral: true,
                 }, "Parada geral ativa.");
@@ -1132,16 +1234,16 @@ export function ExpansionModule({ section = "pendencias" }: {
             }}>Parada geral</Button>
             {rows.length === 0
               ? <EmptyState title="Nenhuma regra"
-                  text="As regras sugeridas ainda não foram cadastradas. Avise o administrador." />
+                  text="As regras sugeridas são criadas pela migration 040, desativadas." />
               : (
                 <DataTable caption="Regras"
                   columns={["Regra", "Gatilho", "Estado", "Versão", "Ação"]}>
                   {rows.map((row) => (
                     <tr key={String(row.id)}>
                       <td>{text(row, "name")}</td>
-                      <td>{displayLabel(row.trigger_event)}</td>
+                      <td>{text(row, "trigger_event")}</td>
                       <td><StatusBadge tone={row.state === "ativa" ? "ok" : "neutral"}>
-                        {displayLabel(row.state)}</StatusBadge></td>
+                        {text(row, "state")}</StatusBadge></td>
                       <td>{text(row, "version")}</td>
                       <td>
                         <Button size="sm" variant="ghost" onClick={() => void run({
@@ -1161,7 +1263,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <ul className="rows">
               {extra.map((row) => (
                 <li className="row" key={String(row.id)}>
-                  {displayLabel(row.state)} · {displayLabel(row.result)} ·{" "}
+                  {text(row, "state")} · {text(row, "result")} ·{" "}
                   {dateBr(row.created_at)}
                 </li>
               ))}

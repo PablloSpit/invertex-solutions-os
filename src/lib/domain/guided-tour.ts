@@ -86,6 +86,8 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Aprovação formal por link, com evidência registrada de quem aprovou e quando.",
   "/orcamentos":
     "Calculadora de orçamentos com o catálogo e os preços oficiais, para montar o valor sem conta de cabeça.",
+  "/quoteflow":
+    "QuoteFlow: orçamento com link para o cliente aprovar ou recusar, follow-up, PDF e conversão em contrato e projeto.",
   "/cakto-infinity":
     "Cakto e Infinity: pagamentos da Cakto automáticos e Infinity Pay manual, separados e conciliados.",
   "/monitor":

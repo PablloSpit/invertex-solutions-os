@@ -146,7 +146,7 @@ export function endOpening() {
   const root = document.documentElement;
   if (!root.dataset.abertura || root.dataset.abertura === "fim") return;
   const startedAt = Number(root.dataset.aberturaInicio || 0);
-  const remaining = startedAt ? 1900 - (performance.now() - startedAt) : 0;
+  const remaining = startedAt ? 2950 - (performance.now() - startedAt) : 0;
   if (remaining > 0) {
     if (!root.dataset.aberturaFimAgendado) {
       root.dataset.aberturaFimAgendado = "1";

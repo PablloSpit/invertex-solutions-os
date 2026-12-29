@@ -59,7 +59,8 @@ export function rateRuleFor(pathname: string, method: string): RateRule | null {
     || pathname.startsWith("/api/agent/")) return null;
   if (pathname === "/api/auth/attempt") return { limit: 10, windowMs: 60_000 };
   const publicApi = ["/api/app/", "/api/link/", "/api/fideliza/", "/api/sign/",
-    "/api/aprovacao-publica/", "/api/documents/share-download"]
+    "/api/aprovacao-publica/", "/api/orcamento-publico/",
+    "/api/documents/share-download"]
     .some((p) => pathname.startsWith(p));
   if (publicApi) return { limit: 60, windowMs: 60_000 };
   if (method !== "GET" && method !== "HEAD") {

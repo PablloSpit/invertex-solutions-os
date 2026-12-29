@@ -130,7 +130,7 @@ export function OnboardingModule() {
     });
     fb.setBusy(false);
     if (result.error) { fb.setError(result.error); return false; }
-    fb.setMessage("Onboarding iniciado com checklist do modelo.");
+    fb.setMessage(`Checklist de ${clientName(clientId)} iniciado (${ONBOARDING_SERVICE_LABELS[template.service_type] ?? template.name}). Toque em “Abrir checklist” no card para acompanhar os itens.`);
     state.reload();
     return true;
   }
@@ -143,7 +143,10 @@ export function OnboardingModule() {
     });
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
-    else state.reload();
+    else {
+      fb.setMessage(`“${item.label}” marcado como ${status === "concluido" ? "concluído" : status === "aguardando" ? "aguardando" : status === "nao_aplicavel" ? "não se aplica" : "pendente"}.`);
+      state.reload();
+    }
   }
 
   async function complete(onboarding: OnboardingRow) {
@@ -154,7 +157,7 @@ export function OnboardingModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Onboarding concluído: projeto e tarefas criados.");
+      fb.setMessage(`Onboarding de ${clientName(onboarding.client_id)} concluído: projeto e tarefas criados e vinculados ao cliente.`);
       state.reload();
     }
   }
@@ -423,7 +426,7 @@ export function TasksModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Tarefa adicionada.");
+      fb.setMessage(`Tarefa “${form.title.trim()}” adicionada à agenda.`);
       setBoxOpen(false);
       setForm({ ...form, title: "", description: "", parentId: "" });
       state.reload();
@@ -1022,6 +1025,7 @@ export function ApprovalsModule() {
     projectId: "", title: "", description: "", url: "", dueOn: "",
     ownerId: null as string | null,
   });
+  const [openDeliverableId, setOpenDeliverableId] = useState<string | null>(null);
   const account = useAccount();
   const ownerId = form.ownerId ?? state.data.people.find((p) =>
     p.profileId && p.profileId === account.profileId)?.id ?? "";
@@ -1058,7 +1062,7 @@ export function ApprovalsModule() {
     });
     fb.setBusy(false);
     if (result.error) { fb.setError(result.error); return false; }
-    fb.setMessage(`Entregável enviado para revisão (v${version}).`);
+    fb.setMessage(`“${form.title.trim()}” v${version} de ${project.name} enviado para revisão. Toque em “Abrir” no card para conferir.`);
     setForm({ ...form, title: "", description: "", url: "" });
     state.reload();
     return true;
@@ -1084,7 +1088,7 @@ export function ApprovalsModule() {
     if (result.error) fb.setError(result.error);
     else {
       fb.setMessage(result.warning
-        ?? `Decisão registrada: ${DELIVERABLE_STATUS_LABELS[decision]}.`);
+        ?? `${deliverable.title} v${deliverable.version} (${projectName(deliverable.project_id)}): ${DELIVERABLE_STATUS_LABELS[decision].toLocaleLowerCase("pt-BR")}${comment ? ` — “${comment}”` : ""}.`);
       state.reload();
     }
   }
@@ -1099,7 +1103,7 @@ export function ApprovalsModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Projeto entregue; pós-venda iniciado.");
+      fb.setMessage(`${project.name} entregue: pós-venda iniciado com tarefa e oportunidade de renovação.`);
       state.reload();
     }
   }
@@ -1172,8 +1176,16 @@ export function ApprovalsModule() {
                       deliverable.due_on && `prazo ${dateBr(deliverable.due_on)}`]}
                     text={deliverable.decision_comment
                       ? `Decisão: ${deliverable.decision_comment}` : null}
-                    actions={(deliverable.url || deliverable.status === "em_revisao") && (
+                    actions={(
                       <>
+                        <button type="button" className="btn btn-ghost btn-sm"
+                          aria-expanded={openDeliverableId === deliverable.id}
+                          onClick={() => setOpenDeliverableId(
+                            openDeliverableId === deliverable.id
+                              ? null : deliverable.id)}>
+                          {openDeliverableId === deliverable.id
+                            ? "Fechar" : "Abrir"}
+                        </button>
                         {deliverable.status === "em_revisao" && (
                           <button type="button" className="btn btn-primary btn-sm"
                             disabled={fb.busy}
@@ -1201,7 +1213,35 @@ export function ApprovalsModule() {
                           </>
                         )}
                       </>
-                    )} />
+                    )}>
+                    {openDeliverableId === deliverable.id && (
+                      <div className="compact-item-text">
+                        <p>
+                          {projectName(deliverable.project_id)} ·{" "}
+                          {DELIVERABLE_STATUS_LABELS[deliverable.status]
+                            ?? displayLabel(deliverable.status)}
+                          {deliverable.due_on
+                            ? ` · prazo ${dateBr(deliverable.due_on)}`
+                            : " · sem prazo"}
+                        </p>
+                        {deliverable.description && (
+                          <p>{deliverable.description}</p>
+                        )}
+                        {deliverable.url?.startsWith("https://") ? (
+                          <a className="btn btn-secondary btn-sm"
+                            href={deliverable.url} target="_blank"
+                            rel="noreferrer">
+                            Abrir link do entregável
+                          </a>
+                        ) : (
+                          <p className="note">
+                            Sem link externo neste entregável — a conferência
+                            é por esta ficha.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </CompactCard>
                 );
               })}
             </CompactGrid>
@@ -1378,7 +1418,7 @@ export function SupportModule() {
     });
     fb.setBusy(false);
     if (result.error) { fb.setError(result.error); return false; }
-    fb.setMessage("Oportunidade registrada para revisão humana.");
+    fb.setMessage(`Oportunidade “${oppForm.title.trim()}” registrada para revisão humana.`);
     setOppForm({ ...oppForm, title: "", justification: "", estimated: "" });
     state.reload();
     return true;

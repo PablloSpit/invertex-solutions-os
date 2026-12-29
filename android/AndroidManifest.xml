@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.com.invertex.whatsapp"
-    android:versionCode="16"
-    android:versionName="2.14">
+    android:versionCode="17"
+    android:versionName="2.15">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -23,24 +23,30 @@
         android:label="InVertex"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.InVertex"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:hardwareAccelerated="true">
 
+        <!-- Porta antiga mantida so para compatibilidade interna;
+             quem abre pelo icone e o PanelActivity direto, sem hop
+             branco e sem sair dos recentes. -->
         <activity
             android:name=".MainActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PanelActivity"
             android:exported="true"
-            android:noHistory="true"
-            android:excludeFromRecents="true">
+            android:label="InVertex"
+            android:icon="@mipmap/ic_launcher"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="false"
+            android:autoRemoveFromRecents="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".PanelActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <activity
             android:name=".WhatsappPanelActivity"

@@ -5,7 +5,8 @@ import { Tabs } from "@/components/ui";
 import { buildLeadProfile, type PresenceState } from "@/lib/domain/lead-profile";
 import type { Lead } from "@/lib/domain/types";
 import { buildProposalHtml } from "@/lib/domain/proposal";
-import { LeadMessagePreview, SOURCE_LABELS } from "./shared";
+import { downloadBlob, LeadMessagePreview, SOURCE_LABELS } from "./shared";
+import { makePdf } from "./documentPdf";
 
 const PRESENCE_LABEL: Record<PresenceState, string> = {
   encontrado: "Encontrado",
@@ -149,13 +150,17 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
         <h4>Mensagem pronta (envio manual)</h4>
         <LeadMessagePreview lead={lead} senderName={senderName} />
         <span className="actions">
-          <button type="button" className="btn btn-secondary" onClick={() => {
-            const win = window.open("", "_blank");
-            if (win) {
-              win.document.write(buildProposalHtml(lead, senderName));
-              win.document.close();
-            }
-          }}>Proposta imprimível / PDF</button>
+          <button type="button" className="btn btn-secondary"
+            onClick={async () => {
+              const text = buildProposalHtml(lead, senderName)
+                .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+              const blob = await makePdf({
+                title: `Proposta — ${lead.companyName}`,
+                subtitle: "InVertex Solutions · Proposta comercial",
+                lines: [text],
+              });
+              downloadBlob("proposta.pdf", blob);
+            }}>Baixar proposta PDF</button>
         </span>
       </div>
       )}

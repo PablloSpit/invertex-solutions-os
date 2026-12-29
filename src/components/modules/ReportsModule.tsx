@@ -1,6 +1,6 @@
 "use client";
+import { downloadBlob } from "./shared";
 import { displayLabel } from "@/lib/domain/display-text";
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   STATUS_LABELS, addDays, formatDateBR, formatDateTimeBR, saoPauloDay,
@@ -170,12 +170,7 @@ export function ReportsModule() {
         throw new Error(payload?.error ?? "Exportação recusada pelo servidor.");
       }
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `relatorio-${from}-a-${to}.${format}`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+downloadBlob(`relatorio-${from}-a-${to}.${format}`, blob);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : "Falha ao exportar.");
     } finally {
@@ -250,7 +245,10 @@ export function ReportsModule() {
 
       <p className="note">
         Período de {formatDateBR(from)} a {formatDateBR(to)}
-        {report && ` · gerado em ${formatDateTimeBR(report.generatedAt)}`}
+        {report && ` · gerado em ${formatDateTimeBR(report.generatedAt)}`} (America/Sao_Paulo).
+        Valor real vem de registro; estimativa e dado manual vão rotulados na
+        seção. Saldo do período não é lucro — percentuais seguem [DEFINIR].
+        Seção de fonte que seu papel não pode ver não aparece aqui nem na exportação.
       </p>
       {exportError && (
         <p className="alert alert-error" role="alert">{exportError}</p>

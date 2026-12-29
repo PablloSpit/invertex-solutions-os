@@ -10,7 +10,8 @@ import {
   generateContractMarkdown, validateContract, type ContractItem,
 } from "@/lib/domain/contracts";
 import {
-  contractDateBr, contractNumberLabel, defaultScope, serviceKind,
+  contractDateBr, contractNumberLabel, defaultScope, isFullContract,
+  serviceKind,
 } from "@/lib/domain/contract-document";
 import { DEFAULT_PRICING, type PricingSettings } from "@/lib/domain/pricing";
 import {
@@ -25,7 +26,15 @@ import {
   type PersonOption,
   type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
-import { Accordion, AddBox, brl, STATUS_LABELS, useModuleLoad } from "./shared";
+import {
+  Accordion, AddBox, brl, downloadBlob, downloadText, shareFile,
+  STATUS_LABELS, useModuleLoad,
+} from "./shared";
+import { makePdf } from "./documentPdf";
+import {
+  CurrencySelector, formatNativeMoney, PeriodFilter, useDisplayCurrency,
+  useListPeriod,
+} from "./SalesOverview";
 import {
   CompactFacts, CompactGrid, CompactTools, ExpandCard, useCompactList,
 } from "./CompactList";
@@ -115,6 +124,12 @@ export function ContractsModule() {
   const [services, setServices] = useState<ServiceLine[]>([{ name: SERVICES[0], amount: 0 }]);
   const [itemLines, setItemLines] = useState<Record<string, ItemLine>>({});
   const [domainYears, setDomainYears] = useState(1);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [increasePercent, setIncreasePercent] = useState(0);
+  const [increaseAmount, setIncreaseAmount] = useState(0);
+  const [contractSeller, setContractSeller] = useState("todos");
+  const [docBusy, setDocBusy] = useState("");
   const [method, setMethod] = useState<PaymentMethodId>("pix");
   const [paymentLink, setPaymentLink] = useState("");
   const [installments, setInstallments] = useState(1);
@@ -189,6 +204,7 @@ export function ContractsModule() {
     monthlyStartsOn: monthlyStart || undefined,
     scopeIncluded, scopeExcluded,
     services, items, domainYears,
+    discountPercent, discountAmount, increasePercent, increaseAmount,
     paymentMethod: paymentMethodLabel(method),
     paymentMethodId: method,
     paymentLink: method === "cakto" ? paymentLink.trim() : undefined,
@@ -219,6 +235,18 @@ export function ContractsModule() {
       return { ...lines, [productId]: { ...current, ...patch } };
     });
   }
+
+  function completeContract(contract: ContractRow) {
+    const client=state.data.clients.find(c=>c.id===contract.client_id);
+    const leadRow=state.data.leads.find(l=>l.id===contract.lead_id);
+    const name=client?.company_name??leadRow?.companyName??"Cliente";
+    const fictional=/demonstra|fict[ií]cio|exemplo/i.test(`${name} ${client?.email??""} ${contract.markdown??""}`);
+    const generated=generateContractMarkdown({companyName:name,legalName:fictional?`${name} LTDA (fictício)`:undefined,document:fictional?"CNPJ fictício":undefined,contactName:fictional?"Responsável Demonstração":undefined,email:client?.email??leadRow?.email??undefined,phone:client?.phone??leadRow?.phone??undefined,city:contract.city??client?.city??leadRow?.city??"",state:client?.state??leadRow?.state??undefined,contractNumber:`CT-${new Date(contract.created_at).getFullYear()}-${contract.id.slice(0,4).toUpperCase()}`,issuedAt:contract.created_at,fictional,services:contract.services?.length?contract.services:[{name:"Serviço contratado",amount:Number(contract.total_amount??0)}],items:contract.items??[],domainYears:contract.domain_years??1,discountPercent:Number(contract.discount_percent??0),discountAmount:Number(contract.discount_amount??0),increasePercent:Number(contract.increase_percent??0),increaseAmount:Number(contract.increase_amount??0),paymentMethod:paymentMethodLabel(contract.payment_method),paymentMethodId:(contract.payment_method as PaymentMethodId|undefined),paymentLink:contract.payment_link??undefined,installments:contract.installments??1,dueDate:contract.created_at,deadline:contract.deadline??undefined,sellerName:personName(contract.sold_by)==="—"?"InVertex Solutions":personName(contract.sold_by)});
+    // Contrato completo já gravado manda; o regenerado cobre o antigo/vazio.
+    if (isFullContract(contract.markdown) && !fictional) return contract.markdown!;
+    return generated.ok?generated.value:(contract.markdown??"Contrato sem dados suficientes.");
+  }
+  async function contractPdf(contract:ContractRow,share=false){setDocBusy(contract.id);setError(null);try{const text=completeContract(contract);const blob=await makePdf({title:`Contrato — ${clientName(contract)}`,subtitle:"InVertex Solutions · Contrato completo",lines:text.split("\n").filter(l=>!l.startsWith("!["))});const file=`contrato-${clientName(contract).toLowerCase().replace(/[^a-z0-9]+/gi,"-")}.pdf`;const r=share?await shareFile(file,blob,"Contrato InVertex Solutions"):(downloadBlob(file,blob),"downloaded");setMessage(r==="shared"?"Contrato compartilhado.":r==="cancelled"?"Compartilhamento cancelado.":"PDF baixado.");}catch{setError("Não foi possível gerar o PDF agora. Tente Baixar texto.");}finally{setDocBusy("")}}
 
   async function create() {
     if (!lead) { setError("Selecione o lead interessado, em negociação ou fechado."); return false; }
@@ -285,6 +313,8 @@ export function ContractsModule() {
     setOpenContract(result.data.id);
     setClientForm({}); setEntry(""); setMonthlyChoice(null); setMonthlyStart("");
     setScopeIncluded(""); setScopeExcluded("");
+    setDiscountPercent(0); setDiscountAmount(0);
+    setIncreasePercent(0); setIncreaseAmount(0);
     return true;
   }
 
@@ -295,7 +325,15 @@ export function ContractsModule() {
   const paymentsOf = (id: string) => state.data.payments
     .filter((p) => p.contract_id === id)
     .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
-  const list = useCompactList(state.data.contracts, {
+  const { currency } = useDisplayCurrency();
+  const periodState = useListPeriod(
+    new Date().toISOString(),
+    state.data.contracts.map((c) => c.created_at));
+  const visibleContracts = state.data.contracts.filter((c) =>
+    (c.currency ?? "BRL").toUpperCase() === currency.code
+    && periodState.inRange(c.created_at)
+    && (contractSeller === "todos" || c.sold_by === contractSeller));
+  const list = useCompactList(visibleContracts, {
     search: (c) => [clientName(c), contractNumberLabel(c.contract_number, c.created_at),
       personName(c.sold_by), c.services.map((s) => s.name).join(" ")].join(" "),
     filter: (c) => signedOf(c.id) ? "assinado" : c.status,
@@ -428,6 +466,26 @@ export function ContractsModule() {
                   </p>
                 )}
 
+                <h3>Desconto e aumento</h3>
+                <div className="form-grid">
+                  <label className="field">Desconto (%)
+                    <input type="number" min={0} max={100} step="0.01"
+                      value={discountPercent}
+                      onChange={(e) => setDiscountPercent(Number(e.target.value))} /></label>
+                  <label className="field">Desconto extra (R$)
+                    <input type="number" min={0} step="0.01" value={discountAmount}
+                      onChange={(e) => setDiscountAmount(Number(e.target.value))} /></label>
+                  <label className="field">Aumento (%)
+                    <input type="number" min={0} step="0.01" value={increasePercent}
+                      onChange={(e) => setIncreasePercent(Number(e.target.value))} /></label>
+                  <label className="field">Aumento extra (R$)
+                    <input type="number" min={0} step="0.01" value={increaseAmount}
+                      onChange={(e) => setIncreaseAmount(Number(e.target.value))} /></label>
+                </div>
+                <p className="note">Automático: subtotal + aumento − desconto
+                  + adicional de domínio. Financeiro, contrato e Cofre usam o
+                  mesmo total.</p>
+
                 <h3>Produtos adicionais do estoque</h3>
                 {state.data.products.length === 0 ? (
                   <p className="note">
@@ -542,6 +600,17 @@ export function ContractsModule() {
                   {breakdown.itemsTotal > 0 && (
                     <li>Produtos adicionais: {brl(breakdown.itemsTotal)}</li>
                   )}
+                  <li>Subtotal: {brl(breakdown.subtotal)}</li>
+                  {breakdown.increaseAmount > 0 && (
+                    <li>Aumento{breakdown.increasePercent
+                      ? ` de ${breakdown.increasePercent}%` : ""}:
+                      {" "}+{brl(breakdown.increaseAmount)}</li>
+                  )}
+                  {breakdown.discountAmount > 0 && (
+                    <li>Desconto{breakdown.discountPercent
+                      ? ` de ${breakdown.discountPercent}%` : ""}:
+                      {" "}−{brl(breakdown.discountAmount)}</li>
+                  )}
                   {breakdown.domain.clientAdditionalAmount > 0 && (
                     <li>Adicional de domínio: {brl(breakdown.domain.clientAdditionalAmount)}</li>
                   )}
@@ -604,14 +673,32 @@ export function ContractsModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
-            <h2>Contratos ({state.data.contracts.length})</h2>
+            <h2>Contratos ({list.total} de {visibleContracts.length})</h2>
+            <p className="note">
+              No período/moeda: {visibleContracts.length} · Fechados:{" "}
+              {visibleContracts.filter((c) => c.status === "fechado").length}
+              {" "}· Gerados:{" "}
+              {visibleContracts.filter((c) => c.status === "gerado").length}
+              {" "}· Cancelados:{" "}
+              {visibleContracts.filter((c) => c.status === "cancelado").length}
+            </p>
+            <PeriodFilter state={periodState} />
+            <CurrencySelector />
+            <label className="field">Quem vendeu
+              <select value={contractSeller}
+                onChange={(e) => setContractSeller(e.target.value)}>
+                <option value="todos">Todos</option>
+                {state.data.people.map((person) => (
+                  <option key={person.id} value={person.id}>{person.fullName}</option>
+                ))}
+              </select></label>
             {state.data.contracts.length === 0 ? (
               <p className="note">Nenhum contrato ainda. O primeiro aparece aqui ao fechar um cliente.</p>
             ) : (
               <>
                 <CompactTools list={list} label="Buscar contrato" filterLabel="Todas as situações"
                   options={[...Object.entries(CONTRACT_STATUS_LABELS), ["assinado", "Assinado"]]} />
-                {list.total === 0 && <p className="note">Nenhum contrato encontrado.</p>}
+                {list.total === 0 && <p className="note">Nenhum contrato com essa busca/filtro neste período e nesta moeda.</p>}
                 <CompactGrid>
                   {list.visible.map((contract) => {
                     const signed = signedOf(contract.id);
@@ -628,7 +715,7 @@ export function ContractsModule() {
                             ?? displayLabel(contract.status)}</span>}
                         meta={[
                           contractNumberLabel(contract.contract_number, contract.created_at),
-                          contract.total_amount != null ? brl(Number(contract.total_amount)) : "sem valor",
+                          contract.total_amount != null ? formatNativeMoney(Number(contract.total_amount), currency.code) : "sem valor",
                           contractDateBr(contract.created_at),
                         ]}
                         actions={(
@@ -640,9 +727,28 @@ export function ContractsModule() {
                               <a className="btn btn-ghost btn-sm"
                                 href={`/assinatura-contratos?contrato=${contract.id}`}>Assinatura</a>
                             )}
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              disabled={docBusy === contract.id}
+                              onClick={() => void contractPdf(contract)}>
+                              {docBusy === contract.id ? "Gerando…" : "Baixar PDF"}</button>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              disabled={docBusy === contract.id}
+                              onClick={() => void contractPdf(contract, true)}>
+                              Compartilhar</button>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              onClick={() => downloadText("contrato.txt", completeContract(contract))}>
+                              Baixar texto</button>
                             {contract.payment_link && (
-                              <a className="btn btn-ghost btn-sm" href={contract.payment_link}
-                                target="_blank" rel="noreferrer">Link Cakto</a>
+                              <a className="btn btn-ghost btn-sm"
+                                href={/^https:\/\/(pay\.cakto\.com\.br|www\.cakto\.com\.br)\//.test(contract.payment_link)
+                                  ? contract.payment_link : "#"}
+                                target="_blank" rel="noreferrer"
+                                onClick={(e) => {
+                                  if (!/^https:\/\/(pay\.cakto\.com\.br|www\.cakto\.com\.br)\//.test(contract.payment_link ?? "")) {
+                                    e.preventDefault();
+                                    setError("Link Cakto inválido neste contrato.");
+                                  }
+                                }}>Link Cakto</a>
                             )}
                             {open && contract.status !== "fechado" && (
                               <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
@@ -668,8 +774,17 @@ export function ContractsModule() {
                           ["Mensalidade", Number(contract.monthly_amount) > 0
                             && brl(Number(contract.monthly_amount))],
                           ["Quem vendeu", contract.sold_by && personName(contract.sold_by)],
+                          ["Desconto", Number(contract.discount_amount ?? 0) > 0
+                            && `−${formatNativeMoney(Number(contract.discount_amount), currency.code)}`],
+                          ["Aumento", Number(contract.increase_amount ?? 0) > 0
+                            && `+${formatNativeMoney(Number(contract.increase_amount), currency.code)}`],
                           ["Domínio", contract.domain_years
-                            && plural(contract.domain_years, "ano", "anos")],
+                            && plural(contract.domain_years, "ano", "anos")
+                              + (Number(contract.domain_additional_amount ?? 0) > 0
+                                ? ` (+${formatNativeMoney(Number(contract.domain_additional_amount), currency.code)})`
+                                : " incluso")],
+                          ["Modelo", contract.template_version
+                            && `v${contract.template_version}`],
                           ["Vigência até", contract.ends_on && contractDateBr(contract.ends_on)],
                           ["Origem", contract.proposal_id && "Proposta aprovada"],
                         ]} />
@@ -677,7 +792,7 @@ export function ContractsModule() {
                           <ul className="rows" aria-label="Pagamentos do contrato">
                             {paymentsOf(contract.id).map((payment) => (
                               <li key={payment.id} className="row">
-                                <span><strong>{brl(Number(payment.amount))}</strong>
+                                <span><strong>{formatNativeMoney(Number(payment.amount), currency.code)}</strong>
                                   <small> · vencimento {payment.due_date
                                     ? contractDateBr(payment.due_date) : "a definir"}</small></span>
                                 <span className={`badge${payment.status === "pago" ? " badge-ok"

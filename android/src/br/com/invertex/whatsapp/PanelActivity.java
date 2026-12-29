@@ -139,40 +139,51 @@ public class PanelActivity extends Activity {
     @Override protected void onCreate(Bundle s){
         super.onCreate(s);
         setPanelSize(false);
-        FrameLayout root=new FrameLayout(this);
+        final FrameLayout root=new FrameLayout(this);
+        // Abertura primeiro na tela: clicar no icone ja mostra as
+        // pecas conectando, sem pausa branca esperando o WebView.
+        final OpeningView[] openingRef=new OpeningView[1];
+        if(!isWhatsappPanel()){
+            OpeningView opening=new OpeningView(this);
+            openingRef[0]=opening;
+            root.addView(opening,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+            opening.setOnDone(() -> root.removeView(opening));
+        }
+        setContentView(root);
+        if(openingRef[0]!=null) openingRef[0].start();
+        // WebView nasce no proximo quadro, atras da abertura.
+        root.post(() -> createWebView(root, openingRef, s));
+    }
+    private void createWebView(FrameLayout root, OpeningView[] openingRef, Bundle saved){
         webView=new WebView(this);
         WebSettings st=webView.getSettings(); st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true); st.setLoadWithOverviewMode(true); st.setUseWideViewPort(true);
-        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.14 Android");
+        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.15 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView,true);
-        final OpeningView[] openingRef=new OpeningView[1];
         webView.setWebViewClient(new WebViewClient(){
             @Override public void onPageFinished(WebView v,String u){
                 if(openingRef[0]!=null) openingRef[0].setPageReady();
             }
         }); webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new NativeBridge(),"InVertexNative");
-        root.addView(webView,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-        // Abertura nativa: pecas montando direto, sem logo estatica.
-        // So no sistema; a caixinha do WhatsApp abre direto.
-        if(!isWhatsappPanel()){
-            OpeningView opening=new OpeningView(this);
-            openingRef[0]=opening;
-            root.addView(opening,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
-            opening.setOnDone(() -> root.removeView(opening));
-            opening.start();
-        }
-        setContentView(root);
+        root.addView(webView,0,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         String path=getIntent()!=null?getIntent().getStringExtra(EXTRA_PATH):null;
-        webView.loadUrl(path!=null && path.startsWith("/") && !isWhatsappPanel()?BASE+path:url());
+        if(saved!=null && webView.restoreState(saved)!=null && path==null){
+            // Recentes/processo recriado: volta onde parou.
+            if(openingRef[0]!=null) openingRef[0].setPageReady();
+        } else {
+            webView.loadUrl(path!=null && path.startsWith("/") && !isWhatsappPanel()?BASE+path:url());
+        }
         if(!isWhatsappPanel()) UpdateChecker.check(this);
         NotificationPollReceiver.pollNow(this);
     }
     @Override protected void onNewIntent(Intent intent){ super.onNewIntent(intent); setIntent(intent);
         String path=intent!=null?intent.getStringExtra(EXTRA_PATH):null;
-        if(!isWhatsappPanel() && webView!=null)
-            webView.loadUrl(path!=null && path.startsWith("/")?BASE+path:url()); }
+        // Icone/recents sem destino: fica onde parou, sem recarregar
+        // Dashboard. So navega quando vem caminho (notificacao).
+        if(!isWhatsappPanel() && webView!=null && path!=null && path.startsWith("/"))
+            webView.loadUrl(BASE+path); }
     @Override protected void onResume(){ super.onResume(); BubbleService.setBubbleVisible(false);
         // Voltou da tela de permissão com o interruptor ligado: sobe a bolinha.
         if(getSharedPreferences(MainActivity.PREFS,MODE_PRIVATE)
@@ -180,6 +191,6 @@ public class PanelActivity extends Activity {
             && Settings.canDrawOverlays(this)) startBubble();
     }
     @Override protected void onPause(){ super.onPause(); BubbleService.setBubbleVisible(true); }
-    @Override protected void onSaveInstanceState(Bundle o){ super.onSaveInstanceState(o); webView.saveState(o); }
-    @Override public void onBackPressed(){ if(webView.canGoBack()) webView.goBack(); else moveTaskToBack(true); }
+    @Override protected void onSaveInstanceState(Bundle o){ super.onSaveInstanceState(o); if(webView!=null) webView.saveState(o); }
+    @Override public void onBackPressed(){ if(webView!=null && webView.canGoBack()) webView.goBack(); else moveTaskToBack(true); }
 }

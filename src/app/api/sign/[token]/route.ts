@@ -49,7 +49,7 @@ async function loadSignature(token: string) {
     };
   }
   const { data: contract } = await db.from("contracts")
-    .select("id,total_amount,status,markdown,client_id").eq("id", data.contract_id)
+    .select("id,total_amount,currency,status,markdown,client_id,services,items,domain_years,payment_method,payment_link,installments,deadline,city,created_at").eq("id", data.contract_id)
     .maybeSingle();
   // Vale a cópia guardada neste link; link antigo usa o texto do contrato.
   const markdown = String(data.document_markdown || contract?.markdown || "").trim();
@@ -125,6 +125,9 @@ export async function POST(
     .from("contract_signatures").update({
       signer_name: valid.signerName,
       signer_document: valid.signerDocument,
+      signer_email: valid.signerEmail, signer_phone: valid.signerPhone,
+      signer_address: valid.signerAddress, signer_city: valid.signerCity,
+      signer_state: valid.signerState, signer_postal_code: valid.signerPostalCode,
       document_markdown: loaded.markdown,
       signature_png: valid.signaturePng,
       signed_at: signedAt,
@@ -147,16 +150,51 @@ export async function POST(
     }, { status: 410 });
   }
 
-  // Assinado: o contrato fica salvo com este texto e liberado no portal.
+  const identification = [
+    "", "## Identificação do assinante",
+    `- Nome: ${valid.signerName}`, `- CPF/CNPJ: ${valid.signerDocument}`,
+    `- E-mail: ${valid.signerEmail}`, `- Telefone/WhatsApp: ${valid.signerPhone}`,
+    `- Endereço: ${valid.signerAddress}`, `- Cidade/UF: ${valid.signerCity}/${valid.signerState}`,
+    valid.signerPostalCode ? `- CEP: ${valid.signerPostalCode}` : "",
+    "- Pagamento vinculado ao mesmo CPF/CNPJ informado neste formulário.",
+  ].filter(Boolean).join("\n");
+  const completeMarkdown = `${loaded.markdown}\n${identification}`;
+  // Assinado: contrato completo salvo, fechado e liberado no portal.
   await loaded.db.from("contracts")
-    .update({ markdown: loaded.markdown, portal_visible: true })
+    .update({
+      markdown: completeMarkdown, portal_visible: true,
+      status: "fechado", city: valid.signerCity,
+    })
     .eq("id", loaded.contract.id);
-
+  const { data: existingDoc } = await loaded.db.from("documents")
+    .select("id").eq("contract_id", loaded.contract.id)
+    .eq("category", "contrato").is("deleted_at", null).maybeSingle();
+  if (existingDoc) {
+    await loaded.db.from("documents")
+      .update({ description: completeMarkdown, updated_at: signedAt })
+      .eq("id", existingDoc.id);
+  } else {
+    await loaded.db.from("documents").insert({
+      client_id: loaded.contract.client_id,
+      contract_id: loaded.contract.id,
+      title: `Contrato assinado — ${loaded.companyName}`.slice(0, 180),
+      category: "contrato", sensitivity: "restrito",
+      portal_visible: false, description: completeMarkdown,
+    });
+  }
+  if (loaded.contract.client_id) {
+    await loaded.db.from("clients").update({
+      email: valid.signerEmail, phone: valid.signerPhone,
+      city: valid.signerCity, state: valid.signerState,
+    }).eq("id", loaded.contract.client_id);
+  }
   const pdf = buildSignedContractPdf({
-    markdown: loaded.markdown,
+    markdown: completeMarkdown,
     companyName: loaded.companyName,
     signerName: valid.signerName,
     signerDocument: valid.signerDocument,
+    signerEmail: valid.signerEmail,
+    signerAddress: `${valid.signerAddress}, ${valid.signerCity}/${valid.signerState}`,
     signedAt,
     signerIp,
     signatureJpeg: jpegBytes,

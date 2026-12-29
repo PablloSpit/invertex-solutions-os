@@ -88,7 +88,7 @@ export interface ContractRow {
   services: { name: string; amount: number }[]; total_amount: number | null;
   currency: string; payment_method: string | null; gateway: string | null; payment_link: string | null; installments: number | null;
   domain_years: number | null; domain_amount: number | null;
-  domain_additional_amount: number | null;
+  domain_additional_amount: number | null; subtotal_amount?: number|null; discount_percent?: number|null; discount_amount?: number|null; increase_percent?: number|null; increase_amount?: number|null;
   items: ContractItem[] | null;
   city: string | null; deadline: string | null; markdown: string | null;
   proposal_id?: string | null; template_version?: number | null;
@@ -256,7 +256,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       "id,lead_id,company_name,legal_name,document,contact_name,address,email,phone,city,state,status,created_at"),
     listContracts: async (): Promise<ModuleResult<ContractRow[]>> => {
       const result = await list<ContractRow>("contracts",
-        "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status,contract_number,entry_amount,monthly_amount");
+        "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,subtotal_amount,discount_percent,discount_amount,increase_percent,increase_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status,contract_number,entry_amount,monthly_amount");
       // services/items gravados como texto puro (ex.: demonstração) viram
       // objeto {name,...} aqui, para nenhuma tela quebrar lendo .name.
       const normService = (s: unknown) => typeof s === "string"
@@ -398,6 +398,11 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         domain_years: input.breakdown.domain.years,
         domain_amount: input.breakdown.domain.totalAmount,
         domain_additional_amount: input.breakdown.domain.clientAdditionalAmount,
+        subtotal_amount: input.breakdown.subtotal,
+        discount_percent: input.breakdown.discountPercent,
+        discount_amount: input.breakdown.discountAmount,
+        increase_percent: input.breakdown.increasePercent,
+        increase_amount: input.breakdown.increaseAmount,
         city: input.city || input.lead.city, deadline: input.deadline || null,
         entry_amount: input.entryAmount ?? null,
         monthly_amount: input.monthlyAmount ?? null,
@@ -462,6 +467,19 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         else projectId = createdProject.id;
       }
 
+
+      // Contratos -> Documentos/Cofre automatico, sem duplicar em retry.
+      const { data: existingDoc } = await client.from("documents").select("id")
+        .eq("contract_id", contract.id).eq("category", "contrato").is("deleted_at", null).maybeSingle();
+      if (!existingDoc) {
+        const { error: docError } = await client.from("documents").insert({
+          client_id: clientId, project_id: projectId, contract_id: contract.id,
+          title: `Contrato — ${input.lead.companyName}`.slice(0,180),
+          category: "contrato", sensitivity: "restrito", portal_visible: false,
+          description: input.markdown, created_by: profile.id,
+        });
+        if (docError) warnings.push(`Contrato gravado, mas arquivar no Cofre/Documentos falhou: ${docError.message}`);
+      }
       // Financeiro derivado: 1 pagamento por parcela, chave idempotente.
       const { error: paymentsError } = await client.from("payments").upsert(
         input.payments.map((payment) => ({

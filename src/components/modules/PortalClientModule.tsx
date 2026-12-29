@@ -1,5 +1,6 @@
 "use client";
 import { displayLabel } from "@/lib/domain/display-text";
+import { downloadUrl } from "./shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -70,6 +71,8 @@ export function PortalInvite({ token }: { token: string }) {
 
   useEffect(() => {
     if (hasSession) void claim();
+    // claim é guardado por claimed.current: roda uma vez por convite.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSession]);
 
   async function withGoogle() {
@@ -619,8 +622,8 @@ export function PortalClientModule({ previewClientId = null }: {
                             const result = await apiPost("/api/portal/action", {
                               action: "download_document", id: doc.id,
                             });
-                            window.open(str(result.url), "_blank", "noopener,noreferrer");
-                            return "Download iniciado.";
+                            await downloadUrl(str(result.url), str(doc.title ?? "documento"));
+                            return "Download seguro gerado e registrado.";
                           })}>Baixar</Button>
                       )} />
                   ))}
@@ -814,7 +817,7 @@ export function SharedDocument({ token }: { token: string }) {
           <Button loading={fb.busy}
             onClick={() => void fb.run(async () => {
               const result = await apiPost("/api/documents/share-download", { token });
-              window.open(String(result.url), "_blank", "noopener,noreferrer");
+              await downloadUrl(String(result.url), "documento");
               return "Download gerado. O link continua valendo até expirar ou atingir o limite.";
             })}>
             Baixar documento

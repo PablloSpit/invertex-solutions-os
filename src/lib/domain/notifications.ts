@@ -12,7 +12,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade" | "whatsapp_ia" | "whatsapp_autorizacao" | "contrato" | "tarefa" | "aviso";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade" | "whatsapp_ia" | "whatsapp_autorizacao" | "contrato" | "tarefa" | "aviso" | "orcamento";
 
 /** Configuração definida pelo Pabllo em 28/12/2026: os dois sócios
  * recebem tudo; venda/pagamento com som de caixa e sempre toca;

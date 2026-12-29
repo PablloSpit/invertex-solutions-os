@@ -33,26 +33,14 @@ const emptySettings: FinanceSettingsValue = {
 const toInput = (value: number | null | undefined) =>
   value == null ? "" : String(value);
 
-/** Aceita "500", "500,50", "1.000,50" e "R$ 500"; texto inválido vira NaN (erro no campo). */
-const fromInput = (value: string): number | null => {
-  const clean = value.trim().replace(/^R\$\s*/i, "").replace(/\s/g, "");
-  if (clean === "") return null;
-  const normalized = clean.includes(",")
-    ? clean.replace(/\./g, "").replace(",", ".")
-    : clean;
-  return Number(normalized);
-};
-
 /** Campo em R$: "1.000" é mil, não um. Inválido vira NaN (erro no campo). */
 const fromMoneyInput = (value: string): number | null =>
   value.trim() === "" ? null : parseReais(value) ?? Number.NaN;
 
 type FieldKey = "pablo" | "matheus" | "commission" | "reserve" | "goal";
 
+// Divisão fixa: quem vendeu 60%, outro sócio 40% — sem campo editável.
 const FIELDS: { key: FieldKey; label: string; placeholder: string }[] = [
-  { key: "pablo", label: "Lucro — Pablo %", placeholder: "a definir" },
-  { key: "matheus", label: "Lucro — Matheus %", placeholder: "a definir" },
-  { key: "commission", label: "Comissão %", placeholder: "a definir" },
   { key: "reserve", label: "Reserva de caixa (R$)", placeholder: "ex.: 500" },
   { key: "goal", label: "Meta mensal (R$)", placeholder: "ex.: 1000" },
 ];
@@ -163,7 +151,7 @@ export function SettingsModule() {
     setBusy(false);
     if (result.error) { setError(result.error); return; }
     setPricingDraft(null);
-    setMessage("Preços oficiais gravados.");
+    setMessage("Preços oficiais gravados e já valendo para novos contratos e propostas.");
     state.reload();
   }
 
@@ -193,11 +181,9 @@ export function SettingsModule() {
 
   async function save() {
     const value: FinanceSettingsValue = {
-      profitSharePercent: {
-        Pablo: fromInput(values.pablo),
-        Matheus: fromInput(values.matheus),
-      },
-      commissionPercent: fromInput(values.commission),
+      // Cakto/coprodução: quem vende 60%, outro sócio 40% (vice-versa).
+      profitSharePercent: { Pablo: 60, Matheus: 40 },
+      commissionPercent: 40,
       cashReserveAmount: fromMoneyInput(values.reserve),
       // Regravar aposenta o formato antigo em %: daqui em diante vale o R$.
       cashReservePercent: null,
@@ -215,7 +201,7 @@ export function SettingsModule() {
     setBusy(false);
     if (result.error) { setError(result.error); return; }
     setDraft(null);
-    setMessage("Configurações financeiras gravadas.");
+    setMessage("Divisão 60% quem vendeu / 40% outro sócio gravada e aplicada no Financeiro.");
     state.reload();
   }
 
@@ -253,6 +239,11 @@ export function SettingsModule() {
           )}
           {part === "financeiro" && <section className="card compact-card">
             <h2>Divisão e reserva</h2>
+            <div className="commercial-split-rule" role="note">
+              <strong>Divisão fixa Cakto</strong>
+              <span>Pablo vendeu: Pablo 60% · Matheus 40%</span>
+              <span>Matheus vendeu: Matheus 60% · Pablo 40%</span>
+            </div>
             {legacyReservePercent != null && (
               <p className="alert alert-warn" role="status">
                 Reserva antiga gravada como {legacyReservePercent}% (formato antigo).
@@ -289,12 +280,18 @@ export function SettingsModule() {
               <p className="note">Somente ADM Master altera estes valores.</p>
             )}
             <p className="note">
-              Os percentuais de lucro precisam somar 100%.
+              Reserva de caixa e meta são valores em R$ (ex.: reserva 500,
+              meta 1000), não percentuais. A divisão segue quem vendeu: 60%
+              para o vendedor e 40% para o outro sócio.
             </p>
           </section>}
 
           {part === "precos" && <section className="card compact-card">
             <h2>Produtos e preços oficiais</h2>
+            <p className="note">
+              Padrão de 26/12/2026, editável aqui. Vale para Scripts,
+              calculadora e reconhecimento das vendas da Cakto.
+            </p>
             <ul className="rows compact-rows">
               {OFFICIAL_PRODUCTS.map((product) => (
                 <li className="row" key={product.id}>
@@ -338,6 +335,12 @@ export function SettingsModule() {
 
           {part === "links" && <section className="card compact-card">
             <h2>Meus links de pagamento (minha Cakto)</h2>
+            <p className="note">
+              Cole o link de checkout de cada oferta da SUA conta Cakto.
+              Ele aparece só na sua aba Links de pagamento — cada sócio
+              tem os próprios links, sem misturar. Campo vazio = oferta
+              pendente na aba, sem link inventado.
+            </p>
             {([
               ["Sites em real", linkItems.filter((i) => i.key.startsWith("site-brl-"))],
               ["Sites em dólar", linkItems.filter((i) => i.key.startsWith("site-usd-"))],
@@ -383,6 +386,10 @@ export function SettingsModule() {
 
           {part === "integracoes" && <><FirebaseCard isMaster={isMaster} /><section className="card compact-card">
             <h2>Integrações</h2>
+            <p className="note">
+              Status verdadeiro de cada conexão. Pendente de configuração
+              não funciona até os sócios conectarem a credencial.
+            </p>
             <ul className="rows compact-rows">
               {INTEGRATIONS.map((item) => (
                 <li className="row" key={item.id}>

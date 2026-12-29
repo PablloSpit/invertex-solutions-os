@@ -25,7 +25,15 @@ import {
   CompactCard, CompactFacts, CompactGrid, CompactTools, ExpandCard, useCompactList,
 } from "./CompactList";
 import { ContractBox } from "./ContractView";
-import { brl, CreateBox, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
+import {
+  brl, CreateBox, downloadBlob, ModuleState, shareFile, STATUS_LABELS,
+  useModuleLoad,
+} from "./shared";
+import { makePdf } from "./documentPdf";
+import {
+  CurrencySelector, formatNativeMoney, PeriodFilter, useDisplayCurrency,
+  useListPeriod,
+} from "./SalesOverview";
 
 const leadStatus = (status: string) => STATUS_LABELS[status] ?? displayLabel(status);
 
@@ -139,7 +147,11 @@ export function ClientsModule() {
     });
   };
 
-  const list = useCompactList(data.clients, {
+  const { currency } = useDisplayCurrency();
+  const periodState = useListPeriod(
+    todayIso(), data.clients.map((c) => c.created_at));
+  const list = useCompactList(
+    data.clients.filter((c) => periodState.inRange(c.created_at)), {
     search: (c) => [c.company_name, c.email, c.phone, c.city].join(" "),
     filter: (c) => healthOf(c).level,
   });
@@ -227,7 +239,9 @@ export function ClientsModule() {
   const related = selected ? {
     contacts: data.contacts.filter((c) => c.client_id === selected.id),
     proposals: data.proposals.filter((p) => p.client_id === selected.id),
-    contracts: data.contracts.filter((c) => c.client_id === selected.id),
+    contracts: data.contracts.filter((c) => c.client_id === selected.id
+      && (c.currency ?? "BRL").toUpperCase() === currency.code
+      && periodState.inRange(c.created_at)),
     projects: data.projects.filter((p) => p.client_id === selected.id),
     tickets: data.tickets.filter((t) => t.client_id === selected.id),
     payments: data.payments.filter((p) => p.client_id === selected.id),
@@ -251,7 +265,7 @@ export function ClientsModule() {
         brl(Number(p.total_amount))])),
       ...related.contracts.map((c) => row(c.id,
         `Contrato ${contractNumberLabel(c.contract_number, c.created_at) ?? ""}`,
-        [displayLabel(c.status), brl(Number(c.total_amount ?? 0)), dateBr(c.created_at)],
+        [displayLabel(c.status), formatNativeMoney(Number(c.total_amount ?? 0), currency.code), dateBr(c.created_at)],
         <button type="button" className="btn btn-ghost btn-sm"
           onClick={() => setOpenContract(c.id)}>Abrir contrato</button>)),
       ...related.opportunities.map((o) => row(o.id, o.title,
@@ -317,6 +331,8 @@ export function ClientsModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
+            <PeriodFilter state={periodState} />
+            <CurrencySelector />
             <h2>Carteira ({list.total})</h2>
             <CompactTools list={list} label="Buscar cliente" filterLabel="Todas as saúdes"
               options={[["boa", "Boa"], ["atencao", "Atenção"], ["risco", "Em risco"]]} />
@@ -501,6 +517,7 @@ export function ProposalsModule() {
     { name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 },
   ]);
   const [statusFilter, setStatusFilter] = useState("todas");
+  const [docBusy, setDocBusy] = useState("");
   const [boxChoice, setBoxOpen] = useState<boolean | null>(null);
   const boxOpen = boxChoice ?? Boolean(deepClient || deepLead);
 
@@ -681,9 +698,26 @@ export function ProposalsModule() {
     window.open(url, "_blank", "noreferrer");
   }
 
+  async function proposalPdf(proposal: ProposalRow, share=false) {
+    setDocBusy(proposal.id); fb.setError(null);
+    try {
+      const items=data.items.filter(i=>i.proposal_id===proposal.id);
+      const lines=[`Cliente: ${clientName(proposal.client_id)??leadName(proposal.lead_id)??"[preencher]"}`,proposal.valid_until?`Validade: ${dateBr(proposal.valid_until)}`:"","", "Itens",...items.map(i=>`${i.quantity}x ${i.name}${i.description?` — ${i.description}`:""}: ${brl(i.quantity*Number(i.unit_amount)-Number(i.discount_amount))}`),"",`Subtotal: ${brl(Number(proposal.subtotal_amount))}`,Number(proposal.discount_amount)>0?`Desconto: -${brl(Number(proposal.discount_amount))}`:"",`Total: ${brl(Number(proposal.total_amount))}`,"",proposal.conditions?`Condições: ${proposal.conditions}`:"","Garantia de 15 dias e 2 alterações gratuitas em até 1 semana, quando aplicáveis ao escopo."].filter(Boolean);
+      const blob=await makePdf({title:`Proposta ${proposal.number} — ${proposal.title}`,subtitle:"InVertex Solutions · Proposta comercial",lines});
+      const file=`proposta-${proposal.number}.pdf`;
+      const r=share?await shareFile(file,blob,"Proposta InVertex Solutions"):(downloadBlob(file,blob),"downloaded");
+      fb.setMessage(r==="shared"?"Proposta compartilhada.":r==="cancelled"?"Compartilhamento cancelado.":"PDF baixado.");
+    } catch { fb.setError("Não foi possível gerar o PDF agora."); } finally { setDocBusy(""); }
+  }
+
+  const { currency } = useDisplayCurrency();
+  const periodState = useListPeriod(
+    todayIso(), data.proposals.map((p) => p.created_at));
+  // Proposta é em real: em USD ela sai da lista, sem converter valor.
   const visible = data.proposals.filter((p) =>
-    statusFilter === "todas"
-    || proposalEffectiveStatus(p.status, p.valid_until, todayIso()) === statusFilter);
+    currency.code === "BRL" && periodState.inRange(p.created_at)
+    && (statusFilter === "todas"
+    || proposalEffectiveStatus(p.status, p.valid_until, todayIso()) === statusFilter));
 
   return (
     <div className="page">
@@ -703,6 +737,8 @@ export function ProposalsModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
+            <PeriodFilter state={periodState} />
+            <CurrencySelector />
             <label className="field">Filtrar por status
               <select value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}>
@@ -734,6 +770,14 @@ export function ProposalsModule() {
                             onClick={() => edit(proposal)}>Editar</button>
                           <button type="button" className="btn btn-ghost btn-sm"
                             onClick={() => preview(proposal)}>Prévia/PDF</button>
+                          <button type="button" className="btn btn-primary btn-sm"
+                            disabled={docBusy === proposal.id}
+                            onClick={() => void proposalPdf(proposal)}>
+                            {docBusy === proposal.id ? "Gerando…" : "Baixar PDF"}</button>
+                          <button type="button" className="btn btn-ghost btn-sm"
+                            disabled={docBusy === proposal.id}
+                            onClick={() => void proposalPdf(proposal, true)}>
+                            Compartilhar</button>
                           <button type="button" className="btn btn-ghost btn-sm"
                             disabled={fb.busy}
                             onClick={() => void duplicate(proposal)}>Duplicar</button>

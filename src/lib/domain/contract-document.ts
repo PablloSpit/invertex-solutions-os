@@ -23,6 +23,17 @@ export interface ContractParty {
 
 export interface ContractFacts {
   number?: number | null;
+  /** Número já formatado (ex.: CT-2026-0001), quando vem de fora. */
+  numberLabel?: string | null;
+  fictional?: boolean;
+  domainMode?: "included" | "client_owned" | "none" | null;
+  domainName?: string | null;
+  serviceRules?: string[] | null;
+  subtotal?: number | null;
+  discountPercent?: number | null;
+  discountAmount?: number | null;
+  increasePercent?: number | null;
+  increaseAmount?: number | null;
   issuedOn?: string | null;
   city?: string | null;
   /** Dados legais da InVertex Solutions (settings.company). */
@@ -255,6 +266,11 @@ export function buildContractMarkdown(facts: ContractFacts): string {
   section("Valor e pagamento", [
     ...(facts.servicesTotal ? [`- Serviços: ${brl(facts.servicesTotal)}`] : []),
     ...(facts.itemsTotal ? [`- Produtos adicionais: ${brl(facts.itemsTotal)}`] : []),
+    ...(facts.subtotal ? [`- Subtotal: ${brl(facts.subtotal)}`] : []),
+    ...((facts.increaseAmount ?? 0) > 0
+      ? [`- Aumento${facts.increasePercent ? ` de ${facts.increasePercent}%` : ""}: +${brl(facts.increaseAmount!)}`] : []),
+    ...((facts.discountAmount ?? 0) > 0
+      ? [`- Desconto${facts.discountPercent ? ` de ${facts.discountPercent}%` : ""}: -${brl(facts.discountAmount!)}`] : []),
     ...(domain && domain.clientAdditionalAmount > 0
       ? [`- Adicional de domínio: ${brl(domain.clientAdditionalAmount)}`] : []),
     `- Total: **${facts.total > 0 ? brl(facts.total) : CONTRACT_BLANK}**`,
@@ -311,6 +327,21 @@ export function buildContractMarkdown(facts: ContractFacts): string {
     ]);
   }
 
+  if (facts.domainMode === "client_owned") {
+    section("Domínio", [
+      `- Domínio já pertencente ao cliente${facts.domainName ? `: ${facts.domainName}` : ""}.`,
+      "- Cliente é responsável por titularidade, renovação, pagamento do registro, DNS e acessos.",
+      "- Contratada configura o site no domínio após receber acesso adequado; expiração ou perda do domínio por falta de renovação é responsabilidade do cliente.",
+    ]);
+  } else if (facts.domainMode === "none") {
+    section("Domínio", ["- Nenhum domínio incluso neste serviço."]);
+  }
+
+  if (facts.serviceRules?.length) {
+    section("Regras específicas do serviço contratado",
+      facts.serviceRules.map((rule) => `- ${rule}`));
+  }
+
   section("Garantia e alterações", [
     "- Garantia de 15 dias após a entrega, para corrigir defeito do que foi entregue.",
     "- 2 alterações gratuitas em até 1 semana após a entrega.",
@@ -357,9 +388,13 @@ export function buildContractMarkdown(facts: ContractFacts): string {
     "Uma cópia assinada fica disponível para as duas partes.",
   ]);
 
-  const number = contractNumberLabel(facts.number, facts.issuedOn);
+  const number = facts.numberLabel
+    ?? contractNumberLabel(facts.number, facts.issuedOn);
   return [
     `# Contrato de prestação de serviços — ${client.name}`,
+    ...(facts.fictional
+      ? ["", "> EXEMPLO FICTÍCIO DE DEMONSTRAÇÃO — dados ilustrativos, sem validade comercial."]
+      : []),
     "",
     `- Número: ${number ?? CONTRACT_BLANK}`,
     `- Data: ${contractDateBr(facts.issuedOn) ?? CONTRACT_BLANK}`,

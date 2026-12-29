@@ -1,5 +1,4 @@
 "use client";
-import { plural } from "@/lib/domain/plural";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   createModulesData, type ClientRow, type ContractRow,
@@ -138,8 +137,15 @@ export function ContractSignaturesModule() {
   return (
     <div className="page">
       <header className="page-head">
+        <p className="eyebrow">Link único temporário</p>
         <h1>Assinatura de contratos</h1>
-        <p className="page-meta">Cada link vale {SIGNATURE_LINK_TTL_MINUTES} minutos.</p>
+        <p className="lead">
+          Gere o link e mande para o cliente: ele lê todas as cláusulas,
+          desenha a assinatura, marca os aceites e finaliza. O link vale{" "}
+          {SIGNATURE_LINK_TTL_MINUTES} minutos, expira se ele não assinar e
+          deixa de funcionar depois da assinatura — ao finalizar, ele baixa
+          o contrato assinado em PDF na mesma tela.
+        </p>
       </header>
 
       <ModuleState {...state}
@@ -155,7 +161,8 @@ export function ContractSignaturesModule() {
         <>
           <section className="card compact-card">
             <p className="note">
-              {plural(signedCount, "contrato assinado", "contratos assinados")} · {plural(waitingCount, "link ativo", "links ativos")} aguardando assinatura. Gerar um link novo invalida o
+              {signedCount} contrato(s) assinado(s) · {waitingCount} link(s)
+              ativo(s) aguardando assinatura. Gerar um link novo invalida o
               anterior do mesmo contrato.
             </p>
           </section>

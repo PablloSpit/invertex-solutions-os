@@ -1,15 +1,12 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { goalProgress, saoPauloDay } from "@/lib/domain/dashboard";
 import { resolveSalesPeriod, summarizeSales } from "@/lib/domain/sales-dashboard";
 import { paymentMethodLabel } from "@/lib/domain/finance";
-import {
-  buildSaleEntries, summarizeWorldMap,
-} from "@/lib/domain/world-map";
-import { WorldFlagMap } from "@/components/WorldFlagMap";
+import { buildSaleEntries, summarizeWorldMap } from "@/lib/domain/world-map";
+import { WorldMapInteractive } from "./WorldMapInteractive";
 import {
   createModulesData, type ClientRow, type ContractRow, type CostRow,
   type PaymentRow,
@@ -18,7 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import { endOpening } from "@/lib/client/motion";
 import { Accordion, brl } from "./shared";
 import {
-  CurrencySelector, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
+  CurrencySelector, formatNativeMoney, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
 } from "./SalesOverview";
 import { summarizeOtimizacao } from "@/lib/domain/otimizacao-google";
 import {
@@ -26,17 +23,13 @@ import {
 } from "@/lib/data/otimizacaoGoogle";
 
 /** Conta, listas e metas lidas na partida: o progresso conta cada uma. */
-const LOAD_STEPS = 8;
-const POINT_BLUE = "var(--blue)"; // vendas no mapa
+const LOAD_STEPS = 9;
+const POINT_RED = "#e11d2e"; // alfinete de venda no mapa
 
 const dateOnly = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric",
 });
 const pct = (value: number) => `${String(value).replace(".", ",")}%`;
-const safeDate = (value: unknown) => {
-  const date = new Date(String(value ?? ""));
-  return Number.isNaN(date.getTime()) ? null : dateOnly.format(date);
-};
 
 function greeting(now: Date): string {
   const hour = Number(new Intl.DateTimeFormat("pt-BR", {
@@ -48,7 +41,7 @@ function greeting(now: Date): string {
   return "Boa noite";
 }
 
-const initials = (name: unknown) => String(name ?? "").trim().split(/\s+/)
+const initials = (name: string) => name.trim().split(/\s+/)
   .slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
 
 interface SalesState {
@@ -61,6 +54,12 @@ interface SalesState {
   people: { id: string; fullName: string }[];
   monthlyGoal: number | null;
   countryByClientId: Record<string, string | null>;
+  caktoSales: {
+    id: string; contract_id: string | null; currency: string | null;
+    state: string; paid_at: string | null; created_at: string;
+    sale_country_code: string | null; sale_city: string | null;
+    sale_state: string | null; product_name: string | null;
+  }[];
   error: string | null;
 }
 
@@ -77,7 +76,7 @@ export function DashboardModule() {
   const [userName, setUserName] = useState<string | null>(null);
   const [sales, setSales] = useState<SalesState>({
     loading: true, configured: true, contracts: [], clients: [], payments: [],
-    costs: [], people: [], monthlyGoal: null, countryByClientId: {}, error: null,
+    costs: [], people: [], monthlyGoal: null, countryByClientId: {}, caktoSales: [], error: null,
   });
   const [otimizacao, setOtimizacao] = useState<{
     loading: boolean; projects: OtimizacaoProjectRow[]; error: string | null;
@@ -117,12 +116,15 @@ export function DashboardModule() {
         }
       }
       const modules = createModulesData(client);
-      const [people, contracts, clients, payments, costs, settings, clientCountries] =
+      const [people, contracts, clients, payments, costs, settings, clientCountries, caktoSales] =
         await Promise.all([
           step(modules.listPeople()), step(modules.listContracts()),
           step(modules.listClients()), step(modules.listPayments()),
           step(modules.listCosts()), step(modules.getFinanceSettings()),
           step(client.from("clients").select("id,country")),
+          step(client.from("expansion_payments")
+            .select("id,contract_id,currency,state,paid_at,created_at,sale_country_code,sale_city,sale_state,product_name")
+            .eq("origin", "cakto").eq("state", "confirmado")),
         ]);
       if (cancelled) return;
       endOpening();
@@ -142,6 +144,7 @@ export function DashboardModule() {
         people: people.data.map((p) => ({ id: p.id, fullName: p.fullName })),
         monthlyGoal: settings.data.monthlyGoal,
         countryByClientId,
+        caktoSales: (caktoSales.data ?? []) as SalesState["caktoSales"],
         error: contracts.error ?? clients.error ?? payments.error ?? costs.error ?? null,
       });
       const otimizacaoResult = await createOtimizacaoData(client).listProjects();
@@ -169,15 +172,19 @@ export function DashboardModule() {
     const monthSummary = summarizeSales({
       contracts: sales.contracts, payments: sales.payments, costs: sales.costs,
       people: sales.people, range: monthRange, nowIso,
+      currency: periodState.currency.code,
     });
     return goalProgress(sales.monthlyGoal, monthSummary.received);
-  }, [sales.contracts, sales.payments, sales.costs, sales.people, sales.monthlyGoal, nowIso]);
+  }, [sales.contracts, sales.payments, sales.costs, sales.people, sales.monthlyGoal, nowIso, periodState.currency.code]);
 
   // Mapa-múndi só de vendas (contrato → cliente/cidade), sem prospecção.
   const saleEntries = useMemo(
     () => buildSaleEntries(
       [],
-      sales.contracts.map((contract) => ({
+      sales.contracts
+        .filter((c) => (c.currency ?? "BRL").toUpperCase()
+          === periodState.currency.code)
+        .map((contract) => ({
         id: contract.id, leadId: contract.lead_id, clientId: contract.client_id,
         city: contract.city, status: contract.status,
       })),
@@ -186,19 +193,24 @@ export function DashboardModule() {
         state: client.state, country: sales.countryByClientId[client.id] ?? null,
       })),
     ),
-    [sales.contracts, sales.clients, sales.countryByClientId],
+    [sales.contracts, sales.clients, sales.countryByClientId,
+      periodState.currency.code],
   );
-  const salesMap = useMemo(() => summarizeWorldMap(saleEntries), [saleEntries]);
-  const salesPoints = useMemo(() => salesMap.points.map((point) => ({
-    key: point.key,
-    lat: point.lat,
-    lng: point.lng,
-    city: point.city,
-    total: point.total,
-    label: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "venda", "vendas")}`,
-  })), [salesMap]);
-  // País sob o mouse/toque no mapa grande: nome mostrado separado,
-  // legível, sem rótulo fixo poluindo o mapa.
+  const caktoEntries = useMemo(() => sales.caktoSales
+    .filter((sale) => !sale.contract_id
+      && (sale.currency ?? "BRL").toUpperCase() === periodState.currency.code
+      && range !== null
+      && (sale.paid_at ?? sale.created_at).slice(0, 10) >= range.startDay
+      && (sale.paid_at ?? sale.created_at).slice(0, 10) <= range.endDay)
+    .map((sale) => ({
+      id: `cakto:${sale.id}`,
+      name: sale.product_name ?? "Venda Cakto",
+      city: sale.sale_city, state: sale.sale_state,
+      countryCode: sale.sale_country_code,
+    })), [sales.caktoSales, periodState.currency.code, range]);
+  const salesMap = useMemo(
+    () => summarizeWorldMap([...saleEntries, ...caktoEntries]),
+    [saleEntries, caktoEntries]);
 
   const clientName = useMemo(() => {
     const byId = new Map(sales.clients.map((c) => [c.id, c.company_name]));
@@ -214,30 +226,37 @@ export function DashboardModule() {
     return sales.contracts
       .filter((contract) => {
         if (contract.status === "cancelado" || contract.status === "rascunho") return false;
+        if ((contract.currency ?? "BRL").toUpperCase() !== periodState.currency.code) return false;
         const day = saoPauloDay(contract.created_at);
         return day !== null && day >= range.startDay && day <= range.endDay;
       })
-      .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, 6);
-  }, [sales.contracts, range]);
+  }, [sales.contracts, range, periodState.currency.code]);
 
   const recentReceived = useMemo(() => {
     if (!range) return [];
     return sales.payments
       .filter((payment) => {
         if (payment.status !== "pago" || !payment.paid_at) return false;
+        if ((payment.currency ?? "BRL").toUpperCase() !== periodState.currency.code) return false;
         const day = saoPauloDay(payment.paid_at);
         return day !== null && day >= range.startDay && day <= range.endDay;
       })
       .sort((a, b) => (b.paid_at ?? "").localeCompare(a.paid_at ?? ""))
       .slice(0, 6);
-  }, [sales.payments, range]);
+  }, [sales.payments, range, periodState.currency.code]);
 
   return (
     <div className="page dash">
       <header className="dash-hero">
         <div style={{ minWidth: 0 }}>
+          <p className="dash-eyebrow">InVertex Solutions · {dateOnly.format(now)}</p>
           <h1>{greeting(now)}{userName ? `, ${userName}` : ""}</h1>
+          <p className="dash-hero-sub">
+            Vendas e financeiro em tempo real — valor vendido, ticket médio,
+            o que mais vendeu, quem vendeu e o caixa. Leads ficam no Leads/CRM.
+          </p>
         </div>
         <div className="dash-hero-actions">
           <Link href="/financeiro" className="dash-btn dash-btn-primary">Ver Financeiro</Link>
@@ -245,10 +264,7 @@ export function DashboardModule() {
         </div>
       </header>
 
-      <div className="dash-toolbar">
-        <SalesPeriodFilter state={periodState} />
-        {!sales.loading && sales.configured && !sales.error && summary && <CurrencySelector />}
-      </div>
+      <SalesPeriodFilter state={periodState} />
 
       {sales.loading && <p className="dash-note" role="status">
         Carregando vendas… {loaded} de {LOAD_STEPS}
@@ -260,14 +276,14 @@ export function DashboardModule() {
       {!sales.loading && !sales.configured && (
         <section className="dash-empty">
           <h3>Sistema não conectado neste ambiente</h3>
-          <p>Os indicadores aparecem quando o sistema estiver conectado. Fale com o administrador e recarregue a página.</p>
+          <p>Nenhum indicador é exibido sem a conexão real de dados. Recarregue a página ou fale com o administrador.</p>
         </section>
       )}
 
       {!sales.loading && sales.configured && sales.error && (
         <section className="dash-empty" role="alert">
           <h3>Não foi possível ler as vendas</h3>
-          <p>{friendlyError(sales.error)}</p>
+          <p>{sales.error}</p>
           <button type="button" className="dash-btn"
             onClick={() => setNonce((n) => n + 1)}>
             Tentar de novo
@@ -283,14 +299,15 @@ export function DashboardModule() {
               <p>
                 Ao fechar o primeiro cliente em Contratos, o valor de vendas,
                 o ticket médio, o recebido e o a receber aparecem aqui
-                automaticamente.
+                automaticamente. Nenhum número é inventado.
               </p>
               <Link href="/contratos" className="dash-btn dash-btn-primary">Ir para Contratos</Link>
             </section>
           )}
 
-          <SalesChartCard summary={summary} />
+          <CurrencySelector />
           <SalesKpis summary={summary} />
+          <SalesChartCard summary={summary} />
           <SalesRankings summary={summary} />
 
           <div className="dash-grid dash-cols-2">
@@ -298,14 +315,15 @@ export function DashboardModule() {
               <div className="dash-card-head">
                 <div>
                   <h2>Meta do mês</h2>
+                  <p className="dash-card-sub">Recebido no mês corrente</p>
                 </div>
                 <Link href="/configuracoes" className="btn btn-ghost btn-sm">Configurações</Link>
               </div>
               {goal ? (
                 <>
-                  <p className="dash-kpi-value">{brl(goal.achieved)}</p>
+                  <p className="dash-kpi-value">{formatNativeMoney(goal.achieved, periodState.currency.code)}</p>
                   <p className="dash-kpi-detail">
-                    de {brl(goal.goal)} · {pct(goal.percent)} da meta
+                    {periodState.currency.code === "BRL" ? `de ${brl(goal.goal)} · ${pct(goal.percent)} da meta` : "meta definida em real; sem conversão"}
                   </p>
                   <span className="dash-bar-track dash-goal-bar" aria-hidden="true"
                     style={{ marginTop: 14 }}>
@@ -349,18 +367,16 @@ export function DashboardModule() {
                             <strong>{title}</strong>
                             <small style={{ display: "block" }}>
                               {[
-                                (Array.isArray(contract.services) ? contract.services : [])
-                                  .map((s) => (typeof s === "string" ? s : s?.name))
-                                  .filter(Boolean).join(", ") || null,
+                                (contract.services ?? []).map((s) => s.name).join(", ") || null,
                                 paymentMethodLabel(contract.payment_method),
                                 seller ? `vendeu: ${seller}` : null,
-                                safeDate(contract.created_at),
+                                dateOnly.format(new Date(contract.created_at)),
                               ].filter(Boolean).join(" · ")}
                             </small>
                           </span>
                         </span>
                         {contract.total_amount != null && (
-                          <strong>{brl(Number(contract.total_amount))}</strong>
+                          <strong>{formatNativeMoney(Number(contract.total_amount), periodState.currency.code)}</strong>
                         )}
                       </li>
                     );
@@ -378,11 +394,11 @@ export function DashboardModule() {
                           <small>
                             {" · "}{paymentMethodLabel(payment.method)}
                             {payment.paid_at
-                              ? ` · ${safeDate(payment.paid_at) ?? ""}` : ""}
+                              ? ` · ${dateOnly.format(new Date(payment.paid_at))}` : ""}
                           </small>
                         </span>
                         <span className="dash-amount-pos">
-                          {brl(Number(payment.net_amount ?? payment.amount))}
+                          {formatNativeMoney(Number(payment.net_amount ?? payment.amount), periodState.currency.code)}
                         </span>
                       </li>
                     ))}
@@ -398,23 +414,30 @@ export function DashboardModule() {
                 <h2>Mapa-múndi de Vendas</h2>
                 <p className="dash-card-sub">
                   {plural(salesMap.locatedTotal, "venda", "vendas")} em {plural(salesMap.points.length, "cidade", "cidades")}
-                  {salesMap.byCountry.length > 0 && ` de ${plural(salesMap.byCountry.length, "país", "países")}`}
-                  {salesMap.unlocated.length > 0 && `, ${salesMap.unlocated.length} sem localização exata`}
+                  {salesMap.byCountry.length > 0 && ` de ${salesMap.byCountry.length} país(es)`}
+                  {" "}· {salesMap.unlocated.length} sem localização exata
                 </p>
               </div>
             </div>
             {salesMap.total === 0 && (
               <p className="dash-note">
-                Nenhuma venda registrada ainda.
+                Nenhuma venda registrada ainda — feche um contrato e a cidade
+                do cliente aparece aqui.
               </p>
             )}
-            <WorldFlagMap points={salesPoints}
-              label={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`} />
+            <WorldMapInteractive
+              ariaLabel={`Mapa-múndi de vendas com ${plural(salesMap.points.length, "cidade", "cidades")}`}
+              pins={salesMap.points.map((point) => ({
+                ...point,
+                detail: `${[point.city, point.region, point.country].filter(Boolean).join(" / ")}: ${plural(point.total, "venda", "vendas")}`,
+              }))}
+            />
             <div style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start", marginTop: 8 }}>
               <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                 {salesMap.byCountry.length === 0 ? (
                   <p className="dash-note">
-                    Nenhuma venda com cidade localizada no mapa.
+                    Nenhuma venda em cidade da tabela local do mapa ainda — nada
+                    é posicionado por chute.
                   </p>
                 ) : (
                   salesMap.byCountry.map((group) => (
@@ -429,7 +452,7 @@ export function DashboardModule() {
                             <span>
                               <span aria-hidden="true" style={{
                                 display: "inline-block", width: 10, height: 10,
-                                borderRadius: "50%", background: POINT_BLUE, marginRight: 8,
+                                borderRadius: "50%", background: POINT_RED, marginRight: 8,
                               }} />
                               {city.city}{city.region ? ` / ${city.region}` : ""}
                             </span>
@@ -445,8 +468,8 @@ export function DashboardModule() {
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                   <Accordion inline title={`Sem localização exata (${salesMap.unlocated.length})`}>
                     <p className="dash-note">
-                      Cidade não informada, com nome repetido ou sem posição
-                      no mapa.
+                      Cidade fora da tabela local, ambígua ou não informada — sem
+                      ponto inventado.
                     </p>
                     <ul className="dash-rows">
                       {salesMap.unlocated.slice(0, 50).map((entry) => (
@@ -469,6 +492,9 @@ export function DashboardModule() {
             <div className="dash-card-head">
               <div>
                 <h2>Otimização Google</h2>
+                <p className="dash-card-sub">
+                  Financeiro da operação de Perfil da Empresa no Google
+                </p>
               </div>
               <Link href="/otimizacao-google" className="btn btn-ghost btn-sm">
                 Abrir operação
@@ -478,7 +504,7 @@ export function DashboardModule() {
               <p className="dash-note" role="status">Carregando operação de otimização…</p>
             ) : otimizacao.error ? (
               <p className="dash-note">
-                Não foi possível ler a operação de otimização agora. Tente de novo.
+                Não foi possível ler a operação de otimização agora ({otimizacao.error}).
               </p>
             ) : otimizacao.projects.length === 0 ? (
               <p className="dash-note">
