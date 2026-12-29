@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="br.com.invertex.whatsapp"
-    android:versionCode="15"
-    android:versionName="2.13">
+    android:versionCode="16"
+    android:versionName="2.14">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -22,7 +22,7 @@
     <application
         android:label="InVertex"
         android:icon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/Theme.InVertex"
         android:usesCleartextTraffic="false">
 
         <activity
