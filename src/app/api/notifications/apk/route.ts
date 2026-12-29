@@ -57,18 +57,26 @@ export async function GET(request: Request) {
   let items: unknown[] = [];
   if (mine?.enabled && since) {
     const { data: rows } = await auth.supabase.from("notifications")
-      .select("id,kind,title,body,link,created_at")
+      .select("id,kind,title,body,link,created_at,event_key")
       .eq("profile_id", auth.profileId)
       .gt("created_at", since)
       .order("created_at", { ascending: true }).limit(20);
     // Silêncio 22h–7h também na busca do APK: aviso fica na Central,
-    // mas não toca de noite (venda/pagamento sempre toca).
+    // mas não toca de noite (venda/pagamento sempre toca). Aviso
+    // manual da Central (event_key broadcast:) sempre toca, igual ao
+    // FCM — sem isso, de noite só venda aparecia na busca e o resto
+    // dependia só do Firebase (defeito de 28/12 22:32).
     items = (rows ?? [])
-      .filter((row) => !pushSilenced(row.kind as PushEventType))
+      .filter((row) => !pushSilenced(
+        row.kind as PushEventType, new Date(),
+        typeof row.event_key === "string"
+          && row.event_key.startsWith("broadcast:")))
       .map((row) => ({
       id: row.id, kind: row.kind, title: row.title,
       body: row.body ?? "", link: row.link ?? "/dashboard",
         createdAt: row.created_at,
+        // Mesmo id do FCM: aviso repetido substitui, não duplica.
+        eventKey: row.event_key ?? row.id,
       }));
     await auth.supabase.from("apk_notification_devices")
       .update({ last_seen_at: serverTime, updated_at: serverTime })

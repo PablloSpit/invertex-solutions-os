@@ -49,9 +49,17 @@ final class NotificationIcons {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(ctx, groupKey(type))
                 : new Notification.Builder(ctx);
+        // InboxStyle com título grande: é o nome que a bandeja mostra
+        // para o grupo ("WhatsApp IA" / "InVertex Solutions"), não o
+        // nome do app. Sem isso o resumo saía como linha em branco.
         Notification n = apply(b, ctx, type)
                 .setContentTitle(groupTitle(type))
+                .setContentText("Novos avisos")
+                .setStyle(new Notification.InboxStyle()
+                        .setBigContentTitle(groupTitle(type))
+                        .setSummaryText(groupTitle(type)))
                 .setGroupSummary(true)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                 .setAutoCancel(true)
                 .build();
         try {

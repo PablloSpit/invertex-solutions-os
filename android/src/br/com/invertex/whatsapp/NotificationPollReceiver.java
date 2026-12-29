@@ -201,7 +201,10 @@ public class NotificationPollReceiver extends BroadcastReceiver {
                 .setAutoCancel(true)
                 .build();
         try {
-            nm.notify(item.optString("id", "").hashCode(), n);
+            // Id = chave do fato (mesma do FCM): substitui, não duplica.
+            String eventKey = item.optString("eventKey", "");
+            nm.notify((eventKey.isEmpty()
+                    ? item.optString("id", "") : eventKey).hashCode(), n);
             NotificationIcons.postSummary(ctx, item.optString("kind", ""));
         } catch (Exception ignored) {
             // Sem permissão de notificação: nada a fingir.
