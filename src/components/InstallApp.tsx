@@ -27,7 +27,8 @@ export function InstallApp() {
       <button type="button" onClick={() => setOpen((cur) => !cur)} aria-expanded={open}>Celular</button>
       {open && (
         <div className="install-compact-help">
-          <p><a href="/downloads/invertex-android.apk" download><strong>Android — baixar e instalar</strong></a></p>
+          <p><a href="/downloads/invertex-android.apk" download><strong>Android — baixar o APK e instalar</strong></a></p>
+          <p>No Android use este download direto, não o “Instalar app” do Chrome.</p>
           <p>iPhone/iPad: no Safari, Compartilhar → <strong>Adicionar à Tela de Início</strong>.</p>
         </div>
       )}
