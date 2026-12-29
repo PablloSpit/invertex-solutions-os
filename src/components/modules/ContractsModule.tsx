@@ -21,11 +21,16 @@ import { contractStockSale } from "@/lib/domain/inventory";
 import { CONTRACT_STATUS_LABELS, summarizeStock } from "@/lib/domain/modules";
 import {
   createModulesData, type ClientRow, type ClosedLeadOption,
-  type ContractRow, type ContractSignatureRow, type MovementRow, type PersonOption,
+  type ContractRow, type ContractSignatureRow, type MovementRow, type PaymentRow,
+  type PersonOption,
   type ProductRow, type UnitRow,
 } from "@/lib/data/modules";
 import { Accordion, AddBox, brl, STATUS_LABELS, useModuleLoad } from "./shared";
-import { CompactCard, CompactGrid, CompactTools, useCompactList } from "./CompactList";
+import {
+  CompactFacts, CompactGrid, CompactTools, ExpandCard, useCompactList,
+} from "./CompactList";
+import Link from "next/link";
+import { useExpand } from "@/lib/client/motion";
 import { ContractBox } from "./ContractView";
 import { createOperationsData } from "@/lib/data/operations";
 import { renewalAlert } from "@/lib/domain/operations";
@@ -45,6 +50,7 @@ interface ContractsData {
   people: PersonOption[]; clients: ClientRow[];
   products: ProductRow[]; movements: MovementRow[]; units: UnitRow[];
   signatures: ContractSignatureRow[]; pricing: PricingSettings;
+  payments: PaymentRow[];
 }
 
 const CLIENT_FIELDS = [
@@ -75,17 +81,17 @@ export function ContractsModule() {
   const [billingLink, setBillingLink] = useState("");
   const state = useModuleLoad<ContractsData>(async () => {
     const [contracts, leads, people, clients, products, movements, units,
-      signatures, pricing] = await Promise.all([
+      signatures, pricing, payments] = await Promise.all([
       db.listContracts(), db.listContractLeads(), db.listPeople(), db.listClients(),
       db.listProducts(), db.listMovements(), db.listUnits(),
-      db.listContractSignatures(), db.getPricingSettings(),
+      db.listContractSignatures(), db.getPricingSettings(), db.listPayments(),
     ]);
     return {
       data: {
         contracts: contracts.data, leads: leads.data, people: people.data,
         clients: clients.data, products: products.data.filter((p) => p.status !== "archived"),
         movements: movements.data, units: units.data,
-        signatures: signatures.data, pricing: pricing.data,
+        signatures: signatures.data, pricing: pricing.data, payments: payments.data,
       },
       configured: contracts.configured,
       error: contracts.error ?? leads.error,
@@ -93,7 +99,7 @@ export function ContractsModule() {
   }, {
     contracts: [], leads: [], people: [], clients: [],
     products: [], movements: [], units: [],
-    signatures: [], pricing: DEFAULT_PRICING,
+    signatures: [], pricing: DEFAULT_PRICING, payments: [],
   });
 
   // Vindo de Leads ("Fechou contrato"): /contratos?lead=<id> já seleciona
@@ -284,6 +290,11 @@ export function ContractsModule() {
 
   const signedOf = (id: string) =>
     state.data.signatures.find((s) => s.contract_id === id && s.signed_at);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const markExpand = useExpand(expanded);
+  const paymentsOf = (id: string) => state.data.payments
+    .filter((p) => p.contract_id === id)
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const list = useCompactList(state.data.contracts, {
     search: (c) => [clientName(c), contractNumberLabel(c.contract_number, c.created_at),
       personName(c.sold_by), c.services.map((s) => s.name).join(" ")].join(" "),
@@ -606,31 +617,25 @@ export function ContractsModule() {
                     const signed = signedOf(contract.id);
                     const open = contract.status !== "cancelado";
                     return (
-                      <CompactCard key={contract.id} title={clientName(contract)}
+                      <ExpandCard key={contract.id} title={clientName(contract)}
+                        open={expanded === contract.id}
+                        onToggle={(touched) => {
+                          markExpand(touched);
+                          setExpanded(expanded === contract.id ? null : contract.id);
+                        }}
                         badge={<span className={`badge${signed ? " badge-ok" : ""}`}>
                           {signed ? "Assinado" : CONTRACT_STATUS_LABELS[contract.status]
                             ?? displayLabel(contract.status)}</span>}
                         meta={[
                           contractNumberLabel(contract.contract_number, contract.created_at),
                           contract.total_amount != null ? brl(Number(contract.total_amount)) : "sem valor",
-                          contract.payment_method && paymentMethodLabel(contract.payment_method)
-                            + (contract.installments && contract.installments > 1
-                              ? ` em ${contract.installments}x` : ""),
-                          Number(contract.monthly_amount) > 0
-                            && `mais ${brl(Number(contract.monthly_amount))} por mês`,
-                          contract.sold_by && `vendeu: ${personName(contract.sold_by)}`,
                           contractDateBr(contract.created_at),
-                          contract.ends_on && `vigência até ${contractDateBr(contract.ends_on)}`,
                         ]}
-                        text={[...contract.services.map((s) => s.name),
-                          ...(contract.items ?? []).map((i) => `${i.quantity}x ${i.name}`),
-                          contract.domain_years
-                            ? `domínio de ${plural(contract.domain_years, "ano", "anos")}` : "",
-                        ].filter(Boolean).join(", ")}
                         actions={(
                           <>
-                            <button type="button" className="btn btn-secondary btn-sm"
+                            <button type="button" className="btn btn-primary btn-sm"
                               onClick={() => setOpenContract(contract.id)}>Abrir contrato</button>
+                            <Link className="btn btn-ghost btn-sm" href="/financeiro">Financeiro</Link>
                             {open && !signed && (
                               <a className="btn btn-ghost btn-sm"
                                 href={`/assinatura-contratos?contrato=${contract.id}`}>Assinatura</a>
@@ -649,10 +654,40 @@ export function ContractsModule() {
                                   if (await confirmar(`Cancelar o contrato de ${clientName(contract)}?`)) {
                                     void changeStatus(contract, "cancelado");
                                   }
-                                }}>Cancelar</button>
+                                }}>Cancelar contrato</button>
                             )}
                           </>
-                        )} />
+                        )}>
+                        <CompactFacts facts={[
+                          ["Serviços", [...contract.services.map((s) => s.name),
+                            ...(contract.items ?? []).map((i) => `${i.quantity}x ${i.name}`)].join(", ")],
+                          ["Pagamento", contract.payment_method
+                            && paymentMethodLabel(contract.payment_method)
+                              + (contract.installments && contract.installments > 1
+                                ? ` em ${contract.installments}x` : "")],
+                          ["Mensalidade", Number(contract.monthly_amount) > 0
+                            && brl(Number(contract.monthly_amount))],
+                          ["Quem vendeu", contract.sold_by && personName(contract.sold_by)],
+                          ["Domínio", contract.domain_years
+                            && plural(contract.domain_years, "ano", "anos")],
+                          ["Vigência até", contract.ends_on && contractDateBr(contract.ends_on)],
+                          ["Origem", contract.proposal_id && "Proposta aprovada"],
+                        ]} />
+                        {paymentsOf(contract.id).length > 0 && (
+                          <ul className="rows" aria-label="Pagamentos do contrato">
+                            {paymentsOf(contract.id).map((payment) => (
+                              <li key={payment.id} className="row">
+                                <span><strong>{brl(Number(payment.amount))}</strong>
+                                  <small> · vencimento {payment.due_date
+                                    ? contractDateBr(payment.due_date) : "a definir"}</small></span>
+                                <span className={`badge${payment.status === "pago" ? " badge-ok"
+                                  : payment.status === "atrasado" ? " badge-danger" : ""}`}>
+                                  {displayLabel(payment.status)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </ExpandCard>
                     );
                   })}
                 </CompactGrid>

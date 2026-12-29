@@ -4,7 +4,9 @@ import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { enterList, useExpand } from "@/lib/client/motion";
 import { awaitingReturnLeads, buildPartnerRanking, countContactsTodayBySource, DAILY_GOAL_PER_SOURCE_DEFAULT, DAILY_GOAL_SOURCES, followUpLeads, followUpState, isBlockedLead, isColdNotCalledLead, isReactivationEligible, leadStage, leadsByStage, LEAD_STAGES, MAX_REFUSALS, stageMoveAction, type LeadStage } from "@/lib/domain/leads";
 import {
   buildLeadListCsv, focusProgress, leadListCsvFilename, nextFocusIndex,
@@ -99,6 +101,7 @@ export function LeadsModule() {
     : deepLeadId ? "followups"
     : abaTab ?? "fila");
   const openLead = openChoice === undefined ? deepLeadId : openChoice;
+  const markExpand = useExpand(openLead);
 
   useEffect(() => {
     let cancelled = false;
@@ -346,7 +349,10 @@ export function LeadsModule() {
       <li key={lead.id} id={`lead-${lead.id}`}>
         <div className={`lead-item${openLead === lead.id ? " is-open" : ""}`}>
           <button type="button" className="lead-summary" aria-expanded={openLead === lead.id}
-            onClick={() => setOpenLead(openLead === lead.id ? null : lead.id)}>
+            onClick={(event) => {
+              markExpand(event.currentTarget);
+              setOpenLead(openLead === lead.id ? null : lead.id);
+            }}>
             <span className="lead-summary-main">
               <span className="lead-name">{lead.companyName}</span>
               <span className="lead-meta">
@@ -375,7 +381,26 @@ export function LeadsModule() {
             <Chevron />
           </button>
           {openLead === lead.id && (
-          <div className="lead-detail">
+          <div className="lead-detail" data-detail>
+            {!isBlockedLead(lead) && (
+              <div className="actions lead-detail-actions">
+                {!["aguardando_aprovacao", "fechado", "sem_interesse"].includes(lead.status) && (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy !== null}
+                    onClick={() => runAction(lead, "marcar_enviado")}>
+                    {busy === `${lead.id}:marcar_enviado` ? "Registrando…" : "Marcar enviado"}
+                  </button>
+                )}
+                <Link className="btn btn-secondary btn-sm" href={`/propostas?lead=${lead.id}`}>
+                  Criar proposta
+                </Link>
+                <Link className="btn btn-secondary btn-sm" href={`/contratos?lead=${lead.id}`}>
+                  {lead.status === "fechado" ? "Ver contrato" : "Fechou contrato"}
+                </Link>
+                {lead.status === "fechado" && (
+                  <Link className="btn btn-ghost btn-sm" href="/financeiro">Financeiro</Link>
+                )}
+              </div>
+            )}
             <LeadProfileCard lead={lead} senderName={person} />
             <dl className="lead-facts lead-facts-operational">
               {facts.map(([label, value]) => (
@@ -411,12 +436,7 @@ export function LeadsModule() {
                       {busy === `${lead.id}:assumir` ? "Assumindo…" : "Assumir lead"}
                     </button>
                   )}
-                  {!isBlockedLead(lead) && !["aguardando_aprovacao", "fechado", "sem_interesse"].includes(lead.status) && (
-                    <button type="button" className="btn btn-primary" disabled={busy !== null}
-                      onClick={() => runAction(lead, "marcar_enviado")}>
-                      {busy === `${lead.id}:marcar_enviado` ? "Registrando…" : "Marcar enviado"}
-                    </button>
-                  )}
+
                   {!isBlockedLead(lead) && (
                     <>
                       <button type="button" className="btn btn-ghost" disabled={busy !== null}
@@ -429,15 +449,7 @@ export function LeadsModule() {
                       )}
                       <button type="button" className="btn btn-ghost" disabled={busy !== null}
                         onClick={() => runAction(lead, "interessado")}>Interessado</button>
-                      {lead.status !== "fechado" ? (
-                        <a className="btn btn-primary" href={`/contratos?lead=${lead.id}`}>
-                          Fechou contrato
-                        </a>
-                      ) : (
-                        <a className="btn btn-secondary" href={`/contratos?lead=${lead.id}`}>
-                          Ver contrato
-                        </a>
-                      )}
+
                     </>
                   )}
                   {!isBlockedLead(lead) && isReactivationEligible(lead, new Date().toISOString()) && (
@@ -803,7 +815,7 @@ export function LeadsModule() {
                     Exportar CSV
                   </button>
                 </span>
-                <ul className="lead-list">{myQueue.map(renderLeadItem)}</ul>
+                <ul className="lead-list" ref={enterList}>{myQueue.map(renderLeadItem)}</ul>
               </section>
             ) : (
               <section className="empty-state">
@@ -832,7 +844,7 @@ export function LeadsModule() {
                 <section key={stage} className="card" aria-label={m.title}>
                   <div className="card-head"><h2>{m.title}</h2><span className="badge">{plural(list.length, "lead", "leads")}</span></div>
                   <p className="note">{m.note}</p>
-                  <ul className="lead-list">{list.map(renderLeadItem)}</ul>
+                  <ul className="lead-list" ref={enterList}>{list.map(renderLeadItem)}</ul>
                 </section>
               ) : (
                 <section key={stage} className="empty-state">
@@ -944,7 +956,7 @@ export function LeadsModule() {
               <button type="button" className="btn btn-secondary" onClick={clearFilters}>Limpar filtros</button>
             </section>
           ) : (
-            <ul className="lead-list">{filtered.map(renderLeadItem)}</ul>
+            <ul className="lead-list" ref={enterList}>{filtered.map(renderLeadItem)}</ul>
           )}
 
           </>)}

@@ -15,6 +15,7 @@ import {
   type PaymentRow,
 } from "@/lib/data/modules";
 import { createClient } from "@/lib/supabase/client";
+import { endOpening } from "@/lib/client/motion";
 import { Accordion, brl } from "./shared";
 import {
   CurrencySelector, SalesChartCard, SalesKpis, SalesPeriodFilter, SalesRankings, useSalesPeriod,
@@ -24,6 +25,8 @@ import {
   createOtimizacaoData, type OtimizacaoProjectRow,
 } from "@/lib/data/otimizacaoGoogle";
 
+/** Conta, listas e metas lidas na partida: o progresso conta cada uma. */
+const LOAD_STEPS = 8;
 const POINT_BLUE = "var(--blue)"; // vendas no mapa
 
 const dateOnly = new Intl.DateTimeFormat("pt-BR", {
@@ -80,18 +83,27 @@ export function DashboardModule() {
     loading: boolean; projects: OtimizacaoProjectRow[]; error: string | null;
   }>({ loading: true, projects: [], error: null });
 
+  const [loaded, setLoaded] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    let steps = 0;
+    const step = async <T,>(work: PromiseLike<T>) => {
+      const result = await work;
+      steps += 1;
+      if (!cancelled) setLoaded(steps);
+      return result;
+    };
     (async () => {
       const client = createClient();
       if (!client) {
         if (!cancelled) {
+          endOpening();
           setSales((prev) => ({ ...prev, loading: false, configured: false }));
           setOtimizacao({ loading: false, projects: [], error: null });
         }
         return;
       }
-      const { data: auth } = await client.auth.getUser();
+      const { data: auth } = await step(client.auth.getUser());
       if (!cancelled && auth.user) {
         const metaName = typeof auth.user.user_metadata?.full_name === "string"
           ? auth.user.user_metadata.full_name : null;
@@ -107,12 +119,13 @@ export function DashboardModule() {
       const modules = createModulesData(client);
       const [people, contracts, clients, payments, costs, settings, clientCountries] =
         await Promise.all([
-          modules.listPeople(), modules.listContracts(), modules.listClients(),
-          modules.listPayments(), modules.listCosts(),
-          modules.getFinanceSettings(),
-          client.from("clients").select("id,country"),
+          step(modules.listPeople()), step(modules.listContracts()),
+          step(modules.listClients()), step(modules.listPayments()),
+          step(modules.listCosts()), step(modules.getFinanceSettings()),
+          step(client.from("clients").select("id,country")),
         ]);
       if (cancelled) return;
+      endOpening();
       const countryByClientId: Record<string, string | null> = {};
       for (const row of (clientCountries.data ?? []) as {
         id: string; country: string | null;
@@ -237,7 +250,12 @@ export function DashboardModule() {
         {!sales.loading && sales.configured && !sales.error && summary && <CurrencySelector />}
       </div>
 
-      {sales.loading && <p className="dash-note" role="status">Carregando vendas…</p>}
+      {sales.loading && <p className="dash-note" role="status">
+        Carregando vendas… {loaded} de {LOAD_STEPS}
+        <span className="load-progress" aria-hidden="true">
+          <i style={{ transform: `scaleX(${loaded / LOAD_STEPS})` }} />
+        </span>
+      </p>}
 
       {!sales.loading && !sales.configured && (
         <section className="dash-empty">

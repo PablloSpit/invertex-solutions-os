@@ -1,6 +1,8 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { FilterBar, Pager, SearchInput } from "@/components/ui";
+import { enterList } from "@/lib/client/motion";
+import { Chevron } from "./shared";
 
 /** Compara sem acento e sem diferença de maiúscula. */
 const plain = (value: string) =>
@@ -60,10 +62,47 @@ export function CompactTools({ list, label, filterLabel, options, children }: {
 }
 
 export function CompactGrid({ children }: { children: ReactNode }) {
-  return <ul className="compact-grid">{children}</ul>;
+  return <ul className="compact-grid" ref={enterList}>{children}</ul>;
 }
 
 /** Cartão curto: nome, situação, uma linha de detalhes e as ações. */
+/** Cartão que abre no lugar. `onToggle` recebe o botão tocado (ver useExpand). */
+export function ExpandCard({ title, badge, meta, open, onToggle, actions, children }: {
+  title: ReactNode; badge?: ReactNode; meta?: (string | null | undefined | false)[];
+  open: boolean; onToggle: (touched: Element) => void;
+  /** Ação principal e atalhos, sempre no alto do detalhe. */
+  actions?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <li className={`compact-item${open ? " is-open" : ""}`}>
+      <button type="button" className="compact-open" aria-expanded={open}
+        onClick={(event) => onToggle(event.currentTarget)}>
+        <span className="compact-item-head">
+          <strong>{title}</strong>
+          <span className="compact-item-side">{badge}<Chevron /></span>
+        </span>
+        <span className="compact-item-meta">{(meta ?? []).filter(Boolean).join(" · ")}</span>
+      </button>
+      {open && (
+        <div className="compact-detail" data-detail>
+          {actions && <div className="actions">{actions}</div>}
+          {children}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function CompactFacts({ facts }: { facts: [string, ReactNode][] }) {
+  return (
+    <dl className="compact-facts">
+      {facts.filter(([, value]) => value).map(([label, value]) => (
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
 export function CompactCard({ title, badge, meta, text, actions, children }: {
   title: ReactNode; badge?: ReactNode; meta?: (string | null | undefined | false)[];
   text?: string | null; actions?: ReactNode; children?: ReactNode;

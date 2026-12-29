@@ -7,13 +7,14 @@
  * Tela nova usa estes componentes; tela antiga migra aos poucos.
  */
 import {
-  useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes,
   type CSSProperties,
   type InputHTMLAttributes, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
+import { fadeOutCopy, growFromTouch } from "@/lib/client/motion";
 import { friendlyError } from "@/lib/domain/display-text";
 import type { AppRole } from "@/lib/domain/types";
 import {
@@ -408,6 +409,27 @@ function useDialog<T extends HTMLElement>(
   // Sempre a versão atual: trocar onClose não pode refocar a caixa.
   const latestClose = useRef(requestClose);
   useEffect(() => { latestClose.current = requestClose; });
+
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const overlay = box?.parentElement;
+    if (!open || !box || !overlay) return;
+    growFromTouch(box);
+    let scrollTop = 0;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.classList.contains("modal-body")) {
+        scrollTop = target.scrollTop;
+      }
+    };
+    box.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      // Só sai de cena quando a janela realmente deixou a tela.
+      queueMicrotask(() => {
+        if (!box.isConnected) fadeOutCopy(overlay, scrollTop);
+      });
+    };
+  }, [open]);
 
   useEffect(() => {
     const box = ref.current;

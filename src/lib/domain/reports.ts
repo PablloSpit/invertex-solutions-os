@@ -528,7 +528,7 @@ export function buildMarketingSection(rows: CampaignRow[], updatedAt: string): R
   const budgetCents = sumCents(rows.map((row) => row.budget_amount));
   const withMetrics = rows.filter((row) =>
     row.manual_metrics && Object.keys(row.manual_metrics).length > 0).length;
-  const byChannel = sumBy(rows, (row) => row.channel ?? "manual",
+  const byChannel = sumBy(rows, (row) => displayLabel(row.channel ?? "manual"),
     (row) => moneyToCents(row.budget_amount));
   const result = section(defOf("marketing"), updatedAt, [
     { label: "Campanhas no recorte", value: String(rows.length) },

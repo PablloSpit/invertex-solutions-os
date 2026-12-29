@@ -1,4 +1,5 @@
 "use client";
+import { plural } from "@/lib/domain/plural";
 import { friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useState } from "react";
 
@@ -209,11 +210,11 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
             {state?.history?.map((item) => (
               <li className="row" key={item.id}>
                 <span>{item.title}
-                  <small> · {item.audience} · {item.recipients} destinatário(s)
+                  <small> · {item.audience} · {plural(item.recipients, "destinatário", "destinatários")}
                     · {new Date(item.created_at).toLocaleString("pt-BR")}
                     {item.error ? ` · ${item.error}` : ""}</small>
                 </span>
-                <span className="badge">{item.web_sent + (item.fcm_sent ?? 0)} envio(s)</span>
+                <span className="badge">{plural(item.web_sent + (item.fcm_sent ?? 0), "envio", "envios")}</span>
               </li>
             ))}
           </ul>

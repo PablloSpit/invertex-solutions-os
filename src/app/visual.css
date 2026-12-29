@@ -589,3 +589,70 @@ td small{color:var(--muted)}
 .portal-preview .btn{flex:none}
 
 .sign-page .card > h1 { margin-bottom: 12px; }
+
+
+/* Movimento: três tempos e uma curva para o sistema todo, os mesmos de
+   lib/client/motion.ts. Só transform e opacity. */
+:root{--dur-fast:120ms;--dur-base:200ms;--dur-slow:300ms;--ease:cubic-bezier(.23,1,.32,1)}
+.btn,.icon-btn,.tab,.dash-btn,.nav-item,.lead-summary,.compact-open,.acc-summary{-webkit-tap-highlight-color:transparent;
+  transition:transform var(--dur-fast) var(--ease),background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease}
+.btn:active:not(:disabled),.icon-btn:active:not(:disabled),.tab:active,.dash-btn:active{transform:scale(.97)}
+.lead-summary:active,.compact-open:active,.acc-summary:active{background-color:var(--fill)}
+.acc-chevron,.nav-group-toggle svg,.paylink-chevron{transition:transform var(--dur-base) var(--ease)}
+.sidebar{transition-duration:var(--dur-base);transition-timing-function:var(--ease)}
+.daily-goal-bar span,.agenda-progress-bar span{transition:none}
+@media (pointer:coarse){.btn-sm,.icon-btn,.tab{min-height:44px}.icon-btn{min-width:44px}}
+
+/* Confirmação: um pulso só, quando algo foi salvo, aprovado ou enviado. */
+.alert-ok[role="status"]{position:relative}
+.alert-ok[role="status"]::after,.toast-ok::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+  border:2px solid #12b76a;pointer-events:none;opacity:0;animation:confirma var(--dur-slow) var(--ease) 1}
+@keyframes confirma{from{opacity:.9;transform:none}to{opacity:0;transform:scale(1.02,1.3)}}
+
+/* Cartão que abre no lugar: ocupa a linha toda e os vizinhos preenchem. */
+.compact-grid{grid-auto-flow:dense}
+.compact-item.is-open{grid-column:1/-1;border-color:var(--blue)}
+.compact-open{appearance:none;display:flex;flex-direction:column;gap:6px;width:calc(100% + 16px);margin:-8px;padding:8px;
+  border:0;border-radius:var(--radius-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.compact-open .compact-item-head{width:100%}
+.compact-open .acc-chevron{width:28px;height:28px;border:0;background:transparent}
+.compact-open[aria-expanded="true"] .acc-chevron{transform:rotate(180deg);color:var(--blue)}
+.compact-item-side{display:flex;align-items:center;gap:6px;flex:none}
+.compact-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;padding-top:12px;border-top:1px solid var(--border)}
+.compact-detail .actions,.lead-detail-actions{margin:0;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px}
+.lead-detail-actions{margin-bottom:12px}
+.compact-detail .actions .btn,.lead-detail-actions .btn{flex:0 1 auto;width:auto;min-width:min-content}
+@media (max-width:640px){.compact-detail .actions .btn,.lead-detail-actions .btn{flex:1 1 auto}}
+.compact-detail .row{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px}
+.compact-detail .row>:first-child{min-width:0;flex:1 1 auto}
+.compact-detail .row>.btn,.compact-detail .row>.badge{flex:none;width:auto}
+.compact-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px 20px;margin:0}
+.compact-facts dt{font-size:13px;color:var(--muted)}
+.compact-facts dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
+.compact-detail .rows{max-height:min(46vh,360px);overflow:auto}
+@media (max-width:640px){.compact-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Carregamento com progresso real. */
+.load-progress{display:block;width:min(260px,100%);height:4px;margin-top:8px;border-radius:2px;background:var(--fill);overflow:hidden}
+.load-progress i{display:block;height:100%;background:var(--blue);transform-origin:0 50%;transition:transform var(--dur-base) var(--ease)}
+
+/* Abertura do app (components/AppOpening.tsx): termina em 860 ms. */
+#abertura{display:none}
+html[data-abertura] #abertura{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:16px;background:#fff;pointer-events:none}
+#abertura div{position:relative}
+#abertura i{position:absolute;inset:0;background-size:100% 100%;opacity:0}
+.abertura-logo{width:144px;height:144px}
+.abertura-nome{width:220px;height:42.6px}
+html[data-abertura] .abertura-logo i{background-image:url(/brand/abertura-logo.png)}
+html[data-abertura] .abertura-nome i{background-image:url(/brand/abertura-nome.png)}
+html[data-abertura="monta"] #abertura i{animation:peca 240ms var(--ease) both}
+html[data-abertura="monta"] #abertura .abertura-nome i{animation-duration:200ms}
+html[data-abertura="monta"] #abertura{animation:abertura-sai 180ms ease-out 680ms both}
+html[data-abertura="fim"] #abertura{opacity:0;transition:opacity var(--dur-fast) ease-out}
+html[data-abertura="fim"] #abertura i{opacity:1}
+.abertura-logo{--de:translateY(14px)} .abertura-nome{--de:translateY(8px)}
+.from-blue{--de:translate(22px,-22px) rotate(18deg)} .from-left{--de:translate(-24px,0) rotate(-18deg)}
+.from-down{--de:translateY(24px)} .from-pop{--de:scale(.9)}
+@keyframes peca{from{opacity:0;transform:var(--de)}to{opacity:1;transform:none}}
+@keyframes abertura-sai{from{opacity:1}to{opacity:0;visibility:hidden}}

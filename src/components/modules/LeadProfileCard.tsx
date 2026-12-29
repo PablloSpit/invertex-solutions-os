@@ -1,6 +1,7 @@
 "use client";
 import { displayLabel } from "@/lib/domain/display-text";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Tabs } from "@/components/ui";
 import { buildLeadProfile, type PresenceState } from "@/lib/domain/lead-profile";
 import type { Lead } from "@/lib/domain/types";
 import { buildProposalHtml } from "@/lib/domain/proposal";
@@ -20,6 +21,7 @@ const PRESENCE_LABEL: Record<PresenceState, string> = {
  */
 export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: string }) {
   const profile = useMemo(() => buildLeadProfile(lead), [lead]);
+  const [part, setPart] = useState<"resumo" | "motivos" | "conversa" | "mensagem">("resumo");
   const subtitle = [
     lead.niche?.trim() || null,
     lead.city?.trim() ? `${lead.city.trim()}${lead.state ? `/${lead.state}` : ""}` : null,
@@ -28,9 +30,16 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
 
   return (
     <section className="lead-profile" aria-label={`Ficha de ${lead.companyName}`}>
+      <Tabs label="Ficha do lead" value={part} onChange={setPart} tabs={[
+        { id: "resumo", label: "Resumo" },
+        { id: "motivos", label: "Nota e presença" },
+        { id: "conversa", label: "Conversa" },
+        { id: "mensagem", label: "Mensagem" },
+      ]} />
+      {part === "resumo" && (
+      <>
       <div className="lead-profile-head">
         <div className="lead-profile-title">
-          <p className="lead-profile-eyebrow">Ficha do lead</p>
           <h3>{lead.companyName}</h3>
           {subtitle && <p className="lead-profile-subtitle">{subtitle}</p>}
           <p className="lead-profile-product">
@@ -58,6 +67,15 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
       <div className="lead-score-bar" aria-hidden="true">
         <span style={{ width: `${profile.score}%` }} />
       </div>
+      <p className="lead-profile-best">
+        <strong>Melhor momento: {profile.bestMoment.label}</strong>
+        <span>{profile.bestMoment.detail}</span>
+      </p>
+      </>
+      )}
+
+      {part === "motivos" && (
+      <>
       <ul className="lead-score-components">
         {profile.components.map((component) => (
           <li key={component.key}>
@@ -76,11 +94,6 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
           <ul className="lead-profile-list">
             {profile.whyProspect.map((reason) => <li key={reason}>{reason}</li>)}
           </ul>
-          <h4>Melhor momento</h4>
-          <p className="lead-profile-best">
-            <strong>{profile.bestMoment.label}</strong>
-            <span>{profile.bestMoment.detail}</span>
-          </p>
         </div>
 
         <div className="lead-profile-block">
@@ -104,7 +117,12 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
             ))}
           </ul>
         </div>
+      </div>
+      </>
+      )}
 
+      {part === "conversa" && (
+      <div className="lead-profile-grid">
         <div className="lead-profile-block">
           <h4>Perguntas para a conversa</h4>
           <ol className="lead-profile-list lead-profile-questions">
@@ -124,7 +142,9 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
           </ul>
         </div>
       </div>
+      )}
 
+      {part === "mensagem" && (
       <div className="lead-profile-message">
         <h4>Mensagem pronta (envio manual)</h4>
         <LeadMessagePreview lead={lead} senderName={senderName} />
@@ -138,6 +158,7 @@ export function LeadProfileCard({ lead, senderName }: { lead: Lead; senderName: 
           }}>Proposta imprimível / PDF</button>
         </span>
       </div>
+      )}
     </section>
   );
 }
