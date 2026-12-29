@@ -30,6 +30,10 @@ const dateOnly = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric",
 });
 const pct = (value: number) => `${String(value).replace(".", ",")}%`;
+const safeDate = (value: unknown) => {
+  const date = new Date(String(value ?? ""));
+  return Number.isNaN(date.getTime()) ? null : dateOnly.format(date);
+};
 
 function greeting(now: Date): string {
   const hour = Number(new Intl.DateTimeFormat("pt-BR", {
@@ -41,7 +45,7 @@ function greeting(now: Date): string {
   return "Boa noite";
 }
 
-const initials = (name: string) => name.trim().split(/\s+/)
+const initials = (name: unknown) => String(name ?? "").trim().split(/\s+/)
   .slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
 
 interface SalesState {
@@ -200,7 +204,7 @@ export function DashboardModule() {
         const day = saoPauloDay(contract.created_at);
         return day !== null && day >= range.startDay && day <= range.endDay;
       })
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
       .slice(0, 6);
   }, [sales.contracts, range]);
 
@@ -327,10 +331,12 @@ export function DashboardModule() {
                             <strong>{title}</strong>
                             <small style={{ display: "block" }}>
                               {[
-                                (contract.services ?? []).map((s) => s.name).join(", ") || null,
+                                (Array.isArray(contract.services) ? contract.services : [])
+                                  .map((s) => (typeof s === "string" ? s : s?.name))
+                                  .filter(Boolean).join(", ") || null,
                                 paymentMethodLabel(contract.payment_method),
                                 seller ? `vendeu: ${seller}` : null,
-                                dateOnly.format(new Date(contract.created_at)),
+                                safeDate(contract.created_at),
                               ].filter(Boolean).join(" · ")}
                             </small>
                           </span>
@@ -354,7 +360,7 @@ export function DashboardModule() {
                           <small>
                             {" · "}{paymentMethodLabel(payment.method)}
                             {payment.paid_at
-                              ? ` · ${dateOnly.format(new Date(payment.paid_at))}` : ""}
+                              ? ` · ${safeDate(payment.paid_at) ?? ""}` : ""}
                           </small>
                         </span>
                         <span className="dash-amount-pos">

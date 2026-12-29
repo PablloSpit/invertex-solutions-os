@@ -870,7 +870,9 @@ export function summarizeOtimizacao(
 } {
   const month = nowIso.slice(0, 7);
   const active = projects.filter((p) => !["concluido", "cancelado"].includes(p.status));
-  const sold = projects.filter((p) => (p.contractedAmount ?? 0) > 0);
+  const amount = (v: unknown) => Number(v) || 0;
+  const day = (v: unknown) => (typeof v === "string" ? v : "");
+  const sold = projects.filter((p) => amount(p.contractedAmount) > 0);
   return {
     total: projects.length,
     interessados: projects.filter((p) => p.status === "interessado").length,
@@ -880,19 +882,19 @@ export function summarizeOtimizacao(
     emExecucao: projects.filter((p) =>
       ["auditoria_em_andamento", "otimizacao_em_andamento", "aguardando_aprovacao", "relatorio_em_preparo"].includes(p.status)).length,
     atrasados: active.filter((p) =>
-      p.deadline && p.deadline.slice(0, 10) < nowIso.slice(0, 10) && p.status !== "entregue").length,
+      day(p.deadline) && day(p.deadline).slice(0, 10) < nowIso.slice(0, 10) && p.status !== "entregue").length,
     concluidosNoMes: projects.filter((p) =>
-      (p.deliveredAt ?? "").slice(0, 7) === month).length,
+      day(p.deliveredAt).slice(0, 7) === month).length,
     vendidoNoMes: projects
-      .filter((p) => p.createdAt.slice(0, 7) === month)
-      .reduce((sum, p) => sum + (p.contractedAmount ?? 0), 0),
+      .filter((p) => day(p.createdAt).slice(0, 7) === month)
+      .reduce((sum, p) => sum + amount(p.contractedAmount), 0),
     ticketMedio: sold.length
-      ? sold.reduce((sum, p) => sum + (p.contractedAmount ?? 0), 0) / sold.length
+      ? sold.reduce((sum, p) => sum + amount(p.contractedAmount), 0) / sold.length
       : null,
     mensalAtivos: projects.filter((p) => p.monthlyPlanStatus === "ativo").length,
     mensalRecorrente: projects
       .filter((p) => p.monthlyPlanStatus === "ativo")
-      .reduce((sum, p) => sum + (p.monthlyAmount ?? 0), 0),
+      .reduce((sum, p) => sum + amount(p.monthlyAmount), 0),
   };
 }
 

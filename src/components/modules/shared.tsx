@@ -28,7 +28,7 @@ export function downloadText(filename: string, content: string) {
 }
 
 export const brl = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export const STATUS_LABELS: Record<string, string> = {
   aguardando_aprovacao: "Aguardando aprovação",
