@@ -63,7 +63,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
   ].filter(Boolean).join("/");
   const payment = summarizeStudioPayments(data?.payments ?? []);
   const contractLabel = data?.contract
-    ? `${CONTRACT_STATUS_LABELS[data.contract.status] ?? data.contract.status}`
+    ? `${CONTRACT_STATUS_LABELS[data.contract.status] ?? displayLabel(data.contract.status)}`
       + (data.contract.total_amount != null
         ? ` · ${brl(Number(data.contract.total_amount))}` : "")
       + (data.contract.services?.length
@@ -187,7 +187,7 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
       <header className="page-head">
         <h1>{data.project.name}</h1>
         <span className="phase-badge">
-          {PROJECT_STATUS_LABELS[data.project.status] ?? data.project.status}
+          {PROJECT_STATUS_LABELS[data.project.status] ?? displayLabel(data.project.status)}
         </span>{" "}
         {data.lead && <StatusBadge status={data.lead.status} />}
       </header>
@@ -196,9 +196,8 @@ export function StudioProjectModule({ projectId }: { projectId: string }) {
       {message && <p className="alert alert-ok" role="status">{message}</p>}
       {!data.briefPersisted && (
         <p className="alert alert-warn" role="status">
-          O briefing ainda não está persistindo neste ambiente: a atualização do
-          Studio (migration 202612160010) precisa ser aplicada. O texto Markdown
-          continua podendo ser gerado e versionado.
+          O briefing ainda não pode ser salvo aqui. O texto do projeto continua
+          podendo ser gerado.
         </p>
       )}
 

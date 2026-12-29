@@ -12,6 +12,7 @@ import {
   Feedback, LoadState, apiPost, copyText, useApiData, useFeedback,
 } from "./productsShared";
 import { AddBox } from "./shared";
+import { perguntar } from "@/components/ui/confirm";
 import { createClient } from "@/lib/supabase/client";
 import { formatDateBR, formatDateTimeBR } from "@/lib/domain/products";
 
@@ -443,9 +444,14 @@ export function DocumentsModule() {
                       Enviar arquivo selecionado como nova versão
                     </Button>
                     <Button variant="danger" loading={fb.busy}
-                      onClick={() => {
-                        const confirmTitle = window.prompt(
-                          "Para excluir, digite o título exato do documento. O arquivo fica guardado, mas sai das listas.");
+                      onClick={async () => {
+                        const confirmTitle = await perguntar({
+                          title: "Excluir documento", danger: true,
+                          confirmLabel: "Excluir documento",
+                          text: "O arquivo fica guardado, mas sai das listas e do portal. Digite o título abaixo para confirmar.",
+                          label: "Título do documento",
+                          exact: String(selected.title ?? ""),
+                        });
                         if (confirmTitle) void act({
                           action: "delete_document", id: selected.id, confirmTitle,
                         }, "Documento excluído e retirado do portal.");
@@ -637,9 +643,14 @@ export function DocumentsModule() {
                                 </Button>
                               )}
                               <Button size="sm" variant="danger" loading={fb.busy}
-                                onClick={() => {
-                                  const confirmTitle = window.prompt(
-                                    "Digite o título exato para excluir o segredo do cofre.");
+                                onClick={async () => {
+                                  const confirmTitle = await perguntar({
+                                    title: "Excluir do cofre", danger: true,
+                                    confirmLabel: "Excluir do cofre",
+                                    text: "Digite o título abaixo para confirmar.",
+                                    label: "Título do item",
+                                    exact: String(item.title ?? ""),
+                                  });
                                   if (confirmTitle) void act({
                                     action: "vault_delete", id: item.id, confirmTitle,
                                   }, "Segredo excluído do cofre.");
@@ -670,7 +681,7 @@ export function DocumentsModule() {
                         <td>{String(data.documents.find(
                           (d) => String(d.id) === String(log.document_id))?.title
                           ?? "Documento")}</td>
-                        <td>{String(log.action)}</td>
+                        <td>{displayLabel(log.action)}</td>
                       </tr>
                     ))}
                   </DataTable>

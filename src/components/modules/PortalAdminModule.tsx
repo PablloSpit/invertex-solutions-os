@@ -21,6 +21,8 @@ type Row = Record<string, unknown>;
 interface PortalData {
   clients: Row[]; users: Row[]; invites: Row[]; logs: Row[];
   releasable: Record<string, Row[]>;
+  /** Só o ADM Master vê o portal como cliente. */
+  canPreview?: boolean;
 }
 const EMPTY: PortalData = {
   clients: [], users: [], invites: [], logs: [], releasable: {},
@@ -29,6 +31,14 @@ const EMPTY: PortalData = {
 const STATUS_LABEL: Record<string, string> = {
   active: "Ativo", suspended: "Suspenso", revoked: "Revogado",
   pending: "Pendente", accepted: "Aceito", expired: "Expirado",
+};
+const PORTAL_ENTITY_LABEL: Record<string, string> = {
+  client_portal_users: "Acesso", client_portal_invites: "Convite",
+  projects: "Projeto", contracts: "Contrato", payments: "Fatura",
+  deliverables: "Entrega", documents: "Documento", domains: "Domínio",
+  monitored_sites: "Site", support_tickets: "Chamado",
+  support_messages: "Mensagem", clients: "Dados de contato",
+  portal: "Portal", session: "Sessão", route: "Endereço",
 };
 const RELEASE_SECTIONS: {
   key: string; entity: string; title: string; label: (row: Row) => string;
@@ -148,6 +158,14 @@ export function PortalAdminModule() {
                   ))}
                 </Select>
               </Field>
+              {state.data.canPreview && (
+                <div className="field">
+                  <span>Conferir o portal</span>
+                  <a className="btn btn-secondary" href={`/portal?ver=${clientId || "exemplo"}`}>
+                    Ver como cliente
+                  </a>
+                </div>
+              )}
               {tab === "enviar" && (
                 <>
                   <Field label="E-mail do cliente" hint="E-mail da compra; é o login do portal">
@@ -370,8 +388,8 @@ export function PortalAdminModule() {
                     <tr key={String(log.id)}>
                       <td>{formatDateTimeBR(String(log.created_at ?? ""))}</td>
                       <td>{clientName(log.client_id)}</td>
-                      <td>{String(log.action)}</td>
-                      <td>{String(log.entity ?? "—")}</td>
+                      <td>{displayLabel(log.action)}</td>
+                      <td>{PORTAL_ENTITY_LABEL[String(log.entity)] ?? displayLabel(log.entity)}</td>
                     </tr>
                   ))}
                 </DataTable>

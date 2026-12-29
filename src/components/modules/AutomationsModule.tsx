@@ -7,7 +7,7 @@ import {
 } from "@/lib/domain/automations";
 import {
   Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
-  LoadingState, PageHeader, StatusBadge, TextInput, Toast,
+  LoadingState, PageHeader, StatusBadge, Tabs, TextInput, Toast,
   useToast,
 } from "@/components/ui";
 
@@ -69,6 +69,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function AutomationsModule() {
   const [data, setData] = useState<AutomationsData | null>(null);
+  const [part, setPart] = useState<"regras" | "historico">("regras");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -245,7 +246,12 @@ export function AutomationsModule() {
             </section>
           )}
 
-          <h2 className="section-title">Regras A–I</h2>
+          <Tabs label="Automações" value={part} onChange={setPart} tabs={[
+            { id: "regras", label: "Regras", count: RULE_META.length },
+            { id: "historico", label: "Histórico", count: data.runs.length },
+          ]} />
+          {part === "regras" && (
+          <>
           <div className="grid">
             {RULE_META.map((meta) => {
               const rule = rulesByKey.get(meta.key);
@@ -327,7 +333,10 @@ export function AutomationsModule() {
               <Link href="/regras-automacao">Regras de automação</Link>.
             </p>
           </section>
+          </>
+          )}
 
+          {part === "historico" && (
           <section className="card">
           <h2 className="section-title">Histórico de execuções e simulações</h2>
           {data.runs.length === 0 ? (
@@ -360,6 +369,7 @@ export function AutomationsModule() {
             </DataTable>
           )}
           </section>
+          )}
         </>
       )}
 

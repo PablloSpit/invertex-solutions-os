@@ -128,7 +128,7 @@ test("CSV com BOM, escape de separador/aspas/quebra e anti-fórmula", () => {
     options: { clients: [], people: [] },
   });
   assert.ok(consolidated.includes("secao;indicador;valor;fonte"));
-  assert.ok(consolidated.includes("Vendas;Vendas no período;0;contracts"));
+  assert.ok(consolidated.includes("Vendas;Vendas no período;0;Contratos"));
 });
 
 test("PDF simples válido: cabeçalho, xref e várias páginas", () => {

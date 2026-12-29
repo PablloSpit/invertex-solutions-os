@@ -1,4 +1,6 @@
+import { displayLabel } from "./display-text.ts";
 import type { PermissionModule } from "./permissions.ts";
+import { plural } from "./plural.ts";
 
 /**
  * Relatórios (Fase 3) — domínio puro, sem acesso a banco.
@@ -31,16 +33,16 @@ export interface ReportSectionDef {
 }
 
 export const REPORT_SECTIONS: ReportSectionDef[] = [
-  { key: "vendas", title: "Vendas", source: "contracts", module: "contratos" },
-  { key: "funil", title: "Funil de leads", source: "leads", module: "leads" },
-  { key: "propostas", title: "Propostas", source: "proposals", module: "propostas" },
-  { key: "contratos", title: "Contratos", source: "contracts", module: "contratos" },
-  { key: "projetos", title: "Projetos", source: "projects", module: "projetos" },
-  { key: "tarefas", title: "Tarefas", source: "tasks", module: "tarefas" },
-  { key: "atendimento", title: "Atendimento", source: "support_tickets", module: "atendimento" },
-  { key: "marketing", title: "Marketing (manual)", source: "marketing_campaigns", module: "marketing" },
-  { key: "financeiro", title: "Financeiro", source: "payments + costs", module: "financeiro" },
-  { key: "produtos", title: "Produtos e estoque", source: "inventory_products + inventory_units", module: "estoque" },
+  { key: "vendas", title: "Vendas", source: "Contratos", module: "contratos" },
+  { key: "funil", title: "Funil de leads", source: "Leads", module: "leads" },
+  { key: "propostas", title: "Propostas", source: "Propostas", module: "propostas" },
+  { key: "contratos", title: "Contratos", source: "Contratos", module: "contratos" },
+  { key: "projetos", title: "Projetos", source: "Projetos", module: "projetos" },
+  { key: "tarefas", title: "Tarefas", source: "Tarefas", module: "tarefas" },
+  { key: "atendimento", title: "Atendimento", source: "Atendimento", module: "atendimento" },
+  { key: "marketing", title: "Marketing (manual)", source: "Campanhas", module: "marketing" },
+  { key: "financeiro", title: "Financeiro", source: "Pagamentos e custos", module: "financeiro" },
+  { key: "produtos", title: "Produtos e estoque", source: "Estoque", module: "estoque" },
 ];
 
 export interface ReportFilters {
@@ -301,7 +303,7 @@ const rowsFromGroups = (groups: GroupTotal[], money = false): ReportRow[] =>
   groups.map((group) => ({
     label: group.label,
     value: money ? formatBRLCents(group.cents) : String(group.count),
-    detail: money ? `${group.count} registro(s)` : undefined,
+    detail: money ? plural(group.count, "registro", "registros") : undefined,
   }));
 
 function section(
@@ -378,7 +380,7 @@ export function buildFunnelSection(rows: LeadRow[], updatedAt: string): ReportSe
   const bySource = countBy(rows, (row) => row.source ?? "Sem fonte");
   if (bySource.length) {
     result.rows.push(...bySource.map((group) => ({
-      label: `Fonte: ${group.label}`, value: String(group.count),
+      label: `Origem: ${displayLabel(group.label)}`, value: String(group.count),
     })));
   }
   return result;
@@ -419,7 +421,7 @@ export function buildContractsSection(
   return section(defOf("contratos"), updatedAt, [
     { label: "Contratos no período", value: String(rows.length) },
     { label: "Valor total", value: formatBRLCents(totalCents) },
-    { label: "Vencendo em 30 dias", value: String(expiring), hint: "Pelo ends_on registrado" },
+    { label: "Vencendo em 30 dias", value: String(expiring), hint: "Pela data de término do contrato" },
   ], byStatus, rows.length
     ? "Contrato sem data de término registrada não entra no vencimento."
     : emptyNote("contrato"), true);
@@ -443,7 +445,7 @@ export function buildProjectsSection(
     { label: "Entregues", value: String(rows.filter((r) => r.status === "entregue").length) },
     { label: "Atrasados hoje", value: String(late), hint: "Prazo vencido e não entregue" },
   ], byStatus, rows.length
-    ? "Atraso usa o prazo (due_on) registrado; projeto sem prazo não conta como atrasado."
+    ? "Atraso usa o prazo registrado; projeto sem prazo não conta como atrasado."
     : emptyNote("projeto"));
   const byProduct = countBy(rows, (row) => row.product ?? "Sem produto");
   if (byProduct.length) {
@@ -474,7 +476,7 @@ export function buildTasksSection(
     { label: "Concluídas", value: String(done) },
     { label: "Atrasadas agora", value: String(late) },
   ], byStatus, rows.length
-    ? "Tarefa excluída (deleted_at) fica fora; atraso usa o prazo registrado."
+    ? "Tarefa excluída fica fora; atraso usa o prazo registrado."
     : emptyNote("tarefa"));
   const byPriority = countBy(rows, (row) => `Prioridade ${statusLabel(row.priority)}`);
   result.rows.push(...byPriority.map((group) => ({
@@ -526,14 +528,14 @@ export function buildMarketingSection(rows: CampaignRow[], updatedAt: string): R
   const budgetCents = sumCents(rows.map((row) => row.budget_amount));
   const withMetrics = rows.filter((row) =>
     row.manual_metrics && Object.keys(row.manual_metrics).length > 0).length;
-  const byChannel = sumBy(rows, (row) => row.channel ?? "manual",
+  const byChannel = sumBy(rows, (row) => displayLabel(row.channel ?? "manual"),
     (row) => moneyToCents(row.budget_amount));
   const result = section(defOf("marketing"), updatedAt, [
     { label: "Campanhas no recorte", value: String(rows.length) },
     { label: "Orçamento registrado", value: formatBRLCents(budgetCents), hint: "Valor manual" },
     { label: "Com métricas manuais", value: String(withMetrics) },
   ], byChannel, rows.length
-    ? "Dados manuais cadastrados pela equipe (source manual); Google/Meta Ads pendente de configuração — nenhuma métrica é simulada."
+    ? "Dados cadastrados à mão. Google Ads e Meta Ads ainda não estão conectados."
     : "Nenhuma campanha manual no recorte — zero real. Google/Meta Ads pendente de configuração.", true);
   const byStatus = countBy(rows, (row) => statusLabel(row.status));
   result.rows.push(...byStatus.map((group) => ({
@@ -598,8 +600,8 @@ export function buildFinanceSection(input: FinanceInput, updatedAt: string): Rep
       label: "Saldo do período", value: formatBRLCents(balanceCents),
       hint: "Recebido − despesas; não é lucro ([DEFINIR] percentuais)",
     },
-  ], groups, "Recebido usa paid_at e valor líquido (net_amount ou amount − taxa); "
-    + "previsto/vencido usa due_date; despesa usa incurred_at. Saldo não é lucro.", true);
+  ], groups, "Recebido usa a data do pagamento e o valor já sem a taxa; "
+    + "previsto e vencido usam o vencimento; despesa usa a data do gasto. Saldo não é lucro.", true);
   const byCategory = sumBy(input.costs, (row) => `Despesa: ${row.category}`,
     (row) => moneyToCents(row.amount));
   result.rows.push(...rowsFromGroups(byCategory, true));
@@ -641,7 +643,7 @@ export function buildInventorySection(
       hint: belowMin.map((product) => product.name).slice(0, 3).join(", ") || undefined,
     },
   ], byStatus, products.length || units.length
-    ? "Posição atual do estoque (não é recorte do período); mínimo é o min_stock cadastrado."
+    ? "Posição atual do estoque (não é recorte do período); o mínimo é o cadastrado no produto."
     : emptyNote("produto/unidade de estoque"));
   result.rows.push(...products.map((product) => ({
     label: product.name,

@@ -16,6 +16,15 @@ export function partnerFromAccount(
   return null;
 }
 
+/** Pessoa da conta logada: pelo vínculo ou, sem ele, pelo nome do sócio. */
+export function personOfAccount<T extends { fullName: string; profileId: string | null }>(
+  people: T[], account: { profileId: string | null; partner: Partner | null },
+): T | undefined {
+  return people.find((p) => p.profileId && p.profileId === account.profileId)
+    ?? people.find((p) => !p.profileId && account.partner !== null
+      && partnerFromAccount(p.fullName) === account.partner);
+}
+
 export const isGenericPersonName = (name?: string | null) =>
   !name?.trim() || /^equipe$/i.test(name.trim());
 

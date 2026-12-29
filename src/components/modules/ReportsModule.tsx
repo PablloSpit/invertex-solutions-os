@@ -1,13 +1,14 @@
 "use client";
-import { plural } from "@/lib/domain/plural";
+import { displayLabel } from "@/lib/domain/display-text";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   STATUS_LABELS, addDays, formatDateBR, formatDateTimeBR, saoPauloDay,
-  type ReportPayload, type ReportSection,
+  type ReportPayload, type ReportSection, type ReportSectionKey,
 } from "@/lib/domain/reports";
 import {
   Button, DataTable, DateInputBR, EmptyState, ErrorState, Field, FilterBar,
-  LoadingState, PageHeader, Select, StatCard,
+  LoadingState, PageHeader, Select, StatCard, Tabs,
 } from "@/components/ui";
 
 /**
@@ -31,7 +32,14 @@ const STATUS_OPTIONS = [
   "em_estoque", "reservado", "vendido", "instalado",
 ];
 
+const ROWS_SHOWN = 8;
+
 function SectionCard({ section }: { section: ReportSection }) {
+  const [all, setAll] = useState(false);
+  const details = new Map(section.rows.map((row) => [row.label, row.detail]));
+  // A tabela traz só o que o gráfico ainda não mostrou.
+  const charted = new Set(section.chart.map((point) => `${point.label}|${point.displayValue}`));
+  const rows = section.rows.filter((row) => !charted.has(`${row.label}|${row.value}`));
   const max = Math.max(...section.chart.map((point) => Math.abs(point.value)), 0);
   return (
     <section className="card" aria-label={section.title}>
@@ -39,8 +47,7 @@ function SectionCard({ section }: { section: ReportSection }) {
         <div>
           <h2>{section.title}</h2>
           <p className="card-sub">
-            Fonte: {section.source} · atualizado em{" "}
-            {formatDateTimeBR(section.updatedAt)}
+            {section.source} · atualizado em {formatDateTimeBR(section.updatedAt)}
           </p>
         </div>
       </div>
@@ -59,6 +66,7 @@ function SectionCard({ section }: { section: ReportSection }) {
               <li className="row" key={point.label}>
                 <span>
                   {point.label}
+                  {details.get(point.label) && ` · ${details.get(point.label)}`}
                   <span className="dash-bar-track">
                     <span className="dash-bar" style={{
                       width: `${max > 0 ? Math.max(2, (Math.abs(point.value) / max) * 100) : 0}%`,
@@ -71,10 +79,10 @@ function SectionCard({ section }: { section: ReportSection }) {
           </ul>
         </div>
       )}
-      {section.rows.length > 0 ? (
+      {rows.length > 0 && (
         <DataTable caption={`Resumo de ${section.title}`}
           columns={["Indicador", "Valor", "Detalhe"]}>
-          {section.rows.map((row, index) => (
+          {(all ? rows : rows.slice(0, ROWS_SHOWN)).map((row, index) => (
             <tr key={`${row.label}-${index}`}>
               <td>{row.label}</td>
               <td>{row.value}</td>
@@ -82,7 +90,13 @@ function SectionCard({ section }: { section: ReportSection }) {
             </tr>
           ))}
         </DataTable>
-      ) : (
+      )}
+      {rows.length > ROWS_SHOWN && (
+        <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
+          {all ? "Mostrar menos" : `Ver todos (${rows.length})`}
+        </Button>
+      )}
+      {section.rows.length === 0 && (
         <p className="note">Sem registros neste período.</p>
       )}
       <p className="note">{section.note}</p>
@@ -103,6 +117,9 @@ export function ReportsModule() {
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [sectionKey, setSectionKey] = useState<ReportSectionKey | null>(null);
+  // Uma seção por vez na tela; a exportação continua com todas.
+  const current = report?.sections.find((s) => s.key === sectionKey) ?? report?.sections[0];
 
   const query = useMemo(() => {
     const params = new URLSearchParams({ from, to });
@@ -224,7 +241,7 @@ export function ReportsModule() {
             <option value="">Todos</option>
             {STATUS_OPTIONS.map((option) => (
               <option key={option} value={option}>
-                {STATUS_LABELS[option] ?? option}
+                {STATUS_LABELS[option] ?? displayLabel(option)}
               </option>
             ))}
           </Select>
@@ -232,13 +249,14 @@ export function ReportsModule() {
       </FilterBar></div>
 
       <p className="note">
-        Período de {formatDateBR(from)} a {formatDateBR(to)}.
+        Período de {formatDateBR(from)} a {formatDateBR(to)}
+        {report && ` · gerado em ${formatDateTimeBR(report.generatedAt)}`}
       </p>
       {exportError && (
         <p className="alert alert-error" role="alert">{exportError}</p>
       )}
 
-      {loading && <LoadingState text="Carregando relatórios reais…" />}
+      {loading && <LoadingState text="Carregando relatórios…" />}
       {!loading && error && (
         <ErrorState text={error} onRetry={() => void load()} />
       )}
@@ -248,13 +266,10 @@ export function ReportsModule() {
       )}
       {!loading && !error && report && report.sections.length > 0 && (
         <>
-          <p className="note">
-            Gerado em {formatDateTimeBR(report.generatedAt)} ·{" "}
-            {plural(report.sections.length, "seção permitida", "seções permitidas")} para o seu papel.
-          </p>
-          {report.sections.map((section) => (
-            <SectionCard key={section.key} section={section} />
-          ))}
+          <Tabs label="Seções do relatório" value={current!.key}
+            onChange={setSectionKey}
+            tabs={report.sections.map((s) => ({ id: s.key, label: s.title }))} />
+          <SectionCard key={current!.key} section={current!} />
         </>
       )}
     </div>

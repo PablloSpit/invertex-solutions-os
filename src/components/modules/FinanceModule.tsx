@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useMemo, useState } from "react";
 import {
@@ -337,7 +337,7 @@ export function FinanceModule() {
                             {contract.gateway ? ` (${contract.gateway})` : ""}
                             {contract.installments && contract.installments > 1
                               ? ` em ${contract.installments}x` : " à vista"}
-                            {" · "}{CONTRACT_STATUS[contract.status] ?? contract.status}
+                            {" · "}{CONTRACT_STATUS[contract.status] ?? displayLabel(contract.status)}
                             {contract.services && contract.services.length > 0
                               ? ` · ${contract.services.map((s) => s.name).join(", ")}`
                               : ""}
@@ -378,7 +378,7 @@ export function FinanceModule() {
                       <span>
                         <strong>{brl(Number(payment.amount))}</strong>
                         <small>
-                          {" · "}{PAYMENT_STATUS[payment.status] ?? payment.status}
+                          {" · "}{PAYMENT_STATUS[payment.status] ?? displayLabel(payment.status)}
                           {payment.installment_number && payment.installments
                             ? ` · parcela ${payment.installment_number}/${payment.installments}`
                             : payment.installments && payment.installments > 1

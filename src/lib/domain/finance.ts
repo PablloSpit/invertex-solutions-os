@@ -1,3 +1,4 @@
+import { displayLabel } from "./display-text.ts";
 import { err, ok, roundMoney, type Result } from "./types.ts";
 
 /**
@@ -171,10 +172,11 @@ export type PaymentMethodId = "pix" | "cakto" | "infinity";
 export const PAYMENT_METHODS: { id: PaymentMethodId; label: string; description: string }[] = [
   { id: "pix", label: "Pix direto no banco", description: "Sem taxa de operadora; valor cheio na conta." },
   { id: "cakto", label: "Cartão via link Cakto", description: "Link de pagamento Cakto; taxas repassadas ao cliente (0% à vista a 35,94% em 12x)." },
-  { id: "infinity", label: "Cartão presencial Infinity Pay", description: "Maquininha presencial; gross-up com a taxa da operação repassada ao cliente." },
+  { id: "infinity", label: "Cartão presencial Infinity Pay", description: "Maquininha presencial; taxa da operação repassada ao cliente." },
 ];
 export const paymentMethodLabel = (id: string | null | undefined) =>
-  PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id ?? "Método não informado";
+  PAYMENT_METHODS.find((m) => m.id === id)?.label
+    ?? (id ? displayLabel(id) : "Método não informado");
 /** Taxas Cakto confirmadas: só à vista (0%) e 12x (35,94%). Intermediárias: informar a taxa real. */
 export function caktoFeePercent(installments: number): number | null {
   if (installments <= 1) return 0;
@@ -197,7 +199,7 @@ export function chargeForMethod(input: {
   if (feePercent === null) {
     return err(input.method === "cakto"
       ? `Taxa Cakto de ${installments}x não confirmada (só 0% à vista e 35,94% em 12x): informe a taxa real da Cakto para calcular sem inventar.`
-      : "Informe a taxa da Infinity Pay nesta operação para calcular o gross-up.");
+      : "Informe a taxa da Infinity Pay nesta operação para calcular o valor cobrado.");
   }
   const gross = grossUp(input.netAmount, feePercent);
   if (!gross.ok) return gross;
@@ -255,8 +257,48 @@ export function planContractPayments(input: {
   paymentLink?: string | null;
   /** Vencimento da 1ª parcela (YYYY-MM-DD). */
   dueDate: string;
+  /** Entrada no Pix: vira a 1ª cobrança; o resto parcela no mês seguinte. */
+  entryAmount?: number | null;
 }): Result<ContractPaymentPlan> {
   if (!(input.netAmount > 0)) return err("Valor do contrato deve ser maior que zero.");
+  const entry = roundMoney(Number(input.entryAmount) || 0);
+  if (entry > 0) {
+    if (entry >= input.netAmount) {
+      return err("A entrada precisa ser menor que o total do contrato.");
+    }
+    if ((input.installments ?? 1) > 11) {
+      return err("Com entrada, o restante vai em até 11 parcelas.");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate ?? "")) {
+      return err("Informe o vencimento da cobrança.");
+    }
+    const rest = planContractPayments({
+      ...input, entryAmount: null,
+      netAmount: roundMoney(input.netAmount - entry),
+      dueDate: addMonthsToDate(input.dueDate, 1),
+    });
+    if (!rest.ok) return rest;
+    const count = rest.value.payments.length + 1;
+    return ok({
+      charge: {
+        ...rest.value.charge,
+        chargeAmount: roundMoney(rest.value.charge.chargeAmount + entry),
+        netAmount: roundMoney(rest.value.charge.netAmount + entry),
+      },
+      payments: [
+        {
+          installmentNumber: 1, installmentsTotal: count, amount: entry,
+          feeAmount: 0, netAmount: entry, method: "pix" as const,
+          gateway: null, paymentLink: null, status: "previsto" as const,
+          dueDate: input.dueDate,
+        },
+        ...rest.value.payments.map((payment) => ({
+          ...payment, installmentNumber: payment.installmentNumber + 1,
+          installmentsTotal: count,
+        })),
+      ],
+    });
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate ?? "")) {
     return err("Informe o vencimento da cobrança.");
   }

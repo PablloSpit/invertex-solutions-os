@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
 import "./visual.css";
+import { AppOpening } from "@/components/AppOpening";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { CookieConsent } from "@/components/CookieConsent";
 import { RecoverFromStaleVersion } from "@/components/RecoverFromStaleVersion";
@@ -38,8 +39,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={archivo.variable}>
+    <html lang="pt-BR" className={archivo.variable} suppressHydrationWarning>
       <body>
+        <AppOpening />
         {children}
         <ServiceWorkerRegister />
         <CookieConsent />

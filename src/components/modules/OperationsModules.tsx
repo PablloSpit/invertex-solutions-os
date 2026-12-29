@@ -1,6 +1,6 @@
 "use client";
 import { useAccount } from "@/lib/client/account";
-import { confirmar } from "@/components/ui/confirm";
+import { confirmar, perguntar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
@@ -25,7 +25,8 @@ import {
   TICKET_STATUS_LABELS,
 } from "@/lib/domain/operations";
 import { Accordion, AddBox, brl, CreateBox, ModuleState, useModuleLoad } from "./shared";
-import { ScrollableTabRow } from "@/components/ui";
+import { CompactCard, CompactGrid, CompactTools, useCompactList } from "./CompactList";
+import { Modal, ScrollableTabRow } from "@/components/ui";
 
 const dateBr = (iso: string | null) => {
   if (!iso) return "—";
@@ -92,12 +93,27 @@ export function OnboardingModule() {
   const [clientId, setClientId] = useState("");
   const [contractId, setContractId] = useState("");
   const [templateId, setTemplateId] = useState("");
-  const [ownerId, setOwnerId] = useState("");
+  const [owner, setOwner] = useState<string | null>(null);
+  const account = useAccount();
+  const ownerId = owner ?? state.data.people.find((p) =>
+    p.profileId && p.profileId === account.profileId)?.id ?? "";
+  const setOwnerId = (id: string) => setOwner(id);
   const data = state.data;
   const clientName = (id: string) =>
     data.clients.find((c) => c.id === id)?.company_name ?? "Cliente";
   const personName = (id: string | null) =>
-    id ? data.people.find((p) => p.id === id)?.fullName ?? "—" : "—";
+    data.people.find((p) => p.id === id)?.fullName ?? account.name ?? "—";
+
+  const serviceName = (row: OnboardingRow) =>
+    ONBOARDING_SERVICE_LABELS[row.service_type] ?? displayLabel(row.service_type);
+  const list = useCompactList(data.onboardings, {
+    search: (row) => `${clientName(row.client_id)} ${serviceName(row)} ${personName(row.owner_person_id)}`,
+    filter: (row) => row.status,
+  });
+  const [openId, setOpenId] = useState<string | null>(null);
+  const opened = data.onboardings.find((row) => row.id === openId) ?? null;
+  const openedItems = data.items.filter((item) => item.onboarding_id === openId);
+  const openedProgress = onboardingProgress(openedItems);
 
   async function start() {
     const template = data.templates.find((t) => t.id === templateId)
@@ -193,66 +209,83 @@ export function OnboardingModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
-            <h2>Onboardings ({data.onboardings.length})</h2>
-            {data.onboardings.length === 0 && (
-              <p className="note">Nenhum onboarding ainda.</p>
+            {data.onboardings.length === 0
+              ? <p className="note">Nenhum onboarding ainda.</p>
+              : (
+                <CompactTools list={list} label="Buscar cliente ou serviço"
+                  filterLabel="Todas as situações"
+                  options={[...new Set(data.onboardings.map((row) => row.status))]
+                    .map((status) => [status, displayLabel(status)])} />
+              )}
+            {data.onboardings.length > 0 && list.total === 0 && (
+              <p className="note">Nada encontrado com esse filtro.</p>
             )}
-            {data.onboardings.map((onboarding) => {
-              const items = data.items.filter(
-                (i) => i.onboarding_id === onboarding.id);
-              const progress = onboardingProgress(items);
-              return (
-                <Accordion key={onboarding.id}
-                  title={`${clientName(onboarding.client_id)} — `
-                    + `${ONBOARDING_SERVICE_LABELS[onboarding.service_type] ?? onboarding.service_type} `
-                    + `(${progress.done}/${progress.total})`}
-                  hint={`${onboarding.status} · responsável: ${personName(onboarding.owner_person_id)}`}>
-                  <p className="note">
-                    Progresso: {progress.percent}%
-                    {onboarding.project_id ? " · projeto vinculado" : ""}
-                  </p>
-                  <ul className="rows">
-                    {items.map((item) => (
-                      <li key={item.id} className="row">
-                        <span>
-                          <strong>{item.label}</strong>
-                          <small>
-                            {" · "}{displayLabel(item.kind)}
-                            {item.required ? " · obrigatório" : " · opcional"}
-                            {" · prazo "}{dateBr(item.due_on)}
-                            {" · "}{personName(item.owner_person_id)}
-                          </small>
-                        </span>
-                        <span className="actions">
-                          <select aria-label={`Status de ${item.label}`}
-                            value={item.status} disabled={fb.busy}
-                            onChange={(e) => void setItem(item, e.target.value)}>
-                            <option value="pendente">Pendente</option>
-                            <option value="aguardando">Aguardando</option>
-                            <option value="concluido">Concluído</option>
-                            <option value="nao_aplicavel">Não se aplica</option>
-                          </select>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {onboarding.status !== "concluido" && (
-                    <button type="button" className="btn btn-primary"
-                      disabled={fb.busy || !progress.canComplete}
-                      onClick={() => void complete(onboarding)}>
-                      Concluir e criar projeto/tarefas
-                    </button>
-                  )}
-                  {!progress.canComplete && onboarding.status !== "concluido" && (
-                    <p className="note">
-                      Conclusão liberada quando os itens obrigatórios
-                      estiverem concluídos.
+            <CompactGrid>
+              {list.visible.map((onboarding) => {
+                const progress = onboardingProgress(data.items.filter(
+                  (i) => i.onboarding_id === onboarding.id));
+                const closed = onboarding.status === "concluido";
+                return (
+                  <CompactCard key={onboarding.id}
+                    title={clientName(onboarding.client_id)}
+                    badge={<span className={`badge ${closed ? "badge-ok" : "badge-warn"}`}>
+                      {displayLabel(onboarding.status)}</span>}
+                    meta={[serviceName(onboarding), personName(onboarding.owner_person_id),
+                      onboarding.project_id && "projeto criado"]}
+                    actions={(
+                      <button type="button" className="btn btn-ghost btn-sm"
+                        onClick={() => setOpenId(onboarding.id)}>Abrir checklist</button>
+                    )}>
+                    <div className="compact-progress" role="progressbar"
+                      aria-label="Itens concluídos" aria-valuemin={0}
+                      aria-valuemax={100} aria-valuenow={progress.percent}>
+                      <span style={{ width: `${progress.percent}%` }} />
+                    </div>
+                    <p className="compact-item-meta">
+                      {progress.done} de {progress.total} itens
                     </p>
-                  )}
-                </Accordion>
-              );
-            })}
+                  </CompactCard>
+                );
+              })}
+            </CompactGrid>
           </section>
+
+          <Modal open={opened !== null} wide onClose={() => setOpenId(null)}
+            title={opened ? `Checklist de ${clientName(opened.client_id)}` : "Checklist"}
+            error={fb.error} footer={opened && opened.status !== "concluido" ? (
+              <button type="button" className="btn btn-primary"
+                disabled={fb.busy || !openedProgress.canComplete}
+                onClick={() => void complete(opened)}>
+                Concluir e criar projeto
+              </button>
+            ) : undefined}>
+            {opened && !openedProgress.canComplete && opened.status !== "concluido" && (
+              <p className="note">Conclua os itens obrigatórios para liberar o projeto.</p>
+            )}
+            <ul className="rows">
+              {openedItems.map((item) => (
+                <li key={item.id} className="row">
+                  <span>
+                    <strong>{item.label}</strong><br />
+                    <small>
+                      {displayLabel(item.kind)}
+                      {item.required ? " · obrigatório" : " · opcional"}
+                      {item.due_on ? ` · prazo ${dateBr(item.due_on)}` : ""}
+                      {" · "}{personName(item.owner_person_id)}
+                    </small>
+                  </span>
+                  <select aria-label={`Situação de ${item.label}`}
+                    value={item.status} disabled={fb.busy}
+                    onChange={(e) => void setItem(item, e.target.value)}>
+                    <option value="pendente">Pendente</option>
+                    <option value="aguardando">Aguardando</option>
+                    <option value="concluido">Concluído</option>
+                    <option value="nao_aplicavel">Não se aplica</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </Modal>
         </>
       )}
     </div>
@@ -405,7 +438,7 @@ export function TasksModule() {
     else {
       fb.setMessage(status === "concluida"
         ? `“${task.title}” concluída.`
-        : `Tarefa ${TASK_STATUS_LABELS[status] ?? status}.`);
+        : `Tarefa ${TASK_STATUS_LABELS[status] ?? displayLabel(status)}.`);
       state.reload();
     }
   }
@@ -451,9 +484,9 @@ export function TasksModule() {
             <div className="agenda-task-meta">
               <span className={`agenda-priority is-${task.priority}`}>
                 <i aria-hidden="true" />
-                {PRIORITY_LABELS[task.priority] ?? task.priority}
+                {PRIORITY_LABELS[task.priority] ?? displayLabel(task.priority)}
               </span>
-              <span>{TASK_STATUS_LABELS[task.status] ?? task.status}</span>
+              <span>{TASK_STATUS_LABELS[task.status] ?? displayLabel(task.status)}</span>
               {meta.map((item, index) => <span key={`${item}-${index}`}>{item}</span>)}
               {overdue && <span className="agenda-overdue-label">Atrasada</span>}
             </div>
@@ -987,13 +1020,23 @@ export function ApprovalsModule() {
 
   const [form, setForm] = useState({
     projectId: "", title: "", description: "", url: "", dueOn: "",
-    ownerId: "",
+    ownerId: null as string | null,
   });
-  const [commentDraft, setCommentDraft] = useState<Record<string, string>>({});
+  const account = useAccount();
+  const ownerId = form.ownerId ?? state.data.people.find((p) =>
+    p.profileId && p.profileId === account.profileId)?.id ?? "";
   const data = state.data;
   const projectName = (id: string) =>
     data.projects.find((p) => p.id === id)?.name ?? "Projeto";
+  const clientName = (id: string | null) =>
+    data.clients.find((c) => c.id === id)?.company_name ?? null;
   const today = new Date().toISOString().slice(0, 10);
+  const list = useCompactList(data.deliverables, {
+    search: (row) => `${row.title} ${projectName(row.project_id)} ${clientName(row.client_id) ?? ""}`,
+    filter: (row) => row.status,
+  });
+  const openProjects = data.projects.filter((p) =>
+    p.status !== "entregue" && p.status !== "arquivado");
 
   async function create() {
     const project = data.projects.find((p) => p.id === form.projectId);
@@ -1010,7 +1053,7 @@ export function ApprovalsModule() {
     const result = await ops.createDeliverable({
       projectId: project.id, clientId: project.client_id,
       title: form.title, description: form.description, version,
-      url: form.url, ownerPersonId: form.ownerId || null,
+      url: form.url, ownerPersonId: ownerId || null,
       dueOn: form.dueOn || null,
     });
     fb.setBusy(false);
@@ -1022,13 +1065,17 @@ export function ApprovalsModule() {
   }
 
   async function decide(deliverable: DeliverableRow, decision: string) {
-    const comment = (commentDraft[deliverable.id] ?? "").trim();
-    if (decision !== "aprovado" && !comment) {
-      fb.setError("Comente o motivo da alteração/rejeição."); return;
-    }
-    if (!await confirmar(
-      `${DELIVERABLE_STATUS_LABELS[decision]}: ${deliverable.title} v${deliverable.version}?`)) {
-      return;
+    let comment = "";
+    if (decision === "aprovado") {
+      if (!await confirmar(
+        `Aprovar ${deliverable.title}, versão ${deliverable.version}?`)) return;
+    } else {
+      const typed = await perguntar({
+        title: `${DELIVERABLE_STATUS_LABELS[decision]}: ${deliverable.title}`,
+        label: "Motivo", danger: decision === "rejeitado",
+      });
+      if (!typed) return;
+      comment = typed;
     }
     fb.setBusy(true); fb.setError(null); fb.setMessage(null);
     const result = await ops.decideDeliverable(
@@ -1071,7 +1118,7 @@ export function ApprovalsModule() {
                   onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
                   <option value="">Selecione…</option>
                   {data.projects.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} — {p.status}</option>
+                    <option key={p.id} value={p.id}>{p.name} — {displayLabel(p.status)}</option>
                   ))}
                 </select></label>
               <label className="field">Entregável
@@ -1085,7 +1132,7 @@ export function ApprovalsModule() {
                 <input type="date" value={form.dueOn}
                   onChange={(e) => setForm({ ...form, dueOn: e.target.value })} /></label>
               <label className="field">Responsável
-                <select value={form.ownerId}
+                <select value={ownerId}
                   onChange={(e) => setForm({ ...form, ownerId: e.target.value })}>
                   {personOptions(data.people)}
                 </select></label>
@@ -1098,92 +1145,85 @@ export function ApprovalsModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
-            <h2>Entregáveis ({data.deliverables.length})</h2>
-            {data.deliverables.length === 0 && (
-              <p className="note">Nenhum entregável em revisão ainda.</p>
+            {data.deliverables.length === 0
+              ? <p className="note">Nenhum entregável em revisão ainda.</p>
+              : (
+                <CompactTools list={list} label="Buscar entregável ou projeto"
+                  filterLabel="Todas as situações"
+                  options={Object.entries(DELIVERABLE_STATUS_LABELS)} />
+              )}
+            {data.deliverables.length > 0 && list.total === 0 && (
+              <p className="note">Nada encontrado com esse filtro.</p>
             )}
-            <ul className="rows">
-              {data.deliverables.map((deliverable) => {
-                const late = deliverable.due_on
+            <CompactGrid>
+              {list.visible.map((deliverable) => {
+                const late = Boolean(deliverable.due_on
                   && deliverable.due_on < today
-                  && deliverable.status === "em_revisao";
+                  && deliverable.status === "em_revisao");
                 return (
-                  <li key={deliverable.id} className="row">
-                    <span>
-                      <strong>{deliverable.title} v{deliverable.version}</strong>
-                      <small>
-                        {" · "}{projectName(deliverable.project_id)}
-                        {" · "}{DELIVERABLE_STATUS_LABELS[deliverable.status]
-                          ?? deliverable.status}
-                        {deliverable.due_on
-                          ? ` · prazo ${dateBr(deliverable.due_on)}` : ""}
-                        {late ? " · ATRASADO" : ""}
-                        {deliverable.decision_comment
-                          ? ` · decisão: ${deliverable.decision_comment}` : ""}
-                      </small>
-                      {deliverable.status === "em_revisao" && (
-                        <span className="actions">
-                          <input
-                            aria-label={`Comentário em ${deliverable.title}`}
-                            placeholder="Comentário da decisão"
-                            value={commentDraft[deliverable.id] ?? ""}
-                            onChange={(e) => setCommentDraft({
-                              ...commentDraft,
-                              [deliverable.id]: e.target.value,
-                            })} />
-                        </span>
-                      )}
-                    </span>
-                    <span className="actions">
-                      {late && <span className="badge badge-danger">Atrasado</span>}
-                      {deliverable.url && (
-                        <a className="btn btn-ghost" href={deliverable.url}
-                          target="_blank" rel="noreferrer">Abrir</a>
-                      )}
-                      {deliverable.status === "em_revisao" && (
-                        <>
-                          <button type="button" className="btn btn-primary"
+                  <CompactCard key={deliverable.id}
+                    title={`${deliverable.title} v${deliverable.version}`}
+                    badge={<span className={`badge ${late ? "badge-danger"
+                      : deliverable.status === "aprovado" ? "badge-ok"
+                        : deliverable.status === "rejeitado" ? "badge-danger" : "badge-warn"}`}>
+                      {late ? "Atrasado" : DELIVERABLE_STATUS_LABELS[deliverable.status]
+                        ?? displayLabel(deliverable.status)}</span>}
+                    meta={[projectName(deliverable.project_id), clientName(deliverable.client_id),
+                      deliverable.due_on && `prazo ${dateBr(deliverable.due_on)}`]}
+                    text={deliverable.decision_comment
+                      ? `Decisão: ${deliverable.decision_comment}` : null}
+                    actions={(deliverable.url || deliverable.status === "em_revisao") && (
+                      <>
+                        {deliverable.status === "em_revisao" && (
+                          <button type="button" className="btn btn-primary btn-sm"
                             disabled={fb.busy}
                             onClick={() => void decide(deliverable, "aprovado")}>
                             Aprovar
                           </button>
-                          <button type="button" className="btn btn-secondary"
-                            disabled={fb.busy}
-                            onClick={() => void decide(
-                              deliverable, "alteracao_solicitada")}>
-                            Pedir alteração
-                          </button>
-                          <button type="button" className="btn btn-ghost"
-                            disabled={fb.busy}
-                            onClick={() => void decide(deliverable, "rejeitado")}>
-                            Rejeitar
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  </li>
+                        )}
+                        {deliverable.url && (
+                          <a className="btn btn-ghost btn-sm" href={deliverable.url}
+                            target="_blank" rel="noreferrer">Abrir</a>
+                        )}
+                        {deliverable.status === "em_revisao" && (
+                          <>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              disabled={fb.busy}
+                              onClick={() => void decide(
+                                deliverable, "alteracao_solicitada")}>
+                              Pedir alteração
+                            </button>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              disabled={fb.busy}
+                              onClick={() => void decide(deliverable, "rejeitado")}>
+                              Rejeitar
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )} />
                 );
               })}
-            </ul>
+            </CompactGrid>
           </section>
 
+          {openProjects.length > 0 && (
           <Accordion title="Encerrar projeto e iniciar pós-venda">
             <ul className="rows">
-              {data.projects
-                .filter((p) => p.status !== "entregue" && p.status !== "arquivado")
-                .map((project) => (
+              {openProjects.map((project) => (
                   <li key={project.id} className="row">
                     <span><strong>{project.name}</strong>
                       <small> · {displayLabel(project.status)}</small></span>
-                    <button type="button" className="btn btn-secondary"
+                    <button type="button" className="btn btn-ghost btn-sm"
                       disabled={fb.busy}
                       onClick={() => void closeProject(project)}>
-                      Entregar e iniciar pós-venda
+                      Entregar projeto
                     </button>
                   </li>
-                ))}
+              ))}
             </ul>
           </Accordion>
+          )}
         </>
       )}
     </div>
@@ -1230,8 +1270,9 @@ export function SupportModule() {
     p.profileId && p.profileId === account.profileId)?.id ?? "";
   const [oppForm, setOppForm] = useState({
     clientId: "", kind: "novo_servico", title: "", justification: "",
-    estimated: "", owner: "", dueOn: "",
+    estimated: "", owner: null as string | null, dueOn: "",
   });
+  const oppOwner = oppForm.owner ?? assignee;
   const [messageDraft, setMessageDraft] = useState<Record<string, string>>({});
   const [attachmentDraft, setAttachmentDraft] =
     useState<Record<string, string>>({});
@@ -1242,7 +1283,43 @@ export function SupportModule() {
   const clientName = (id: string) =>
     data.clients.find((c) => c.id === id)?.company_name ?? "Cliente";
   const personName = (id: string | null) =>
-    id ? data.people.find((p) => p.id === id)?.fullName ?? "—" : "—";
+    data.people.find((p) => p.id === id)?.fullName ?? account.name ?? "—";
+  const ticketList = useCompactList(data.tickets, {
+    search: (row) => `${row.number} ${row.subject} ${clientName(row.client_id)}`,
+    filter: (row) => row.status,
+  });
+  const oppList = useCompactList(data.opportunities, {
+    search: (row) => `${row.title} ${clientName(row.client_id)} ${row.justification ?? ""}`,
+    filter: (row) => row.status,
+  });
+  const [openTicketId, setOpenTicketId] = useState<string | null>(null);
+  const openTicket = data.tickets.find((row) => row.id === openTicketId) ?? null;
+  const openMessages = data.messages.filter((m) => m.ticket_id === openTicketId);
+
+  async function sendMessage(ticket: TicketRow) {
+    const body = (messageDraft[ticket.id] ?? "").trim();
+    if (!body) return;
+    fb.setBusy(true); fb.setError(null);
+    const result = await ops.addTicketMessage(ticket.id, body);
+    fb.setBusy(false);
+    if (result.error) { fb.setError(result.error); return; }
+    setMessageDraft({ ...messageDraft, [ticket.id]: "" });
+    state.reload();
+  }
+
+  async function attachLink(ticket: TicketRow) {
+    const url = (attachmentDraft[ticket.id] ?? "").trim();
+    if (!url.startsWith("https://")) {
+      fb.setError("O link do anexo precisa começar com https://"); return;
+    }
+    fb.setBusy(true); fb.setError(null);
+    const result = await ops.addTicketAttachment(ticket.id, "Anexo", url);
+    fb.setBusy(false);
+    if (result.error) { fb.setError(result.error); return; }
+    fb.setMessage("Anexo registrado.");
+    setAttachmentDraft({ ...attachmentDraft, [ticket.id]: "" });
+  }
+
   const breached = data.tickets.filter((t) => isSlaBreached({
     status: t.status, slaDueAt: t.sla_due_at, resolvedAt: t.resolved_at,
     nowIso: now,
@@ -1271,7 +1348,10 @@ export function SupportModule() {
   async function setTicketStatus(ticket: TicketRow, status: string) {
     let resolution: string | undefined;
     if (status === "resolvido") {
-      resolution = window.prompt("Resolução do chamado:") ?? undefined;
+      resolution = await perguntar({
+        title: `Resolver chamado ${ticket.number}`,
+        label: "O que foi resolvido", confirmLabel: "Resolver chamado",
+      }) ?? undefined;
       if (!resolution) return;
     }
     fb.setBusy(true);
@@ -1294,7 +1374,7 @@ export function SupportModule() {
       clientId: oppForm.clientId, kind: oppForm.kind,
       title: oppForm.title, justification: oppForm.justification,
       estimatedAmount: oppForm.estimated ? Number(oppForm.estimated) : null,
-      ownerPersonId: oppForm.owner || null, dueOn: oppForm.dueOn || null,
+      ownerPersonId: oppOwner || null, dueOn: oppForm.dueOn || null,
     });
     fb.setBusy(false);
     if (result.error) { fb.setError(result.error); return false; }
@@ -1405,7 +1485,7 @@ export function SupportModule() {
                         ...oppForm, estimated: e.target.value,
                       })} /></label>
                   <label className="field">Responsável
-                    <select value={oppForm.owner}
+                    <select value={oppOwner}
                       onChange={(e) => setOppForm({ ...oppForm, owner: e.target.value })}>
                       {personOptions(data.people)}
                     </select></label>
@@ -1440,157 +1520,139 @@ export function SupportModule() {
               <section className="card">
                 <p className="note">
                   Prazo de resposta: {data.sla.map((s) =>
-                    `${PRIORITY_LABELS[s.priority] ?? s.priority} ${s.hours}h`)
+                    `${PRIORITY_LABELS[s.priority] ?? displayLabel(s.priority)} ${s.hours}h`)
                     .join(", ") || "padrão do sistema"}.
                 </p>
                 {data.tickets.length === 0 && (
                   <p className="note">Nenhum chamado aberto ainda.</p>
                 )}
-                <ul className="rows">
-                  {data.tickets.map((ticket) => {
+                {data.tickets.length > 0 && (
+                  <CompactTools list={ticketList} label="Buscar número, assunto ou cliente"
+                    filterLabel="Todas as situações"
+                    options={Object.entries(TICKET_STATUS_LABELS)} />
+                )}
+                {data.tickets.length > 0 && ticketList.total === 0 && (
+                  <p className="note">Nada encontrado com esse filtro.</p>
+                )}
+                <CompactGrid>
+                  {ticketList.visible.map((ticket) => {
                     const late = isSlaBreached({
                       status: ticket.status, slaDueAt: ticket.sla_due_at,
                       resolvedAt: ticket.resolved_at, nowIso: now,
                     });
-                    const messages = data.messages.filter(
-                      (m) => m.ticket_id === ticket.id);
                     return (
-                      <li key={ticket.id} className="row">
-                        <span>
-                          <strong>{ticket.number} — {ticket.subject}</strong>
-                          <small>
-                            {" · "}{clientName(ticket.client_id)}
-                            {" · "}{TICKET_CATEGORY_LABELS[ticket.category]
-                              ?? ticket.category}
-                            {" · "}{PRIORITY_LABELS[ticket.priority]}
-                            {" · "}{TICKET_STATUS_LABELS[ticket.status]
-                              ?? ticket.status}
-                            {" · "}{personName(ticket.assignee_person_id)}
-                            {ticket.sla_due_at
-                              ? ` · SLA até ${dateBr(ticket.sla_due_at)}` : ""}
-                            {late ? " · FORA DO SLA" : ""}
-                            {ticket.resolution
-                              ? ` · resolução: ${ticket.resolution}` : ""}
-                          </small>
-                          {messages.map((message) => (
-                            <small key={message.id} className="note">
-                              <br />{dateBr(message.created_at)} — {message.body}
-                            </small>
-                          ))}
-                          <span className="actions">
-                            <input
-                              aria-label={`Mensagem no chamado ${ticket.number}`}
-                              placeholder="Mensagem interna"
-                              value={messageDraft[ticket.id] ?? ""}
-                              onChange={(e) => setMessageDraft({
-                                ...messageDraft,
-                                [ticket.id]: e.target.value,
-                              })} />
-                            <button type="button" className="btn btn-ghost"
-                              disabled={fb.busy}
-                              onClick={async () => {
-                                const body = (messageDraft[ticket.id] ?? "").trim();
-                                if (!body) return;
-                                const result = await ops.addTicketMessage(
-                                  ticket.id, body);
-                                if (result.error) fb.setError(result.error);
-                                else {
-                                  setMessageDraft({
-                                    ...messageDraft, [ticket.id]: "",
-                                  });
-                                  state.reload();
-                                }
-                              }}>
-                              Registrar
+                      <CompactCard key={ticket.id}
+                        title={`${ticket.number} — ${ticket.subject}`}
+                        badge={late
+                          ? <span className="badge badge-danger">Fora do prazo</span>
+                          : <span className="badge">{PRIORITY_LABELS[ticket.priority]
+                            ?? displayLabel(ticket.priority)}</span>}
+                        meta={[clientName(ticket.client_id),
+                          TICKET_CATEGORY_LABELS[ticket.category] ?? displayLabel(ticket.category),
+                          personName(ticket.assignee_person_id),
+                          ticket.sla_due_at && `responder até ${dateBr(ticket.sla_due_at)}`]}
+                        text={ticket.resolution ? `Resolução: ${ticket.resolution}` : null}
+                        actions={(
+                          <>
+                            <select aria-label={`Status do chamado ${ticket.number}`}
+                              value={ticket.status} disabled={fb.busy}
+                              onChange={(e) => void setTicketStatus(
+                                ticket, e.target.value)}>
+                              {TICKET_STATUSES.map((status) => (
+                                <option key={status} value={status}>
+                                  {TICKET_STATUS_LABELS[status]}
+                                </option>
+                              ))}
+                            </select>
+                            <button type="button" className="btn btn-ghost btn-sm"
+                              onClick={() => { fb.setError(null); setOpenTicketId(ticket.id); }}>
+                              Abrir
                             </button>
-                            <input
-                              aria-label={`Anexo no chamado ${ticket.number}`}
-                              placeholder="Link do anexo (https://…)"
-                              value={attachmentDraft[ticket.id] ?? ""}
-                              onChange={(e) => setAttachmentDraft({
-                                ...attachmentDraft,
-                                [ticket.id]: e.target.value,
-                              })} />
-                            <button type="button" className="btn btn-ghost"
-                              disabled={fb.busy}
-                              onClick={async () => {
-                                const url = (attachmentDraft[ticket.id] ?? "").trim();
-                                if (!url.startsWith("https://")) {
-                                  fb.setError("Anexo precisa ser link https válido.");
-                                  return;
-                                }
-                                const result = await ops.addTicketAttachment(
-                                  ticket.id, "Anexo", url);
-                                if (result.error) fb.setError(result.error);
-                                else {
-                                  fb.setMessage("Anexo registrado.");
-                                  setAttachmentDraft({
-                                    ...attachmentDraft, [ticket.id]: "",
-                                  });
-                                }
-                              }}>
-                              Anexar link
-                            </button>
-                          </span>
-                        </span>
-                        <span className="actions">
-                          {late && <span className="badge badge-danger">SLA</span>}
-                          <select aria-label={`Status do chamado ${ticket.number}`}
-                            value={ticket.status} disabled={fb.busy}
-                            onChange={(e) => void setTicketStatus(
-                              ticket, e.target.value)}>
-                            {TICKET_STATUSES.map((status) => (
-                              <option key={status} value={status}>
-                                {TICKET_STATUS_LABELS[status]}
-                              </option>
-                            ))}
-                          </select>
-                        </span>
-                      </li>
+                          </>
+                        )} />
                     );
                   })}
-                </ul>
+                </CompactGrid>
               </section>
 
+              <Modal open={openTicket !== null} wide onClose={() => setOpenTicketId(null)}
+                title={openTicket ? `Chamado ${openTicket.number}` : "Chamado"}
+                error={fb.error} busy={fb.busy}>
+                {openTicket && (
+                  <>
+                    <p><strong>{openTicket.subject}</strong></p>
+                    {openTicket.description && <p>{openTicket.description}</p>}
+                    <ul className="rows">
+                      {openMessages.map((message) => (
+                        <li key={message.id} className="row">
+                          <span>{message.body}<br />
+                            <small>{dateBr(message.created_at)}
+                              {message.is_internal ? " · interna" : " · cliente"}</small></span>
+                        </li>
+                      ))}
+                    </ul>
+                    {openMessages.length === 0 && (
+                      <p className="note">Nenhuma mensagem neste chamado.</p>
+                    )}
+                    <div className="inline-add">
+                      <input aria-label="Mensagem interna" placeholder="Mensagem interna"
+                        value={messageDraft[openTicket.id] ?? ""}
+                        onChange={(e) => setMessageDraft({
+                          ...messageDraft, [openTicket.id]: e.target.value })} />
+                      <button type="button" className="btn btn-secondary btn-sm"
+                        disabled={fb.busy || !(messageDraft[openTicket.id] ?? "").trim()}
+                        onClick={() => void sendMessage(openTicket)}>Registrar</button>
+                    </div>
+                    <div className="inline-add">
+                      <input aria-label="Link do anexo" placeholder="Link do anexo (https://…)"
+                        inputMode="url" value={attachmentDraft[openTicket.id] ?? ""}
+                        onChange={(e) => setAttachmentDraft({
+                          ...attachmentDraft, [openTicket.id]: e.target.value })} />
+                      <button type="button" className="btn btn-ghost btn-sm"
+                        disabled={fb.busy || !(attachmentDraft[openTicket.id] ?? "").trim()}
+                        onClick={() => void attachLink(openTicket)}>Anexar link</button>
+                    </div>
+                  </>
+                )}
+              </Modal>
             </>
           )}
 
           {tab === "oportunidades" && (
             <>
               <section className="card">
-                <h2>Renovações e oportunidades ({data.opportunities.length})</h2>
-                <p className="note">
-                  Sugestão para revisão humana — nenhuma venda automática.
-                </p>
-                <ul className="rows">
-                  {data.opportunities.map((opportunity) => (
-                    <li key={opportunity.id} className="row">
-                      <span>
-                        <strong>{opportunity.title}</strong>
-                        <small>
-                          {" · "}{clientName(opportunity.client_id)}
-                          {" · "}{OPPORTUNITY_KIND_LABELS[opportunity.kind]
-                            ?? opportunity.kind}
-                          {" · "}{OPPORTUNITY_STATUS_LABELS[opportunity.status]
-                            ?? opportunity.status}
-                          {" · "}{personName(opportunity.owner_person_id)}
-                          {opportunity.due_on
-                            ? ` · prazo ${dateBr(opportunity.due_on)}` : ""}
-                          {opportunity.estimated_amount
-                            ? ` · ${brl(Number(opportunity.estimated_amount))}` : ""}
-                          <br />{opportunity.justification}
-                          {opportunity.result
-                            ? <><br />Resultado: {opportunity.result}</> : null}
-                        </small>
-                      </span>
-                      <span className="actions">
+                {data.opportunities.length > 0 && (
+                  <CompactTools list={oppList} label="Buscar cliente ou título"
+                    filterLabel="Todas as situações"
+                    options={Object.entries(OPPORTUNITY_STATUS_LABELS)} />
+                )}
+                {data.opportunities.length > 0 && oppList.total === 0 && (
+                  <p className="note">Nada encontrado com esse filtro.</p>
+                )}
+                <CompactGrid>
+                  {oppList.visible.map((opportunity) => (
+                    <CompactCard key={opportunity.id} title={opportunity.title}
+                      badge={<span className="badge">
+                        {OPPORTUNITY_KIND_LABELS[opportunity.kind]
+                          ?? displayLabel(opportunity.kind)}</span>}
+                      meta={[clientName(opportunity.client_id),
+                        personName(opportunity.owner_person_id),
+                        opportunity.due_on && `prazo ${dateBr(opportunity.due_on)}`,
+                        opportunity.estimated_amount
+                          ? brl(Number(opportunity.estimated_amount)) : null]}
+                      text={opportunity.result
+                        ? `Resultado: ${opportunity.result}` : opportunity.justification}
+                      actions={(
                         <select
                           aria-label={`Status de ${opportunity.title}`}
                           value={opportunity.status} disabled={fb.busy}
                           onChange={async (e) => {
                             const status = e.target.value;
                             const resultText = ["ganha", "perdida"].includes(status)
-                              ? window.prompt("Resultado:") ?? undefined
+                              ? await perguntar({
+                                title: `${OPPORTUNITY_STATUS_LABELS[status]}: ${opportunity.title}`,
+                                label: "Resultado",
+                              }) ?? undefined
                               : undefined;
                             if (["ganha", "perdida"].includes(status)
                               && !resultText) return;
@@ -1604,10 +1666,9 @@ export function SupportModule() {
                               <option key={value} value={value}>{label}</option>
                             ))}
                         </select>
-                      </span>
-                    </li>
+                      )} />
                   ))}
-                </ul>
+                </CompactGrid>
                 {data.opportunities.length === 0 && (
                   <p className="note">Nenhuma oportunidade registrada ainda.</p>
                 )}

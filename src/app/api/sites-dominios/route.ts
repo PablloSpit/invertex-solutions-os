@@ -38,7 +38,7 @@ export async function GET() {
         .order("updated_at", { ascending: false }).limit(500),
       ref.from("contracts").select("id,client_id,status,created_at")
         .order("created_at", { ascending: false }).limit(500),
-      ref.from("people").select("id,full_name").eq("active", true)
+      ref.from("people").select("id,full_name").eq("status", "active")
         .order("full_name").limit(300),
     ]);
   if (domains.error) return jsonError(domains.error, "Falha ao carregar domínios.", 500);

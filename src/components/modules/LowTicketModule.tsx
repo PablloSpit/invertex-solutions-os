@@ -559,7 +559,7 @@ export function LowTicketModule() {
                   <div className="lt-card-body">
                     <strong>{item.title}</strong>
                     <p className="lt-meta">
-                      {HOOK_LABELS[item.hookType as HookType] ?? item.hookType} · {displayLabel(item.kind)}
+                      {HOOK_LABELS[item.hookType as HookType] ?? displayLabel(item.hookType)} · {displayLabel(item.kind)}
                       {item.niche ? ` · ${item.niche}` : ""}
                     </p>
                     {item.notes ? <p className="lt-promise">{item.notes}</p> : null}

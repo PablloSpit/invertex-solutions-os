@@ -7,6 +7,8 @@
  * Nenhuma classificação sem motivo: saúde do cliente devolve as razões.
  */
 
+import { plural } from "./plural.ts";
+
 export const onlyDigits = (value: string | null | undefined): string =>
   (value ?? "").replace(/\D/g, "");
 
@@ -208,21 +210,21 @@ export function clientHealth(input: ClientHealthInput): ClientHealth {
   const reasons: string[] = [];
   let risk = false;
   if (input.overduePayments > 0) {
-    reasons.push(`${input.overduePayments} pagamento(s) vencido(s)`);
+    reasons.push(plural(input.overduePayments, "pagamento vencido", "pagamentos vencidos"));
     risk = true;
   }
   if (input.openCriticalTickets > 0) {
-    reasons.push(`${input.openCriticalTickets} chamado(s) crítico(s) aberto(s)`);
+    reasons.push(plural(input.openCriticalTickets, "chamado crítico aberto", "chamados críticos abertos"));
     risk = true;
   }
   if (input.overdueTasks > 0) {
-    reasons.push(`${input.overdueTasks} tarefa(s) atrasada(s)`);
+    reasons.push(plural(input.overdueTasks, "tarefa atrasada", "tarefas atrasadas"));
   }
   if (input.pendingOnboardingItems > 0) {
-    reasons.push(`${input.pendingOnboardingItems} pendência(s) de onboarding`);
+    reasons.push(plural(input.pendingOnboardingItems, "pendência de onboarding", "pendências de onboarding"));
   }
   if (input.openTickets > input.openCriticalTickets) {
-    reasons.push(`${input.openTickets} chamado(s) aberto(s) no total`);
+    reasons.push(plural(input.openTickets, "chamado aberto", "chamados abertos"));
   }
   if (!input.lastContactAt) {
     reasons.push("sem contato registrado");
@@ -232,7 +234,7 @@ export function clientHealth(input: ClientHealthInput): ClientHealth {
   if (input.nextRenewalAt) {
     const days = daysBetween(input.todayIso, input.nextRenewalAt);
     if (days < 0) { reasons.push("renovação vencida"); risk = true; }
-    else if (days <= 30) reasons.push(`renovação em ${days} dia(s)`);
+    else if (days <= 30) reasons.push(`renovação em ${plural(days, "dia", "dias")}`);
   }
   if (reasons.length === 0) {
     return { level: "boa", label: "Boa", reasons: ["sem pendências registradas"] };

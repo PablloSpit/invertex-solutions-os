@@ -482,3 +482,177 @@ html[data-theme="dark"] .wa-options-row:hover{background:#2a3942}
 .wa-audio-capture audio{width:100%}
 .wa-script-file{display:block;margin:8px 0 20px}
 @media (min-width:700px){.wa-audio-row{grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:center}}
+
+/* Etiqueta e botão nunca quebram no meio da palavra. Botão pequeno,
+   botão de tabela e etiqueta curta ficam sempre em uma linha. */
+.btn-sm,td .btn,td .badge{white-space:nowrap}
+.row .badge,.compact-rows .row .badge{overflow-wrap:normal}
+td .btn+.btn{margin-left:6px}
+td small{color:var(--muted)}
+
+/* Tabela: no computador e no tablet rola dentro da moldura, com a ação
+   sempre à vista; no celular cada linha vira um cartão compacto. */
+.table-wrap>.data-table td:last-child:has(.btn,select){white-space:nowrap}
+.table-wrap>.data-table td:last-child:has(.btn,select),.table-wrap>.data-table:has(td:last-child .btn,td:last-child select) th:last-child{
+  position:sticky;right:0;background:var(--surface);box-shadow:-1px 0 0 var(--border)}
+.table-wrap>.data-table tbody tr:hover td:last-child:has(.btn,select){background:var(--fill)}
+.table-wrap>.data-table td{min-width:88px}
+.table-wrap>.data-table td:first-child{min-width:0}
+@media (max-width:760px){
+  .table-wrap{overflow:visible}
+  .table-wrap>.data-table,.table-wrap>.data-table tbody{display:block}
+  .table-wrap>.data-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .table-wrap>.data-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;border-bottom:1px solid var(--border)}
+  .table-wrap>.data-table tr:last-child{border-bottom:0}
+  .table-wrap>.data-table td,.table-wrap>.data-table td:first-child{display:block;min-width:0;padding:0;border:0;font-size:14.5px;line-height:1.4;overflow-wrap:break-word}
+  .table-wrap>.data-table td::before{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-bottom:1px}
+  .table-wrap>.data-table td:nth-child(1)::before{content:var(--c1)}
+  .table-wrap>.data-table td:nth-child(2)::before{content:var(--c2)}
+  .table-wrap>.data-table td:nth-child(3)::before{content:var(--c3)}
+  .table-wrap>.data-table td:nth-child(4)::before{content:var(--c4)}
+  .table-wrap>.data-table td:nth-child(5)::before{content:var(--c5)}
+  .table-wrap>.data-table td:nth-child(6)::before{content:var(--c6)}
+  .table-wrap>.data-table td:nth-child(7)::before{content:var(--c7)}
+  .table-wrap>.data-table td:nth-child(8)::before{content:var(--c8)}
+  .table-wrap>.data-table td:last-child:has(.btn,select){position:static;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;background:none;box-shadow:none;white-space:normal}
+  .table-wrap>.data-table td:last-child:has(.btn,select)::before{display:none}
+  .table-wrap>.data-table td:last-child .btn{flex:1 1 auto;margin:0}
+  .table-wrap>.data-table td:last-child select{flex:1 1 100%;min-height:44px}
+  .table-wrap>.data-table td:last-child:not(:has(*)):empty{display:none}
+}
+
+/* Busca, exportar e páginas em no máximo duas linhas no celular. */
+.filter-bar .pager{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--ink-2)}
+@media (max-width:640px){
+  .filter-bar{gap:8px}
+  .filter-bar>*{flex:1 1 calc(50% - 4px)}
+  .filter-bar>.search-input{flex:1 1 100%}
+  .filter-bar>.pager{flex:1 1 auto;margin-left:0;justify-content:flex-end}
+  .filter-bar>.btn-sm{flex:0 0 auto}
+}
+.exact-title{padding:10px 12px;border-radius:var(--radius-sm);background:var(--fill);overflow-wrap:anywhere}
+
+/* Lista em cartões curtos: grade no computador e no tablet, uma coluna
+   no celular. Busca, filtro e ação cabem sem empurrar a lista. */
+.compact-grid{list-style:none;margin:0;padding:0;display:grid;gap:12px;
+  grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+.compact-item{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.compact-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.compact-item-head strong{min-width:0;font-weight:600;line-height:1.35;color:var(--navy);overflow-wrap:break-word}
+.compact-item-head .badge{flex:none;white-space:nowrap}
+.compact-item-meta,.compact-item-text{margin:0;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.compact-item-text{color:var(--ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.compact-item-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+.compact-item-actions select{flex:1 1 140px;min-width:0;min-height:38px;padding:6px 10px;font:inherit;font-size:14px;
+  border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--text)}
+.compact-item-actions .btn{flex:0 0 auto}
+.compact-progress{height:6px;background:var(--fill);overflow:hidden}
+.compact-progress span{display:block;height:100%;background:var(--blue)}
+.ref-list{list-style:none;margin:0;padding:0}
+.ref-list li{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border)}
+.ref-list li>a{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ref-list select{flex:0 0 auto;width:124px;min-height:38px;padding:6px 8px;font:inherit;font-size:14px;
+  border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--text)}
+@media (max-width:640px){
+  .compact-item{padding:12px}
+  .compact-item-actions select,.ref-list select{min-height:44px;font-size:16px}
+  .compact-item-actions .btn{flex:1 1 auto}
+}
+.inline-add{display:flex;gap:8px;margin-top:12px}
+.inline-add input{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 12px;font:inherit;font-size:16px;
+  border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--text)}
+.inline-add .btn{flex:none;min-height:44px}
+
+/* Contrato na tela: leitura de documento, igual no celular e no PDF. */
+.contract-doc{font-size:15px;line-height:1.6;color:var(--ink-2);overflow-wrap:break-word;text-align:left}
+.contract-doc p{margin:0 0 6px}
+.contract-doc strong{color:var(--navy);font-weight:600}
+.contract-doc .contract-title{margin:0 0 12px;font-size:19px;line-height:1.3;color:var(--navy)}
+.contract-doc h4{margin:20px 0 8px;font-size:15.5px;line-height:1.35;color:var(--blue)}
+.contract-doc .contract-party{margin:12px 0 6px;font-size:13px;font-weight:600;color:var(--muted)}
+.contract-doc .contract-bullet{position:relative;padding-left:16px}
+.contract-doc .contract-bullet::before{content:"";position:absolute;left:3px;top:.68em;width:5px;height:5px;border-radius:50%;background:var(--blue)}
+.contract-blank{padding:0 6px;border-radius:4px;background:#fff1cc;color:#6b4700;font-weight:600}
+.contract-frame{max-height:min(60vh,560px);overflow:auto;padding:16px;margin:12px 0;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.contract-signed{margin-top:20px;padding-top:4px;border-top:1px solid var(--border)}
+.contract-signed img{display:block;max-width:min(300px,100%);max-height:120px;background:#fff;border-radius:var(--radius-sm)}
+.contract-form h3{margin:18px 0 8px;font-size:16px}
+.contract-form h3:first-child{margin-top:0}
+.alert strong+span{display:block;margin-top:2px}
+.field-error{color:var(--danger,#b42318)}
+
+/* Portal: faixa de visualização do ADM Master sempre à vista. */
+.portal-preview{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:0 0 12px;padding:10px 14px;border-radius:var(--radius-sm);background:#0A1628;color:#fff;font-size:14.5px;line-height:1.35}
+.portal-preview strong{color:#fff}
+.portal-preview small{display:block;color:#c6d0e0}
+.portal-preview .btn{flex:none}
+
+.sign-page .card > h1 { margin-bottom: 12px; }
+
+
+/* Movimento: três tempos e uma curva para o sistema todo, os mesmos de
+   lib/client/motion.ts. Só transform e opacity. */
+:root{--dur-fast:120ms;--dur-base:200ms;--dur-slow:300ms;--ease:cubic-bezier(.23,1,.32,1)}
+.btn,.icon-btn,.tab,.dash-btn,.nav-item,.lead-summary,.compact-open,.acc-summary{-webkit-tap-highlight-color:transparent;
+  transition:transform var(--dur-fast) var(--ease),background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease}
+.btn:active:not(:disabled),.icon-btn:active:not(:disabled),.tab:active,.dash-btn:active{transform:scale(.97)}
+.lead-summary:active,.compact-open:active,.acc-summary:active{background-color:var(--fill)}
+.acc-chevron,.nav-group-toggle svg,.paylink-chevron{transition:transform var(--dur-base) var(--ease)}
+.sidebar{transition-duration:var(--dur-base);transition-timing-function:var(--ease)}
+.daily-goal-bar span,.agenda-progress-bar span{transition:none}
+@media (pointer:coarse){.btn-sm,.icon-btn,.tab{min-height:44px}.icon-btn{min-width:44px}}
+
+/* Confirmação: um pulso só, quando algo foi salvo, aprovado ou enviado. */
+.alert-ok[role="status"]{position:relative}
+.alert-ok[role="status"]::after,.toast-ok::after{content:"";position:absolute;inset:-1px;border-radius:inherit;
+  border:2px solid #12b76a;pointer-events:none;opacity:0;animation:confirma var(--dur-slow) var(--ease) 1}
+@keyframes confirma{from{opacity:.9;transform:none}to{opacity:0;transform:scale(1.02,1.3)}}
+
+/* Cartão que abre no lugar: ocupa a linha toda e os vizinhos preenchem. */
+.compact-grid{grid-auto-flow:dense}
+.compact-item.is-open{grid-column:1/-1;border-color:var(--blue)}
+.compact-open{appearance:none;display:flex;flex-direction:column;gap:6px;width:calc(100% + 16px);margin:-8px;padding:8px;
+  border:0;border-radius:var(--radius-sm);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.compact-open .compact-item-head{width:100%}
+.compact-open .acc-chevron{width:28px;height:28px;border:0;background:transparent}
+.compact-open[aria-expanded="true"] .acc-chevron{transform:rotate(180deg);color:var(--blue)}
+.compact-item-side{display:flex;align-items:center;gap:6px;flex:none}
+.compact-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;padding-top:12px;border-top:1px solid var(--border)}
+.compact-detail .actions,.lead-detail-actions{margin:0;display:flex;flex-direction:row;flex-wrap:wrap;gap:8px}
+.lead-detail-actions{margin-bottom:12px}
+.compact-detail .actions .btn,.lead-detail-actions .btn{flex:0 1 auto;width:auto;min-width:min-content}
+@media (max-width:640px){.compact-detail .actions .btn,.lead-detail-actions .btn{flex:1 1 auto}}
+.compact-detail .row{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px}
+.compact-detail .row>:first-child{min-width:0;flex:1 1 auto}
+.compact-detail .row>.btn,.compact-detail .row>.badge{flex:none;width:auto}
+.compact-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px 20px;margin:0}
+.compact-facts dt{font-size:13px;color:var(--muted)}
+.compact-facts dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
+.compact-detail .rows{max-height:min(46vh,360px);overflow:auto}
+@media (max-width:640px){.compact-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Carregamento com progresso real. */
+.load-progress{display:block;width:min(260px,100%);height:4px;margin-top:8px;border-radius:2px;background:var(--fill);overflow:hidden}
+.load-progress i{display:block;height:100%;background:var(--blue);transform-origin:0 50%;transition:transform var(--dur-base) var(--ease)}
+
+/* Abertura do app (components/AppOpening.tsx): termina em 860 ms. */
+#abertura{display:none}
+html[data-abertura] #abertura{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:16px;background:#fff;pointer-events:none}
+#abertura div{position:relative}
+#abertura i{position:absolute;inset:0;background-size:100% 100%;opacity:0}
+.abertura-logo{width:144px;height:144px}
+.abertura-nome{width:220px;height:42.6px}
+html[data-abertura] .abertura-logo i{background-image:url(/brand/abertura-logo.png)}
+html[data-abertura] .abertura-nome i{background-image:url(/brand/abertura-nome.png)}
+html[data-abertura="monta"] #abertura i{animation:peca 240ms var(--ease) both}
+html[data-abertura="monta"] #abertura .abertura-nome i{animation-duration:200ms}
+html[data-abertura="monta"] #abertura{animation:abertura-sai 180ms ease-out 680ms both}
+html[data-abertura="fim"] #abertura{opacity:0;transition:opacity var(--dur-fast) ease-out}
+html[data-abertura="fim"] #abertura i{opacity:1}
+.abertura-logo{--de:translateY(14px)} .abertura-nome{--de:translateY(8px)}
+.from-blue{--de:translate(22px,-22px) rotate(18deg)} .from-left{--de:translate(-24px,0) rotate(-18deg)}
+.from-down{--de:translateY(24px)} .from-pop{--de:scale(.9)}
+@keyframes peca{from{opacity:0;transform:var(--de)}to{opacity:1;transform:none}}
+@keyframes abertura-sai{from{opacity:1}to{opacity:0;visibility:hidden}}

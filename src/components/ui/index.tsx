@@ -7,12 +7,14 @@
  * Tela nova usa estes componentes; tela antiga migra aos poucos.
  */
 import {
-  useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes, type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
+import { fadeOutCopy, growFromTouch } from "@/lib/client/motion";
 import { friendlyError } from "@/lib/domain/display-text";
 import type { AppRole } from "@/lib/domain/types";
 import {
@@ -125,6 +127,22 @@ export function FilterBar({ children }: { children: ReactNode }) {
   return <div className="filter-bar" role="search">{children}</div>;
 }
 
+/** Páginas da lista; some quando tudo cabe em uma página só. */
+export function Pager({ page, hasNext, onChange }: {
+  page: number; hasNext: boolean; onChange: (page: number) => void;
+}) {
+  if (page <= 1 && !hasNext) return null;
+  return (
+    <span className="pager">
+      <Button variant="ghost" size="sm" disabled={page <= 1}
+        onClick={() => onChange(page - 1)}>Anterior</Button>
+      <span>Página {page}</span>
+      <Button variant="ghost" size="sm" disabled={!hasNext}
+        onClick={() => onChange(page + 1)}>Próxima</Button>
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------------ dados */
 export function StatCard({
   label, value, hint,
@@ -149,9 +167,12 @@ export function StatusBadge({
 export function DataTable({
   caption, columns, children,
 }: { caption: string; columns: string[]; children: ReactNode }) {
+  // No celular cada linha vira cartão e o CSS escreve o nome da coluna.
+  const names = Object.fromEntries(columns.map((column, index) =>
+    [`--c${index + 1}`, JSON.stringify(column)])) as CSSProperties;
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <table className="data-table" style={names}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
@@ -388,6 +409,27 @@ function useDialog<T extends HTMLElement>(
   // Sempre a versão atual: trocar onClose não pode refocar a caixa.
   const latestClose = useRef(requestClose);
   useEffect(() => { latestClose.current = requestClose; });
+
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const overlay = box?.parentElement;
+    if (!open || !box || !overlay) return;
+    growFromTouch(box);
+    let scrollTop = 0;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.classList.contains("modal-body")) {
+        scrollTop = target.scrollTop;
+      }
+    };
+    box.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      // Só sai de cena quando a janela realmente deixou a tela.
+      queueMicrotask(() => {
+        if (!box.isConnected) fadeOutCopy(overlay, scrollTop);
+      });
+    };
+  }, [open]);
 
   useEffect(() => {
     const box = ref.current;

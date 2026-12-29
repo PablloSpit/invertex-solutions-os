@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -155,7 +155,7 @@ export function TodayModule() {
       <span>
         <strong>{lead.companyName}</strong>
         <small>
-          {" "}· {SOURCE_LABELS[lead.source] ?? lead.source}
+          {" "}· {SOURCE_LABELS[lead.source] ?? displayLabel(lead.source)}
           {lead.city ? ` · ${lead.city}${lead.state ? `/${lead.state}` : ""}` : ""}
           {lead.phone ? ` · ${lead.phone}` : ""}
           {dateBR(lead.nextContactAt)
@@ -232,13 +232,13 @@ export function TodayModule() {
                 return (
                   <li key={source}>
                     <span className="daily-goal-source-head">
-                      <strong>{SOURCE_LABELS[source] ?? source}</strong>
+                      <strong>{SOURCE_LABELS[source] ?? displayLabel(source)}</strong>
                       <span>{done}/{dailyGoal}</span>
                     </span>
                     <span className="daily-goal-bar daily-goal-bar-sm" role="progressbar"
                       aria-valuenow={dailyGoalProgress(done, dailyGoal)}
                       aria-valuemin={0} aria-valuemax={100}
-                      aria-label={`Meta ${SOURCE_LABELS[source] ?? source}: ${done} de ${dailyGoal}`}>
+                      aria-label={`Meta ${SOURCE_LABELS[source] ?? displayLabel(source)}: ${done} de ${dailyGoal}`}>
                       <span style={{ width: `${dailyGoalProgress(done, dailyGoal)}%` }} />
                     </span>
                   </li>
@@ -324,7 +324,7 @@ export function TodayModule() {
               columns={["Fonte", "Leads", "Chamados", "Responderam", "Interessados", "Vendas", "Resposta", "Fechamento"]}>
               {weekly.funnel.map((entry) => (
                 <tr key={entry.source}>
-                  <td>{SOURCE_LABELS[entry.source] ?? entry.source}</td>
+                  <td>{SOURCE_LABELS[entry.source] ?? displayLabel(entry.source)}</td>
                   <td>{entry.total}</td>
                   <td>{entry.contacted}</td>
                   <td>{entry.replied}</td>

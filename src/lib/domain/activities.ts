@@ -9,6 +9,8 @@
  * normalização, filtro e saneamento de metadados.
  */
 
+import { accentWords } from "./display-text.ts";
+
 export type ActivitySource =
   | "audit_log" | "loyalty_audit_logs" | "lead_events"
   | "auth_attempts" | "push_notification_log";
@@ -190,7 +192,7 @@ export function activityActionLabel(action: string): string {
   const known = ACTIVITY_ACTION_LABELS[action];
   if (known) return known;
   // Ação nova ainda sem rótulo: mostra legível, sem inventar significado.
-  const readable = action.replace(/[._]+/g, " ").trim();
+  const readable = accentWords(action.replace(/[._]+/g, " ").trim());
   return readable ? readable[0].toUpperCase() + readable.slice(1) : action;
 }
 

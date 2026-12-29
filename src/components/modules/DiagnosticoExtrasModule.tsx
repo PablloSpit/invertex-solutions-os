@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -109,7 +110,7 @@ export function DiagnosticoModelosModule() {
               </h2>
               {channel && (
                 <p><StatusBadge tone="info">
-                  {CHANNEL_LABELS[channel] ?? channel}
+                  {CHANNEL_LABELS[channel] ?? displayLabel(channel)}
                 </StatusBadge></p>
               )}
               {model.description && <p className="note">{model.description}</p>}

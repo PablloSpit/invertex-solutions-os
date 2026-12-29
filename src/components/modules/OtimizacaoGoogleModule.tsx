@@ -19,6 +19,7 @@ import {
   createOtimizacaoData, EMPTY_OTIMIZACAO_BUNDLE,
   type OtimizacaoBundle, type OtimizacaoProjectRow,
 } from "@/lib/data/otimizacaoGoogle";
+import { CompactCard, CompactGrid, CompactTools, useCompactList } from "./CompactList";
 import {
   Accordion, AddBox, ModuleState, brl, downloadText, useModuleLoad,
 } from "./shared";
@@ -64,8 +65,6 @@ export function OtimizacaoGoogleModule() {
   const db = useMemo(() => createOtimizacaoData(createClient()), []);
   const state = useModuleLoad<OtimizacaoBundle>(
     () => db.loadBundle(), EMPTY_OTIMIZACAO_BUNDLE);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("todos");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -81,12 +80,10 @@ export function OtimizacaoGoogleModule() {
       monthlyPlanStatus: p.monthly_plan_status, monthlyAmount: p.monthly_amount,
     })), new Date().toISOString()), [bundle.projects]);
 
-  const filtered = bundle.projects.filter((project) => {
-    if (statusFilter !== "todos" && project.status !== statusFilter) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return `${project.code} ${project.company_name} ${project.city ?? ""} ${project.niche ?? ""}`
-      .toLowerCase().includes(q);
+  const list = useCompactList(bundle.projects, {
+    search: (project) => [project.code, project.company_name, project.official_name,
+      project.city, project.niche].filter(Boolean).join(" "),
+    filter: (project) => project.status,
   });
   const selected = bundle.projects.find((p) => p.id === selectedId) ?? null;
 
@@ -203,7 +200,20 @@ export function OtimizacaoGoogleModule() {
       <ModuleState loading={state.loading} configured={state.configured}
         error={state.error} reload={state.reload} />
 
-      {!state.loading && state.configured && !state.error && (
+      {selected && (
+        <>
+          <button type="button" className="btn btn-ghost btn-sm"
+            onClick={() => setSelectedId(null)}>Voltar para a lista</button>
+          <ProjectDetail
+            key={`${selected.id}:${selected.updated_at}`}
+            project={selected}
+            bundle={bundle}
+            onFeedback={setFeedback}
+            reload={state.reload}
+          />
+        </>
+      )}
+      {!selected && !state.loading && state.configured && !state.error && (
         <>
           <section className="grid stats-grid" aria-label="Números da operação">
             {[
@@ -225,28 +235,23 @@ export function OtimizacaoGoogleModule() {
           <section className="card" aria-label="Clientes de otimização">
             <div className="card-head">
               <h2>Clientes</h2>
-              <span className="badge badge-neutral">{filtered.length} de {bundle.projects.length}</span>
+              <span className="badge badge-neutral">{list.total} de {bundle.projects.length}</span>
             </div>
-            <div className="form-grid">
-              <label className="field">Buscar por empresa, cidade, nicho ou código
-                <input value={query} onChange={(e) => setQuery(e.target.value)} />
-              </label>
-              <label className="field">Status do projeto
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                  <option value="todos">Todos</option>
-                  {OTIMIZACAO_PROJECT_STATUSES.map((status) => (
-                    <option key={status} value={status}>{OTIMIZACAO_STATUS_LABELS[status]}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {filtered.length === 0 ? (
+            {bundle.projects.length > 0 && (
+              <CompactTools list={list} label="Buscar empresa, cidade ou nicho"
+                filterLabel="Todos os status"
+                options={OTIMIZACAO_PROJECT_STATUSES.map((status) =>
+                  [status, OTIMIZACAO_STATUS_LABELS[status]])} />
+            )}
+            {bundle.projects.length > 0 && list.total === 0
+              ? <p className="note">Nada encontrado com esse filtro.</p>
+              : bundle.projects.length === 0 ? (
               <p>Nenhum cliente aqui ainda. Quando um lead do Otimização Buscar
                 mostrar interesse ou fechar, a ficha aparece automaticamente.
                 Você também pode usar Adicionar interessado.</p>
             ) : (
-              <ul className="lead-list">
-                {filtered.map((project) => {
+              <CompactGrid>
+                {list.visible.map((project) => {
                   const snapshot = (project.profile_snapshot ?? {}) as unknown as ProfileSnapshot;
                   const checklist = bundle.checklist.filter((i) => i.project_id === project.id);
                   const progress = checklistProgress(checklist);
@@ -254,49 +259,35 @@ export function OtimizacaoGoogleModule() {
                     project.deadline.slice(0, 10) < new Date().toISOString().slice(0, 10) &&
                     !["entregue", "concluido", "cancelado"].includes(project.status);
                   return (
-                    <li key={project.id} className="lead-item">
-                      <button type="button" className="lead-summary"
-                        aria-expanded={selectedId === project.id}
-                        onClick={() => setSelectedId(selectedId === project.id ? null : project.id)}>
-                        <span className="lead-summary-main">
-                          <span className="lead-name">
-                            {project.code} · {project.official_name || project.company_name}
-                          </span>
-                          <span className="lead-meta">
-                            {[project.city && `${project.city}${project.state ? `/${project.state}` : ""}`,
-                              project.niche,
-                              snapshot.avaliacoes != null ? `${snapshot.avaliacoes} avaliações` : null,
-                              `checklist ${progress.percent}%`,
-                              project.deadline ? `prazo ${dateBR(project.deadline)}` : null,
-                            ].filter(Boolean).join(" · ")}
-                          </span>
-                        </span>
-                        <span className="lead-badges">
-                          <span className={statusTone(project.status)}>
-                            {OTIMIZACAO_STATUS_LABELS[project.status] ?? project.status}
-                          </span>
-                          {overdue && <span className="badge badge-danger">Prazo vencido</span>}
-                          {project.monthly_plan_status === "ativo" && (
-                            <span className="badge badge-ok">Mensal ativo</span>
-                          )}
-                        </span>
-                      </button>
-                    </li>
+                    <CompactCard key={project.id}
+                      title={project.official_name || project.company_name}
+                      badge={<span className={overdue ? "badge badge-danger"
+                        : statusTone(project.status)}>
+                        {overdue ? "Prazo vencido" : OTIMIZACAO_STATUS_LABELS[project.status]
+                          ?? displayLabel(project.status)}</span>}
+                      meta={[project.code,
+                        project.city && `${project.city}${project.state ? `/${project.state}` : ""}`,
+                        project.niche,
+                        snapshot.avaliacoes != null && `${snapshot.avaliacoes} avaliações`,
+                        project.deadline && `prazo ${dateBR(project.deadline)}`,
+                        project.monthly_plan_status === "ativo" && "mensal ativo"]}
+                      actions={(
+                        <button type="button" className="btn btn-ghost btn-sm"
+                          onClick={() => { setFeedback(null); setSelectedId(project.id); }}>
+                          Abrir ficha
+                        </button>
+                      )}>
+                      <div className="compact-progress" role="progressbar"
+                        aria-label="Checklist" aria-valuemin={0} aria-valuemax={100}
+                        aria-valuenow={progress.percent}>
+                        <span style={{ width: `${progress.percent}%` }} />
+                      </div>
+                    </CompactCard>
                   );
                 })}
-              </ul>
+              </CompactGrid>
             )}
           </section>
-
-          {selected && (
-            <ProjectDetail
-              key={`${selected.id}:${selected.updated_at}`}
-              project={selected}
-              bundle={bundle}
-              onFeedback={setFeedback}
-              reload={state.reload}
-            />
-          )}
         </>
       )}
     </div>
@@ -452,14 +443,14 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
       <div className="card-head">
         <h2>{project.code} · {project.official_name || project.company_name}</h2>
         <span className={statusTone(project.status)}>
-          {OTIMIZACAO_STATUS_LABELS[project.status] ?? project.status}
+          {OTIMIZACAO_STATUS_LABELS[project.status] ?? displayLabel(project.status)}
         </span>
       </div>
       <p>
         {[project.city && `${project.city}${project.state ? `/${project.state}` : ""}`,
           project.niche,
           project.contracted_amount != null ? brl(project.contracted_amount) : null,
-          `pagamento: ${OTIMIZACAO_PAYMENT_LABELS[project.payment_status] ?? project.payment_status}`,
+          `pagamento: ${OTIMIZACAO_PAYMENT_LABELS[project.payment_status] ?? displayLabel(project.payment_status)}`,
           project.deadline ? `prazo ${dateBR(project.deadline)}` : null,
           `checklist ${progress.done}/${progress.total} (${progress.percent}%)`,
           `onboarding ${completeness.requiredPercent}% do obrigatório`,
@@ -1070,7 +1061,7 @@ function ProjectDetail({ project, bundle, onFeedback, reload }: {
         </span>
       </Accordion>
 
-      <Accordion title={`Otimização mensal recorrente (${MONTHLY_PLAN_LABELS[project.monthly_plan_status] ?? project.monthly_plan_status})`}>
+      <Accordion title={`Otimização mensal recorrente (${MONTHLY_PLAN_LABELS[project.monthly_plan_status] ?? displayLabel(project.monthly_plan_status)})`}>
         <div className="form-grid">
           <label className="field">Plano mensal
             <select value={monthly.status}

@@ -1,5 +1,6 @@
 import { err, ok, roundMoney, type Result } from "./types.ts";
 import type { PaymentMethodId } from "./finance.ts";
+import { buildContractMarkdown, type ContractFacts } from "./contract-document.ts";
 
 export interface ContractService { name: string; amount: number }
 
@@ -17,7 +18,11 @@ export interface ContractInput {
   legalName?: string;
   document?: string;
   contactName?: string;
+  address?: string;
+  email?: string;
+  phone?: string;
   city?: string;
+  state?: string;
   services: ContractService[];
   items?: ContractItem[];
   domainYears: number;
@@ -32,6 +37,13 @@ export interface ContractInput {
   feePercent?: number;
   installmentValue?: number | null;
   dueDate?: string;
+  /** Parte do total paga na assinatura. */
+  entryAmount?: number | null;
+  /** null = não informado; 0 = sem mensalidade. */
+  monthlyAmount?: number | null;
+  monthlyStartsOn?: string;
+  scopeIncluded?: string;
+  scopeExcluded?: string;
   deadline?: string;
   sellerName: string;
 }
@@ -127,81 +139,49 @@ export function validateContract(input: ContractInput): Result<ContractInput> {
     return err("Informe o link Cakto da cobrança para fechar o contrato.");
   }
   if (!(contractTotal(input) > 0)) return err("Informe o valor do serviço ou do produto adicional.");
+  if (input.entryAmount != null
+      && !(input.entryAmount >= 0 && input.entryAmount < contractTotal(input))) {
+    return err("A entrada precisa ser menor que o total do contrato.");
+  }
+  if (input.monthlyAmount != null && !(input.monthlyAmount >= 0)) {
+    return err("Informe a mensalidade ou zero, se não houver.");
+  }
   return ok(input);
 }
 
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const dateBr = (iso?: string) => {
-  if (!iso) return null;
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return y && m && d ? `${d}/${m}/${y}` : iso;
-};
+/** Dados do fechamento no formato do contrato completo. */
+export function contractFactsFromInput(input: ContractInput): ContractFacts {
+  const breakdown = contractBreakdown(input);
+  return {
+    issuedOn: new Date().toISOString(),
+    city: null,
+    sellerName: input.sellerName,
+    client: {
+      name: input.companyName, legalName: input.legalName,
+      document: input.document, contactName: input.contactName,
+      address: input.address, email: input.email, phone: input.phone,
+      city: input.city, state: input.state,
+    },
+    services: input.services,
+    items: input.items ?? [],
+    scopeIncluded: input.scopeIncluded, scopeExcluded: input.scopeExcluded,
+    domain: breakdown.domain,
+    servicesTotal: breakdown.servicesTotal, itemsTotal: breakdown.itemsTotal,
+    total: breakdown.total, entryAmount: input.entryAmount,
+    paymentMethodId: input.paymentMethodId, paymentMethod: input.paymentMethod,
+    paymentLink: input.paymentLink, installments: input.installments,
+    installmentValue: input.installmentValue, chargeAmount: input.chargeAmount,
+    feeAmount: input.feeAmount, feePercent: input.feePercent,
+    dueDate: input.dueDate, monthlyAmount: input.monthlyAmount,
+    monthlyStartsOn: input.monthlyStartsOn, deadline: input.deadline,
+  };
+}
 
-/** Markdown do contrato para revisão/PDF externo. Não inventa dado ausente: marca [preencher]. */
+/** Texto completo do contrato. Não inventa dado ausente: marca [preencher]. */
 export function generateContractMarkdown(input: ContractInput): Result<string> {
   const valid = validateContract(input);
   if (!valid.ok) return valid;
-  const breakdown = contractBreakdown(input);
-  const { domain } = breakdown;
-  const items = input.items ?? [];
-  const installments = input.installments ?? 1;
-  const lines = [
-    `# Contrato de prestação de serviços — ${input.companyName}`,
-    "",
-    "## Contratante",
-    `- Empresa: ${input.companyName}`,
-    `- Razão social: ${input.legalName || "[preencher]"}`,
-    `- CNPJ/CPF: ${input.document || "[preencher]"}`,
-    `- Responsável: ${input.contactName || "[preencher]"}`,
-    `- Cidade: ${input.city || "[preencher]"}`,
-    "",
-    "## Serviços",
-    ...input.services.map((s) => `- ${s.name}: ${brl(s.amount)}`),
-    ...(items.length > 0 ? [
-      "",
-      "## Produtos adicionais",
-      ...items.map((item) =>
-        `- ${item.quantity}x ${item.name}${item.sku ? ` (${item.sku})` : ""}: ` +
-        `${brl(item.unitAmount)} cada = ${brl(roundMoney(item.quantity * item.unitAmount))}`),
-    ] : []),
-    "",
-    "## Domínio",
-    `- Período: ${domain.years} ano(s) — Registro.br ${brl(domain.totalAmount)} no total`,
-    `- 1º ano incluso no contrato: ${brl(domain.includedAmount)}`,
-    domain.clientAdditionalAmount > 0
-      ? `- Adicional pago pelo cliente (além do 1º ano): ${brl(domain.clientAdditionalAmount)}`
-      : "- Sem adicional de domínio para o cliente",
-    "",
-    "## Valores e pagamento",
-    `- Serviços: ${brl(breakdown.servicesTotal)}`,
-    ...(items.length > 0 ? [`- Produtos adicionais: ${brl(breakdown.itemsTotal)}`] : []),
-    ...(domain.clientAdditionalAmount > 0
-      ? [`- Adicional de domínio: ${brl(domain.clientAdditionalAmount)}`] : []),
-    `- Total: **${brl(breakdown.total)}**`,
-    `- Forma de pagamento: ${input.paymentMethod}`,
-    ...(input.chargeAmount != null && Math.abs(input.chargeAmount - breakdown.total) > 0.005 ? [
-      `- Valor cobrado com taxa da operadora repassada ao cliente: ${brl(input.chargeAmount)}` +
-      (input.feePercent ? ` (taxa de ${input.feePercent}% = ${brl(input.feeAmount ?? 0)})` : ""),
-    ] : []),
-    ...(installments > 1 ? [
-      `- Parcelas: ${installments}x` +
-      (input.installmentValue ? ` de ${brl(input.installmentValue)}` : "") +
-      " (juros da operadora repassados ao cliente, quando aplicável)",
-    ] : []),
-    ...(input.paymentLink ? [`- Link de pagamento: ${input.paymentLink}`] : []),
-    ...(input.dueDate ? [`- Vencimento${installments > 1 ? " da 1ª parcela" : ""}: ${dateBr(input.dueDate)}`] : []),
-    `- Prazo de entrega: ${input.deadline || "[preencher]"}`,
-    "",
-    "## Termos",
-    "- Garantia de 15 dias após a entrega.",
-    "- 2 alterações gratuitas em até 1 semana após a entrega.",
-    "- Alterações fora do escopo são orçadas à parte, com aprovação prévia.",
-    "",
-    `Responsável comercial: ${input.sellerName}`,
-    "",
-    "> Documento gerado para revisão. Conferir dados jurídicos antes de assinar.",
-  ];
-  return ok(lines.join("\n"));
+  return ok(buildContractMarkdown(contractFactsFromInput(input)));
 }
 
 /**

@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isUniqueViolation, slugify } from "@/lib/domain/automations";
 import { createClient } from "@/lib/supabase/client";
@@ -305,7 +306,7 @@ export function KnowledgeModule() {
                         <strong>{article.title}</strong>{" "}
                         <StatusBadge tone={article.status === "publicado" ? "ok"
                           : article.status === "arquivado" ? "neutral" : "warn"}>
-                          {STATUS_LABELS[article.status] ?? article.status}
+                          {STATUS_LABELS[article.status] ?? displayLabel(article.status)}
                         </StatusBadge>
                         <br />
                         <small>

@@ -398,7 +398,7 @@ export function MarketingModule() {
                 <span>
                   <strong>{campaign.name}</strong>{" "}
                   <StatusBadge tone={campaign.status === "ativa" ? "ok" : "neutral"}>
-                    {CAMPAIGN_STATUS[campaign.status] ?? campaign.status}
+                    {CAMPAIGN_STATUS[campaign.status] ?? displayLabel(campaign.status)}
                   </StatusBadge>{" "}
                   <StatusBadge tone="info">manual</StatusBadge>
                   <br />

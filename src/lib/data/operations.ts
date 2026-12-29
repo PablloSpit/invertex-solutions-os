@@ -4,6 +4,7 @@ import { displayLabel } from "@/lib/domain/display-text";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { ModuleResult } from "./modules.ts";
+import { refreshContractDocument } from "./contractDocument";
 import {
   amountToCents, centsToAmount, proposalTotals, slaDueAt,
   type ProposalItemInput,
@@ -120,8 +121,10 @@ export function createOperationsData(
     ascending = false,
   ): Promise<ModuleResult<T[]>> {
     if (!client) return { data: [], configured: false };
-    const { data, error } = await client.from(table).select(columns)
-      .order(order, { ascending }).limit(1000);
+    const ordered = client.from(table).select(columns).order(order, { ascending });
+    // Datas iguais desempatam pelo id, para o item não trocar de página ao salvar.
+    const { data, error } = await (columns.startsWith("id,") ? ordered.order("id") : ordered)
+      .limit(1000);
     if (error) return { data: [], configured: true, error: error.message };
     return { data: (data ?? []) as T[], configured: true };
   }
@@ -276,9 +279,25 @@ export function createOperationsData(
       return { data: copy, configured: true };
     },
 
-    convertProposal: async (proposalId: string) =>
-      mutate<{ id: string }>(() => client!.rpc(
-        "convert_proposal_to_contract", { p_proposal_id: proposalId })),
+    convertProposal: async (proposalId: string) => {
+      const result = await mutate<{ id: string; sold_by: string | null }>(() => client!.rpc(
+        "convert_proposal_to_contract", { p_proposal_id: proposalId }));
+      const contract = result.data;
+      if (result.error || !contract || !client) return result;
+      // Quem converte é quem vendeu, quando ainda não há vendedor.
+      if (!contract.sold_by) {
+        const { data: auth } = await client.auth.getUser();
+        const { data: person } = auth.user ? await client.from("people")
+          .select("id").eq("profile_id", auth.user.id).maybeSingle() : { data: null };
+        if (person) {
+          await client.from("contracts").update({ sold_by: person.id }).eq("id", contract.id);
+        }
+      }
+      const document = await refreshContractDocument(client, contract.id);
+      return document.error !== undefined
+        ? { ...result, error: `Contrato criado, mas montar o texto completo falhou: ${document.error}` }
+        : result;
+    },
 
     generateBilling: async (input: {
       contractId: string; method: string; gateway?: string | null;

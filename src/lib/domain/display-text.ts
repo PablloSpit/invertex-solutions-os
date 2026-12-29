@@ -17,6 +17,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   aguardando_revisao_interna: "Aguardando revisão interna",
   substituida: "Substituída", substituido: "Substituído",
   // Financeiro
+  cartao: "Cartão", debito: "Débito", credito: "Crédito", pix: "Pix",
   estornado: "Estornado", estornada: "Estornada",
   reembolsado: "Reembolsado", chargeback: "Contestado no cartão",
   aguardando_conferencia: "Aguardando conferência",
@@ -83,6 +84,24 @@ const DISPLAY_LABELS: Record<string, string> = {
   public: "Público", internal: "Interno", confidential: "Confidencial",
   created: "Criação", destination_changed: "Troca de destino",
   status_changed: "Mudança de status",
+  // Registro de uso do portal e dos documentos
+  view: "Visualização", view_dashboard: "Abriu o painel",
+  view_documents: "Abriu os documentos", view_contract: "Abriu o contrato",
+  view_contracts: "Abriu os contratos", view_projects: "Abriu os projetos",
+  view_finance: "Abriu as faturas", view_invoices: "Abriu as faturas",
+  view_deliverables: "Abriu as entregas", view_tickets: "Abriu os chamados",
+  download: "Download", document_download: "Baixou documento",
+  download_document: "Baixou documento", upload: "Envio de arquivo",
+  share: "Compartilhamento", vault_reveal: "Revelou item do cofre",
+  access_provisioned: "Acesso criado", password_changed: "Senha trocada",
+  login: "Entrou", logout: "Saiu", ticket_created: "Abriu chamado",
+  deliverable_approved: "Aprovou entrega",
+  deliverable_changes: "Pediu ajuste na entrega",
+  contract_signed: "Assinou contrato",
+  // Nomes de campo que apareciam crus em relatórios
+  ends_on: "Término", due_on: "Vencimento", paid_at: "Pago em",
+  deleted_at: "Excluído em", support_tickets: "Chamados",
+  marketing_campaigns: "Campanhas",
 };
 
 /**
@@ -94,9 +113,35 @@ export function displayLabel(value: unknown): string {
   const text = String(value);
   if (Object.hasOwn(DISPLAY_LABELS, text)) return DISPLAY_LABELS[text];
   if (!/^[a-z0-9]+([_.][a-z0-9]+)*$/.test(text)) return text;
-  const words = text.replace(/[_.]/g, " ");
+  const words = accentWords(text.replace(/[_.]/g, " "));
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** Palavras que os registros gravam sem acento. */
+const ACCENTS: Record<string, string> = {
+  diagnostico: "diagnóstico", orcamento: "orçamento", orcamentos: "orçamentos",
+  concluido: "concluído", concluida: "concluída", comercio: "comércio",
+  configuracao: "configuração", configuracoes: "configurações",
+  aprovacao: "aprovação", solicitacao: "solicitação", execucao: "execução",
+  otimizacao: "otimização", renovacao: "renovação", movimentacao: "movimentação",
+  notificacao: "notificação", permissao: "permissão", permissoes: "permissões",
+  usuario: "usuário", relatorio: "relatório", dominio: "domínio",
+  cobranca: "cobrança", codigo: "código", publico: "público", servico: "serviço",
+  sessao: "sessão", versao: "versão", revisao: "revisão", conteudo: "conteúdo",
+  historico: "histórico", responsavel: "responsável", saida: "saída",
+  excluido: "excluído", excluida: "excluída", incluido: "incluído",
+  atribuido: "atribuído", conclusao: "conclusão", criacao: "criação",
+  alteracao: "alteração", exclusao: "exclusão", producao: "produção",
+  automacao: "automação", integracao: "integração", conexao: "conexão",
+  reuniao: "reunião", pagina: "página", video: "vídeo", manutencao: "manutenção",
+};
+export const accentWords = (text: string) =>
+  text.replace(/[a-z]+/gi, (word) => {
+    const key = word.toLowerCase();
+    const fixed = Object.hasOwn(ACCENTS, key) ? ACCENTS[key] : null;
+    if (!fixed) return word;
+    return /^[A-Z]/.test(word) ? fixed.charAt(0).toUpperCase() + fixed.slice(1) : fixed;
+  });
 
 const ERROR_PATTERNS: [RegExp, string][] = [
   [/failed to fetch|networkerror|load failed|fetch failed/i,
@@ -106,6 +151,11 @@ const ERROR_PATTERNS: [RegExp, string][] = [
   [/permission denied|row-level security|not authorized/i,
     "Você não tem permissão para esta ação."],
   [/duplicate key/i, "Este registro já existe."],
+  [/supabase não conectado/i,
+    "O sistema está sem conexão com o banco. Tente de novo em instantes."],
+  [/SUPABASE_|VAULT_ENCRYPTION_KEY|GOOGLE_BUSINESS_|service role|chave de serviço/i,
+    "Falta uma configuração do servidor para esta ação. Avise o administrador."],
+  [/location_id/i, "Confira o número do local do perfil no Google. Ele tem somente números."],
   [/\bmigration\b|schema cache|relation ".*" does not exist/i,
     "Esta função ainda não está disponível. Avise o administrador."],
   [/violates .*constraint|invalid input syntax|null value in column|column .* does not exist|function .* does not exist|PGRST\d+|unexpected token|syntax error|statement timeout|internal server error/i,

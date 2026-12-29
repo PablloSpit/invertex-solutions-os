@@ -122,7 +122,8 @@ export function createRepositories(client: SupabaseClient | null) {
 
   async function list<T>(table: string, empty: T, orderColumn = "created_at"): Promise<DataResult<T>> {
     if (!client) return { data: empty, configured: false };
-    const { data, error } = await client.from(table).select("*").order(orderColumn, { ascending: false }).limit(500);
+    const { data, error } = await client.from(table).select("*")
+      .order(orderColumn, { ascending: false }).order("id").limit(500);
     if (error) return { data: empty, configured: true, error: error.message };
     return { data: (data ?? empty) as T, configured: true };
   }

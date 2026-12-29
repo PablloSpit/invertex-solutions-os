@@ -1,5 +1,5 @@
 "use client";
-import { friendlyError, parseReais, reaisInput } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError, parseReais, reaisInput } from "@/lib/domain/display-text";
 import { useEffect, useMemo, useState } from "react";
 import type { FinanceSettingsValue } from "@/lib/domain/modules";
 import {
@@ -244,7 +244,7 @@ export function SettingsModule() {
                   <strong>{account.name}</strong>
                   <small>{account.email}
                     {state.data.role
-                      ? ` · ${ROLE_LABELS[state.data.role as AppRole] ?? state.data.role}`
+                      ? ` · ${ROLE_LABELS[state.data.role as AppRole] ?? displayLabel(state.data.role)}`
                       : ""}
                   </small>
                 </span>

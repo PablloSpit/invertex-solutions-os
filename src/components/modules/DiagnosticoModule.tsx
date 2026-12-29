@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -195,7 +196,7 @@ export function DiagnosticoModule() {
                           .filter(Boolean).join(" · ") || "Sem segmento/cidade"}
                       </small>
                     </td>
-                    <td>{CHANNEL_LABELS[item.scope] ?? item.scope}</td>
+                    <td>{CHANNEL_LABELS[item.scope] ?? displayLabel(item.scope)}</td>
                     <td><StatusPill status={item.status} /></td>
                     <td>{item.assigned_name || profileName(item.assigned_to) || "—"}</td>
                     <td>{formatDate(item.updated_at || item.created_at)}</td>

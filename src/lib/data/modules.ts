@@ -16,6 +16,10 @@ import {
   buildContractSyncPayload, type ContractBreakdown, type ContractItem,
   type ContractService,
 } from "@/lib/domain/contracts";
+import {
+  loadContractBundle, refreshContractDocument, saveContractDetails,
+  type ContractBundle, type ContractDetailsInput,
+} from "./contractDocument";
 import type { PlannedPayment } from "@/lib/domain/finance";
 import { contractStockSale } from "@/lib/domain/inventory";
 import { ensureOtimizacaoFromLead } from "./otimizacaoGoogle.ts";
@@ -75,6 +79,8 @@ export interface BillingReminderRow {
 export interface ClientRow {
   id: string; lead_id: string | null; company_name: string; email: string | null;
   phone: string | null; city: string | null; state: string | null; status: string;
+  legal_name?: string | null; document?: string | null;
+  contact_name?: string | null; address?: string | null;
   created_at: string;
 }
 export interface ContractRow {
@@ -88,6 +94,8 @@ export interface ContractRow {
   proposal_id?: string | null; template_version?: number | null;
   starts_on?: string | null; ends_on?: string | null;
   renewal_alert_days?: number | null;
+  contract_number?: number | null; entry_amount?: number | null;
+  monthly_amount?: number | null;
   signature_provider_status?: string | null;
   status: string; created_by: string | null; sold_by: string | null;
   created_at: string; updated_at: string;
@@ -95,7 +103,8 @@ export interface ContractRow {
 /** Link único de assinatura de contrato (15 minutos, morre ao assinar). */
 export interface ContractSignatureRow {
   id: string; contract_id: string;
-  signer_name: string | null; signed_at: string | null;
+  signer_name: string | null; signer_document?: string | null;
+  signed_at: string | null;
   accepted_contract_at: string | null;
   accepted_privacy_at: string | null;
   privacy_version: string | null;
@@ -167,8 +176,10 @@ export function createModulesData(client: SupabaseClient | null = createClient()
 
   async function list<T>(table: string, columns: string, order = "created_at"): Promise<ModuleResult<T[]>> {
     if (!client) return { data: [], configured: false };
-    const { data, error } = await client.from(table).select(columns)
-      .order(order, { ascending: false }).limit(1000);
+    const ordered = client.from(table).select(columns).order(order, { ascending: false });
+    // Datas iguais desempatam pelo id, para o item não trocar de página ao salvar.
+    const { data, error } = await (columns.startsWith("id,") ? ordered.order("id") : ordered)
+      .limit(1000);
     if (error) return { data: [], configured: true, error: error.message };
     return { data: (data ?? []) as T[], configured: true };
   }
@@ -242,10 +253,10 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       };
     },
     listClients: () => list<ClientRow>("clients",
-      "id,lead_id,company_name,email,phone,city,state,status,created_at"),
+      "id,lead_id,company_name,legal_name,document,contact_name,address,email,phone,city,state,status,created_at"),
     listContracts: async (): Promise<ModuleResult<ContractRow[]>> => {
       const result = await list<ContractRow>("contracts",
-        "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status");
+        "id,lead_id,client_id,services,total_amount,currency,payment_method,gateway,payment_link,installments,domain_years,domain_amount,domain_additional_amount,items,city,deadline,markdown,status,created_by,sold_by,created_at,updated_at,proposal_id,template_version,starts_on,ends_on,renewal_alert_days,signature_provider_status,contract_number,entry_amount,monthly_amount");
       // services/items gravados como texto puro (ex.: demonstração) viram
       // objeto {name,...} aqui, para nenhuma tela quebrar lendo .name.
       const normService = (s: unknown) => typeof s === "string"
@@ -272,7 +283,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
     },
     listContractSignatures: () => list<ContractSignatureRow>(
       "contract_signatures",
-      "id,contract_id,signer_name,signed_at,accepted_contract_at,accepted_privacy_at,privacy_version,revoked_at,expires_at,created_at"),
+      "id,contract_id,signer_name,signer_document,signed_at,accepted_contract_at,accepted_privacy_at,privacy_version,revoked_at,expires_at,created_at"),
     listProjects: () => list<ProjectRow>("projects",
       "id,client_id,lead_id,contract_id,name,product,niche,status,reference_repo,reference_license,production_url,preview_url,created_by_person,sold_by,served_by,delivered_at,created_at,updated_at"),
     listPayments: () => list<PaymentRow>("payments",
@@ -333,6 +344,13 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       dueDate: string;
       payments: PlannedPayment[];
       deadline?: string;
+      entryAmount?: number | null;
+      monthlyAmount?: number | null;
+      monthlyStartsOn?: string | null;
+      scopeIncluded?: string | null;
+      scopeExcluded?: string | null;
+      /** Dados do contratante digitados no fechamento (só o que foi preenchido). */
+      clientDetails?: Record<string, string>;
       markdown: string;
       soldByPersonId: string | null;
     }): Promise<ModuleResult<ContractRow | null> & {
@@ -360,6 +378,13 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         if (clientError) return { data: null, configured: true, error: clientError.message, ...empty };
         clientId = createdClient.id;
       }
+      if (Object.keys(input.clientDetails ?? {}).length > 0) {
+        const { error: detailsError } = await client.from("clients")
+          .update(input.clientDetails!).eq("id", clientId!);
+        if (detailsError) {
+          warnings.push(`Os dados do cliente não foram gravados: ${detailsError.message}`);
+        }
+      }
 
       const contractValues = {
         id: input.contractId,
@@ -374,6 +399,11 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         domain_amount: input.breakdown.domain.totalAmount,
         domain_additional_amount: input.breakdown.domain.clientAdditionalAmount,
         city: input.city || input.lead.city, deadline: input.deadline || null,
+        entry_amount: input.entryAmount ?? null,
+        monthly_amount: input.monthlyAmount ?? null,
+        monthly_starts_on: input.monthlyStartsOn || null,
+        scope_included: input.scopeIncluded || null,
+        scope_excluded: input.scopeExcluded || null,
         markdown: input.markdown, status: "gerado",
         created_by: profile.id, sold_by: soldBy,
       };
@@ -449,6 +479,12 @@ export function createModulesData(client: SupabaseClient | null = createClient()
       );
       if (paymentsError) {
         warnings.push(`Contrato gravado, mas gerar o(s) pagamento(s) no financeiro falhou: ${paymentsError.message}`);
+      }
+
+      // Texto completo com número, parcelas e dados já gravados.
+      const document = await refreshContractDocument(client, contract.id);
+      if (document.error !== undefined) {
+        warnings.push(`Contrato gravado, mas montar o texto completo falhou: ${document.error}`);
       }
 
       // Custo derivado: domínio Registro.br pelo preço total do período
@@ -616,6 +652,11 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         stockShortfalls,
       };
     },
+
+    getContractBundle: async (id: string) => client
+      ? loadContractBundle(client, id) : { error: NOT_CONFIGURED },
+    saveContractDetails: async (bundle: ContractBundle, input: ContractDetailsInput) =>
+      client ? saveContractDetails(client, bundle, input) : { error: NOT_CONFIGURED },
 
     updateContractStatus: async (contract: ContractRow, status: string): Promise<ModuleResult<null>> => {
       if (!client) return { data: null, configured: false, error: NOT_CONFIGURED };

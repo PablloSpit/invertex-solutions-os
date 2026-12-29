@@ -7,13 +7,17 @@ import {
   type ClientReference, type ReferenceStatus,
 } from "@/lib/domain/client-references";
 import { createClient } from "@/lib/supabase/client";
+import { CompactCard, CompactGrid, CompactTools, useCompactList } from "./CompactList";
 import { AddBox, ModuleState, useModuleLoad } from "./shared";
 
-const STATUS: Record<ReferenceStatus, { label: string; tone: string }> = {
-  pendente: { label: "Pendente", tone: "badge-warn" },
-  aprovada: { label: "Aprovada", tone: "badge-ok" },
-  reprovada: { label: "Reprovada", tone: "badge-danger" },
+const STATUS: Record<ReferenceStatus, string> = {
+  pendente: "Pendente", aprovada: "Aprovada", reprovada: "Reprovada",
 };
+
+/** Situação do cliente inteiro, para o filtro e a etiqueta do cartão. */
+function groupState(items: ClientReference[]): "liberado" | "pendente" {
+  return approvalSummary(items).ready ? "liberado" : "pendente";
+}
 
 export function ClientReferencesModule() {
   const db = useMemo(() => createClient(), []);
@@ -76,6 +80,11 @@ export function ClientReferencesModule() {
     }
     return [...map.entries()];
   }, [state.data]);
+  const list = useCompactList(groups, {
+    search: ([, items]) => [items[0].client_name,
+      ...items.map((item) => item.title)].join(" "),
+    filter: ([, items]) => groupState(items), pageSize: 9,
+  });
 
   return (
     <>
@@ -103,44 +112,53 @@ export function ClientReferencesModule() {
         emptyTitle="Nenhuma referência ainda"
         emptyText="As buscas aparecem aqui depois do pagamento do cliente." />
       {error && <p className="alert alert-error" role="alert">{friendlyError(error)}</p>}
-      {!state.loading && !state.error && groups.map(([key, items]) => {
-        const summary = approvalSummary(items);
-        const ids = items.map((item) => item.id);
-        return (
-          <section key={key} className="card">
-            <div className="card-head">
-              <h2>{items[0].client_name || "Cliente"}</h2>
-              <span className="badge">{summary.approved}/{summary.total} aprovadas</span>
-            </div>
-            <div className="actions">
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                onClick={() => void setStatus(ids, "aprovada")}>Aprovar tudo</button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                onClick={() => void setStatus(ids, "reprovada")}>Reprovar tudo</button>
-              {summary.ready && (
-                <Link className="btn btn-primary btn-sm" href="/studio">Iniciar no Studio</Link>
-              )}
-            </div>
-            <ul className="rows">
-              {items.map((item) => (
-                <li key={item.id} className="row">
-                  <span>
-                    <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>{" "}
-                    <span className={`badge ${STATUS[item.status].tone}`}>
-                      {STATUS[item.status].label}</span>
-                  </span>
-                  <span className="actions">
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                      onClick={() => void setStatus([item.id], "aprovada")}>Aprovar</button>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                      onClick={() => void setStatus([item.id], "reprovada")}>Reprovar</button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {!state.loading && !state.error && groups.length > 0 && (
+        <section className="card">
+          <CompactTools list={list} label="Buscar cliente ou referência"
+            filterLabel="Todas as situações"
+            options={[["pendente", "Aguardando aprovação"], ["liberado", "Liberado"]]} />
+          {list.total === 0 && <p className="note">Nada encontrado com esse filtro.</p>}
+          <CompactGrid>
+            {list.visible.map(([key, items]) => {
+              const summary = approvalSummary(items);
+              const ids = items.map((item) => item.id);
+              return (
+                <CompactCard key={key} title={items[0].client_name || "Cliente"}
+                  badge={<span className={`badge ${summary.ready ? "badge-ok" : "badge-warn"}`}>
+                    {summary.approved}/{summary.total} aprovadas</span>}
+                  actions={(
+                    <>
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                        onClick={() => void setStatus(ids, "aprovada")}>Aprovar tudo</button>
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                        onClick={() => void setStatus(ids, "reprovada")}>Reprovar tudo</button>
+                      {summary.ready && (
+                        <Link className="btn btn-primary btn-sm" href="/studio">Iniciar no Studio</Link>
+                      )}
+                    </>
+                  )}>
+                  <ul className="ref-list">
+                    {items.map((item) => (
+                      <li key={item.id}>
+                        <a href={item.url} target="_blank" rel="noreferrer"
+                          title={item.title}>{item.title}</a>
+                        <select aria-label={`Situação de ${item.title}`}
+                          value={item.status} disabled={busy}
+                          onChange={(event) => void setStatus(
+                            [item.id], event.target.value as ReferenceStatus)}>
+                          {Object.entries(STATUS).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </li>
+                    ))}
+                  </ul>
+                </CompactCard>
+              );
+            })}
+          </CompactGrid>
+        </section>
+      )}
     </>
   );
 }

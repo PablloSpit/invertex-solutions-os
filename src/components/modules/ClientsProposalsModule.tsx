@@ -1,7 +1,10 @@
 "use client";
 import { confirmar } from "@/components/ui/confirm";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Tabs } from "@/components/ui";
+import { useExpand } from "@/lib/client/motion";
 import {
   createModulesData, type ContractRow, type PaymentRow, type ProjectRow,
 } from "@/lib/data/modules";
@@ -17,7 +20,12 @@ import {
   proposalTotals, validateProposal, PROPOSAL_STATUS_LABELS,
   PROPOSAL_TRANSITIONS, type ProposalStatus, type TimelineEvent,
 } from "@/lib/domain/operations";
-import { Accordion, brl, CreateBox, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
+import { contractNumberLabel } from "@/lib/domain/contract-document";
+import {
+  CompactCard, CompactFacts, CompactGrid, CompactTools, ExpandCard, useCompactList,
+} from "./CompactList";
+import { ContractBox } from "./ContractView";
+import { brl, CreateBox, ModuleState, STATUS_LABELS, useModuleLoad } from "./shared";
 
 const leadStatus = (status: string) => STATUS_LABELS[status] ?? displayLabel(status);
 
@@ -45,6 +53,7 @@ interface ClientsData {
 }
 
 export function ClientsModule() {
+  const [openContract, setOpenContract] = useState<string | null>(null);
   const db = useMemo(() => createModulesData(), []);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
@@ -77,8 +86,8 @@ export function ClientsModule() {
     onboardingItems: [], opportunities: [], deliverables: [],
   });
 
-  const [search, setSearch] = useState("");
-  const [healthFilter, setHealthFilter] = useState("todas");
+  const [fichaTab, setFichaTab] = useState<
+    "comercial" | "financeiro" | "projetos" | "chamados" | "contatos" | "historico">("comercial");
   const [selectedId, setSelectedId] = useState("");
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [leadId, setLeadId] = useState("");
@@ -130,14 +139,11 @@ export function ClientsModule() {
     });
   };
 
-  const visible = data.clients.filter((client) => {
-    const haystack = `${client.company_name} ${client.email ?? ""} `
-      + `${client.phone ?? ""} ${client.city ?? ""}`.toLowerCase();
-    if (search && !haystack.includes(search.toLowerCase())) return false;
-    if (healthFilter !== "todas"
-      && healthOf(client).level !== healthFilter) return false;
-    return true;
+  const list = useCompactList(data.clients, {
+    search: (c) => [c.company_name, c.email, c.phone, c.city].join(" "),
+    filter: (c) => healthOf(c).level,
   });
+  const markExpand = useExpand(selectedId || null);
   const selected = data.clients.find((c) => c.id === selectedId);
   const lead = data.leads.find((l) => l.id === leadId);
   const leadDuplicates = lead
@@ -157,7 +163,7 @@ export function ClientsModule() {
     : [];
 
   async function openClient(client: OpsClientRow) {
-    setSelectedId(client.id);
+    setSelectedId(client.id); setTimeline([]); setFichaTab("comercial");
     const result = await ops.clientTimeline(client.id, client.lead_id);
     setTimeline(mergeTimeline(result.data));
   }
@@ -230,6 +236,67 @@ export function ClientsModule() {
     lead: data.leads.find((l) => l.id === selected.lead_id),
   } : null;
 
+  const row = (id: string, title: string, detail: (string | null | undefined | false)[],
+    action?: ReactNode) => (
+    <li key={id} className="row">
+      <span><strong>{title}</strong>
+        <small>{detail.filter(Boolean).map((part) => ` · ${part}`).join("")}</small></span>
+      {action}
+    </li>
+  );
+  const fichaTabs = related ? {
+    comercial: [
+      ...related.proposals.map((p) => row(p.id, p.number, [
+        p.title, PROPOSAL_STATUS_LABELS[p.status] ?? displayLabel(p.status),
+        brl(Number(p.total_amount))])),
+      ...related.contracts.map((c) => row(c.id,
+        `Contrato ${contractNumberLabel(c.contract_number, c.created_at) ?? ""}`,
+        [displayLabel(c.status), brl(Number(c.total_amount ?? 0)), dateBr(c.created_at)],
+        <button type="button" className="btn btn-ghost btn-sm"
+          onClick={() => setOpenContract(c.id)}>Abrir contrato</button>)),
+      ...related.opportunities.map((o) => row(o.id, o.title,
+        [displayLabel(o.kind), displayLabel(o.status)])),
+    ],
+    financeiro: related.payments.map((p) => row(p.id, brl(Number(p.amount)),
+      [displayLabel(p.status), `vencimento ${dateBr(p.due_date)}`])),
+    projetos: [
+      ...related.projects.map((p) => row(p.id, p.name, ["projeto", displayLabel(p.status)])),
+      ...related.deliverables.map((d) => row(d.id, `${d.title} v${d.version}`,
+        [displayLabel(d.status)],
+        d.url && <a className="btn btn-ghost btn-sm" href={d.url}
+          target="_blank" rel="noreferrer">Abrir</a>)),
+    ],
+    chamados: related.tickets.map((t) => row(t.id, t.number,
+      [t.subject, displayLabel(t.status)])),
+    contatos: related.contacts.map((c) => row(c.id, c.name, [c.role, c.email, c.phone],
+      c.is_primary && <span className="badge">Principal</span>)),
+    historico: timeline.map((event) => row(event.id, event.title,
+      [dateBr(event.at), event.detail])),
+  } : null;
+  const ficha = selected && related && fichaTabs && (
+    <>
+      <CompactFacts facts={[
+        ["Razão social", selected.legal_name],
+        ["CNPJ/CPF", selected.document],
+        ["E-mail", selected.email],
+        ["Telefone", selected.phone],
+        ["Lead de origem", related.lead
+          ? `${related.lead.company_name} (${leadStatus(related.lead.status)})` : "sem lead"],
+      ]} />
+      <Tabs label="Ficha do cliente" value={fichaTab} onChange={setFichaTab} tabs={[
+        { id: "comercial", label: "Propostas e contratos", count: fichaTabs.comercial.length },
+        { id: "financeiro", label: "Pagamentos", count: fichaTabs.financeiro.length },
+        { id: "projetos", label: "Projetos e entregas", count: fichaTabs.projetos.length },
+        { id: "chamados", label: "Chamados", count: fichaTabs.chamados.length },
+        { id: "contatos", label: "Contatos", count: fichaTabs.contatos.length },
+        { id: "historico", label: "Linha do tempo", count: fichaTabs.historico.length },
+      ]} />
+      {fichaTabs[fichaTab].length > 0
+        ? <ul className="rows">{fichaTabs[fichaTab]}</ul>
+        : <p className="note">Nada registrado ainda.</p>}
+    </>
+  );
+
   return (
     <div className="page">
       <header className="page-head page-head-row">
@@ -250,178 +317,66 @@ export function ClientsModule() {
       {!state.loading && state.configured && !state.error && (
         <>
           <section className="card">
-            <div className="form-grid">
-              <label className="field">Buscar cliente
-                <input value={search} onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Empresa, e-mail, telefone ou cidade" /></label>
-              <label className="field">Saúde
-                <select value={healthFilter}
-                  onChange={(e) => setHealthFilter(e.target.value)}>
-                  <option value="todas">Todas</option>
-                  <option value="boa">Boa</option>
-                  <option value="atencao">Atenção</option>
-                  <option value="risco">Em risco</option>
-                </select></label>
-            </div>
-            <h2>Carteira ({visible.length})</h2>
-            {visible.length === 0 ? (
+            <h2>Carteira ({list.total})</h2>
+            <CompactTools list={list} label="Buscar cliente" filterLabel="Todas as saúdes"
+              options={[["boa", "Boa"], ["atencao", "Atenção"], ["risco", "Em risco"]]} />
+            {list.total === 0 ? (
               <p className="note">Nenhum cliente encontrado.</p>
             ) : (
-              <ul className="rows">
-                {visible.map((client) => {
+              <CompactGrid>
+                {list.visible.map((client) => {
                   const health = healthOf(client);
+                  const open = client.id === selectedId;
                   return (
-                    <li key={client.id} className="row">
-                      <span>
-                        <strong>{client.company_name}</strong>
-                        <small>
-                          {" · "}{client.city ?? "cidade não informada"}
-                          {client.phone ? ` · ${client.phone}` : ""}
-                          {" · saúde: "}{health.label}
-                          {" ("}{health.reasons.join("; ")}{")"}
-                        </small>
-                      </span>
-                      <span className="actions">
-                        <span className={`badge ${health.level === "risco"
-                          ? "badge-danger" : health.level === "atencao"
-                            ? "badge-warn" : "badge-ok"}`}>{health.label}</span>
-                        <button type="button" className="btn btn-ghost"
-                          onClick={() => void openClient(client)}>
-                          Ficha
-                        </button>
-                      </span>
-                    </li>
+                    <ExpandCard key={client.id} title={client.company_name} open={open}
+                      badge={<span className={`badge ${health.level === "risco"
+                        ? "badge-danger" : health.level === "atencao"
+                          ? "badge-warn" : "badge-ok"}`}>{health.label}</span>}
+                      meta={[client.city, client.phone, health.reasons.join("; ")]}
+                      onToggle={(touched) => {
+                        markExpand(touched);
+                        if (open) setSelectedId("");
+                        else void openClient(client);
+                      }}
+                      actions={open && (
+                        <>
+                          {related && related.contracts[0] ? (
+                            <button type="button" className="btn btn-primary btn-sm"
+                              onClick={() => setOpenContract(related.contracts[0].id)}>
+                              Abrir contrato
+                            </button>
+                          ) : (
+                            <Link className="btn btn-primary btn-sm"
+                              href={`/propostas?cliente=${client.id}`}>Criar proposta</Link>
+                          )}
+                          <button type="button" className="btn btn-secondary btn-sm"
+                            onClick={() => openBox("contato")}>Adicionar contato</button>
+                          <Link className="btn btn-ghost btn-sm" href="/financeiro">Financeiro</Link>
+                        </>
+                      )}>
+                      {open && ficha}
+                    </ExpandCard>
                   );
                 })}
-              </ul>
+              </CompactGrid>
             )}
           </section>
 
-          {selected && related && (
-            <Accordion title={`Ficha — ${selected.company_name}`} defaultOpen>
-              <p className="note">
-                {selected.legal_name ?? selected.company_name}
-                {selected.document ? ` · ${selected.document}` : ""}
-                {selected.email ? ` · ${selected.email}` : ""}
-                {selected.phone ? ` · ${selected.phone}` : ""}
-                {related.lead
-                  ? ` · lead de origem: ${related.lead.company_name} (${leadStatus(related.lead.status)})`
-                  : " · sem lead de origem"}
-              </p>
-              <p className="note">
-                Saúde: <strong>{healthOf(selected).label}</strong> —{" "}
-                {healthOf(selected).reasons.join("; ")}.
-              </p>
-              <div className="card-head">
-                <h3>Contatos ({related.contacts.length})</h3>
-                <button type="button" className="btn btn-secondary btn-sm"
-                  onClick={() => openBox("contato")}>Adicionar contato</button>
-              </div>
-              <ul className="rows">
-                {related.contacts.map((contact) => (
-                  <li key={contact.id} className="row">
-                    <span><strong>{contact.name}</strong>
-                      <small>{contact.role ? ` · ${contact.role}` : ""}
-                        {contact.email ? ` · ${contact.email}` : ""}
-                        {contact.phone ? ` · ${contact.phone}` : ""}</small>
-                    </span>
-                    {contact.is_primary && <span className="badge">Principal</span>}
-                  </li>
-                ))}
-              </ul>
-              <CreateBox open={box === "contato"} title="Adicionar contato"
-                submitLabel="Salvar contato" onSubmit={() => void addContact()}
-                onClose={() => openBox(null)} busy={fb.busy} error={fb.error}>
-              <div className="form-grid">
-                <label className="field">Nome do contato
-                  <input value={contactForm.name}
-                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })} /></label>
-                <label className="field">Cargo
-                  <input value={contactForm.role}
-                    onChange={(e) => setContactForm({ ...contactForm, role: e.target.value })} /></label>
-                <label className="field">E-mail
-                  <input value={contactForm.email}
-                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} /></label>
-                <label className="field">Telefone
-                  <input value={contactForm.phone}
-                    onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })} /></label>
-              </div>
-              </CreateBox>
-
-              <h3>Propostas ({related.proposals.length}) · Contratos ({related.contracts.length}) · Projetos ({related.projects.length})</h3>
-              <ul className="rows">
-                {related.proposals.map((p) => (
-                  <li key={p.id} className="row"><span>
-                    <strong>{p.number}</strong><small> · {p.title} · {PROPOSAL_STATUS_LABELS[p.status] ?? p.status} · {brl(Number(p.total_amount))}</small>
-                  </span></li>
-                ))}
-                {related.contracts.map((c) => (
-                  <li key={c.id} className="row"><span>
-                    <strong>Contrato</strong><small> · {displayLabel(c.status)} · {brl(Number(c.total_amount ?? 0))} · {dateBr(c.created_at)}</small>
-                  </span></li>
-                ))}
-                {related.projects.map((p) => (
-                  <li key={p.id} className="row"><span>
-                    <strong>{p.name}</strong><small> · projeto · {displayLabel(p.status)}</small>
-                  </span></li>
-                ))}
-              </ul>
-              <h3>Chamados ({related.tickets.length}) · Pagamentos ({related.payments.length}) · Oportunidades ({related.opportunities.length})</h3>
-              <ul className="rows">
-                {related.tickets.map((t) => (
-                  <li key={t.id} className="row"><span>
-                    <strong>{t.number}</strong><small> · {t.subject} · {displayLabel(t.status)}</small>
-                  </span></li>
-                ))}
-                {related.payments.map((p) => (
-                  <li key={p.id} className="row"><span>
-                    <strong>{brl(Number(p.amount))}</strong>
-                    <small> · {displayLabel(p.status)} · vencimento {dateBr(p.due_date)}</small>
-                  </span></li>
-                ))}
-                {related.opportunities.map((o) => (
-                  <li key={o.id} className="row"><span>
-                    <strong>{o.title}</strong><small> · {displayLabel(o.kind)} · {displayLabel(o.status)}</small>
-                  </span></li>
-                ))}
-              </ul>
-              <h3>Documentos e entregas</h3>
-              <ul className="rows">
-                {related.contracts.filter((c) => c.markdown).map((c) => (
-                  <li key={`doc-${c.id}`} className="row"><span>
-                    <strong>Contrato em Markdown</strong>
-                    <small> · {dateBr(c.created_at)} · ver em Contratos</small>
-                  </span></li>
-                ))}
-                {related.deliverables.map((d) => (
-                  <li key={d.id} className="row"><span>
-                    <strong>{d.title} v{d.version}</strong>
-                    <small> · {displayLabel(d.status)}</small>
-                  </span>
-                  {d.url && <a className="btn btn-ghost" href={d.url}
-                    target="_blank" rel="noreferrer">Abrir</a>}
-                  </li>
-                ))}
-                {related.contracts.every((c) => !c.markdown)
-                  && related.deliverables.length === 0 && (
-                  <li className="row"><span>Nenhum documento registrado ainda.</span></li>
-                )}
-              </ul>
-              <h3>Linha do tempo</h3>
-              <ul className="rows">
-                {timeline.map((event) => (
-                  <li key={event.id} className="row"><span>
-                    <strong>{event.title}</strong>
-                    <small> · {dateBr(event.at)}
-                      {event.detail ? ` · ${event.detail}` : ""}</small>
-                  </span></li>
-                ))}
-                {timeline.length === 0 && (
-                  <li className="row"><span>Sem eventos registrados.</span></li>
-                )}
-              </ul>
-            </Accordion>
-          )}
+          <CreateBox open={box === "contato"} title="Adicionar contato"
+            submitLabel="Salvar contato" onSubmit={() => void addContact()}
+            onClose={() => openBox(null)} busy={fb.busy} error={fb.error}>
+            <div className="form-grid">
+              {([
+                ["name", "Nome do contato"], ["role", "Cargo"],
+                ["email", "E-mail"], ["phone", "Telefone"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="field">{label}
+                  <input value={contactForm[key]}
+                    onChange={(e) => setContactForm({ ...contactForm, [key]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+          </CreateBox>
 
           <CreateBox open={box === "lead"} title="Converter lead em cliente"
             submitLabel={lead && leadDuplicates.length === 0
@@ -494,6 +449,8 @@ export function ClientsModule() {
           </CreateBox>
         </>
       )}
+      <ContractBox contractId={openContract} onClose={() => setOpenContract(null)}
+        onChanged={state.reload} />
     </div>
   );
 }
@@ -506,6 +463,7 @@ interface ItemLine {
 }
 
 export function ProposalsModule() {
+  const [openContract, setOpenContract] = useState<string | null>(null);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
   const state = useModuleLoad<{
@@ -526,8 +484,15 @@ export function ProposalsModule() {
   }, { proposals: [], items: [], clients: [], leads: [] });
 
   const [editingId, setEditingId] = useState<string>("");
-  const [clientId, setClientId] = useState("");
-  const [leadId, setLeadId] = useState("");
+  // Vindo do cartão do cliente ou do lead: a caixa já abre com ele escolhido.
+  const search = useSyncExternalStore(
+    () => () => undefined, () => window.location.search, () => "");
+  const deepClient = new URLSearchParams(search).get("cliente") ?? "";
+  const deepLead = new URLSearchParams(search).get("lead") ?? "";
+  const [clientChoice, setClientId] = useState<string | null>(null);
+  const clientId = clientChoice ?? deepClient;
+  const [leadChoice, setLeadId] = useState<string | null>(null);
+  const leadId = leadChoice ?? deepLead;
   const [title, setTitle] = useState("Proposta comercial");
   const [validUntil, setValidUntil] = useState("");
   const [conditions, setConditions] = useState("");
@@ -536,7 +501,8 @@ export function ProposalsModule() {
     { name: "", description: "", quantity: 1, unitAmount: 0, discount: 0 },
   ]);
   const [statusFilter, setStatusFilter] = useState("todas");
-  const [boxOpen, setBoxOpen] = useState(false);
+  const [boxChoice, setBoxOpen] = useState<boolean | null>(null);
+  const boxOpen = boxChoice ?? Boolean(deepClient || deepLead);
 
   const data = state.data;
   const itemInputs = lines.map((line) => ({
@@ -653,7 +619,8 @@ export function ProposalsModule() {
     fb.setBusy(false);
     if (result.error) fb.setError(result.error);
     else {
-      fb.setMessage("Contrato gerado a partir da proposta. Gere o faturamento em Contratos.");
+      fb.setMessage("Contrato gerado a partir da proposta.");
+      if (result.data) setOpenContract(result.data.id);
       state.reload();
     }
   }
@@ -748,53 +715,50 @@ export function ProposalsModule() {
             {visible.length === 0 ? (
               <p className="note">Nenhuma proposta encontrada.</p>
             ) : (
-              <ul className="rows">
+              <CompactGrid>
                 {visible.map((proposal) => {
                   const effective = proposalEffectiveStatus(
                     proposal.status, proposal.valid_until, todayIso());
+                  const contractId = proposal.converted_contract_id;
                   return (
-                    <li key={proposal.id} className="row">
-                      <span>
-                        <strong>{proposal.number} — {proposal.title}</strong>
-                        <small>
-                          {" · "}{clientName(proposal.client_id)
-                            ?? leadName(proposal.lead_id) ?? "sem vínculo"}
-                          {" · "}{PROPOSAL_STATUS_LABELS[effective] ?? effective}
-                          {" · "}{brl(Number(proposal.total_amount))}
-                          {proposal.valid_until
-                            ? ` · validade ${dateBr(proposal.valid_until)}` : ""}
-                          {proposal.converted_contract_id ? " · contrato gerado" : ""}
-                        </small>
-                      </span>
-                      <span className="actions">
-                        <button type="button" className="btn btn-ghost"
-                          onClick={() => edit(proposal)}>Editar</button>
-                        <button type="button" className="btn btn-ghost"
-                          onClick={() => preview(proposal)}>Prévia/PDF</button>
-                        <button type="button" className="btn btn-ghost"
-                          disabled={fb.busy}
-                          onClick={() => void duplicate(proposal)}>Duplicar</button>
-                        {(PROPOSAL_TRANSITIONS[proposal.status as ProposalStatus] ?? [])
-                          .map((next) => (
-                            <button key={next} type="button"
-                              className="btn btn-secondary" disabled={fb.busy}
-                              onClick={() => void changeStatus(proposal, next)}>
-                              {PROPOSAL_STATUS_LABELS[next]}
-                            </button>
-                          ))}
-                        {proposal.status === "aprovada"
-                          && !proposal.converted_contract_id && (
-                          <button type="button" className="btn btn-primary"
+                    <CompactCard key={proposal.id} title={proposal.title}
+                      badge={<span className={`badge${effective === "aprovada" ? " badge-ok" : ""}`}>
+                        {PROPOSAL_STATUS_LABELS[effective] ?? displayLabel(effective)}</span>}
+                      meta={[proposal.number,
+                        clientName(proposal.client_id) ?? leadName(proposal.lead_id) ?? "sem vínculo",
+                        brl(Number(proposal.total_amount)),
+                        proposal.valid_until && `validade ${dateBr(proposal.valid_until)}`]}
+                      actions={(
+                        <>
+                          <button type="button" className="btn btn-ghost btn-sm"
+                            onClick={() => edit(proposal)}>Editar</button>
+                          <button type="button" className="btn btn-ghost btn-sm"
+                            onClick={() => preview(proposal)}>Prévia/PDF</button>
+                          <button type="button" className="btn btn-ghost btn-sm"
                             disabled={fb.busy}
-                            onClick={() => void convert(proposal)}>
-                            Gerar contrato
-                          </button>
-                        )}
-                      </span>
-                    </li>
+                            onClick={() => void duplicate(proposal)}>Duplicar</button>
+                          {(PROPOSAL_TRANSITIONS[proposal.status as ProposalStatus] ?? [])
+                            .map((next) => (
+                              <button key={next} type="button"
+                                className="btn btn-secondary btn-sm" disabled={fb.busy}
+                                onClick={() => void changeStatus(proposal, next)}>
+                                {PROPOSAL_STATUS_LABELS[next]}
+                              </button>
+                            ))}
+                          {proposal.status === "aprovada" && !contractId && (
+                            <button type="button" className="btn btn-primary btn-sm"
+                              disabled={fb.busy}
+                              onClick={() => void convert(proposal)}>Gerar contrato</button>
+                          )}
+                          {contractId && (
+                            <button type="button" className="btn btn-secondary btn-sm"
+                              onClick={() => setOpenContract(contractId)}>Abrir contrato</button>
+                          )}
+                        </>
+                      )} />
                   );
                 })}
-              </ul>
+              </CompactGrid>
             )}
           </section>
 
@@ -877,6 +841,8 @@ export function ProposalsModule() {
           </CreateBox>
         </>
       )}
+      <ContractBox contractId={openContract} onClose={() => setOpenContract(null)}
+        onChanged={state.reload} />
     </div>
   );
 }

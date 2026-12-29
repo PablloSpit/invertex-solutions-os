@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   SIGNATURE_CONTRACT_ACCEPTANCE_TEXT, SIGNATURE_PRIVACY_TEXT,
-  formatSignatureCountdown, signatureRemainingSeconds,
+  formatSignatureCountdown, formatSignerDocument, signatureRemainingSeconds,
 } from "@/lib/domain/contract-signature";
+import { ContractDocument, saveFile, shareFile } from "@/components/modules/ContractView";
 
 interface SignInfo {
   companyName?: string;
@@ -42,6 +43,8 @@ export default function SignContractPage() {
   const [info, setInfo] = useState<SignInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [signerDocument, setSignerDocument] = useState("");
+  const [shared, setShared] = useState<string | null>(null);
   const [acceptedContract, setAcceptedContract] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [hasDrawing, setHasDrawing] = useState(false);
@@ -139,6 +142,7 @@ export default function SignContractPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           signerName: name,
+          signerDocument,
           acceptedContract,
           acceptedPrivacy,
           signaturePng: canvas.toDataURL("image/png"),
@@ -167,18 +171,13 @@ export default function SignContractPage() {
     }
   }
 
-  function downloadContract() {
-    if (!done) return;
+  function signedFile(result: SignedResult): File {
     const bytes = Uint8Array.from(
-      atob(done.downloadPdfBase64), (char) => char.charCodeAt(0));
-    const url = URL.createObjectURL(
-      new Blob([bytes], { type: "application/pdf" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = done.downloadFileName;
-    link.click();
-    URL.revokeObjectURL(url);
+      atob(result.downloadPdfBase64), (char) => char.charCodeAt(0));
+    return new File([bytes], result.downloadFileName, { type: "application/pdf" });
   }
+
+  const documentOk = formatSignerDocument(signerDocument) !== null;
 
   return (
     <main className="page sign-page">
@@ -197,10 +196,20 @@ export default function SignContractPage() {
               assinatura e o registro do aceite. Este link já foi usado e
               não abre mais.
             </p>
-            <button type="button" className="btn btn-primary"
-              onClick={downloadContract}>
-              Baixar contrato
-            </button>
+            <div className="actions">
+              <button type="button" className="btn btn-primary"
+                onClick={() => saveFile(signedFile(done))}>
+                Baixar contrato
+              </button>
+              <button type="button" className="btn btn-secondary"
+                onClick={() => void shareFile(signedFile(done)).then((result) =>
+                  setShared(result === "saved"
+                    ? "Este aparelho não compartilha arquivo direto. O PDF foi baixado para você enviar."
+                    : null))}>
+                Compartilhar
+              </button>
+            </div>
+            {shared && <p className="note" role="status">{shared}</p>}
           </>
         ) : (
           <>
@@ -229,7 +238,9 @@ export default function SignContractPage() {
                 {info.markdown && (
                   <>
                     <h2>Cláusulas do contrato</h2>
-                    <pre className="markdown-preview">{info.markdown}</pre>
+                    <div className="contract-frame">
+                      <ContractDocument markdown={info.markdown} />
+                    </div>
                   </>
                 )}
 
@@ -237,6 +248,17 @@ export default function SignContractPage() {
                   <input value={name} onChange={(e) => setName(e.target.value)}
                     autoComplete="name" placeholder="Nome de quem assina"
                     disabled={expired} />
+                </label>
+                <label className="field">Seu CPF ou CNPJ
+                  <input value={signerDocument} inputMode="text"
+                    onChange={(e) => setSignerDocument(e.target.value)}
+                    onBlur={() => setSignerDocument((value) =>
+                      formatSignerDocument(value) ?? value)}
+                    aria-invalid={signerDocument.trim().length >= 11 && !documentOk}
+                    placeholder="Documento de quem assina" disabled={expired} />
+                  {signerDocument.trim().length >= 11 && !documentOk && (
+                    <small className="field-error">Confira os números do documento.</small>
+                  )}
                 </label>
 
                 <p className="note">
@@ -295,15 +317,15 @@ export default function SignContractPage() {
                 </label>
 
                 <button type="button" className="btn btn-primary"
-                  disabled={busy || expired || name.trim().length < 2
+                  disabled={busy || expired || name.trim().length < 2 || !documentOk
                     || !acceptedContract || !acceptedPrivacy || !hasDrawing}
                   onClick={() => void submit()}>
                   {busy ? "Finalizando…" : "Finalizar assinatura"}
                 </button>
                 <p className="note">
-                  Ao finalizar, guardamos nome, desenho da assinatura,
-                  data/hora e IP como evidência do aceite, e você baixa o
-                  contrato assinado em PDF nesta mesma tela.
+                  Ao finalizar, guardamos nome, documento, desenho da
+                  assinatura, data, hora e IP como registro do aceite, e você
+                  baixa o contrato assinado em PDF nesta mesma tela.
                 </p>
               </>
             )}

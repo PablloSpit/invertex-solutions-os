@@ -1,4 +1,5 @@
 "use client";
+import { displayLabel } from "@/lib/domain/display-text";
 import { plural } from "@/lib/domain/plural";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -18,7 +19,7 @@ const EXTRA_MODULE_LABELS: Record<string, string> = {
 
 function moduleLabel(module: string): string {
   return MODULE_LABELS[module as PermissionModule]
-    ?? EXTRA_MODULE_LABELS[module] ?? module;
+    ?? EXTRA_MODULE_LABELS[module] ?? displayLabel(module);
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -145,7 +146,7 @@ export function ActivitiesModule() {
                   <strong>{activityActionLabel(item.action)}</strong>
                   <small>
                     {moduleLabel(item.module)}
-                    {" · "}{SOURCE_LABELS[item.source] ?? item.source}
+                    {" · "}{SOURCE_LABELS[item.source] ?? displayLabel(item.source)}
                     {item.entity ? ` · ${activityEntityLabel(item.entity)}` : ""}
                     {item.actorLabel ? ` · ${item.actorLabel}` : ""}
                   </small>

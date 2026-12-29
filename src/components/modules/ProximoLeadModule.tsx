@@ -2,7 +2,7 @@
 import { useAccount } from "@/lib/client/account";
 import { confirmar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
-import { friendlyError } from "@/lib/domain/display-text";
+import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildApproachScript, destinationFromFilters, formatKm, googleMapsRouteUrl,
@@ -647,7 +647,7 @@ export function ProximoLeadModule() {
                   <small>
                     {" "}· raio {String(task.filters.raio_km ?? "—")} km
                     {" "}· até {task.quantity ?? "—"}
-                    {" "}· {STATUS_LABELS[task.status] ?? task.status}
+                    {" "}· {STATUS_LABELS[task.status] ?? displayLabel(task.status)}
                     {task.resultCount != null ? ` · ${plural(task.resultCount, "lead", "leads")}` : ""}
                     {" "}· {formatDateTime(task.createdAt)}
                     {task.errorMessage ? ` · ${task.errorMessage}` : ""}
