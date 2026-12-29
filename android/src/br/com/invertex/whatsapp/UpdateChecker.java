@@ -1,5 +1,6 @@
 package br.com.invertex.whatsapp;
 import android.app.Activity; import android.app.AlertDialog; import android.app.DownloadManager;
+import android.app.Notification; import android.app.NotificationChannel; import android.app.NotificationManager; import android.app.PendingIntent;
 import android.content.BroadcastReceiver; import android.content.Context; import android.content.Intent;
 import android.content.IntentFilter; import android.database.Cursor; import android.net.Uri; import android.os.Build;
 import android.widget.Toast;
@@ -29,15 +30,43 @@ public class UpdateChecker {
         if(android==null) return;
         long code=android.optLong("versionCode",0);
         String name=android.optString("versionName",""), apk=android.optString("apkUrl",""), notes=android.optString("notes","");
+        // Só versão mais nova: igual ou antiga nunca avisa (anti-loop).
         if(code<=installedVersionCode(a)||apk.isEmpty()) return;
+        notifyNewVersion(a,code,name);
         if(apk.startsWith("/")) apk=BASE+apk;
         final String url=apk;
         a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("Atualização disponível")
           .setMessage("Nova versão "+name+(notes.isEmpty()?"":"\n"+notes))
-          .setPositiveButton("Atualizar",(d,w)->download(a,url))
+          .setPositiveButton("Instalar agora",(d,w)->download(a,url))
           .setNegativeButton("Depois",null).show());
       } catch(Exception ignored) {}
     }).start();
+  }
+  /** Notificação automática da versão nova (uma vez por versionCode).
+      Instalar sem abrir o instalador não é permitido pelo Android para
+      app comum: "Instalar agora" baixa e abre a confirmação do sistema. */
+  private static void notifyNewVersion(Activity a,long code,String name){
+    try{
+      android.content.SharedPreferences prefs=a.getSharedPreferences("updates",Context.MODE_PRIVATE);
+      if(prefs.getLong("notifiedVersionCode",0)>=code) return;
+      prefs.edit().putLong("notifiedVersionCode",code).apply();
+      NotificationManager nm=(NotificationManager)a.getSystemService(Context.NOTIFICATION_SERVICE);
+      if(Build.VERSION.SDK_INT>=26){
+        nm.createNotificationChannel(new NotificationChannel(
+          "invertex_updates","Atualizações do aplicativo",NotificationManager.IMPORTANCE_DEFAULT));
+      }
+      Intent open=new Intent(a,PanelActivity.class);
+      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+      PendingIntent pi=PendingIntent.getActivity(a,7101,open,
+        PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+      Notification.Builder b=Build.VERSION.SDK_INT>=26
+        ? new Notification.Builder(a,"invertex_updates") : new Notification.Builder(a);
+      b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+       .setContentTitle("Nova versão "+name+" disponível")
+       .setContentText("Toque para abrir e instalar agora.")
+       .setContentIntent(pi).setAutoCancel(true);
+      nm.notify(7101,b.build());
+    }catch(Exception ignored){}
   }
   private static void download(Activity a,String apk){
     try{
