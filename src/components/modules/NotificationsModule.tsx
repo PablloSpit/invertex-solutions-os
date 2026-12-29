@@ -16,6 +16,7 @@ export function NotificationsModule() {
   const [loading, setLoading] = useState(true);
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,13 +58,42 @@ export function NotificationsModule() {
     }
   }
 
+  async function clearAll() {
+    setConfirmClear(false);
+    setItems([]); setUnread(0);
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clear: true }),
+      });
+      if (!response.ok) void load();
+    } catch { void load(); }
+  }
+
   return (
     <div className="page" style={{ maxWidth: 860 }}>
       <PageHeader title="Notificações"
-        actions={unread > 0 ? (
-          <Button variant="ghost" size="sm" onClick={() => void markRead("all")}>
-            Marcar todas como lidas ({unread})
-          </Button>
+        actions={items.length > 0 ? (
+          <>
+            {unread > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => void markRead("all")}>
+                Marcar todas como lidas ({unread})
+              </Button>
+            )}
+            {!confirmClear ? (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
+                Limpar notificações
+              </Button>
+            ) : (
+              <>
+                <span>Limpar todas as suas notificações?</span>
+                <Button size="sm" onClick={() => void clearAll()}>Limpar</Button>
+                <Button variant="ghost" size="sm"
+                  onClick={() => setConfirmClear(false)}>Cancelar</Button>
+              </>
+            )}
+          </>
         ) : undefined} />
 
       {loading && <LoadingState text="Carregando notificações…" />}

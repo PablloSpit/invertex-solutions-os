@@ -92,9 +92,13 @@ public class NotificationPollReceiver extends BroadcastReceiver {
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL, "InVertex", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Vendas, leads e avisos do sistema");
+                CHANNEL, "InVertex Solutions", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Vendas, contratos, leads, cobrança, tarefas e sistema");
         nm.createNotificationChannel(ch);
+        NotificationChannel wa = new NotificationChannel(
+                "whatsapp_ia", "WhatsApp IA", NotificationManager.IMPORTANCE_HIGH);
+        wa.setDescription("Avisos do WhatsApp IA");
+        nm.createNotificationChannel(wa);
     }
 
     public static void pollNow(Context ctx) {
@@ -186,10 +190,9 @@ public class NotificationPollReceiver extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getActivity(
                 ctx, link.hashCode(), open, flags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(ctx, CHANNEL)
+                ? new Notification.Builder(ctx, NotificationIcons.groupKey(item.optString("kind", "")))
                 : new Notification.Builder(ctx);
-        Notification n = b
-                .setSmallIcon(R.drawable.whatsapp)
+        Notification n = NotificationIcons.apply(b, ctx, item.optString("kind", ""))
                 .setContentTitle(item.optString("title", "InVertex Solutions"))
                 .setContentText(item.optString("body", ""))
                 .setStyle(new Notification.BigTextStyle()
@@ -199,6 +202,7 @@ public class NotificationPollReceiver extends BroadcastReceiver {
                 .build();
         try {
             nm.notify(item.optString("id", "").hashCode(), n);
+            NotificationIcons.postSummary(ctx, item.optString("kind", ""));
         } catch (Exception ignored) {
             // Sem permissão de notificação: nada a fingir.
         }

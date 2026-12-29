@@ -110,7 +110,7 @@ public class PanelActivity extends Activity {
         }
         if(test && nm!=null){
             android.app.Notification n=new android.app.Notification.Builder(this,"invertex")
-                .setSmallIcon(R.drawable.whatsapp).setContentTitle("Notificações ativadas")
+                .setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle("Notificações ativadas")
                 .setContentText("Você receberá vendas, leads e avisos da InVertex.")
                 .setAutoCancel(true).build();
             try{ nm.notify(1001,n); }catch(Exception ignored){}

@@ -44,7 +44,7 @@ export async function GET() {
       .eq("status", "enviado").lte("next_contact_at", nowIso)
       .order("next_contact_at", { ascending: true }).limit(10),
     supabase.from("notifications")
-      .select("id,kind,title,body,link,event_key,read_at,created_at")
+      .select("id,kind,title,body,link,event_key,read_at,created_at,cleared_at")
       .eq("profile_id", profile.id)
       .order("created_at", { ascending: false }).limit(100),
   ]);
@@ -86,8 +86,8 @@ export async function GET() {
     await supabase.from("notifications").insert(missing);
   }
   const { data: rows } = await supabase.from("notifications")
-    .select("id,kind,title,body,link,event_key,read_at,created_at")
-    .eq("profile_id", profile.id)
+    .select("id,kind,title,body,link,event_key,read_at,created_at,cleared_at")
+    .eq("profile_id", profile.id).is("cleared_at", null)
     .order("created_at", { ascending: false }).limit(100);
   const items = sortCenterNotifications((rows ?? []).map(rowToCenterNotification));
   return NextResponse.json({
@@ -111,9 +111,21 @@ export async function POST(request: Request) {
       { ok: false, error: "Sem permissão para marcar notificações." }, { status: 403 });
   }
   const body = await request.json().catch(() => ({})) as {
-    ids?: string[]; all?: boolean;
+    ids?: string[]; all?: boolean; clear?: boolean;
   };
   const readAt = new Date().toISOString();
+  // Limpar: some do sino só para quem pediu; o sócio mantém as dele.
+  if (body.clear) {
+    const { error } = await supabase.from("notifications")
+      .update({ cleared_at: readAt, read_at: readAt })
+      .eq("profile_id", profile.id).is("cleared_at", null);
+    if (error) {
+      return NextResponse.json(
+        { ok: false, error: "Não foi possível limpar as notificações." },
+        { status: 500 });
+    }
+    return NextResponse.json({ ok: true, cleared: true });
+  }
   let query = supabase.from("notifications")
     .update({ read_at: readAt })
     .eq("profile_id", profile.id)

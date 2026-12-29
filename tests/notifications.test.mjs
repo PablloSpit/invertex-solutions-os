@@ -5,7 +5,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import {
-  deviceLabelFromUserAgent, isSaleOrPayment, leadStatusPayload, pushSilenced, offerPriceChangedPayload, pushEventKey, salePayload,
+  deviceLabelFromUserAgent, isSaleOrPayment, pushGroupFor, pushIconFor, leadStatusPayload, pushSilenced, offerPriceChangedPayload, pushEventKey, salePayload,
   notificationPromptSnoozeUntil, saleSoundEnabled, searchReadyPayload,
   shouldShowNotificationPrompt, validatePushSubscription,
 } from "../src/lib/domain/notifications.ts";
@@ -234,4 +234,26 @@ test("configuração 28/12: silêncio 22h–7h, venda/pagamento sempre toca", ()
   assert.equal(isSaleOrPayment("venda"), true);
   assert.equal(isSaleOrPayment("pagamento_cakto"), true);
   assert.equal(isSaleOrPayment("lead_respondeu"), false);
+});
+
+test("ícone: só WhatsApp IA leva logo do WhatsApp, resto InVertex", () => {
+  assert.equal(pushIconFor("whatsapp_ia"), "whatsapp");
+  for (const type of ["venda", "contrato", "lead_interessado", "lead_respondeu",
+    "cobranca_mensalidade", "tarefa", "aviso", "pagamento_cakto",
+    "busca_pronta", "lead_followup", "whatsapp_autorizacao", "desconhecido", ""]) {
+    assert.equal(pushIconFor(type), "invertex", type);
+  }
+  // Aviso manual da Central sempre toca, mesmo no silêncio.
+  const at = (utcHour) => new Date(Date.UTC(2026, 11, 28, utcHour, 0));
+  assert.equal(pushSilenced("whatsapp_ia", at(9), true), false);
+});
+
+test("grupo: WhatsApp IA separado, resto InVertex Solutions", () => {
+  assert.deepEqual(pushGroupFor("whatsapp_ia"),
+    { key: "whatsapp_ia", title: "WhatsApp IA" });
+  for (const type of ["venda", "contrato", "lead_interessado", "lead_respondeu",
+    "cobranca_mensalidade", "tarefa", "aviso"]) {
+    assert.deepEqual(pushGroupFor(type),
+      { key: "invertex", title: "InVertex Solutions" }, type);
+  }
 });

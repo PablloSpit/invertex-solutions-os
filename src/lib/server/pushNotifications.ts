@@ -37,7 +37,7 @@ async function sendToProfiles(
   // sempre inclui os ADM Master ativos, mesmo quando nasce para um dono
   // (busca, WhatsApp, follow-up, cobrança). Aviso manual da Central
   // (tipo "aviso", inclui o teste) respeita o público escolhido na tela.
-  if (payload.type !== "aviso") {
+  if (!payload.manual && payload.type !== "aviso") {
     const { data: admins } = await client.from("profiles")
       .select("id").eq("role", "admin_master").eq("status", "active");
     targets = [...new Set([...targets, ...(admins ?? []).map((a) => a.id)])];
@@ -68,7 +68,7 @@ async function sendToProfiles(
 
   // Silêncio 22h–7h (America/Sao_Paulo): o aviso fica na Central/sino,
   // mas não toca no aparelho — exceto venda/pagamento, que sempre toca.
-  if (pushSilenced(payload.type)) {
+  if (pushSilenced(payload.type, new Date(), payload.manual)) {
     return { sent: 0, webSent: 0, fcmSent: 0, fcmFailed: 0,
       skipped: "Horário de silêncio (22h–7h): aviso guardado na Central." };
   }

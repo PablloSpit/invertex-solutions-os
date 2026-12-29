@@ -118,3 +118,17 @@ test("auditoria: ações e entidades exibidas em pt-BR, filtro aceita o rótulo"
   assert.equal(mergeActivities(items, { action: "excluído" }).length, 1);
   assert.equal(mergeActivities(items, { action: "member.deleted" }).length, 1);
 });
+
+test("limpar notificações: só as próprias, com confirmação, sem voltar", async () => {
+  const { readFileSync } = await import("node:fs");
+  const api = readFileSync("src/app/api/notifications/route.ts", "utf8");
+  assert.match(api, /body\.clear/);
+  assert.match(api, /cleared_at: readAt/);
+  assert.match(api, /\.eq\("profile_id", profile\.id\)\.is\("cleared_at", null\)/);
+  const bell = readFileSync("src/components/NotificationBell.tsx", "utf8");
+  assert.match(bell, /Limpar notificações/);
+  assert.match(bell, /Limpar todas as suas notificações\?/);
+  const migration = readFileSync(
+    "supabase/migrations/202612280076_notifications_cleared.sql", "utf8");
+  assert.match(migration, /add column if not exists cleared_at/);
+});

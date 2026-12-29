@@ -139,7 +139,7 @@ async function adminAction(
       ? { ok: true as const, value: {
           title: "Teste de notificação",
           body: "Se este aviso chegou, o envio está funcionando.",
-          link: "/configuracoes", audience: "usuarios" as const,
+          link: "/configuracoes", audience: "usuarios" as const, type: "aviso" as const,
           profileIds: [auth.profileId],
         } }
       : validateBroadcast(body);
@@ -153,7 +153,8 @@ async function adminAction(
 async function broadcast(
   auth: { profileId: string },
   input: { title: string; body: string; link: string;
-    audience: "todos" | "socios" | "usuarios"; profileIds: string[] },
+    audience: "todos" | "socios" | "usuarios"; profileIds: string[];
+    type: "venda" | "contrato" | "whatsapp_ia" | "lead_interessado" | "lead_respondeu" | "cobranca_mensalidade" | "tarefa" | "aviso" },
   isTest: boolean,
 ) {
   const service = agentServiceClient();
@@ -172,8 +173,8 @@ async function broadcast(
   const ids = recipients.map((r) => r.id);
   const eventKey = `broadcast:${Date.now()}:${auth.profileId}`;
   const result = await notifyProfiles(ids, {
-    type: "aviso", title: input.title, body: input.body,
-    url: input.link, tag: eventKey,
+    type: input.type, title: input.title, body: input.body,
+    url: input.link, tag: eventKey, manual: true,
   }, eventKey);
   await service.from("notification_broadcasts").insert({
     title: input.title, body: input.body, link: input.link,

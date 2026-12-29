@@ -13,6 +13,7 @@ export function NotificationBell() {
   const [items, setItems] = useState<CenterNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -74,6 +75,19 @@ export function NotificationBell() {
     }
   }
 
+  async function clearAll() {
+    setConfirmClear(false);
+    setItems([]); setUnread(0);
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clear: true }),
+      });
+      if (!response.ok) void load();
+    } catch { void load(); }
+  }
+
   return (
     <div className="bell" ref={rootRef}>
       <button type="button" className="bell-button"
@@ -118,6 +132,21 @@ export function NotificationBell() {
                 onClick={() => void markRead("all")}>
                 Marcar todas como lidas
               </button>
+            )}
+            {items.length > 0 && !confirmClear && (
+              <button type="button" className="btn btn-ghost btn-sm"
+                onClick={() => setConfirmClear(true)}>
+                Limpar notificações
+              </button>
+            )}
+            {confirmClear && (
+              <>
+                <span>Limpar todas as suas notificações?</span>
+                <button type="button" className="btn btn-primary btn-sm"
+                  onClick={() => void clearAll()}>Limpar</button>
+                <button type="button" className="btn btn-ghost btn-sm"
+                  onClick={() => setConfirmClear(false)}>Cancelar</button>
+              </>
             )}
             <Link href="/notificacoes" className="btn btn-ghost btn-sm"
               onClick={() => setOpen(false)}>

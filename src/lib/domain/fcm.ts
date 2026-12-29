@@ -36,12 +36,21 @@ export function validateFcmToken(raw: unknown):
 
 export type BroadcastAudience = "todos" | "socios" | "usuarios";
 
+/** Tipo escolhido na Central → tipo interno do evento (ícone/som). */
+export const BROADCAST_TYPES = {
+  venda: "venda", contrato: "contrato", whatsapp_ia: "whatsapp_ia",
+  lead_interessado: "lead_interessado", lead_respondeu: "lead_respondeu",
+  cobranca: "cobranca_mensalidade", tarefa: "tarefa", aviso: "aviso",
+} as const;
+export type BroadcastType = keyof typeof BROADCAST_TYPES;
+
 export interface BroadcastInput {
   title: string;
   body: string;
   link: string;
   audience: BroadcastAudience;
   profileIds: string[];
+  type: (typeof BROADCAST_TYPES)[BroadcastType];
 }
 
 export function validateBroadcast(raw: unknown):
@@ -62,7 +71,9 @@ export function validateBroadcast(raw: unknown):
   if (audience === "usuarios" && !profileIds.length) {
     return { ok: false, error: "Escolha pelo menos um usuário." };
   }
-  return { ok: true, value: { title, body: text, link, audience, profileIds } };
+  const type = typeof body.type === "string" && body.type in BROADCAST_TYPES
+    ? BROADCAST_TYPES[body.type as BroadcastType] : "aviso";
+  return { ok: true, value: { title, body: text, link, audience, profileIds, type } };
 }
 
 /** Erro do Firebase em português curto, sem vazar credencial/token. */
