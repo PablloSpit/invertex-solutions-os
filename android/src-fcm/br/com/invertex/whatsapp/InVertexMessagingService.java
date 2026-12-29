@@ -42,6 +42,9 @@ public class InVertexMessagingService extends FirebaseMessagingService {
                 body = message.getNotification().getBody();
             }
         }
+        if (message.getData().get("title") != null) title = message.getData().get("title");
+        if (message.getData().get("body") != null) body = message.getData().get("body");
+        String type = message.getData().get("type");
         String link = message.getData().get("link");
         if (link == null || !link.startsWith("/")) link = "/dashboard";
 
@@ -54,10 +57,9 @@ public class InVertexMessagingService extends FirebaseMessagingService {
         PendingIntent pi = PendingIntent.getActivity(this, link.hashCode(), open, flags);
 
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, "invertex")
+                ? new Notification.Builder(this, NotificationIcons.groupKey(type))
                 : new Notification.Builder(this);
-        Notification n = b
-                .setSmallIcon(R.drawable.whatsapp)
+        Notification n = NotificationIcons.apply(b, this, type)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
@@ -69,6 +71,7 @@ public class InVertexMessagingService extends FirebaseMessagingService {
         if (nm != null) {
             try {
                 nm.notify((title + body).hashCode(), n);
+            NotificationIcons.postSummary(this, type);
             } catch (Exception ignored) {
                 // Sem permissão: nada a fingir.
             }

@@ -5,9 +5,9 @@ import { NextResponse } from "next/server";
 export async function GET() {
   return NextResponse.json({
     android: {
-      versionCode: 12, versionName: "2.10",
+      versionCode: 13, versionName: "2.11",
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
-      notes: "Notificações push Firebase (FCM) dentro do aplicativo: ative em Configurações → Notificações.",
+      notes: "Ícone certo nas notificações: WhatsApp IA com logo do WhatsApp, o resto com logo da InVertex.",
     },
   }, { headers: { "Cache-Control": "public, max-age=300" } });
 }

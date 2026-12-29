@@ -22,6 +22,11 @@ test("token FCM e Central validam entrada", () => {
   assert.equal(validateFcmToken({ token: "abc:DEF-123_456.789xyz" }).ok, true);
   assert.equal(validateFcmToken({ token: "curto" }).ok, false);
   assert.equal(validateBroadcast({ title: "Oi", body: "Texto", audience: "socios" }).ok, true);
+  // Tipo da Central vira tipo interno (ícone/som); inválido cai em aviso.
+  assert.equal(validateBroadcast({ title: "Oi", body: "T", type: "whatsapp_ia" }).value.type, "whatsapp_ia");
+  assert.equal(validateBroadcast({ title: "Oi", body: "T", type: "cobranca" }).value.type, "cobranca_mensalidade");
+  assert.equal(validateBroadcast({ title: "Oi", body: "T", type: "contrato" }).value.type, "contrato");
+  assert.equal(validateBroadcast({ title: "Oi", body: "T", type: "lixo" }).value.type, "aviso");
   assert.equal(validateBroadcast({ title: "", body: "Texto" }).ok, false);
   assert.equal(validateBroadcast(
     { title: "Oi", body: "Texto", audience: "usuarios", profileIds: [] }).ok, false);

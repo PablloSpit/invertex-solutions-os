@@ -12,7 +12,7 @@
  * Nunca leva telefone, e-mail ou dado sensível do lead/cliente.
  */
 
-export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade" | "whatsapp_ia" | "whatsapp_autorizacao" | "aviso";
+export type PushEventType = "busca_pronta" | "venda" | "lead_respondeu" | "lead_interessado" | "lead_followup" | "oferta_escalando" | "oferta_parou" | "oferta_preco" | "pagamento_cakto" | "cobranca_mensalidade" | "whatsapp_ia" | "whatsapp_autorizacao" | "contrato" | "tarefa" | "aviso";
 
 /** Configuração definida pelo Pabllo em 28/12/2026: os dois sócios
  * recebem tudo; venda/pagamento com som de caixa e sempre toca;
@@ -28,10 +28,25 @@ export function saoPauloHour(now = new Date()): number {
 }
 
 /** Silêncio 22h–7h: só venda/pagamento (e aviso manual da Central) toca. */
-export function pushSilenced(type: PushEventType, now = new Date()): boolean {
-  if (isSaleOrPayment(type) || type === "aviso") return false;
+export function pushSilenced(type: PushEventType, now = new Date(), manual = false): boolean {
+  if (manual || isSaleOrPayment(type) || type === "aviso") return false;
   const hour = saoPauloHour(now);
   return hour >= 22 || hour < 7;
+}
+
+/** Ícone da notificação (Pabllo 28/12/2026): só WhatsApp IA leva a
+ * logo do WhatsApp; todo o resto leva a logo da InVertex. */
+export function pushIconFor(type: PushEventType | string): "whatsapp" | "invertex" {
+  return type === "whatsapp_ia" ? "whatsapp" : "invertex";
+}
+
+/** Grupo no Android (Pabllo 28/12/2026): WhatsApp IA separado do
+ * restante (vendas, contratos, leads, cobrança, tarefa, sistema). */
+export function pushGroupFor(type: PushEventType | string):
+  { key: "whatsapp_ia" | "invertex"; title: string } {
+  return type === "whatsapp_ia"
+    ? { key: "whatsapp_ia", title: "WhatsApp IA" }
+    : { key: "invertex", title: "InVertex Solutions" };
 }
 
 export interface PushPayload {
@@ -42,6 +57,8 @@ export interface PushPayload {
   url: string;
   /** Agrupa/substitui notificações do mesmo assunto no aparelho. */
   tag: string;
+  /** Aviso manual da Central: respeita audiência e sempre toca. */
+  manual?: boolean;
 }
 
 const clean = (value: string | null | undefined, fallback: string): string => {

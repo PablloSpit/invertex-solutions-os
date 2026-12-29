@@ -32,6 +32,7 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
   const [body, setBody] = useState("");
   const [link, setLink] = useState("/dashboard");
   const [audience, setAudience] = useState<"todos" | "socios" | "usuarios">("socios");
+  const [noticeType, setNoticeType] = useState("aviso");
   const [selected, setSelected] = useState<string[]>([]);
 
   const reload = useCallback(async () => {
@@ -155,6 +156,18 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
         <input value={link} onChange={(e) => setLink(e.target.value)}
           placeholder="/dashboard" />
       </label>
+      <label className="field">Tipo do aviso
+        <select value={noticeType} onChange={(e) => setNoticeType(e.target.value)}>
+          <option value="aviso">Aviso do sistema</option>
+          <option value="venda">Venda</option>
+          <option value="contrato">Contrato gerado</option>
+          <option value="whatsapp_ia">WhatsApp IA</option>
+          <option value="lead_interessado">Lead interessado</option>
+          <option value="lead_respondeu">Lead respondeu</option>
+          <option value="cobranca">Cobrança / mensalidade</option>
+          <option value="tarefa">Tarefa</option>
+        </select>
+      </label>
       <label className="field">Enviar para
         <select value={audience}
           onChange={(e) => setAudience(e.target.value as typeof audience)}>
@@ -184,7 +197,7 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={busy}
           onClick={() => void action({
-            action: "broadcast", title, body, link, audience, profileIds: selected,
+            action: "broadcast", title, body, link, audience, profileIds: selected, type: noticeType,
           }, "Aviso enviado.")}>
           {busy ? "Aguarde…" : "Enviar aviso"}
         </button>
