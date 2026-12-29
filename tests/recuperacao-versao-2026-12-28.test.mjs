@@ -18,6 +18,6 @@ test("erro de versão antiga: tela pt-BR com recuperação automática", () => {
 
 test("service worker novo limpa cache da versão anterior", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /invertex-shell-v9/);
+  assert.match(sw, /invertex-shell-v10/);
   assert.match(sw, /status: 504/);
 });

@@ -45,3 +45,12 @@ comprovado abrindo (classes.dex e resources.arsc identicos, byte a
 byte; unica diferenca no pacote e versionCode/versionName no
 manifesto), mesma chave de assinatura. Instala por cima do 2.12
 quebrado e do 2.11, sem desinstalar. SHA d2ff093f...
+
+## Versão oficial 1.0 e manifest (29/12/2026)
+Versão oficial atual: **1.0** (rodapé do menu e `/api/app-version`),
+com as alterações atuais e o mesmo APK servido (versionCode 17,
+hash inalterado): anunciar 1.0 não gera loop de download.
+Padrão permanente: em toda publicação/app, conferir o arquivo de
+instalação `public/manifest.webmanifest` (válido, ícones existentes,
+público sem login, ligado no layout) e o service worker resiliente.
+Trava: `tests/manifest-instalacao.test.mjs`.

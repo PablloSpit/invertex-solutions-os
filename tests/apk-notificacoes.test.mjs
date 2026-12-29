@@ -50,7 +50,7 @@ test("APK com FCM, busca nativa e versão pública alinhadas", () => {
   // Número da versão vem da fonte única, conferida em app-version-trava.
   const version = read("src/lib/appVersion.ts");
   const code = /versionCode:\s*(\d+)/.exec(version)[1];
-  const name = /versionName:\s*"([^"]+)"/.exec(version)[1];
+  const name = /apkVersionName:\s*"([^"]+)"/.exec(version)[1];
   assert.ok(manifest.includes(`versionCode="${code}"`));
   assert.ok(manifest.includes(`versionName="${name}"`));
   assert.match(manifest, /NotificationPollReceiver/);

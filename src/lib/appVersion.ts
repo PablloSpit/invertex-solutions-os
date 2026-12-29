@@ -10,12 +10,17 @@
  *     divergir de apkSha256 (trocar o binário sem atualizar aqui quebra);
  *  3. a rota /api/app-version voltar a anunciar versão hardcoded.
  *
+ * Versão oficial atual (Pabllo, 29/12/2026): 1.0, com as alterações
+ * atuais, servindo o mesmo APK (versionCode/hash inalterados, sem loop).
+ * Rodapé do menu e /api/app-version mostram 1.0.
+ *
  * Ao subir APK novo: atualizar manifesto, partes do binário E este
  * arquivo (versão + hash) no mesmo commit/PR. Ver docs/PADRAO-VERSAO-APK.md.
  */
 export const ANDROID_APP_VERSION = {
   versionCode: 17,
-  versionName: "2.15",
+  officialVersionName: "1.0",
+  apkVersionName: "2.15",
   apkSha256: "941e38f2ae795d5462fb2a7528c18f147d47b9943a0ea0fa924dd17850833f96",
   notes: "Abertura sem tela branca, IN mais lento, recentes e botoes corrigidos.",
 } as const;

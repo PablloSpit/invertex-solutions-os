@@ -689,12 +689,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <InstallApp />
           <ConsentNotifications />
           <p className="sidebar-version"
-            title={`InVertex Solutions · App Android ${ANDROID_APP_VERSION.versionName}`}>
+            title={`InVertex Solutions · App Android ${ANDROID_APP_VERSION.officialVersionName}`}>
             <span className="sidebar-version-full">
-              InVertex Solutions · App Android v{ANDROID_APP_VERSION.versionName}
+              InVertex Solutions · App Android v{ANDROID_APP_VERSION.officialVersionName}
             </span>
             <span className="sidebar-version-short">
-              v{ANDROID_APP_VERSION.versionName}
+              v{ANDROID_APP_VERSION.officialVersionName}
             </span>
           </p>
         </div>
