@@ -10,7 +10,7 @@ export async function GET() {
   return NextResponse.json({
     android: {
       versionCode: ANDROID_APP_VERSION.versionCode,
-      versionName: ANDROID_APP_VERSION.versionName,
+      versionName: ANDROID_APP_VERSION.officialVersionName,
       apkUrl: process.env.NEXT_PUBLIC_ANDROID_APK_URL ?? "https://invertex-solutions-os.vercel.app/downloads/invertex-android.apk",
       notes: ANDROID_APP_VERSION.notes,
     },
