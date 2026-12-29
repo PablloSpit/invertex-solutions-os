@@ -11,16 +11,16 @@
  *  3. a rota /api/app-version voltar a anunciar versão hardcoded.
  *
  * Versionamento (Pabllo, 29/12/2026): voltou ao antigo, sem 1.0.
- * Atual: 2.17/versionCode 19. Próxima versão: 2.18/versionCode 20,
+ * Atual: 2.18/versionCode 20. Próxima versão: 2.19/versionCode 21,
  * sempre uma acima da última, só anunciada com o binário no download.
  *
  * Ao subir APK novo: atualizar manifesto, partes do binário E este
  * arquivo (versão + hash) no mesmo commit/PR. Ver docs/PADRAO-VERSAO-APK.md.
  */
 export const ANDROID_APP_VERSION = {
-  versionCode: 19,
-  officialVersionName: "2.17",
-  apkVersionName: "2.17",
-  apkSha256: "405656bc2d46ebfa74dccd2912a296dee1d32ac482382b33ec1a44fcacf0f72c",
-  notes: "Notificacao de versao nova com Instalar agora e instalacao corrigida.",
+  versionCode: 20,
+  officialVersionName: "2.18",
+  apkVersionName: "2.18",
+  apkSha256: "ba05793fd6ade8676e96b5c0955c234aa2be347045c0e5f5b224acaae6b9a25a",
+  notes: "Correcao Play Protect: sem permissao de instalar pacotes, atualizacao pelo navegador.",
 } as const;
