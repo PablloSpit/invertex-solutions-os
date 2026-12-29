@@ -38,3 +38,10 @@ completas duplicadas (dex 9,7 MB + classes2, ~2x o 2.11) e
 resources.arsc truncado (70 KB contra 161 KB do 2.11), manifesto
 menor apesar de mais componentes. Nao reanunciar 2.12+ sem binario
 validado abrindo (emulador/aparelho) e estrutura conferida.
+
+## APK 2.13 (29/12/2026)
+Binario 2.13/versionCode 15 = mesmo codigo e recursos do 2.11
+comprovado abrindo (classes.dex e resources.arsc identicos, byte a
+byte; unica diferenca no pacote e versionCode/versionName no
+manifesto), mesma chave de assinatura. Instala por cima do 2.12
+quebrado e do 2.11, sem desinstalar. SHA d2ff093f...
