@@ -14,7 +14,7 @@ assert.match(opening, /1500 \+ index \* 60/);
 assert.doesNotMatch(opening, /espera/);
 const manifest = read("../android/AndroidManifest.xml");
 assert.match(manifest, /PanelActivity[\s\S]*excludeFromRecents="false"/);
-assert.match(manifest, /versionName="2\.15"/);
+assert.match(manifest, /versionName="2\.16"/);
 const panel = read("../android/src/br/com/invertex/whatsapp/PanelActivity.java");
 assert.match(panel, /fica onde parou/);
 assert.match(panel, /restoreState/);
