@@ -28,7 +28,7 @@ export function InstallApp() {
       {open && (
         <div className="install-compact-help">
           <p><a href="/downloads/invertex-android.apk" download><strong>Android — baixar o APK e instalar</strong></a></p>
-          <p>No Android use este download direto, não o “Instalar app” do Chrome.</p>
+          <p>É o aplicativo oficial v2.15, o mesmo das notificações.</p>
           <p>iPhone/iPad: no Safari, Compartilhar → <strong>Adicionar à Tela de Início</strong>.</p>
         </div>
       )}

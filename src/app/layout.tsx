@@ -17,7 +17,10 @@ export const metadata: Metadata = {
   title: { default: "InVertex Solutions", template: "%s · InVertex Solutions" },
   description: "Sistema interno InVertex Solutions: prospecção, Studio, financeiro e estoque.",
   applicationName: "InVertex Solutions",
-  manifest: "/manifest.webmanifest",
+  // Sem manifest ligado: o Chrome Android travava em "Instalando..."
+  // gerando o WebAPK (29/12/2026) mesmo com manifest/ícones/SW válidos.
+  // Android instala só pelo APK oficial; iOS pelo Safari (abaixo).
+  appleWebApp: { capable: true, title: "InVertex", statusBarStyle: "default" },
   icons: {
     icon: [
       { url: "/favicon.ico?v=4", sizes: "16x16 32x32 48x48 64x64", type: "image/x-icon" },

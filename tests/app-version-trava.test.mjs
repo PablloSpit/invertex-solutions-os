@@ -11,7 +11,7 @@ test("fonte única bate com manifesto e hash do APK servido", () => {
   const src = read("src/lib/appVersion.ts");
   const code = Number(src.match(/versionCode:\s*(\d+)/)[1]);
   const name = src.match(/apkVersionName:\s*"([^"]+)"/)[1];
-  assert.equal(src.match(/officialVersionName:\s*"([^"]+)"/)[1], "1.0");
+  assert.equal(src.match(/officialVersionName:\s*"([^"]+)"/)[1], "2.15");
   const sha = src.match(/apkSha256:\s*"([0-9a-f]{64})"/)[1];
 
   const manifest = read("android/AndroidManifest.xml");

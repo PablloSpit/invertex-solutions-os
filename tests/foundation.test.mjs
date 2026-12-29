@@ -32,7 +32,8 @@ test("Studio: geração de sites em massa dentro da aba, com aprovação", () =>
 
 test("Manifest de instalação presente e service worker sem cache autenticado", () => {
   assert.ok(existsSync(new URL("../public/manifest.webmanifest", import.meta.url)));
-  assert.match(read("src/app/layout.tsx"), /manifest: "\/manifest\.webmanifest"/);
+  // Manifest existe/conferido, mas não ligado: Chrome travava no WebAPK (29/12/2026); Android = APK.
+  assert.doesNotMatch(read("src/app/layout.tsx"), /manifest: "\/manifest\.webmanifest"/);
   const sw = read("public/sw.js");
   assert.match(sw, /Nunca cacheia HTML autenticado/);
   assert.ok(!existsSync(new URL("../src/app/pwa-icons/[name]/route.tsx", import.meta.url)));

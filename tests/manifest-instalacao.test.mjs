@@ -11,7 +11,11 @@ test("manifest de instalação válido, público e ligado",()=>{
   assert.ok(m.icons.some(i=>i.sizes==="192x192")); assert.ok(m.icons.some(i=>i.sizes==="512x512"));
   for(const i of m.icons) assert.ok(existsSync(new URL(`../public${i.src.split("?")[0]}`,import.meta.url)),i.src);
   assert.match(read("src/proxy.ts"),/"\/manifest\.webmanifest"/);
-  assert.match(read("src/app/layout.tsx"),/manifest:\s*"\/manifest\.webmanifest"/);
+  // Manifest existe e é conferido, mas NÃO é ligado no layout: o
+  // Chrome Android travava em "Instalando..." gerando o WebAPK mesmo
+  // com tudo válido (29/12/2026). Android = APK oficial; iOS = Safari.
+  assert.doesNotMatch(read("src/app/layout.tsx"),/manifest:\s*"\/manifest\.webmanifest"/);
+  assert.match(read("src/app/layout.tsx"),/appleWebApp:/);
   const sw=read("public/sw.js");
   assert.match(sw,/Promise\.allSettled/); assert.doesNotMatch(sw,/cache\.addAll/);
 });
