@@ -64,7 +64,7 @@ export async function GET() {
   const [devices, users, history] = service ? await Promise.all([
     service.from("fcm_devices").select("id", { count: "exact", head: true })
       .eq("enabled", true),
-    service.from("profiles").select("id,full_name,role")
+    service.from("profiles").select("id,full_name,email,role")
       .eq("status", "active").order("full_name"),
     service.from("notification_broadcasts")
       .select("id,title,body,link,audience,recipients,web_sent,fcm_sent,fcm_failed,error,created_at")
@@ -74,7 +74,11 @@ export async function GET() {
     ...base,
     deviceCount: devices?.count ?? 0,
     users: (users?.data ?? []).map((u) => ({
-      id: u.id, name: u.full_name ?? "Usuário", role: u.role,
+      id: u.id,
+      // Nome vazio no perfil nao pode virar "Usuario" igual para todos:
+      // mostra o e-mail, que identifica Pablo e Matheus sem duvida.
+      name: (u.full_name ?? "").trim() || u.email || "Usuário",
+      email: u.email ?? null, role: u.role,
     })),
     history: history?.data ?? [],
   });

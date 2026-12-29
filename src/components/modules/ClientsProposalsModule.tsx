@@ -26,7 +26,7 @@ import {
 } from "./CompactList";
 import { ContractBox } from "./ContractView";
 import {
-  brl, CreateBox, downloadBlob, ModuleState, shareFile, STATUS_LABELS,
+  brl, CreateBox, downloadBlob, ModuleState, shareFile, useIsNativeApp, STATUS_LABELS,
   useModuleLoad,
 } from "./shared";
 import { makePdf } from "./documentPdf";
@@ -479,6 +479,7 @@ interface ItemLine {
 }
 
 export function ProposalsModule() {
+  const nativeApp = useIsNativeApp();
   const [openContract, setOpenContract] = useState<string | null>(null);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
@@ -705,7 +706,7 @@ export function ProposalsModule() {
       const lines=[`Cliente: ${clientName(proposal.client_id)??leadName(proposal.lead_id)??"[preencher]"}`,proposal.valid_until?`Validade: ${dateBr(proposal.valid_until)}`:"","", "Itens",...items.map(i=>`${i.quantity}x ${i.name}${i.description?` — ${i.description}`:""}: ${brl(i.quantity*Number(i.unit_amount)-Number(i.discount_amount))}`),"",`Subtotal: ${brl(Number(proposal.subtotal_amount))}`,Number(proposal.discount_amount)>0?`Desconto: -${brl(Number(proposal.discount_amount))}`:"",`Total: ${brl(Number(proposal.total_amount))}`,"",proposal.conditions?`Condições: ${proposal.conditions}`:"","Garantia de 15 dias e 2 alterações gratuitas em até 1 semana, quando aplicáveis ao escopo."].filter(Boolean);
       const blob=await makePdf({title:`Proposta ${proposal.number} — ${proposal.title}`,subtitle:"InVertex Solutions · Proposta comercial",lines});
       const file=`proposta-${proposal.number}.pdf`;
-      const r=share?await shareFile(file,blob,"Proposta InVertex Solutions"):(downloadBlob(file,blob),"downloaded");
+      const r=share?await shareFile(file,blob,"Proposta InVertex Solutions"):((await downloadBlob(file,blob))?"downloaded":"cancelled");
       fb.setMessage(r==="shared"?"Proposta compartilhada.":r==="cancelled"?"Compartilhamento cancelado.":"PDF baixado.");
     } catch { fb.setError("Não foi possível gerar o PDF agora."); } finally { setDocBusy(""); }
   }
@@ -774,10 +775,7 @@ export function ProposalsModule() {
                             disabled={docBusy === proposal.id}
                             onClick={() => void proposalPdf(proposal)}>
                             {docBusy === proposal.id ? "Gerando…" : "Baixar PDF"}</button>
-                          <button type="button" className="btn btn-ghost btn-sm"
-                            disabled={docBusy === proposal.id}
-                            onClick={() => void proposalPdf(proposal, true)}>
-                            Compartilhar</button>
+                          {nativeApp && <button type="button" className="btn btn-ghost btn-sm" disabled={docBusy === proposal.id} onClick={() => void proposalPdf(proposal, true)}>Compartilhar</button>}
                           <button type="button" className="btn btn-ghost btn-sm"
                             disabled={fb.busy}
                             onClick={() => void duplicate(proposal)}>Duplicar</button>

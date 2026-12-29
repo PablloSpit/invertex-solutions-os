@@ -1,7 +1,10 @@
 package br.com.invertex.whatsapp;
 import android.app.Activity; import android.app.NotificationChannel; import android.app.NotificationManager;
 import android.content.Intent; import android.net.Uri; import android.os.Build; import android.os.Bundle;
-import android.provider.Settings; import android.widget.Toast; import android.view.Gravity; import android.view.ViewGroup;
+import android.provider.MediaStore; import android.provider.Settings;
+import android.content.ContentValues; import android.os.Environment;
+import android.util.Base64; import java.io.File; import java.io.FileOutputStream;
+import java.io.OutputStream; import android.widget.Toast; import android.view.Gravity; import android.view.ViewGroup;
 import android.webkit.CookieManager; import android.webkit.JavascriptInterface; import android.webkit.WebChromeClient;
 import android.webkit.WebSettings; import android.webkit.WebView; import android.webkit.WebViewClient;
 import android.widget.FrameLayout; import android.widget.ImageView; import android.widget.LinearLayout;
@@ -51,6 +54,64 @@ public class PanelActivity extends Activity {
             }
             return getSharedPreferences(MainActivity.PREFS,MODE_PRIVATE)
                 .getString("fcm_token","");
+        }
+
+        /** Baixar documento de verdade: WebView nao baixa blob:, entao
+            a pagina manda o arquivo e o Android salva em Downloads. */
+        @JavascriptInterface public boolean saveFileBase64(String name,String mime,String base64){
+            try {
+                byte[] bytes=Base64.decode(base64,Base64.DEFAULT);
+                Uri uri=writeToDownloads(safeName(name),mime,bytes);
+                runOnUiThread(() -> Toast.makeText(PanelActivity.this,
+                    uri!=null?"Arquivo salvo na pasta Downloads.":"Nao foi possivel salvar o arquivo.",
+                    Toast.LENGTH_LONG).show());
+                return uri!=null;
+            } catch(Exception e){ return false; }
+        }
+        /** Compartilhar documento: salva em Downloads e abre a folha
+            de compartilhamento do Android com o arquivo anexado. */
+        @JavascriptInterface public boolean shareFileBase64(String name,String mime,String base64,String title){
+            try {
+                byte[] bytes=Base64.decode(base64,Base64.DEFAULT);
+                String safe=safeName(name);
+                Uri uri=writeToDownloads(safe,mime,bytes);
+                if(uri==null) return false;
+                Intent send=new Intent(Intent.ACTION_SEND);
+                send.setType(mime!=null&&!mime.isEmpty()?mime:"application/octet-stream");
+                send.putExtra(Intent.EXTRA_STREAM,uri);
+                if(title!=null&&!title.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT,title);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(send,"Compartilhar")));
+                return true;
+            } catch(Exception e){ return false; }
+        }
+        private String safeName(String name){
+            String n=name==null?"documento":name.replaceAll("[^A-Za-z0-9._ -]","-").trim();
+            return n.isEmpty()?"documento":n;
+        }
+        private Uri writeToDownloads(String name,String mime,byte[] bytes){
+            try {
+                if(Build.VERSION.SDK_INT>=29){
+                    ContentValues v=new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME,name);
+                    v.put(MediaStore.Downloads.MIME_TYPE,
+                        mime!=null&&!mime.isEmpty()?mime:"application/octet-stream");
+                    v.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
+                    if(uri==null) return null;
+                    try(OutputStream out=getContentResolver().openOutputStream(uri)){
+                        if(out==null) return null;
+                        out.write(bytes);
+                    }
+                    return uri;
+                }
+                File dir=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if(dir==null) return null;
+                if(!dir.exists()) dir.mkdirs();
+                File f=new File(dir,name);
+                try(FileOutputStream out=new FileOutputStream(f)){ out.write(bytes); }
+                return Uri.fromFile(f);
+            } catch(Exception e){ return null; }
         }
         @JavascriptInterface public boolean isNotificationsEnabled(){
             return NotificationPollReceiver.isEnabled(PanelActivity.this);
@@ -167,6 +228,10 @@ public class PanelActivity extends Activity {
             }
         }); webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new NativeBridge(),"InVertexNative");
+        webView.setDownloadListener((url,userAgent,disposition,mime,length) -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))); }
+            catch(Exception ignored){}
+        });
         root.addView(webView,0,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
         String path=getIntent()!=null?getIntent().getStringExtra(EXTRA_PATH):null;
         if(saved!=null && webView.restoreState(saved)!=null && path==null){

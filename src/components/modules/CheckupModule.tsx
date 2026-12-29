@@ -9,7 +9,7 @@ import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatCard, StatusBadge, TextInput,
 } from "@/components/ui";
-import { Accordion } from "./shared";
+import { Accordion, downloadUrl } from "./shared";
 
 interface CheckupRun {
   id: string;
@@ -191,14 +191,16 @@ export function CheckupModule() {
                 : "Primeiro check-up deste domínio"} />
           </div>
           <div className="actions">
-            <a className="btn btn-secondary"
-              href={`/api/checkup/export?id=${run.id}&format=csv`}>
+            <button type="button" className="btn btn-secondary"
+              onClick={() => void downloadUrl(
+                `/api/checkup/export?id=${run.id}&format=csv`, "checkup.csv")}>
               Exportar CSV
-            </a>
-            <a className="btn btn-secondary"
-              href={`/api/checkup/export?id=${run.id}&format=pdf`}>
+            </button>
+            <button type="button" className="btn btn-secondary"
+              onClick={() => void downloadUrl(
+                `/api/checkup/export?id=${run.id}&format=pdf`, "checkup.pdf")}>
               Exportar PDF
-            </a>
+            </button>
           </div>
 
           <section className="card">
@@ -263,9 +265,9 @@ export function CheckupModule() {
                 <td>{item.score === null ? "Dados insuficientes" : score(item.score)}</td>
                 <td>{displayLabel(item.status)}</td>
                 <td>
-                  <a href={`/api/checkup/export?id=${item.id}&format=csv`}>CSV</a>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void downloadUrl(`/api/checkup/export?id=${item.id}&format=csv`, "checkup.csv")}>CSV</button>
                   {" · "}
-                  <a href={`/api/checkup/export?id=${item.id}&format=pdf`}>PDF</a>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void downloadUrl(`/api/checkup/export?id=${item.id}&format=pdf`, "checkup.pdf")}>PDF</button>
                 </td>
               </tr>
             ))}
