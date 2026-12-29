@@ -27,3 +27,14 @@ Publicar e conferir em produção: `/api/app-version` igual à versão do
 download e download respondendo 200, antes de avisar para atualizar.
 Se o deploy completo travar (limite do plano), não anunciar a versão
 nova enquanto o download servir a anterior.
+
+## Rollback 2.12 -> 2.11 (28/12/2026, 23:55)
+APK 2.12 instalado nao abria. Rollback: download e anuncio voltam ao
+binario 2.11 (versionCode 13, SHA b69cd00a...), mantendo no servidor
+FCM so-dados e grupos. Quem instalou 2.12 precisa desinstalar antes
+de instalar 2.11 (Android nao aceita downgrade por cima).
+Causa provavel do crash: build manual com libs Firebase/AndroidX
+completas duplicadas (dex 9,7 MB + classes2, ~2x o 2.11) e
+resources.arsc truncado (70 KB contra 161 KB do 2.11), manifesto
+menor apesar de mais componentes. Nao reanunciar 2.12+ sem binario
+validado abrindo (emulador/aparelho) e estrutura conferida.
