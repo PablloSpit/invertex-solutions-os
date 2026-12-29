@@ -14,8 +14,8 @@
  * arquivo (versão + hash) no mesmo commit/PR. Ver docs/PADRAO-VERSAO-APK.md.
  */
 export const ANDROID_APP_VERSION = {
-  versionCode: 13,
-  versionName: "2.11",
-  apkSha256: "b69cd00af76e84e831db7f9b4c58b40ef1cc60b3993c7d29588af3d128e7447e",
+  versionCode: 15,
+  versionName: "2.13",
+  apkSha256: "d2ff093fa39d58b8faaf5114c9c9904bb61229c27e5a4a13a4f8c4b6b9185f06",
   notes: "Notificações corrigidas: título e texto em todas, grupos WhatsApp IA e InVertex Solutions.",
 } as const;
