@@ -52,10 +52,9 @@ test("APK 2.12 com FCM, busca nativa e versão pública alinhadas", () => {
   assert.match(manifest, /NotificationPollReceiver/);
   assert.match(manifest, /InVertexMessagingService/);
   assert.match(manifest, /com\.google\.firebase\.MESSAGING_EVENT/);
-  const version = read("src/app/api/app-version/route.ts");
-  // Temporário 28/12/2026: download ainda serve 2.11 (limite Hobby);
-  // anunciar 2.12 gerava loop do pop-up. Voltar p/ 14/"2.12" no redeploy.
-  assert.match(version, /versionCode: 13, versionName: "2.11"/);
+  const version = read("src/lib/appVersion.ts");
+  assert.match(version, /versionCode: 14/);
+  assert.match(version, /versionName: "2.12"/);
   const receiver = read(
     "android/src/br/com/invertex/whatsapp/NotificationPollReceiver.java");
   assert.match(receiver, /\/api\/notifications\/apk/);
