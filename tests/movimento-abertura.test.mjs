@@ -29,12 +29,13 @@ test("abertura: só na partida a frio, no Dashboard e sem movimento reduzido", (
 });
 
 test("abertura: monta mais lenta, não prende toque e o Dashboard não corta antes", () => {
-  const [, duration, delay] = css.match(/animation:abertura-sai (\d+)ms ease-out (\d+)ms/);
+  const [, duration, delay] = css.match(/animation:abertura-fundo (\d+)ms ease-out (\d+)ms/);
   const total = Number(duration) + Number(delay);
   assert.ok(total >= 2200 && total <= 2500, `${total} ms`);
   const last = 760 + 8 * 60 + 650;
   assert.ok(last <= Number(delay), "o nome termina de montar antes de a tela sair");
   assert.match(motion, /1900 - \(performance\.now\(\) - startedAt\)/);
+  assert.match(css, /@keyframes abertura-sobe\{from\{opacity:1;transform:none\}to\{opacity:0;transform:translateY\(-72px\) scale\(\.94\)\}\}/);
   assert.match(css, /#abertura\{position:fixed[^}]*pointer-events:none/);
   assert.match(read("src/components/modules/DashboardModule.tsx"), /endOpening\(\)/);
 });

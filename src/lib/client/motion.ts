@@ -159,5 +159,5 @@ export function endOpening() {
     delete root.dataset.abertura;
     delete root.dataset.aberturaInicio;
     delete root.dataset.aberturaFimAgendado;
-  }, MOTION.fast);
+  }, 470);
 }
