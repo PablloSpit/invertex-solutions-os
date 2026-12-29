@@ -141,7 +141,7 @@ export const WORLD_PLACES: WorldPlace[] = [
 ];
 
 const normalizePlaceText = (value?: string | null): string =>
-  (value ?? "")
+  (typeof value === "string" ? value : "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -438,7 +438,8 @@ export function summarizeWorldMap(entries: MapEntry[]): WorldMapSummary {
   for (const entry of entries) {
     const place = locateWorldCity(entry.city, entry.state, entry.country);
     if (!place) {
-      const recorded = [entry.city?.trim(), entry.state?.trim(), entry.country?.trim()]
+      const recorded = [entry.city, entry.state, entry.country]
+        .map((v) => (typeof v === "string" ? v.trim() : ""))
         .filter(Boolean).join(" / ");
       unlocated.push({
         id: entry.id,

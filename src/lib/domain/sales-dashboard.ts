@@ -303,11 +303,11 @@ export function summarizeSales(input: {
     // services/items podem vir como texto puro (ex.: dado de demonstração
     // gravado como ["Site profissional"]) em vez de objeto {name, amount}.
     // Normalizar aqui: texto vira nome sem valor, nunca derruba a tela.
-    for (const service of contract.services ?? []) {
+    for (const service of Array.isArray(contract.services) ? contract.services : []) {
       if (typeof service === "string") addProduct(service, 1, 0);
       else if (service) addProduct(service.name, 1, Number(service.amount) || 0);
     }
-    for (const item of contract.items ?? []) {
+    for (const item of Array.isArray(contract.items) ? contract.items : []) {
       if (typeof item === "string") { addProduct(item, 1, 0); continue; }
       if (!item) continue;
       const quantity = Number(item.quantity) || 0;
@@ -375,7 +375,7 @@ export function summarizeSales(input: {
     } else if (isOpen(payment)) {
       receivableOpen += amount;
       receivableOpenCount += 1;
-      const dueDay = payment.due_date ? payment.due_date.slice(0, 10) : null;
+      const dueDay = typeof payment.due_date === "string" ? payment.due_date.slice(0, 10) : null;
       if (payment.status === "atrasado" || (dueDay && dueDay < today)) {
         overdueOpen += amount;
         overdueOpenCount += 1;
@@ -389,7 +389,7 @@ export function summarizeSales(input: {
 
   const costs = roundMoney((input.costs ?? [])
     .filter((cost) => inRange(
-      cost.incurred_at ? cost.incurred_at.slice(0, 10)
+      typeof cost.incurred_at === "string" ? cost.incurred_at.slice(0, 10)
         : cost.created_at ? saoPauloDay(cost.created_at) : null,
       range.startDay, range.endDay))
     .reduce((sum, cost) => sum + (Number(cost.amount) || 0), 0));

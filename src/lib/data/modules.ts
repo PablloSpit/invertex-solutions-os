@@ -252,16 +252,21 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         ? { name: s, amount: 0 }
         : { name: String((s as { name?: unknown })?.name ?? ""),
             amount: Number((s as { amount?: unknown })?.amount) || 0 };
-      const normItem = (i: unknown) => typeof i === "string"
+      const normItem = (i: unknown): ContractItem | null => typeof i === "string"
         ? { name: i, quantity: 1, unitAmount: 0 }
-        : i as ContractItem;
+        : i && typeof i === "object"
+          ? { name: String((i as { name?: unknown }).name ?? ""),
+              quantity: Number((i as { quantity?: unknown }).quantity) || 0,
+              unitAmount: Number((i as { unitAmount?: unknown }).unitAmount) || 0 }
+          : null;
       return {
         ...result,
         data: result.data.map((row) => ({
           ...row,
           services: Array.isArray(row.services)
             ? row.services.map(normService).filter((s) => s.name) : [],
-          items: Array.isArray(row.items) ? row.items.map(normItem) : row.items,
+          items: Array.isArray(row.items)
+            ? row.items.map(normItem).filter((i): i is ContractItem => Boolean(i?.name)) : [],
         })),
       };
     },
