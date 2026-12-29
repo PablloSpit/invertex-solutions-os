@@ -54,3 +54,16 @@ Padrão permanente: em toda publicação/app, conferir o arquivo de
 instalação `public/manifest.webmanifest` (válido, ícones existentes,
 público sem login, ligado no layout) e o service worker resiliente.
 Trava: `tests/manifest-instalacao.test.mjs`.
+
+## APK 2.18 (29/12/2026) — Play Protect "aplicativo nocivo"
+2.16/2.17 nao instalavam no aparelho do Pabllo nem com "instalar
+assim mesmo", mesmo desinstalando a anterior. Permissoes, package,
+min/target e certificado eram identicos as versoes que instalavam;
+assinatura v2+v3 valida. Causa: padrao dropper — permissao
+REQUEST_INSTALL_PACKAGES + codigo que baixa o APK e abre o
+instalador (DownloadManager + ACTION_VIEW package-archive), somado
+a SYSTEM_ALERT_WINDOW/boot/FGS e certificado debug fora da Play.
+Correcao 2.18/versionCode 20: permissao removida do manifesto e
+UpdateChecker abre o download oficial no navegador (app nao baixa
+nem instala APK). Mesma chave, v2+v3. Nao reintroduzir
+REQUEST_INSTALL_PACKAGES nem instalador interno.

@@ -1,8 +1,8 @@
 package br.com.invertex.whatsapp;
-import android.app.Activity; import android.app.AlertDialog; import android.app.DownloadManager;
+import android.app.Activity; import android.app.AlertDialog;
 import android.app.Notification; import android.app.NotificationChannel; import android.app.NotificationManager; import android.app.PendingIntent;
-import android.content.BroadcastReceiver; import android.content.Context; import android.content.Intent;
-import android.content.IntentFilter; import android.database.Cursor; import android.net.Uri; import android.os.Build;
+import android.content.Context; import android.content.Intent;
+import android.net.Uri; import android.os.Build;
 import android.widget.Toast;
 import org.json.JSONObject; import java.io.BufferedReader; import java.io.InputStreamReader;
 import java.net.HttpURLConnection; import java.net.URL;
@@ -68,34 +68,17 @@ public class UpdateChecker {
       nm.notify(7101,b.build());
     }catch(Exception ignored){}
   }
+  /** Abre o download oficial no navegador. O app nao baixa nem instala
+      APK por conta propria: esse padrao (dropper) fazia o Play Protect
+      classificar o InVertex como nocivo e bloquear a instalacao. */
   private static void download(Activity a,String apk){
     try{
-      DownloadManager dm=(DownloadManager)a.getSystemService(Context.DOWNLOAD_SERVICE);
-      DownloadManager.Request req=new DownloadManager.Request(Uri.parse(apk));
-      req.setTitle("InVertex Android"); req.setDescription("Baixando atualização");
-      req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-      req.setDestinationInExternalFilesDir(a,null,"invertex-android.apk");
-      req.setMimeType("application/vnd.android.package-archive");
-      long id=dm.enqueue(req);
-      Toast.makeText(a,"Baixando atualização…",Toast.LENGTH_SHORT).show();
-      BroadcastReceiver receiver=new BroadcastReceiver(){
-        @Override public void onReceive(Context ctx,Intent intent){
-          long done=intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1);
-          if(done!=id) return;
-          try{ ctx.unregisterReceiver(this); }catch(Exception ignored){}
-          Uri uri=dm.getUriForDownloadedFile(id);
-          if(uri==null){ Toast.makeText(ctx,"Download concluído. Abra Downloads para instalar.",Toast.LENGTH_LONG).show(); return; }
-          Intent install=new Intent(Intent.ACTION_VIEW);
-          install.setDataAndType(uri,"application/vnd.android.package-archive");
-          install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
-          try{ ctx.startActivity(install); }
-          catch(Exception e){ Toast.makeText(ctx,"Permita instalar aplicativos e toque na notificação do download.",Toast.LENGTH_LONG).show(); }
-        }
-      };
-      if(Build.VERSION.SDK_INT>=33) a.registerReceiver(receiver,new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),Context.RECEIVER_EXPORTED);
-      else a.registerReceiver(receiver,new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+      Intent open=new Intent(Intent.ACTION_VIEW,Uri.parse(apk));
+      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      a.startActivity(open);
+      Toast.makeText(a,"Baixe e instale a nova versao pelo navegador.",Toast.LENGTH_LONG).show();
     }catch(Exception e){
-      Toast.makeText(a,"Não foi possível baixar agora. Tente de novo.",Toast.LENGTH_LONG).show();
+      Toast.makeText(a,"Nao foi possivel abrir o download agora. Tente de novo.",Toast.LENGTH_LONG).show();
     }
   }
 }
