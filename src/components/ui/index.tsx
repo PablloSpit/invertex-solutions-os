@@ -13,6 +13,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 import { canModule, type PermissionAction, type PermissionModule, type RolePermissionRow } from "@/lib/domain/permissions";
 import { fadeOutCopy, growFromTouch } from "@/lib/client/motion";
 import { friendlyError } from "@/lib/domain/display-text";
@@ -516,7 +517,10 @@ export function Modal({
   const { ref, requestClose, overlayProps } =
     useDialog<HTMLDivElement>(open, onClose, busy);
   if (!open) return null;
-  return (
+  // Portal no body: dentro de .content (will-change:transform) o
+  // position:fixed fica preso à página e a telinha corta topo/botões
+  // no celular. No body, fixed é a tela de verdade.
+  return createPortal(
     <div className="modal-overlay" role="presentation" {...overlayProps}>
       <div className={`modal${wide ? " modal-wide" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={title}
         aria-busy={busy} ref={ref} tabIndex={-1}>
@@ -533,7 +537,8 @@ export function Modal({
         {error && <p className="alert alert-error modal-error" role="alert">{error}</p>}
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -569,7 +574,7 @@ export function Drawer({
   const { ref, requestClose, overlayProps } =
     useDialog<HTMLElement>(open, onClose, false);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="modal-overlay" role="presentation" {...overlayProps}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}
         ref={ref} tabIndex={-1}>
@@ -584,7 +589,8 @@ export function Drawer({
         </div>
         <div className="modal-body">{children}</div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -593,10 +599,11 @@ export function Toast({
   message, tone = "ok",
 }: { message: string | null; tone?: "ok" | "error" }) {
   if (!message) return null;
-  return (
+  return createPortal(
     <div className={`toast toast-${tone}`} role={tone === "error" ? "alert" : "status"}>
       {message}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

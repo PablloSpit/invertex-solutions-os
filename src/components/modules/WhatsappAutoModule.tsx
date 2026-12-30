@@ -305,6 +305,21 @@ export function WhatsappAutoModule() {
 
       {!state.loading && state.configured && !state.error && (
         <>
+          <Tabs label="Seções do WhatsApp Auto" value={tab}
+            onChange={setTab} tabs={[
+              { id: "conversas", label: "Conversas",
+                count: data.conversations.length },
+              { id: "aprovacoes", label: "Aprovações do piloto",
+                count: suggestions.length },
+              { id: "audios", label: "Banco de áudios",
+                count: data.audios.length },
+              { id: "imagens", label: "Banco de imagens",
+                count: data.images.length },
+              { id: "videos", label: "Banco de vídeos",
+                count: data.videos.length },
+              { id: "configuracoes", label: "Configurações" },
+              { id: "teste", label: "Teste simulado" },
+            ]} />
           <section className="card compact-card">
             <div className="paylink-head">
               <h2>{sessionStatus === "conectado" && !expired
@@ -516,21 +531,6 @@ export function WhatsappAutoModule() {
             <StatCard label="Vendas do dia" value={counts.salesToday} />
           </div>
 
-          <Tabs label="Seções do WhatsApp Auto" value={tab}
-            onChange={setTab} tabs={[
-              { id: "conversas", label: "Conversas",
-                count: data.conversations.length },
-              { id: "aprovacoes", label: "Aprovações do piloto",
-                count: suggestions.length },
-              { id: "audios", label: "Banco de áudios",
-                count: data.audios.length },
-              { id: "imagens", label: "Banco de imagens",
-                count: data.images.length },
-              { id: "videos", label: "Banco de vídeos",
-                count: data.videos.length },
-              { id: "configuracoes", label: "Configurações" },
-              { id: "teste", label: "Teste simulado" },
-            ]} />
 
           {tab === "conversas" && (
             <section className="card wa-card">
