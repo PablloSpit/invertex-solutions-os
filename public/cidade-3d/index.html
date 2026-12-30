@@ -20,7 +20,7 @@
 <div id="passeio" hidden></div>
 <div id="manche" hidden aria-label="Andar"><i></i></div>
 <div id="aviso" role="status"></div>
-<div id="abrindo"><div class="anel"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trilho" cx="60" cy="60" r="54"/><circle class="giro" cx="60" cy="60" r="54"/></svg><img src="img/icon.png" alt="" width="88" height="88"></div><p>Montando a cidade</p><strong id="carga-pct">0%</strong><span><i></i></span><button id="carga-retry" hidden>Tentar de novo</button></div>
+<div id="abrindo"><div class="logo-carga"><img class="arcos" src="img/icon.png" alt="" width="120" height="120"><img class="in" src="img/icon.png" alt="" width="120" height="120"></div><p>Montando a cidade</p><strong id="carga-pct">0%</strong><span><i></i></span><button id="carga-retry" hidden>Tentar de novo</button></div>
 <script>
 (function(){var pct=document.getElementById('carga-pct'),barra=document.querySelector('#abrindo i'),txt=document.querySelector('#abrindo p'),retry=document.getElementById('carga-retry'),alvo=0,mostra=0,recursos=0,ultimo=Date.now(),fim=false;
 retry.onclick=function(){location.reload()};

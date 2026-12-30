@@ -14,7 +14,7 @@ import { NO_SISTEMA, REAL, dados, ler } from './dados.js';
 
 const $ = (s) => document.querySelector(s), calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const abre = (v) => { window.__cidadeCarga?.marco(v * 100); return new Promise((r) => setTimeout(r, 16)); };
-addEventListener('unhandledrejection', () => window.__cidadeCarga?.erro());
+let pronto = false; addEventListener('unhandledrejection', () => { if (!pronto) window.__cidadeCarga?.erro(); });
 const cv = $('#cena');
 const teste = document.createElement('canvas').getContext('webgl2'); const placa = teste ? (teste.getExtension('WEBGL_debug_renderer_info') ? teste.getParameter(teste.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) : '') : '';
 teste?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -47,6 +47,21 @@ let voo = null;
 function vista() { const a = innerWidth / innerHeight, k = Math.max(1, 1.3 / a) ** (a < .8 ? .98 : .78); return [new THREE.Vector3(27 * k * (a < .8 ? .55 : 1), 21 * k + 3, 74 * k), new THREE.Vector3(0, a < .8 ? 8 : 10.5, 0)]; }
 function voar(p, q, ms = 900) { voo = { p0: cam.position.clone(), q0: ctl.target.clone(), p, q, t: 0, d: calmo ? .001 : ms / 1000 }; }
 function cortar(b, f) { est.corte = b === null ? null : { b, f: 0 }; for (let i = 0; i < 2; i++) { predios.andares[i][0].visible = true; if (predios.andares[i][1]) predios.andares[i][1].visible = !est.corte; } predios.ponte.visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
+const vista0 = () => { if (est.andando) passeio(false); est.foco = null; cortar(null); voar(...vista()); tela.pintar(); };
+function verAndar(b) { if (est.andando) passeio(false); est.foco = null; cortar(b, 0); const k = Math.max(1, 1.25 / (innerWidth / innerHeight)) ** .8, dx = innerWidth > 1000 && tela.aberto ? 3 : 0; voar(new THREE.Vector3(CX[b] + dx + 4, Y[0] + 24 * k, 21 * k), new THREE.Vector3(CX[b] + dx, Y[0], .8)); }
+function focar(f) { if (est.andando) passeio(false); est.foco = f; if (f) { const c = f.corpo; ajustarCorte(f); const s = Math.sin(c.r + .5), k = Math.cos(c.r + .5), l = c.dentro ? 4.8 : 8; voar(new THREE.Vector3(c.x + s * l, c.y + (c.dentro ? 5.7 : 3.4), c.z + k * l), new THREE.Vector3(c.x, c.y + 1, c.z), 700); } }
+function ajustarCorte(f) { const a = f.anda, c = f.corpo; if (c.dentro && a.b >= 0) { if (!est.corte || est.corte.b !== a.b) cortar(a.b, 0); } else if (est.corte) cortar(null); }
+
+/* ---------- passeio: cada sócio controla só o próprio personagem ---------- */
+const eu = { corpo: pessoa(), f: null, yaw: 0, pit: 0, vx: 0, vz: 0, teclas: new Set(), mx: 0, my: 0, rota: [], preso: 0, olho: 3, dist: 0, acao: null }; eu.anda = new Andador(eu.corpo, elev); eu.anda.lado = 0;
+const alvoChao = new THREE.Mesh(new THREE.RingGeometry(.2, .29, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0057FF', transparent: true, opacity: .85, depthWrite: false })); alvoChao.visible = false; alvoChao.renderOrder = 4; cena.add(alvoChao);
+function passeio(on) {
+  if (on === est.andando) return; const f = on ? sim.func.find((q) => q.socio && q.nome === est.vendo) : eu.f; if (!f) return; const a = f.anda, c = f.corpo;
+  est.foco = null; ctl.enabled = !on; cortar(null); eu.rota = []; alvoChao.visible = false; eu.vx = eu.vz = 0;
+  if (on) { tela.fechar(); if (f.cena) sim.fimCena(f.cena); f.reuniao = f.ordem = f.fala = null; if (a.ap) { elev[a.ap.b].largar(a.ap.p); a.ap = null; a.por(f.mesa); } else if (!a.chegou) { a.fila = []; a.chegou = true; a.soltar(); } Object.assign(eu, { f, corpo: c, anda: a, yaw: c.r + Math.PI, pit: -.08, dist: 0, acao: null }); f.controle = true; levantar(); c.gesto = c.mao = ''; voo = null; cam.fov = 58; }
+  else { f.controle = false; f.tempo = 40; if (!a.ap && !a.posto) a.volta = c.dentro ? voltaDe() : []; f.ordem = f.mesa; cam.fov = 38; voar(...vista()); }
+  est.andando = on; cam.updateProjectionMatrix(); $('#manche').hidden = !(on && cel); tela.passeio(); tela.barra(); if (on) tela.aviso(matchMedia('(pointer: coarse)').matches ? 'Toque no chão ou na cadeira para ir. Arraste para olhar.' : 'Clique no chão ou na cadeira, ou use W A S D. Arraste para olhar.');
+}
 const lado8 = (x, b) => CX[b] + (x < CX[b] ? -8 : 8);
 const voltaDe = () => { const c = eu.corpo, b = eu.anda.b, p = lado8(c.x, b); return c.z < -3.2 ? [[p, -3.9], [p, -1.5]] : [[c.x, -1.5]]; };
 function levantar() { const a = eu.anda, c = eu.corpo, p = a.posto; a.soltar(); c.sentado = false; if (p?.via?.length) { [c.x, c.z] = p.via.at(-1); } }
@@ -158,5 +173,5 @@ function quadro(agora) {
   const frio = est.temp < 18, calor = est.temp > 25; for (let i = 0; i < pedes.n; i++) { const p = pedes.l[i], d = d2(p); if (d > 26000) continue; p.casaco = frio; p.verao = calor; pinta(p, d, d > [150, 700, 2200][est.nivel]); } rua.passo(dt, hora(), ceu.chuva); for (const a of rua.ativos) { const d = d2(a); if (d < 26000) pinta(a, d, true); } povo.fechar(); elenco?.fechar(); fumaca.passo(povo.xicaras, T, cam.position);
   render.render(cena, cam); etiquetas(); if ((et += dt) > .4) { et = 0; tela.pulso(); if (est.andando) { const q = acaoPerto(), n = `${q?.[0]}${eu.corpo.dentro}${eu.anda.f}${eu.anda.b}${!!eu.anda.ap}`; if (n !== eu.sinal) { eu.sinal = n; eu.acao = q; tela.passeio(); } } som.passo({ dentro: est.andando ? eu.corpo.dentro : !!est.corte && cam.position.distanceTo(ctl.target) < 40, noite: ceu.noite, chuva: ceu.chuva }); }
 }
-render.setAnimationLoop(quadro); povo.preparar([eu.corpo, ...sim.func.map((f) => f.corpo)]); await abre(1); setTimeout(() => $('#abrindo').classList.add('fim'), 120); setTimeout(() => $('#abrindo').remove(), 700);
+render.setAnimationLoop(quadro); povo.preparar([eu.corpo, ...sim.func.map((f) => f.corpo)]); pronto = true; await abre(1); setTimeout(() => $('#abrindo').classList.add('fim'), 120); setTimeout(() => $('#abrindo').remove(), 700);
 window.__cidade = { est, sim, tela, lerSistema, cam, ctl, ceu, elev, render, cidade, eu, predios, povo, rua, pedes, onde, verAndar, focar, vista0, passeio, subir, tocar, agir, postos, hora, quadro };
