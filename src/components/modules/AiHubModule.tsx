@@ -1,48 +1,469 @@
 "use client";
-import {useEffect,useState} from "react";
-import {AI_HUB_PROVIDERS,defaultAiHub,type AiHubConfig} from "@/lib/domain/aiHub";
-export function AiHubModule(){
- const [cfg,setCfg]=useState<AiHubConfig>(defaultAiHub());
- const [keys,setKeys]=useState<Record<string,string>>({});
- const [msg,setMsg]=useState("Carregando…"); const [legacy,setLegacy]=useState<any>({});
- const [prompt,setPrompt]=useState("Responda: conectado"); const [answer,setAnswer]=useState("");
- const [manual,setManual]=useState({provider:"openrouter",id:"",name:""});
- async function call(body:any){const r=await fetch("/api/ai-hub",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error);if(j.config)setCfg(j.config);return j}
- useEffect(()=>{fetch("/api/ai-hub").then(r=>r.json()).then(j=>{if(j.ok){setCfg(j.config);setLegacy(j.legacyAgents);setMsg("")}else setMsg(j.error)}).catch(()=>setMsg("Erro ao carregar"))},[]);
- const total=cfg.usage.length, errors=cfg.usage.filter(u=>!u.ok).length;
- const tokens=cfg.usage.reduce((s,u)=>s+(u.promptTokens||0)+(u.completionTokens||0),0);
- const cost=cfg.usage.reduce((s,u)=>s+(u.cost||0),0);
- return <main className="page"><p className="badge">Novo</p><h1>InVertex AI Hub</h1>
- <p>Central de provedores, modelos, roteamento com fallback e monitoramento. Chaves ficam cifradas no servidor e nunca aparecem aqui.</p>
- {msg&&<p className="alert">{msg}</p>}
- <section className="card"><h2>Monitoramento</h2><p>Requisições: {total} · Erros: {errors} · Tokens registrados: {tokens||"—"} · Custo informado pelos provedores: {cost?cost.toFixed(6):"—"}</p>
- <p className="note">Sem dado do provedor, mostra —. Nada é inventado.</p></section>
- <section className="card"><h2>Provedores</h2><div className="form-grid">
- {cfg.providers.map(p=>{const meta=AI_HUB_PROVIDERS.find(x=>x.id===p.id);return <article className="card" key={p.id}><h3>{meta?.name}</h3>
- <span className="badge">{p.hasKey?p.status:"não conectado"}</span>
- <label className="field">Base URL<input value={p.baseUrl} onChange={e=>setCfg({...cfg,providers:cfg.providers.map(x=>x.id===p.id?{...x,baseUrl:e.target.value}:x)})}/></label>
- <label className="field">Prioridade<input type="number" value={p.priority} onChange={e=>setCfg({...cfg,providers:cfg.providers.map(x=>x.id===p.id?{...x,priority:Number(e.target.value)}:x)})}/></label>
- <label><input type="checkbox" checked={p.enabled} onChange={e=>setCfg({...cfg,providers:cfg.providers.map(x=>x.id===p.id?{...x,enabled:e.target.checked}:x)})}/> Ativo</label>
- <label className="field">API Key<input type="password" autoComplete="off" value={keys[p.id]||""} onChange={e=>setKeys({...keys,[p.id]:e.target.value})} placeholder={p.hasKey?"já cadastrada — cole para trocar":"cole a chave"}/></label>
- <span className="actions"><button className="btn btn-secondary" onClick={async()=>{try{await call({action:"save",config:cfg});if(keys[p.id])await call({action:"key",provider:p.id,key:keys[p.id]});setKeys({...keys,[p.id]:""});setMsg("Salvo")}catch(e:any){setMsg(e.message)}}}>Salvar chave</button>
- <button className="btn btn-ghost" onClick={async()=>{try{const j=await call({action:"import",provider:p.id});setMsg(`Conectado. ${j.imported} modelos importados.`)}catch(e:any){setMsg(e.message)}}}>Testar e importar modelos</button></span>
- </article>})}</div>
- <span className="actions"><button className="btn btn-primary" onClick={async()=>{await call({action:"save",config:cfg});setMsg("Configuração salva")}}>Salvar provedores e roteamento</button></span></section>
- <section className="card"><h2>Roteamento e fallback</h2>
- <label className="field">Tentativas máximas<input type="number" value={cfg.maxAttempts} onChange={e=>setCfg({...cfg,maxAttempts:Number(e.target.value)})}/></label>
- <label className="field">Timeout (ms)<input type="number" value={cfg.timeoutMs} onChange={e=>setCfg({...cfg,timeoutMs:Number(e.target.value)})}/></label>
- <label className="field">Modelo padrão<select value={cfg.defaultModel} onChange={e=>setCfg({...cfg,defaultModel:e.target.value})}><option value="">Automático por prioridade</option>{cfg.models.map(m=><option key={m.provider+m.id} value={`${m.provider}:${m.id}`}>{m.provider} · {m.name} {m.free===true?"(grátis)":m.free===false?"(pago)":"(preço não informado)"}</option>)}</select></label>
- {["whatsapp","conteudo","codigo","atendimento"].map(purpose=><label className="field" key={purpose}>Modelo para {purpose}<select value={cfg.purposeModels[purpose]||""} onChange={e=>setCfg({...cfg,purposeModels:{...cfg.purposeModels,[purpose]:e.target.value}})}><option value="">Padrão</option>{cfg.models.map(m=><option key={purpose+m.provider+m.id} value={`${m.provider}:${m.id}`}>{m.provider} · {m.name}</option>)}</select></label>)}
- </section>
- <section className="card"><h2>Modelos ({cfg.models.length})</h2>
- <div className="form-grid"><label className="field">Provedor<select value={manual.provider} onChange={e=>setManual({...manual,provider:e.target.value})}>{AI_HUB_PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
- <label className="field">ID do modelo<input value={manual.id} onChange={e=>setManual({...manual,id:e.target.value})}/></label></div>
- <button className="btn btn-secondary" onClick={()=>manual.id&&setCfg({...cfg,models:[...cfg.models,{id:manual.id,provider:manual.provider,name:manual.id,free:null,promptPrice:null,completionPrice:null,enabled:true,purpose:""}]})}>Adicionar modelo manual</button>
- <ul>{cfg.models.slice(0,100).map(m=><li key={m.provider+m.id}><label><input type="checkbox" checked={m.enabled} onChange={e=>setCfg({...cfg,models:cfg.models.map(x=>x===m?{...x,enabled:e.target.checked}:x)})}/> {m.provider} · {m.name} — {m.free===true?"grátis":m.free===false?"pago":"preço não informado"}</label></li>)}</ul></section>
- <section className="card"><h2>Testar roteamento</h2><label className="field">Mensagem<input value={prompt} onChange={e=>setPrompt(e.target.value)}/></label>
- <button className="btn btn-primary" onClick={async()=>{try{const j=await call({action:"chat",prompt});setAnswer(`${j.provider} · ${j.model}: ${j.text}`)}catch(e:any){setMsg(e.message)}}}>Enviar com fallback</button>
- {answer&&<p className="alert alert-ok">{answer}</p>}</section>
- <section className="card"><h2>Muse e Claude Code (preservados)</h2><p className="note">Conexões existentes não foram alteradas. Registro atual: {Object.keys(legacy).length?Object.entries(legacy).map(([k,v]:any)=>`${k}: ${v.status||""}`).join(" · "):"sem registro"}. Chaves de agente continuam no fluxo atual.</p></section>
- <section className="card"><h2>Histórico</h2><ul>{cfg.usage.slice(0,30).map((u,i)=><li key={i}>{new Date(u.at).toLocaleString("pt-BR")} · {u.provider} · {u.model} · {u.ok?"ok":u.error} · {u.latencyMs}ms</li>)}</ul></section>
- </main>
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  AI_HUB_AGENTS,
+  AI_HUB_PROVIDERS,
+  AI_HUB_PURPOSES,
+  agentLabel,
+  defaultAiHub,
+  isAgentRef,
+  modelRef,
+  scoreFreeModel,
+  type AiHubConfig,
+} from "@/lib/domain/aiHub";
+
+function PurposePicker({
+  label,
+  selected,
+  models,
+  onChange,
+}: {
+  label: string;
+  selected: string[];
+  models: AiHubConfig["models"];
+  onChange: (refs: string[]) => void;
+}) {
+  const labelOf = (ref: string) => {
+    if (isAgentRef(ref)) return agentLabel(ref);
+    const m = models.find((x) => modelRef(x) === ref);
+    return m ? `${m.provider} · ${m.name}` : ref;
+  };
+  const toggle = (ref: string, checked: boolean) =>
+    onChange(checked ? [...selected, ref] : selected.filter((r) => r !== ref));
+  const move = (index: number, delta: number) => {
+    const next = [...selected];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange(next);
+  };
+
+  return (
+    <article className="card">
+      <h3>{label}</h3>
+      <p className="note">
+        Selecione vários. A ordem é a ordem de tentativa do fallback.
+      </p>
+      {selected.length ? (
+        <ol>
+          {selected.map((ref, i) => (
+            <li key={ref}>
+              <strong>{i + 1}. {labelOf(ref)}</strong>{" "}
+              <span className="badge">{isAgentRef(ref) ? "agente" : "grátis"}</span>{" "}
+              <button type="button" className="btn btn-ghost" onClick={() => move(i, -1)} aria-label="Subir">↑</button>
+              <button type="button" className="btn btn-ghost" onClick={() => move(i, 1)} aria-label="Descer">↓</button>
+              <button type="button" className="btn btn-ghost" onClick={() => toggle(ref, false)}>Remover</button>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="note">Nada selecionado: usa os melhores grátis automaticamente.</p>
+      )}
+      <details>
+        <summary>Escolher agentes e modelos grátis</summary>
+        <h4>Agentes do sistema</h4>
+        <ul>
+          {AI_HUB_AGENTS.map((agent) => (
+            <li key={agent.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(agent.id)}
+                  onChange={(e) => toggle(agent.id, e.target.checked)}
+                />{" "}
+                <strong>{agent.name}</strong> — {agent.role}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <h4>Modelos grátis</h4>
+        {models.length ? (
+          <ul>
+            {models.map((m) => {
+              const ref = modelRef(m);
+              return (
+                <li key={ref}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(ref)}
+                      onChange={(e) => toggle(ref, e.target.checked)}
+                    />{" "}
+                    {m.provider} · {m.name}{" "}
+                    <span className="badge badge-ok">
+                      {m.free === true ? "grátis" : "plano gratuito"}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="note">Conecte um provedor e importe para ver os modelos grátis.</p>
+        )}
+      </details>
+    </article>
+  );
+}
+
+export function AiHubModule() {
+  const [cfg, setCfg] = useState<AiHubConfig>(defaultAiHub());
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("Carregando…");
+  const [legacy, setLegacy] = useState<Record<string, { status?: string }>>({});
+  const [prompt, setPrompt] = useState("Responda: conectado");
+  const [purpose, setPurpose] = useState("whatsapp");
+  const [answer, setAnswer] = useState("");
+
+  async function call(body: Record<string, unknown>) {
+    const r = await fetch("/api/ai-hub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    if (j.config) setCfg(j.config);
+    return j;
+  }
+
+  useEffect(() => {
+    fetch("/api/ai-hub")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.ok) {
+          setCfg(j.config);
+          setLegacy(j.legacyAgents);
+          setMsg("");
+        } else setMsg(j.error);
+      })
+      .catch(() => setMsg("Erro ao carregar"));
+  }, []);
+
+  const total = cfg.usage.length;
+  const errors = cfg.usage.filter((u) => !u.ok).length;
+  const tokens = cfg.usage.reduce((s, u) => s + (u.promptTokens || 0) + (u.completionTokens || 0), 0);
+  const cost = cfg.usage.reduce((s, u) => s + (u.cost || 0), 0);
+
+  const sortedModels = useMemo(
+    () =>
+      [...cfg.models]
+        .filter((m) => m.enabled)
+        .sort((a, b) => scoreFreeModel(b, "padrao") - scoreFreeModel(a, "padrao")),
+    [cfg.models],
+  );
+
+  const save = async (next: AiHubConfig = cfg) => {
+    await call({ action: "save", config: next });
+    setMsg("Configuração salva. Só modelos grátis ficam no Hub.");
+  };
+
+  return (
+    <main className="page">
+      <p className="badge">Novo</p>
+      <h1>InVertex AI Hub</h1>
+      <p>
+        Central de provedores gratuitos, modelos grátis, agentes e roteamento com fallback.
+        Modelo pago ou sem preço zero comprovado não aparece aqui.
+      </p>
+      {msg && <p className="alert">{msg}</p>}
+
+      <section className="card">
+        <h2>Monitoramento</h2>
+        <p>
+          Requisições: {total} · Erros: {errors} · Tokens registrados: {tokens || "—"} ·
+          Custo informado pelos provedores: {cost ? cost.toFixed(6) : "—"}
+        </p>
+        <p className="note">Sem dado do provedor, mostra —. Nada é inventado.</p>
+      </section>
+
+      <section className="card">
+        <h2>Provedores gratuitos</h2>
+        <p className="note">
+          Ao importar, só entram modelos de preço zero ou da cota do plano gratuito
+          (Groq, Gemini e Cloudflare). Os pagos são descartados na importação.
+        </p>
+        <div className="form-grid">
+          {cfg.providers.map((p) => {
+            const meta = AI_HUB_PROVIDERS.find((x) => x.id === p.id);
+            return (
+              <article className="card" key={p.id}>
+                <h3>{meta?.name}</h3>
+                <span className="badge">{p.hasKey ? p.status : "não conectado"}</span>
+                <label className="field">
+                  Base URL
+                  <input
+                    value={p.baseUrl}
+                    onChange={(e) =>
+                      setCfg({
+                        ...cfg,
+                        providers: cfg.providers.map((x) =>
+                          x.id === p.id ? { ...x, baseUrl: e.target.value } : x,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  Prioridade
+                  <input
+                    type="number"
+                    value={p.priority}
+                    onChange={(e) =>
+                      setCfg({
+                        ...cfg,
+                        providers: cfg.providers.map((x) =>
+                          x.id === p.id ? { ...x, priority: Number(e.target.value) } : x,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={p.enabled}
+                    onChange={(e) =>
+                      setCfg({
+                        ...cfg,
+                        providers: cfg.providers.map((x) =>
+                          x.id === p.id ? { ...x, enabled: e.target.checked } : x,
+                        ),
+                      })
+                    }
+                  />{" "}
+                  Ativo
+                </label>
+                <label className="field">
+                  API Key
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={keys[p.id] || ""}
+                    onChange={(e) => setKeys({ ...keys, [p.id]: e.target.value })}
+                    placeholder={p.hasKey ? "já cadastrada — cole para trocar" : "cole a chave"}
+                  />
+                </label>
+                <span className="actions">
+                  <button
+                    className="btn btn-secondary"
+                    onClick={async () => {
+                      try {
+                        await call({ action: "save", config: cfg });
+                        if (keys[p.id]) await call({ action: "key", provider: p.id, key: keys[p.id] });
+                        setKeys({ ...keys, [p.id]: "" });
+                        setMsg("Salvo");
+                      } catch (e) {
+                        setMsg(e instanceof Error ? e.message : "Erro");
+                      }
+                    }}
+                  >
+                    Salvar chave
+                  </button>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={async () => {
+                      try {
+                        const j = await call({ action: "import", provider: p.id });
+                        setMsg(`Conectado. ${j.imported} modelos grátis importados; pagos ficaram fora.`);
+                      } catch (e) {
+                        setMsg(e instanceof Error ? e.message : "Erro");
+                      }
+                    }}
+                  >
+                    Testar e importar grátis
+                  </button>
+                </span>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Roteamento e fallback por finalidade</h2>
+        <p className="note">
+          Muse, Claude Code e Codex são opções em todas as finalidades. Conteúdo e código
+          já vêm com Claude na frente; WhatsApp e atendimento usam os melhores grátis rápidos.
+          Na chamada automática, o fallback tenta os modelos grátis na ordem escolhida.
+        </p>
+        <div className="form-grid">
+          <label className="field">
+            Tentativas máximas
+            <input
+              type="number"
+              min={5}
+              max={12}
+              value={cfg.maxAttempts}
+              onChange={(e) => setCfg({ ...cfg, maxAttempts: Number(e.target.value) })}
+            />
+          </label>
+          <label className="field">
+            Timeout (ms)
+            <input
+              type="number"
+              value={cfg.timeoutMs}
+              onChange={(e) => setCfg({ ...cfg, timeoutMs: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+        <span className="actions">
+          <button
+            className="btn btn-secondary"
+            onClick={async () => {
+              try {
+                await call({ action: "recommend" });
+                setMsg("Melhores grátis selecionados por finalidade, com Muse, Claude Code e Codex nas opções.");
+              } catch (e) {
+                setMsg(e instanceof Error ? e.message : "Erro");
+              }
+            }}
+          >
+            Selecionar melhores grátis
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={async () => {
+              try {
+                await save();
+              } catch (e) {
+                setMsg(e instanceof Error ? e.message : "Erro");
+              }
+            }}
+          >
+            Salvar roteamento
+          </button>
+        </span>
+        <div className="form-grid">
+          {AI_HUB_PURPOSES.map(({ id, label }) => (
+            <PurposePicker
+              key={id}
+              label={id === "padrao" ? "Modelo padrão" : `Modelos para ${label}`}
+              selected={id === "padrao" ? cfg.defaultModels : cfg.purposeModels[id] || []}
+              models={sortedModels}
+              onChange={(refs) =>
+                id === "padrao"
+                  ? setCfg({ ...cfg, defaultModels: refs })
+                  : setCfg({ ...cfg, purposeModels: { ...cfg.purposeModels, [id]: refs } })
+              }
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Modelos grátis ({cfg.models.length})</h2>
+        <p className="note">
+          Só preço zero ou cota do plano gratuito. Desmarcar tira o modelo do fallback.
+        </p>
+        {cfg.models.length ? (
+          <ul>
+            {sortedModels.concat(cfg.models.filter((m) => !m.enabled)).map((m) => (
+              <li key={modelRef(m)}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={m.enabled}
+                    onChange={(e) =>
+                      setCfg({
+                        ...cfg,
+                        models: cfg.models.map((x) =>
+                          modelRef(x) === modelRef(m) ? { ...x, enabled: e.target.checked } : x,
+                        ),
+                      })
+                    }
+                  />{" "}
+                  {m.provider} · {m.name}{" "}
+                  <span className="badge badge-ok">
+                    {m.free === true ? "grátis" : "plano gratuito"}
+                  </span>
+                  {m.contextLength ? (
+                    <span className="note"> · contexto {m.contextLength.toLocaleString("pt-BR")}</span>
+                  ) : null}
+                </label>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="note">Nenhum modelo grátis importado ainda.</p>
+        )}
+        <span className="actions">
+          <button
+            className="btn btn-primary"
+            onClick={async () => {
+              try {
+                await save();
+              } catch (e) {
+                setMsg(e instanceof Error ? e.message : "Erro");
+              }
+            }}
+          >
+            Salvar modelos
+          </button>
+        </span>
+      </section>
+
+      <section className="card">
+        <h2>Testar roteamento</h2>
+        <div className="form-grid">
+          <label className="field">
+            Finalidade
+            <select value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+              {AI_HUB_PURPOSES.map((p) => (
+                <option key={p.id} value={p.id === "padrao" ? "" : p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Mensagem
+            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          </label>
+        </div>
+        <button
+          className="btn btn-primary"
+          onClick={async () => {
+            try {
+              await save();
+              const j = await call({ action: "chat", prompt, purpose });
+              setAnswer(`${j.provider} · ${j.model}: ${j.text}`);
+            } catch (e) {
+              setMsg(e instanceof Error ? e.message : "Erro");
+            }
+          }}
+        >
+          Enviar com fallback grátis
+        </button>
+        {answer && <p className="alert alert-ok">{answer}</p>}
+      </section>
+
+      <section className="card">
+        <h2>Muse, Claude Code e Codex (preservados)</h2>
+        <p className="note">
+          Conexões existentes não foram alteradas e os três aparecem como opção em cada
+          finalidade acima. Registro atual:{" "}
+          {Object.keys(legacy).length
+            ? Object.entries(legacy)
+                .map(([k, v]) => `${k}: ${v.status || ""}`)
+                .join(" · ")
+            : "sem registro"}
+          . Chaves de agente continuam no fluxo atual, em Usuários.
+        </p>
+      </section>
+
+      <section className="card">
+        <h2>Histórico</h2>
+        <ul>
+          {cfg.usage.slice(0, 30).map((u, i) => (
+            <li key={i}>
+              {new Date(u.at).toLocaleString("pt-BR")} · {u.provider} · {u.model} ·{" "}
+              {u.ok ? "ok" : u.error} · {u.latencyMs}ms
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
 }
