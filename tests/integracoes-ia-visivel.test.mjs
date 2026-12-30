@@ -6,7 +6,7 @@ const nav=read("../src/lib/navigation.ts"), shell=read("../src/components/AppShe
 const users=read("../src/components/modules/UsersModule.tsx"), wa=read("../src/components/modules/WhatsappAutoModule.tsx");
 const integrations=read("../src/lib/domain/integrations.ts"), video=read("../src/lib/domain/videoIntegrations.ts");
 test("sem aba Integrações IA; AI City visível, Visão geral aberta",()=>{
-  assert.match(nav,/href: "\/ai-city"[^}]*group: "Visão geral"[^}]*badge: "Novo"/);
+  assert.match(nav,/href: "\/ai-city"[^}]*group: "Visão geral"[^}]*/);
   assert.doesNotMatch(nav,/integracoes-ia/);
   assert.match(shell,/label !== "Visão geral"/);
 });

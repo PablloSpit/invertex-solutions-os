@@ -199,7 +199,7 @@ test("worker ponte lê chave de arquivo local e não envia mensagem", () => {
 
 test("scripts guiados: padrão por produto e normalização", () => {
   assert.match(DEFAULT_WHATSAPP_SCRIPTS.otimizacao.oferta, /R\$ 297/);
-  assert.match(DEFAULT_WHATSAPP_SCRIPTS.nfc_fideliza.qualificacao,
+  assert.match(DEFAULT_WHATSAPP_SCRIPTS.placa_nfc.qualificacao,
     /São José dos Campos e Jacareí/);
   const n = normalizeWhatsappScripts(
     { sites: { abertura: "Minha abertura" } });

@@ -4,7 +4,7 @@ import { ensureWhatsappSystemLabel } from "@/lib/data/whatsappLabels";
 import {
   DEFAULT_WHATSAPP_SETTINGS, WHATSAPP_NOTICE_BODY,
   WHATSAPP_TAG_LABELS, clampTemperature, isWhatsappNotice, normalizeTags,
-  normalizeWhatsappScripts, whatsappFileError, whatsappFileExtension,
+  isWhatsappDemoAudio, normalizeWhatsappScripts, whatsappFileError, whatsappFileExtension,
   whatsappFileKind, whatsappPreview,
   type WhatsappLabelSyncState, type WhatsappMessageKind,
   type WhatsappMessageStatus, type WhatsappScheduleStatus,
@@ -138,10 +138,10 @@ export function dedupeWhatsappConversations(
   const byPhone = new Map<string, WhatsappConversationRow>();
   for (const c of rows) {
     if (c.is_group) continue;
-    if (c.external_jid && !c.external_jid.endsWith("@s.whatsapp.net")) {
-      continue;
-    }
-    const phone = c.contact_phone.replace(/\D/g, "");
+    // @lid é conversa individual nova do WhatsApp: manter. Só grupo sai.
+    if (c.external_jid?.endsWith("@g.us")) continue;
+    const phone = c.contact_phone.replace(/\D/g, "")
+      || (c.external_jid ?? "").replace(/\D/g, "");
     if (!phone) continue;
     const current = byPhone.get(phone);
     const when = c.last_message_at ?? c.created_at;
@@ -256,7 +256,10 @@ export function createWhatsappAutoData(
     return rows.flatMap((c) => {
       if (!doubtful.includes(c)) return [c];
       const preview = lastReal.get(c.id)?.preview ?? null;
-      return preview === null ? [] : [{ ...c, last_message_preview: preview }];
+      if (preview !== null) return [{ ...c, last_message_preview: preview }];
+      // Mensagem nova no celular sem linha localizada: mostrar, não esconder.
+      return (c.unread_count ?? 0) > 0
+        ? [{ ...c, last_message_preview: "Mensagem nova" }] : [];
     });
   }
   async function ownerId(): Promise<string | null> {
@@ -344,7 +347,9 @@ export function createWhatsappAutoData(
           // mensagem. Antes da 059, lê sem as colunas novas.
           client.from("whatsapp_conversations")
             .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,created_at")
-            .eq("owner_profile_id", owner).eq("slot", slot).eq("is_group", false)
+            .eq("owner_profile_id", owner)
+            .or(`slot.eq.${slot},slot.is.null`)
+            .or("is_group.eq.false,is_group.is.null")
             .order("last_message_at", { ascending: false, nullsFirst: false })
             .limit(500)
             .then(async (r) => r.error
@@ -427,7 +432,16 @@ export function createWhatsappAutoData(
       const deletedIds = new Set(((deletedRows ?? []) as { id: string }[])
         .map((m) => m.id));
       // URL assinada da mídia (bucket privado, só dono via RLS).
-      const audioRows = (audios.data ?? []) as WhatsappAudioRow[];
+      const allAudioRows = (audios.data ?? []) as WhatsappAudioRow[];
+      const demoAudios = allAudioRows.filter((a) =>
+        isWhatsappDemoAudio(a.title, a.context));
+      if (demoAudios.length) {
+        await client.from("whatsapp_audio_bank").delete()
+          .eq("owner_profile_id", owner)
+          .in("id", demoAudios.map((a) => a.id));
+      }
+      const audioRows = allAudioRows.filter((a) =>
+        !isWhatsappDemoAudio(a.title, a.context));
       const isLink = (value: string) => /^https?:\/\//i.test(value);
       const mediaPaths = [...new Set([
         ...messageRows.map((m) => m.media_path),
@@ -626,7 +640,7 @@ export function createWhatsappAutoData(
         updated_at: new Date().toISOString(),
       };
       let { error } = await client.from("whatsapp_settings").upsert(
-        { ...payload, scripts: settings.scripts ?? {} },
+        { ...payload, scripts: normalizeWhatsappScripts(settings.scripts) },
         { onConflict: "owner_profile_id" });
       if (error && /scripts|schema cache/i.test(error.message)) {
         const retry = await client.from("whatsapp_settings")
@@ -858,6 +872,15 @@ export function createWhatsappAutoData(
           : "Etiqueta do WhatsApp"} (aguardando o worker aplicar `
         + "no WhatsApp).", conversationId);
       return {};
+    },
+
+    async deleteAudio(id: string): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { error } = await client.from("whatsapp_audio_bank").delete()
+        .eq("id", id).eq("owner_profile_id", owner);
+      return error ? { error: friendlyError(error.message) } : {};
     },
 
     async addAudio(input: {
