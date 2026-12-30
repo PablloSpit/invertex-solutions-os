@@ -11,7 +11,7 @@ test("sem aba Integrações IA; AI City visível, Visão geral aberta",()=>{
   assert.match(shell,/label !== "Visão geral"/);
 });
 test("cada integração no seu lugar, referências fora da tela",()=>{
-  assert.match(users,/OpenCode \(IAs free\)/); assert.match(users,/Codex revisando o Claude Code/);
+  assert.doesNotMatch(users,/OpenCode/);
   assert.match(wa,/WhatsApp API \(candidatos GitHub\)/);
   assert.match(integrations,/id: "paperclip"/); assert.doesNotMatch(integrations,/id: "opencode"|whatsapp-api-candidatos/);
   assert.doesNotMatch(video,/superpowers|last30days|hyperframes|paletas|tijolos/);

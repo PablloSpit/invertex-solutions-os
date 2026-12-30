@@ -111,6 +111,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/quoteflow", label: "QuoteFlow", icon: "orcamentos", hint: "Link de aprovação e follow-up", group: "Comercial", module: "orcamentos" },
   { href: "/cakto-infinity", label: "Cakto e Infinity", icon: "cakto-infinity", hint: "Pagamentos e conciliação", group: "Comercial", module: "financeiro" },
   { href: "/monitor", label: "InVertex Monitor", icon: "monitor", hint: "Incidentes e SSL", group: "Produtos", module: "monitor" },
+  { href: "/invertex-ai-hub", label: "InVertex AI Hub", icon: "intelligence", hint: "Provedores e modelos de IA", group: "Inteligência", module: "configuracoes", badge: "Novo" },
   { href: "/google-connect", label: "Google Connect", icon: "google-connect", hint: "Conexões Google", group: "Inteligência", module: "google_connect" },
   { href: "/regras-automacao", label: "Regras de automação", icon: "regras-automacao", hint: "Regras por evento", group: "Inteligência", module: "automacoes" },
   { href: "/financeiro", label: "Financeiro", icon: "financeiro", hint: "Caixa, parcelas e assinaturas", group: "Gestão", module: "financeiro" },
