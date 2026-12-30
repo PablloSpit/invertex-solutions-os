@@ -17,6 +17,7 @@ import {
 } from "@/lib/domain/whatsapp-auto";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
+import { WhatsappUnofficialConnect } from "@/components/WhatsappUnofficialConnect";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
   Button, EmptyState, Field, Modal, SearchInput, StatCard, StatusBadge,
@@ -925,8 +926,7 @@ export function WhatsappAutoModule() {
                   "Configurações salvas.")}>
                 Salvar configurações
               </Button>
-              <h3>WhatsApp API (candidatos GitHub)</h3>
-              <p className="note">Evolution API, WAHA, WPPConnect, Baileys e outros avaliados. Worker atual mantido: nenhuma troca sem teste lado a lado em número secundário provando estabilidade, etiquetas, mídia e sessões. Maioria é WhatsApp Web não oficial, com risco de bloqueio; número oficial futuro é a API oficial da Meta.</p>
+              <WhatsappUnofficialConnect />
               <h3>Regras da casa</h3>
               {WHATSAPP_HOUSE_RULES.map((rule) => (
                 <p key={rule} className="note">{rule}</p>
