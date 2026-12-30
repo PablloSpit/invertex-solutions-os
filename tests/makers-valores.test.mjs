@@ -30,6 +30,10 @@ test("Makers: pacotes aprovados com quantidades coerentes", () => {
   assert.match(completo.deliverables, /20 fotos\/mês/);
   assert.match(completo.deliverables, /16 stories\/mês/);
   for (const pkg of MAKERS_PACKAGES) {
+    assert.match(pkg.deliverables, /primeiros 5 clientes de cada sócio/);
+    assert.match(pkg.deliverables, /31\/01\/2027/);
+    assert.match(pkg.deliverables, /preço mantido nas 3 primeiras mensalidades/);
+    assert.match(pkg.deliverables, /2 revisões por peça/);
     assert.match(pkg.deliverables, /Mínimo de 3 meses/);
     assert.match(pkg.deliverables, /anúncio à parte/);
     assert.match(pkg.deliverables, /Cakto/);
@@ -133,6 +137,10 @@ test("Contrato: serviço Makers gera cláusulas detalhadas do pacote", () => {
     assert.match(text, /Anúncios pagos/);
     assert.match(text, /Cancelamento:/);
     assert.match(text, /material necessário/);
+    assert.match(text, /primeiros 5 clientes de cada sócio/);
+    assert.match(text, /31\/01\/2027/);
+    assert.match(text, /2 revisões por peça/);
+    assert.match(text, /quantidades são mensais, fechadas/);
   }
   const completo = makersContractRules(MAKERS_PACKAGES[2]).join("\n");
   assert.match(completo, /captação presencial mensal de até 2 horas/);
@@ -168,9 +176,13 @@ test("Migration 086: catálogo, preços sem sobrescrever e constraints", () => {
   assert.match(sql, /where not exists/);
   assert.match(sql, /on conflict \(code\) do update/);
   assert.match(sql, /makers_captacao/);
+  assert.match(sql, /31\/01\/2027/);
+  assert.match(sql, /2 revisões por peça/);
   assert.doesNotMatch(sql, /delete from|drop table|truncate/i);
   const hub = readFileSync(
     "src/components/modules/SocialMediaHubModule.tsx", "utf8");
   assert.match(hub, /Captação R\$ 157\/mês/);
   assert.match(hub, /Pagamento mensal pela Cakto/);
+  assert.match(hub, /primeiros 5 clientes de cada sócio/);
+  assert.match(hub, /31\/01\/2027/);
 });
