@@ -25,6 +25,8 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Todos os avisos do sistema: lote pronto para aprovar, cliente respondeu, cobrança vencendo, venda nova e estoque acabando.",
   "/ai-city":
     "Os dois prédios da empresa em 3D: cada sala mostra os números reais da área e abre a aba certa. A cidade só consulta, não aprova nem envia nada.",
+  "/invertex-ai-hub":
+    "Central de inteligência artificial: conecte provedores, escolha modelos gratuitos ou pagos, defina prioridade e fallback e acompanhe uso e custos reais.",
   "/buscar":
     "Crie a lista por país, cidade, nicho e fonte (Maps, Instagram, Threads, Facebook e Google). O lote volta aguardando a sua aprovação — nada é enviado sozinho.",
   "/nfc-buscar":

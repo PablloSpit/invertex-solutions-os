@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import fs from "node:fs";
+test("AI Hub sem OpenCode, provedores e fallback",()=>{const d=fs.readFileSync("src/lib/domain/aiHub.ts","utf8");for(const id of ["openrouter","requesty","groq","gemini","cloudflare","vercel"])assert.ok(d.includes(id));assert.ok(!d.toLowerCase().includes("opencode"));const s=fs.readFileSync("src/lib/server/aiHub.ts","utf8");assert.match(s,/chatWithFallback/);assert.match(s,/encryptSecret/);const n=fs.readFileSync("src/lib/navigation.ts","utf8");assert.match(n,/InVertex AI Hub/)});

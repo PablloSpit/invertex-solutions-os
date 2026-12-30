@@ -421,11 +421,7 @@ export function UsersModule() {
             })}
           </div>
           <div className="ai-connections">
-            <article className="ai-connection">
-              <strong>OpenCode (IAs free)</strong>
-              <span className="badge badge-neutral">Não conectado — aguardando sua chave</span>
-              <p className="note">Tarefas simples e de baixo risco, sempre revisadas. Crie a conta, gere a chave e cole na Vercel Production como OPENCODE_API_KEY, sem mandar no chat.</p>
-            </article>
+            
             <article className="ai-connection">
               <strong>Codex revisando o Claude Code</strong>
               <span className="badge badge-neutral">Preparado — revisão manual</span>
@@ -445,14 +441,14 @@ export function UsersModule() {
             </button>
           </span>
           <details className="ai-instructions">
-            <summary>Como conectar Codex, Claude Code e OpenCode (quando quiser)</summary>
+            <summary>Como conectar Codex e Claude Code</summary>
             <p className="note">
               Gere a chave do provedor abaixo, guarde na variável
               INVERTEX_AGENT_KEY do seu computador (nunca no chat nem no
               repositório) e rode um dos comandos. Endereço MCP:
               https://invertex-solutions-os.vercel.app/api/mcp
             </p>
-            <p className="note"><strong>OpenCode (IAs free)</strong> — tarefas simples e de baixo risco, sempre com revisão. Crie a conta, gere a chave e cole na Vercel Production como OPENCODE_API_KEY, sem mandar no chat. Sem a chave, fica não conectado.</p>
+            
             <p className="note"><strong>Codex revisando o Claude Code</strong> — revisão manual em ponto crítico (plugin openai/codex-plugin-cc). Loop automático proibido.</p>
             <p className="note"><strong>Codex</strong></p>
             <pre className="code-block">codex mcp add invertex --url https://invertex-solutions-os.vercel.app/api/mcp --bearer-token-env-var INVERTEX_AGENT_KEY</pre>
