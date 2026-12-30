@@ -74,3 +74,14 @@ REQUEST_INSTALL_PACKAGES. Binario derivado do 2.19 comprovado,
 somente versao do manifesto alterada; sistema web atual (base de
 integracoes) carrega no WebView. SHA 318e5cdb... Anunciar somente
 com download servindo este binario (trava anti-loop).
+
+## APK 2.21 (30/12/2026)
+2.21/versionCode 23, mesma chave, assinatura v2+v3, sem
+REQUEST_INSTALL_PACKAGES. Permissoes declaradas e pedidas so no
+uso: RECORD_AUDIO, CAMERA, READ_MEDIA_IMAGES/VIDEO/AUDIO,
+READ_EXTERNAL_STORAGE (maxSdk 32), ACCESS_FINE/COARSE_LOCATION,
+READ/WRITE_CALENDAR. WebView trata onPermissionRequest
+(microfone/camera), geolocalizacao e seletor de arquivo
+(galeria/arquivos). Binario derivado do 2.20 comprovado (Firebase
+preservado), trocando PanelActivity e manifesto. SHA 56b2fc86...
+Anunciar somente com download servindo este binario (anti-loop).
