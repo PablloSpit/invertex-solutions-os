@@ -10,6 +10,7 @@ import { partnerFromAccount } from "@/lib/domain/partner";
 import { canModule, type PermissionModule } from "@/lib/domain/permissions";
 import { loadRoleOverrides, loadSessionProfile } from "@/lib/server/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { loadSocialHub, socialAdmin } from "@/lib/server/socialHub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +53,24 @@ export async function GET() {
   const openChats = () => total("whatsapp_conversations")
     .eq("owner_profile_id", profile.id).eq("resolved", false);
 
+  // Social Media / Makers do próprio sócio (configuração cifrada dele),
+  // lido uma vez e reaproveitado nas quatro contagens e nos itens.
+  let socialPromise: ReturnType<typeof loadSocialHub> | null = null;
+  const socialHub = () => {
+    if (!socialPromise) {
+      const db = socialAdmin();
+      socialPromise = db
+        ? loadSocialHub(db, profile.id, profile.email)
+        : Promise.reject(new Error("sem servidor"));
+    }
+    return socialPromise;
+  };
+  const socialCount = (pick: (social: Awaited<ReturnType<typeof loadSocialHub>>) => number) =>
+    async (): Promise<{ count: number | null; error: unknown }> => {
+      try { return { count: pick(await socialHub()), error: null }; }
+      catch (error) { return { count: null, error }; }
+    };
+
   const queries: Record<string, () => CountResult> = {
     tarefasAbertas: () => openTasks(),
     tarefasAtrasadas: () => openTasks().lt("due_at", now),
@@ -78,10 +97,19 @@ export async function GET() {
       .in("status", ["aberto", "em_atendimento"]),
     chamadosCliente: () => total("support_tickets").is("deleted_at", null)
       .eq("status", "aguardando_cliente"),
+    makersClientes: () => socialCount((social) =>
+      social.clients.filter((c) => c.status === "ativo").length)(),
+    makersAprovar: () => socialCount((social) =>
+      social.contents.filter((c) => c.status === "aguardando_aprovacao").length)(),
+    makersAgendados: () => socialCount((social) =>
+      social.contents.filter((c) => c.status === "agendado").length)(),
+    makersCaptacao: () => socialCount((social) =>
+      social.captureLeads.filter((c) => c.status === "novo").length)(),
   };
 
   const counts: Record<string, number | null> = {};
-  const readCounts = CITY_COUNTS.filter((count) => allowed.has(count.module))
+  const readCounts = CITY_COUNTS
+    .filter((count) => allowed.has(count.module))
     .map(async ({ key }) => {
       const { count, error } = await queries[key]();
       counts[key] = error ? null : count;
@@ -99,7 +127,19 @@ export async function GET() {
     }
   };
 
+  const readSocial = async () => {
+    if (!allowed.has("marketing")) return;
+    try {
+      const social = await socialHub();
+      items["Criação"] = [...(items["Criação"] ?? []),
+        ...social.clients.filter((c) => c.status !== "encerrado").slice(0, 3)
+          .map((c) => ({ titulo: c.businessName, href: "/social-media-hub",
+            detalhe: `Makers: ${c.status}` }))];
+    } catch { /* contagens já mostram Indisponível */ }
+  };
+
   await Promise.all([
+    readSocial(),
     ...readCounts,
     readItems("Coordenação", "tarefas",
       () => supabase.from("tasks").select("title,status").is("deleted_at", null)

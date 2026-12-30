@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   SOCIAL_AI_FUNCTIONS, SOCIAL_TABS, defaultSocialHub, viralScore,
-  type SocialAccount, type SocialContent, type SocialHubConfig,
-  type SocialPattern, type SocialTrend,
+  type SocialAccount, type SocialCaptureLead, type SocialClientAsset,
+  type SocialClientService, type SocialContent, type SocialHubConfig,
+  type SocialPackage, type SocialPattern, type SocialTrend,
 } from "@/lib/domain/socialHub";
 
 type Tab = typeof SOCIAL_TABS[number]["id"];
@@ -30,6 +31,7 @@ export function SocialMediaHubModule() {
   const [testType, setTestType] = useState("comentario");
   const [testText, setTestText] = useState("SITE");
   const [testResult, setTestResult] = useState("");
+  const [selectedClient, setSelectedClient] = useState("");
 
   async function call(body: Record<string, unknown>) {
     setBusy(true);
@@ -105,6 +107,7 @@ export function SocialMediaHubModule() {
   const addContent = (trend?: SocialTrend) => {
     const item: SocialContent = {
       id: uid("conteudo"), accountId: trend?.accountId || account?.id || "",
+      clientId: selectedClient,
       platform: account?.platform || "instagram", format: trend?.format || "Carrossel",
       title: trend ? `Modelar: ${trend.theme || trend.hook || "ideia do radar"}` : "Novo conteúdo",
       objective: "", hook: trend?.hook || "", script: "", scenes: "", caption: "",
@@ -121,6 +124,69 @@ export function SocialMediaHubModule() {
     setConfig({ ...config, contents: config.contents.map((item) => item.id === id
       ? { ...item, ...patch, version: item.version + 1, approvedVersion: null,
         approvedAt: null, updatedAt: new Date().toISOString() } : item) });
+  const addPackage = () => setConfig({ ...config, packages: [...config.packages, {
+    id: uid("pacote"), name: "Novo pacote Makers", deliverables: "",
+    carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
+    monthlyPriceCents: null, captureIncluded: false, calendarIncluded: true,
+    reportIncluded: true, active: true,
+  }] });
+  const patchPackage = (id: string, patch: Partial<SocialPackage>) =>
+    setConfig({ ...config, packages: config.packages.map((x) =>
+      x.id === id ? { ...x, ...patch } : x) });
+  const addClient = () => {
+    const item: SocialClientService = {
+      id: uid("cliente-makers"), businessName: "Novo cliente", contactName: "",
+      handle: "", packageId: config.packages[0]?.id || "", status: "captacao",
+      objective: "", offer: "", keyword: "", whatsapp: "", tone: "",
+      audience: "", materialNotes: "", nextReportOn: "", notes: "",
+    };
+    setConfig({ ...config, clients: [item, ...config.clients] });
+    setSelectedClient(item.id);
+  };
+  const patchClient = (id: string, patch: Partial<SocialClientService>) =>
+    setConfig({ ...config, clients: config.clients.map((x) =>
+      x.id === id ? { ...x, ...patch } : x) });
+  const addCapture = () => setConfig({ ...config, captureLeads: [{
+    id: uid("captacao"), businessName: "", handle: "", source: "Instagram",
+    interest: "", status: "novo", nextAction: "", notes: "",
+  }, ...config.captureLeads] });
+  const patchCapture = (id: string, patch: Partial<SocialCaptureLead>) =>
+    setConfig({ ...config, captureLeads: config.captureLeads.map((x) =>
+      x.id === id ? { ...x, ...patch } : x) });
+  const addAsset = (asset?: Partial<SocialClientAsset>) =>
+    setConfig({ ...config, clientAssets: [{
+      id: uid("material"), clientId: selectedClient, kind: "foto",
+      title: "Novo material", url: "", storagePath: "", mime: "", tags: "",
+      usageConfirmed: false, notes: "", createdAt: new Date().toISOString(),
+      ...asset,
+    }, ...config.clientAssets] });
+  const patchAsset = (id: string, patch: Partial<SocialClientAsset>) =>
+    setConfig({ ...config, clientAssets: config.clientAssets.map((x) =>
+      x.id === id ? { ...x, ...patch } : x) });
+  const uploadAsset = async (file: File) => {
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set("action", "upload-asset");
+      form.set("file", file);
+      const response = await fetch("/api/social-media-hub", { method: "POST", body: form });
+      const json = await response.json();
+      if (!json.ok) throw new Error(json.error || "Falha no envio.");
+      addAsset({ title: json.asset.title, storagePath: json.asset.storagePath,
+        mime: json.asset.mime,
+        kind: json.asset.mime.startsWith("video/") ? "video" : "foto" });
+      setMsg("Arquivo enviado. Confira o cliente, marque o direito de uso e clique em Salvar tudo.");
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "Erro no envio.");
+    } finally { setBusy(false); }
+  };
+  const openAsset = async (asset: SocialClientAsset) => {
+    if (asset.url) { window.open(asset.url, "_blank", "noopener"); return; }
+    try {
+      const json = await call({ action: "signed-asset", storagePath: asset.storagePath });
+      window.open(json.url, "_blank", "noopener");
+    } catch (error) { setMsg(error instanceof Error ? error.message : "Erro ao abrir."); }
+  };
   const addFlow = () => setConfig({ ...config, flows: [...config.flows, {
     id: uid("fluxo"), accountId: account?.id || "", name: "Novo fluxo",
     trigger: "palavra_chave", keyword: account?.keyword || "", publicReply: "",
@@ -137,7 +203,7 @@ export function SocialMediaHubModule() {
     <main className="page">
       <header className="page-head">
         <h1>Social Media Hub</h1>
-        <p>Instagram e Threads separados por sócio: radar, conteúdo, padrões, calendário, mensagens, métricas e IAs por função.</p>
+        <p>Contas próprias e serviço Social Media / Makers para clientes, separados por sócio: pacotes, captação, banco do cliente, calendário, publicação aprovada e relatório.</p>
       </header>
       {msg && <p className="alert alert-warn" role="status">{msg}</p>}
       <p className="alert">
@@ -180,6 +246,9 @@ export function SocialMediaHubModule() {
               <article className="card"><h3>{config.competitors.length}</h3><p>Concorrentes no radar</p></article>
               <article className="card"><h3>{pending}</h3><p>Aguardando aprovação</p></article>
               <article className="card"><h3>{scheduled}</h3><p>Agendados</p></article>
+              <article className="card"><h3>{config.clients.filter((x) => x.status === "ativo").length}</h3><p>Clientes Makers ativos</p></article>
+              <article className="card"><h3>{config.captureLeads.filter((x) => x.status === "novo").length}</h3><p>Captação nova</p></article>
+              <article className="card"><h3>{config.clientAssets.length}</h3><p>Materiais no banco dos clientes</p></article>
             </div>
             <p className="note">Seguidores, alcance e vendas só aparecem quando forem registrados manualmente ou vierem da API oficial. Nada é inventado.</p>
           </section>
@@ -196,6 +265,135 @@ export function SocialMediaHubModule() {
             )) : <p>Nenhum evento ainda.</p>}
           </section>
         </>
+      )}
+
+
+      {tab === "makers" && (
+        <>
+          <section className="card">
+            <h2>Pacotes Social Media / Makers</h2>
+            <p className="note">Preço e quantidades nascem “a definir”: preencha os seus valores. Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse.</p>
+            <button className="btn btn-secondary" onClick={addPackage}>Adicionar pacote</button>
+            {config.packages.map((pack) => (
+              <article className="card" key={pack.id}>
+                <h3>{pack.name} <span className="badge">{pack.monthlyPriceCents === null ? "preço a definir" : `R$ ${(pack.monthlyPriceCents / 100).toFixed(2).replace(".", ",")}/mês`}</span></h3>
+                <div className="form-grid">
+                  <label className="field">Nome<input value={pack.name} onChange={(e) => patchPackage(pack.id, { name: e.target.value })} /></label>
+                  <label className="field">O que entra<textarea value={pack.deliverables} onChange={(e) => patchPackage(pack.id, { deliverables: e.target.value })} /></label>
+                  {(["carouselsPerMonth", "videosPerMonth", "storiesPerMonth"] as const).map((key) => (
+                    <label className="field" key={key}>{{
+                      carouselsPerMonth: "Carrosséis/mês", videosPerMonth: "Vídeos/mês", storiesPerMonth: "Stories/mês",
+                    }[key]}<input type="number" min="0" value={pack[key] ?? ""} placeholder="a definir"
+                      onChange={(e) => patchPackage(pack.id, { [key]: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                  ))}
+                  <label className="field">Preço mensal (R$)<input type="number" min="0" step="0.01"
+                    value={pack.monthlyPriceCents === null ? "" : pack.monthlyPriceCents / 100} placeholder="a definir"
+                    onChange={(e) => patchPackage(pack.id, { monthlyPriceCents: e.target.value === "" ? null : Math.round(Number(e.target.value) * 100) })} /></label>
+                </div>
+                <label><input type="checkbox" checked={pack.captureIncluded} onChange={(e) => patchPackage(pack.id, { captureIncluded: e.target.checked })} /> Captação incluída</label>{" "}
+                <label><input type="checkbox" checked={pack.calendarIncluded} onChange={(e) => patchPackage(pack.id, { calendarIncluded: e.target.checked })} /> Calendário incluído</label>{" "}
+                <label><input type="checkbox" checked={pack.reportIncluded} onChange={(e) => patchPackage(pack.id, { reportIncluded: e.target.checked })} /> Relatório incluído</label>{" "}
+                <label><input type="checkbox" checked={pack.active} onChange={(e) => patchPackage(pack.id, { active: e.target.checked })} /> Pacote ativo</label>
+              </article>
+            ))}
+          </section>
+          <section className="card">
+            <h2>Clientes do serviço</h2>
+            <button className="btn btn-secondary" onClick={addClient}>Adicionar cliente Makers</button>
+            {config.clients.map((client) => (
+              <article className="card" key={client.id}>
+                <h3>{client.businessName} <span className="badge">{client.status}</span></h3>
+                <div className="form-grid">
+                  <label className="field">Comércio<input value={client.businessName} onChange={(e) => patchClient(client.id, { businessName: e.target.value })} /></label>
+                  <label className="field">Contato<input value={client.contactName} onChange={(e) => patchClient(client.id, { contactName: e.target.value })} /></label>
+                  <label className="field">Instagram<input value={client.handle} placeholder="sem @" onChange={(e) => patchClient(client.id, { handle: e.target.value.replace(/^@/, "") })} /></label>
+                  <label className="field">Pacote<select value={client.packageId} onChange={(e) => patchClient(client.id, { packageId: e.target.value })}>
+                    {config.packages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name}</option>)}
+                  </select></label>
+                  <label className="field">Etapa<select value={client.status} onChange={(e) => patchClient(client.id, { status: e.target.value as SocialClientService["status"] })}>
+                    <option value="captacao">Captação</option><option value="onboarding">Onboarding</option>
+                    <option value="producao">Produção</option><option value="aguardando_aprovacao">Aguardando aprovação</option>
+                    <option value="ativo">Ativo</option><option value="pausado">Pausado</option><option value="encerrado">Encerrado</option>
+                  </select></label>
+                  <label className="field">Objetivo<textarea value={client.objective} onChange={(e) => patchClient(client.id, { objective: e.target.value })} /></label>
+                  <label className="field">Oferta<textarea value={client.offer} onChange={(e) => patchClient(client.id, { offer: e.target.value })} /></label>
+                  <label className="field">Palavra-chave<input value={client.keyword} onChange={(e) => patchClient(client.id, { keyword: e.target.value })} /></label>
+                  <label className="field">WhatsApp do cliente<input value={client.whatsapp} inputMode="tel" onChange={(e) => patchClient(client.id, { whatsapp: e.target.value.replace(/\D/g, "") })} /></label>
+                  <label className="field">Tom de voz<textarea value={client.tone} onChange={(e) => patchClient(client.id, { tone: e.target.value })} /></label>
+                  <label className="field">Público<textarea value={client.audience} onChange={(e) => patchClient(client.id, { audience: e.target.value })} /></label>
+                  <label className="field">Material que o cliente tem<textarea value={client.materialNotes} placeholder="fotos, vídeos, logo, depoimentos…" onChange={(e) => patchClient(client.id, { materialNotes: e.target.value })} /></label>
+                  <label className="field">Próximo relatório<input type="date" value={client.nextReportOn} onChange={(e) => patchClient(client.id, { nextReportOn: e.target.value })} /></label>
+                  <label className="field">Observações<textarea value={client.notes} onChange={(e) => patchClient(client.id, { notes: e.target.value })} /></label>
+                </div>
+                <div className="actions">
+                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("banco"); }}>Abrir banco deste cliente</button>
+                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("calendario"); }}>Calendário deste cliente</button>
+                </div>
+              </article>
+            ))}
+          </section>
+          <section className="card">
+            <h2>Captação para o serviço</h2>
+            <p className="note">Interessado vindo de comentário, Direct, indicação ou abordagem. Preço e promessa só com sua aprovação.</p>
+            <button className="btn btn-secondary" onClick={addCapture}>Adicionar interessado</button>
+            {config.captureLeads.map((lead) => (
+              <article className="card" key={lead.id}>
+                <div className="form-grid">
+                  <label className="field">Comércio<input value={lead.businessName} onChange={(e) => patchCapture(lead.id, { businessName: e.target.value })} /></label>
+                  <label className="field">Instagram<input value={lead.handle} placeholder="sem @" onChange={(e) => patchCapture(lead.id, { handle: e.target.value.replace(/^@/, "") })} /></label>
+                  <label className="field">Origem<input value={lead.source} onChange={(e) => patchCapture(lead.id, { source: e.target.value })} /></label>
+                  <label className="field">Interesse<textarea value={lead.interest} onChange={(e) => patchCapture(lead.id, { interest: e.target.value })} /></label>
+                  <label className="field">Etapa<select value={lead.status} onChange={(e) => patchCapture(lead.id, { status: e.target.value as SocialCaptureLead["status"] })}>
+                    <option value="novo">Novo</option><option value="qualificando">Qualificando</option>
+                    <option value="whatsapp">No WhatsApp</option><option value="proposta">Proposta</option>
+                    <option value="cliente">Virou cliente</option><option value="perdido">Perdido</option>
+                  </select></label>
+                  <label className="field">Próxima ação<input value={lead.nextAction} onChange={(e) => patchCapture(lead.id, { nextAction: e.target.value })} /></label>
+                </div>
+              </article>
+            ))}
+          </section>
+        </>
+      )}
+
+      {tab === "banco" && (
+        <section className="card">
+          <h2>Banco de conteúdo do cliente</h2>
+          <p className="note">Fotos, vídeos, logo, artes, textos, depoimentos e referências de cada cliente. Material sem direito de uso confirmado não entra em publicação.</p>
+          <div className="form-grid">
+            <label className="field">Cliente<select value={selectedClient} onChange={(e) => setSelectedClient(e.target.value)}>
+              <option value="">Escolha o cliente</option>
+              {config.clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}
+            </select></label>
+            <label className="field">Enviar arquivo<input type="file" accept="image/*,video/*,application/pdf,text/plain" disabled={!selectedClient || busy}
+              onChange={(e) => { const file = e.target.files?.[0]; if (file) void uploadAsset(file); e.target.value = ""; }} /></label>
+            <button className="btn btn-secondary" disabled={!selectedClient} onClick={() => addAsset()}>Adicionar material por link</button>
+          </div>
+          {!config.clients.length && <p>Cadastre um cliente na aba Social Media / Makers primeiro.</p>}
+          {config.clientAssets.filter((asset) => !selectedClient || asset.clientId === selectedClient).map((asset) => (
+            <article className="card" key={asset.id}>
+              <h3>{asset.title} <span className="badge">{asset.usageConfirmed ? "uso confirmado" : "uso não confirmado"}</span></h3>
+              <div className="form-grid">
+                <label className="field">Cliente<select value={asset.clientId} onChange={(e) => patchAsset(asset.id, { clientId: e.target.value })}>
+                  {config.clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}
+                </select></label>
+                <label className="field">Tipo<select value={asset.kind} onChange={(e) => patchAsset(asset.id, { kind: e.target.value as SocialClientAsset["kind"] })}>
+                  <option value="foto">Foto</option><option value="video">Vídeo</option><option value="logo">Logo</option>
+                  <option value="arte">Arte</option><option value="texto">Texto</option><option value="depoimento">Depoimento</option>
+                  <option value="referencia">Referência</option><option value="outro">Outro</option>
+                </select></label>
+                <label className="field">Título<input value={asset.title} onChange={(e) => patchAsset(asset.id, { title: e.target.value })} /></label>
+                <label className="field">Link (se não enviou arquivo)<input value={asset.url} placeholder="https://…" onChange={(e) => patchAsset(asset.id, { url: e.target.value })} /></label>
+                <label className="field">Etiquetas<input value={asset.tags} placeholder="fachada, equipe, produto" onChange={(e) => patchAsset(asset.id, { tags: e.target.value })} /></label>
+                <label className="field">Observações<textarea value={asset.notes} onChange={(e) => patchAsset(asset.id, { notes: e.target.value })} /></label>
+              </div>
+              <label><input type="checkbox" checked={asset.usageConfirmed} onChange={(e) => patchAsset(asset.id, { usageConfirmed: e.target.checked })} /> Cliente confirmou o direito de uso</label>
+              {(asset.url || asset.storagePath) && (
+                <div className="actions"><button className="btn btn-secondary" disabled={busy} onClick={() => void openAsset(asset)}>Abrir material</button></div>
+              )}
+            </article>
+          ))}
+        </section>
       )}
 
       {tab === "contas" && account && (
@@ -308,6 +506,11 @@ export function SocialMediaHubModule() {
                   <label className="field">Conta<select value={item.accountId}
                     onChange={(e) => patchContent(item.id, { accountId: e.target.value })}>
                     {config.accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                  </select></label>
+                  <label className="field">Cliente Makers<select value={item.clientId}
+                    onChange={(e) => patchContent(item.id, { clientId: e.target.value })}>
+                    <option value="">Conta própria</option>
+                    {config.clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}
                   </select></label>
                   <label className="field">Plataforma<select value={item.platform}
                     onChange={(e) => patchContent(item.id, { platform: e.target.value as SocialContent["platform"] })}>
@@ -507,13 +710,17 @@ export function SocialMediaHubModule() {
               <label className="field">Função<select value={aiFunction} onChange={(e) => setAiFunction(e.target.value)}>
                 {SOCIAL_AI_FUNCTIONS.map((fn) => <option key={fn.id} value={fn.id}>{fn.label}</option>)}
               </select></label>
+              <label className="field">Cliente Makers (opcional)<select value={selectedClient} onChange={(e) => setSelectedClient(e.target.value)}>
+                <option value="">Conta própria</option>
+                {config.clients.map((client) => <option key={client.id} value={client.id}>{client.businessName}</option>)}
+              </select></label>
               <label className="field">Pedido<textarea value={prompt} onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Ex.: crie 5 ideias de carrossel para comércios sem site, com gancho, páginas, legenda, 5 hashtags e CTA SITE" /></label>
               <button className="btn btn-primary" disabled={busy} onClick={async () => {
                 try {
                   await call({ action: "save", config });
                   const json = await call({ action: "generate", function: aiFunction,
-                    accountId: account?.id, prompt });
+                    accountId: account?.id, clientId: selectedClient, prompt });
                   setAiResult(json.result?.text || "Concluído.");
                 } catch (error) { setMsg(error instanceof Error ? error.message : "Erro na geração."); }
               }}>Executar com a IA escolhida</button>

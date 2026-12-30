@@ -127,7 +127,7 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
   "/marketing":
     "Marketing: campanhas e criativos organizados por cliente e objetivo.",
   "/social-media-hub":
-    "Social Media Hub: Instagram e Threads separados por sócio, com radar de concorrentes, padrões, roteiros, calendário, aprovações, mensagens, métricas e IA por função.",
+    "Social Media Hub: contas próprias e serviço Social Media / Makers para clientes, separados por sócio, com pacotes, captação, banco do cliente, radar, padrões, calendário, publicação aprovada, relatório e IA por função.",
   "/conhecimento":
     "Base de conhecimento: procedimentos internos e padrões da InVertex para consultar rápido.",
   "/usuarios":
