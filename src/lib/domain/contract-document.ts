@@ -9,6 +9,33 @@ import { roundMoney } from "./types.ts";
 
 export const CONTRACT_BLANK = "[preencher]";
 
+/** Endereço oficial da InVertex Solutions nos contratos. */
+export const INVERTEX_CONTRACT_ADDRESS = "Rua Sérgio Silva dos Santos, 186";
+export const INVERTEX_CONTRACT_CITY = "São José dos Campos";
+export const INVERTEX_CONTRACT_STATE = "SP";
+
+/**
+ * Nome de quem representa a InVertex no contrato. Quando quem fechou a
+ * venda foi o Pablo, sai o nome completo dele; Matheus mantém o nome
+ * cadastrado (sem inventar sobrenome). Sem vendedor identificado, nada
+ * de "Equipe": fica [preencher] e entra nas pendências.
+ */
+export function contractRepresentativeName(
+  sellerName?: string | null,
+): string | null {
+  const name = sellerName?.trim() ?? "";
+  if (!name || /^(equipe|invertex solutions|quem vendeu|—|-)$/i.test(name)) return null;
+  const plain = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/^pab+l+o\b/.test(plain)) return "Pablo Victor da Silva Costa";
+  return name;
+}
+
+/** Só CNPJ da empresa entra no contrato; CPF pessoal nunca é impresso. */
+export function companyCnpj(document?: string | null): string | null {
+  const value = document?.trim() ?? "";
+  return value.replace(/\D/g, "").length === 14 ? value : null;
+}
+
 export interface ContractParty {
   name: string;
   legalName?: string | null;
@@ -178,10 +205,9 @@ export function contractPendencies(facts: ContractFacts): ContractPendency[] {
   need(facts.client.address, "Endereço do cliente", "cliente");
   need(facts.client.phone || facts.client.email, "Telefone ou e-mail do cliente", "cliente");
   need(facts.client.city, "Cidade do cliente", "cliente");
-  need(facts.company?.document, "CNPJ ou CPF da InVertex Solutions", "empresa");
-  need(facts.company?.address, "Endereço da InVertex Solutions", "empresa");
-  need(facts.city || facts.company?.city, "Cidade do contrato", "empresa");
-  need(facts.sellerName, "Quem vendeu", "contrato");
+  // InVertex: sem CNPJ por enquanto (CPF pessoal não entra) e endereço/
+  // cidade oficiais já são o padrão do documento — nada disso é pendência.
+  need(contractRepresentativeName(facts.sellerName), "Quem vendeu", "contrato");
   need(facts.deadline, "Prazo de entrega", "contrato");
   if (!(facts.total > 0)) out.push({ field: "Valor total", where: "contrato" });
   if (facts.monthlyAmount == null && facts.services.some((service) =>
@@ -226,12 +252,19 @@ export function buildContractMarkdown(facts: ContractFacts): string {
   const sections: [string, string[]][] = [];
   const section = (title: string, body: string[]) => sections.push([title, body]);
 
+  const companyPlace = place({
+    address: company.address?.trim() || INVERTEX_CONTRACT_ADDRESS,
+    city: company.city?.trim() || INVERTEX_CONTRACT_CITY,
+    state: company.state?.trim() || INVERTEX_CONTRACT_STATE,
+  });
+  const cnpj = companyCnpj(company.document);
+
   section("Partes", [
     "CONTRATADA",
     `- Empresa: ${company.legalName?.trim() || "InVertex Solutions"}`,
-    `- CNPJ/CPF: ${fill(company.document)}`,
-    `- Endereço: ${fill(place(company))}`,
-    `- Representada por: ${fill(facts.sellerName)}`,
+    ...(cnpj ? [`- CNPJ: ${cnpj}`] : []),
+    `- Endereço: ${companyPlace}`,
+    `- Representada por: ${fill(contractRepresentativeName(facts.sellerName))}`,
     ...(company.phone || company.email
       ? [`- Contato: ${[company.phone, company.email].filter(Boolean).join(" / ")}`] : []),
     "",
@@ -398,7 +431,9 @@ export function buildContractMarkdown(facts: ContractFacts): string {
     "",
     `- Número: ${number ?? CONTRACT_BLANK}`,
     `- Data: ${contractDateBr(facts.issuedOn) ?? CONTRACT_BLANK}`,
-    `- Local: ${fill(facts.city || company.city)}`,
+    `- Local: ${facts.city?.trim()
+      || [company.city?.trim() || INVERTEX_CONTRACT_CITY,
+        company.state?.trim() || INVERTEX_CONTRACT_STATE].join("/")}`,
     "",
     ...sections.flatMap(([title, body], index) => [
       `## ${index + 1}. ${title}`, ...body, "",

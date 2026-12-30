@@ -7,7 +7,8 @@ import { personOfAccount } from "@/lib/domain/partner";
 import { createModulesData, type PersonOption } from "@/lib/data/modules";
 import type { ContractBundle, ContractSignatureEvidence } from "@/lib/data/contractDocument";
 import {
-  CONTRACT_BLANK, defaultScope, parseContractBlocks, serviceKind,
+  CONTRACT_BLANK, INVERTEX_CONTRACT_ADDRESS, INVERTEX_CONTRACT_CITY,
+  INVERTEX_CONTRACT_STATE, defaultScope, parseContractBlocks, serviceKind,
 } from "@/lib/domain/contract-document";
 import { friendlyError } from "@/lib/domain/display-text";
 import { downloadText } from "./shared";
@@ -316,7 +317,7 @@ export function ContractBox({ contractId, onClose, onChanged, startEditing = fal
           <p className="note">Vale para todos os contratos ainda não assinados.</p>
           <div className="form-grid">
             <label className="field">Razão social<input {...field("company_legalName")} /></label>
-            <label className="field">CNPJ ou CPF<input {...field("company_document")} /></label>
+            <label className="field">CNPJ (quando tiver)<input {...field("company_document")} /></label>
             <label className="field">Endereço<input {...field("company_address")} /></label>
             <label className="field">Cidade<input {...field("company_city")} /></label>
             <label className="field">UF<input maxLength={2} {...field("company_state")} /></label>
@@ -344,5 +345,8 @@ function formOf(bundle: ContractBundle): Record<string, string> {
     scopeExcluded: text(bundle.facts.scopeExcluded),
     ...Object.fromEntries(["legalName", "document", "address", "city", "state", "phone", "email"]
       .map((key) => [`company_${key}`, text((company as Record<string, unknown> | null)?.[key])])),
+    company_address: text(company?.address) || INVERTEX_CONTRACT_ADDRESS,
+    company_city: text(company?.city) || INVERTEX_CONTRACT_CITY,
+    company_state: text(company?.state) || INVERTEX_CONTRACT_STATE,
   };
 }

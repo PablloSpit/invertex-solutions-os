@@ -39,7 +39,7 @@ test("contrato completo tem todas as partes, sem nada a preencher", () => {
   assert.doesNotMatch(text, /\[preencher\]/);
   assert.ok(isFullContract(text));
   for (const expected of [
-    /CT-2026-0007/, /29\/12\/2026/, /São José dos Campos/, /Representada por: Pablo/,
+    /CT-2026-0007/, /29\/12\/2026/, /São José dos Campos/, /Representada por: Pablo Victor da Silva Costa/,
     /Padaria Exemplo/, /529\.982\.247-25/, /O que está incluso/, /O que não está incluso/,
     /Entrada: R\$\s294,00/, /Parcelas: 10x/, /Mensalidade: R\$\s117,00 por mês/,
     /Início da mensalidade: 01\/02\/2027/, /juros e as taxas da operadora são por conta/,
@@ -57,9 +57,11 @@ test("dado que falta vira pendência e nunca é inventado", () => {
   };
   const fields = contractPendencies(missing).map((p) => p.field).join("|");
   for (const word of ["CNPJ ou CPF do cliente", "Endereço do cliente", "Quem vendeu",
-    "Prazo de entrega", "Mensalidade", "CNPJ ou CPF da InVertex Solutions"]) {
+    "Prazo de entrega", "Mensalidade"]) {
     assert.ok(fields.includes(word), word);
   }
+  // InVertex sem CNPJ por enquanto: CPF pessoal nunca entra nem vira pendência.
+  assert.ok(!fields.includes("InVertex Solutions"), fields);
   const text = buildContractMarkdown(missing);
   assert.match(text, /Representada por: \[preencher\]/);
   assert.match(text, /Prazo: \[preencher\]/);
@@ -173,4 +175,24 @@ test("aviso técnico vira português", () => {
     "location_id deve ser numérico."]) {
     assert.doesNotMatch(friendlyError(raw), /SUPABASE|Supabase|location_id/);
   }
+});
+
+test("contratada: endereço oficial, nome completo do Pablo e sem CPF", () => {
+  const text = buildContractMarkdown({
+    ...facts, company: null, sellerName: "Pabllo",
+  });
+  const contratada = text.split("CONTRATANTE")[0];
+  assert.match(contratada, /Endereço: Rua Sérgio Silva dos Santos, 186, São José dos Campos\/SP/);
+  assert.match(contratada, /Representada por: Pablo Victor da Silva Costa/);
+  assert.doesNotMatch(contratada, /CNPJ|CPF/);
+  assert.match(text, /- Local: São José dos Campos\/SP/);
+  // Mesmo se um CPF estiver cadastrado na empresa, ele não é impresso.
+  const comCpf = buildContractMarkdown({
+    ...facts, company: { document: "529.982.247-25" }, sellerName: "Matheus",
+  });
+  assert.doesNotMatch(comCpf.split("CONTRATANTE")[0], /529\.982\.247-25|CNPJ|CPF/);
+  assert.match(comCpf, /Representada por: Matheus/);
+  // "Equipe" não representa ninguém: vira pendência, não nome no contrato.
+  const equipe = buildContractMarkdown({ ...facts, sellerName: "Equipe" });
+  assert.match(equipe, /Representada por: \[preencher\]/);
 });
