@@ -111,7 +111,7 @@ export function WhatsappAutoModule() {
   function pickRoteiro(product: WhatsappProduct,
     stage: keyof typeof WHATSAPP_AUDIO_ROTEIROS.sites) {
     setAudioProduct(product); setAudioStage(stage);
-    setRoteiroText(WHATSAPP_AUDIO_ROTEIROS[product][stage]);
+    setRoteiroText("");
     const field = WHATSAPP_SCRIPT_FIELDS.find((f) => f.id === stage);
     setAudioForm({
       title: `${WHATSAPP_PRODUCT_LABELS[product]} — ${field ? field.label.split(" (")[0] : stage}`,
@@ -907,20 +907,6 @@ export function WhatsappAutoModule() {
                     Excluir</Button>
                 </div>
               ))}
-              <h3>Roteiros para gravar hoje</h3>
-              <p className="note">Um áudio por etapa e serviço. Clique
-                para abrir o roteiro completo no teleprompter e gravar lendo.</p>
-              <div className="paylink-filters">
-                {Object.entries(WHATSAPP_PRODUCT_LABELS).flatMap(
-                  ([product, label]) => WHATSAPP_SCRIPT_FIELDS
-                    .map((field) => (
-                      <Button key={`${product}-${field.id}`} size="sm"
-                        variant="ghost" onClick={() => {
-                          pickRoteiro(product as WhatsappProduct, field.id);
-                          setAudioModal(true);
-                        }}>{label}: {field.label.split(" (")[0]}</Button>
-                    )))}
-              </div>
             </section>
           )}
 
@@ -971,6 +957,8 @@ export function WhatsappAutoModule() {
               </div>
               <h3>Scripts por produto: guia da IA, não resposta fixa</h3>
               <p className="note">{WHATSAPP_AI_GUIDE_RULES.join(" ")}</p>
+              <p className="note">Campos vazios de propósito: preencha
+                manualmente, do seu jeito, e salve. Nada vem pronto.</p>
               <div className="paylink-filters">
                 {Object.entries(WHATSAPP_PRODUCT_LABELS)
                   .map(([product, label]) => (
@@ -989,6 +977,7 @@ export function WhatsappAutoModule() {
                 return (
                   <Field key={field.id} label={field.label}>
                     <Textarea rows={3}
+                      placeholder="Preencha manualmente…"
                       value={scripts[scriptProduct][field.id]}
                       onChange={(e) => setSettingsForm({
                         ...settings,
@@ -1181,6 +1170,7 @@ export function WhatsappAutoModule() {
             </details>
             <Field label="Roteiro para ler no teleprompter (pode editar)">
               <Textarea rows={4} value={roteiroText}
+                placeholder="Escreva ou cole aqui o texto que você vai ler no teleprompter…"
                 onChange={(e) => setRoteiroText(e.target.value)} />
             </Field>
             <div ref={tpRef} aria-label="Teleprompter"
