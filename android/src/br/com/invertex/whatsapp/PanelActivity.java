@@ -32,6 +32,7 @@ public class PanelActivity extends Activity {
     boolean isWhatsappPanel(){ return false; }
     private String url(){ return isWhatsappPanel()?BASE+"/whatsapp-ia?app=android":BASE+"/dashboard"; }
     public class NativeBridge {
+        @JavascriptInterface public void setLandscape(boolean on){ runOnUiThread(() -> setRequestedOrientation(on?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)); }
         @JavascriptInterface public void requestNotifications(){ runOnUiThread(() -> requestNativeNotifications(true)); }
         /** Pede só o grupo usado (microfone/camera/galeria/localizacao/calendario). */
         @JavascriptInterface public void requestAppPermission(String kind){

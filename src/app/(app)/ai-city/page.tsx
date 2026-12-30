@@ -1,15 +1,17 @@
-export const metadata = { title: "AI City" };
-
-/**
- * A cidade roda isolada em /cidade-3d (sem dado próprio) e lê os números
- * em /api/ai-city com a sessão de quem abriu. O menu do sistema continua
- * na tela, por isso ela entra em moldura e não em página separada.
- */
+"use client";
+import { useEffect } from "react";
+/** AI City em moldura; no celular/APK gira para paisagem 16:9 só nesta aba. */
 export default function Page() {
+  useEffect(() => {
+    const w = window as unknown as { InVertexNative?: { setLandscape?: (on: boolean) => void } };
+    w.InVertexNative?.setLandscape?.(true);
+    const lock = async () => { try { await document.documentElement.requestFullscreen?.(); await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* navegador sem trava: segue em retrato */ } };
+    if (matchMedia("(pointer: coarse)").matches) void lock();
+    return () => { w.InVertexNative?.setLandscape?.(false); try { screen.orientation.unlock(); } catch { /* ok */ } if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+  }, []);
   return (
     <div className="ai-city">
-      <iframe src="/cidade-3d/index.html" title="AI City, a cidade da InVertex Solutions"
-        allow="fullscreen" />
+      <iframe src="/cidade-3d/index.html?v=rua50" title="AI City, a cidade da InVertex Solutions" allow="fullscreen" />
     </div>
   );
 }
