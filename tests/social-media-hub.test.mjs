@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  contentApprovalIssue, defaultSocialHub, evaluateSocialAutomation,
+  parseSocialHub, viralScore,
+} from "../src/lib/domain/socialHub.ts";
+import { NAV_ITEMS } from "../src/lib/navigation.ts";
+import { TOUR_TEXT_BY_HREF } from "../src/lib/domain/guided-tour.ts";
+
+test("Social Media Hub entra no menu e no guia", () => {
+  const item = NAV_ITEMS.find((x) => x.href === "/social-media-hub");
+  assert.equal(item?.label, "Social Media Hub");
+  assert.equal(item?.module, "marketing");
+  assert.ok(TOUR_TEXT_BY_HREF["/social-media-hub"]);
+});
+
+test("padrões separam pessoal e empresa e publicação automática nasce desligada", () => {
+  const config = defaultSocialHub("pabllocosta.001@gmail.com");
+  assert.equal(config.accounts.find((a) => a.id === "ig-pessoal")?.handle, "pabloviicto_r");
+  assert.equal(config.accounts.find((a) => a.id === "ig-empresa")?.handle, "invertexsolutions");
+  assert.ok(config.patterns.some((p) => p.accountId === "ig-pessoal" && p.kind === "video_rosto"));
+  assert.ok(config.patterns.some((p) => p.accountId === "ig-empresa" && p.kind === "reel_ia"));
+  assert.equal(config.settings.autoPublish, false);
+  assert.equal(parseSocialHub({ settings: { autoPublish: true } }).settings.autoPublish, false);
+});
+
+test("palavra-chave, outro comentário, boas-vindas e venda têm respostas distintas", () => {
+  const account = defaultSocialHub("pabllocosta.001@gmail.com").accounts[1];
+  account.welcomeEnabled = true;
+  account.keywordEnabled = true;
+  assert.equal(evaluateSocialAutomation(account, { type: "novo_seguidor" }).action, "boas_vindas");
+  assert.equal(evaluateSocialAutomation(account, { type: "comentario", text: "SITE" }).action, "palavra_chave");
+  assert.equal(evaluateSocialAutomation(account, { type: "comentario", text: "muito bom" }).action, "resposta_padrao");
+  assert.equal(evaluateSocialAutomation(account, { type: "direct", text: "qual o preço do site?" }).action, "intencao_venda");
+});
+
+test("índice de viralização mostra componentes e falta de dado", () => {
+  const result = viralScore({
+    id: "t", accountId: "ig-empresa", competitor: "x", url: "", format: "Reel",
+    theme: "site", hook: "erro", publishedAt: "", views: 10000,
+    profileAverageViews: 1000, likes: 500, comments: 100, shares: null, saves: null,
+    ageHours: 5, hookScore: 9, trendScore: 8, fitScore: 10, notes: "",
+  });
+  assert.ok(result.score > 50 && result.score <= 100);
+  assert.equal(result.parts.gancho, 9);
+  assert.equal(result.confidence, "alta");
+});
+
+test("aprovação exige legenda e exatamente cinco hashtags", () => {
+  const content = {
+    id: "c", accountId: "ig-empresa", platform: "instagram", format: "Carrossel",
+    title: "Teste", objective: "", hook: "Gancho", script: "", scenes: "",
+    caption: "Legenda", hashtags: "#a #b #c #d", cta: "", mediaUrl: "",
+    status: "aguardando_aprovacao", scheduledAt: "", version: 1,
+    approvedVersion: null, approvedAt: null, sourceTrendId: "", notes: "", updatedAt: "",
+  };
+  assert.match(contentApprovalIssue(content, 5), /exatamente 5/);
+  content.hashtags += " #e";
+  assert.equal(contentApprovalIssue(content, 5), null);
+});
+
+test("API usa dono da sessão e configuração cifrada por sócio", () => {
+  const route = readFileSync("src/app/api/social-media-hub/route.ts", "utf8");
+  const server = readFileSync("src/lib/server/socialHub.ts", "utf8");
+  assert.match(route, /g\.profile\.id/);
+  assert.doesNotMatch(route, /body\.owner/);
+  assert.match(server, /social_media_hub:\$\{owner\}/);
+  assert.match(server, /encryptSecret/);
+  assert.match(server, /invertexsolutions/);
+});

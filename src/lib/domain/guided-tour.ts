@@ -126,6 +126,8 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Configurações do diagnóstico: contatos e critérios do score.",
   "/marketing":
     "Marketing: campanhas e criativos organizados por cliente e objetivo.",
+  "/social-media-hub":
+    "Social Media Hub: Instagram e Threads separados por sócio, com radar de concorrentes, padrões, roteiros, calendário, aprovações, mensagens, métricas e IA por função.",
   "/conhecimento":
     "Base de conhecimento: procedimentos internos e padrões da InVertex para consultar rápido.",
   "/usuarios":
