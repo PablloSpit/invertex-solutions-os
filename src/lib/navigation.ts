@@ -57,7 +57,8 @@ export type NavIcon =
   | "monitor"
   | "google-connect"
   | "regras-automacao"
-  | "ai-city";
+  | "ai-city"
+  | "integracoes-ia";
 
 export type NavItem = {
   href: string; label: string; icon: NavIcon; hint: string; group: string;
@@ -80,7 +81,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/espiao-ticket", label: "Espião Ticket", icon: "espiao-ticket", hint: "Ofertas validadas", group: "Prospecção", module: "espiao_ticket" },
   { href: "/hoje", label: "Hoje", icon: "hoje", hint: "Resumo do dia e follow-ups", group: "Visão geral", module: "leads" },
   { href: "/notificacoes", label: "Notificações", icon: "notificacoes", hint: "Avisos do sistema", group: "Visão geral", module: "notificacoes" },
-  { href: "/ai-city", label: "AI City", icon: "ai-city", hint: "Sua empresa em 3D", group: "Visão geral", module: "dashboard", badge: "Teste" },
+  { href: "/ai-city", label: "AI City", icon: "ai-city", hint: "Sua empresa em 3D", group: "Visão geral", module: "dashboard", badge: "Novo" },
+  { href: "/integracoes-ia", label: "Integrações IA", icon: "integracoes-ia", hint: "OpenCode, Paperclip, Codex e mais", group: "Visão geral", module: "dashboard", badge: "Novo" },
   { href: "/leads", label: "Leads e CRM", icon: "leads", hint: "Pipeline", group: "Prospecção", module: "leads" },
   { href: "/clientes", label: "Clientes", icon: "clientes", hint: "Carteira única", group: "Comercial", module: "clientes" },
   { href: "/propostas", label: "Propostas", icon: "propostas", hint: "Propostas comerciais", group: "Comercial", module: "propostas" },

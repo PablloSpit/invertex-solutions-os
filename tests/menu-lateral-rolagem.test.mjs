@@ -62,10 +62,9 @@ test("item ativo entra na vista do menu e tela nova volta ao topo", () => {
   assert.match(shell, /mainRef\.current\?\.scrollTo\(\{ top: 0 \}\)/);
 });
 
-test("grupos fechados por padrão, abrindo só no clique", () => {
-  // Estado inicial: todos os grupos fechados.
-  assert.match(shell,
-    /new Set\(NAV_GROUPS\.map\(\(group\) => group\.label\)\)/);
+test("grupos fechados por padrão, exceto Visão geral (AI City visível)", () => {
+  assert.match(shell, /label !== "Visão geral"/);
+  assert.match(shell, /invertex-menu-visao-geral-aberta-v1/);
   // Nem o grupo da tela atual abre sozinho.
   assert.match(shell, /const closed = closedGroups\.has\(group\.label\);/);
   assert.ok(!/closedGroups\.has\(group\.label\) && !hasActive/.test(shell));
