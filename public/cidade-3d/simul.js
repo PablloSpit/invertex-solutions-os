@@ -1,7 +1,7 @@
 // Regras do teste. Tudo aqui é fictício e vive só neste navegador.
 import { REAL } from './dados.js';
 import { um, rnd, entre } from './base.js';
-import { pessoa, SOCIOS, Andador, postos } from './gente.js';
+import { pessoa, SOCIOS, Andador, postos } from './gente.js?v=movimentos1';
 import { CX, PLANTAS } from './predios.js';
 
 export const MODELOS = { regras: ['Regras locais', 0], claude: ['Claude (exemplo)', .42], openai: ['OpenAI (exemplo)', .38] }; // R$ por minuto, fictício
@@ -114,10 +114,10 @@ export class Simulacao {
       if (!a.chegou) continue;
       if (f.saindo) { if (f.indoEmbora) { c.fora = true; f.saindo = f.indoEmbora = false; if (f.demitido) f.remover = true; } else { f.indoEmbora = true; a.ir({ fora: [CX[a.b < 0 ? 0 : a.b] * .6, 31.5], via: [] }, false); } continue; }
       if (f.ordem) { const o = f.ordem; f.ordem = null; if (a.posto !== o) { if (o !== f.mesa && !o.livre) continue; a.ir(o, f.ponte); if (o !== f.mesa) f.mesa.livre = false; } continue; }
-      if (f.tarefa || f.reuniao) { c.gesto = f.reuniao ? 'falar' : f.tarefa.etapa === 'executando' ? 'digitar' : 'ler'; c.mao = ''; if (f.tarefa?.etapa === 'executando' && NA_MESA[f.dep] && rnd() < dt * .03) this.falar(f, um(NA_MESA[f.dep]), 'tarefa'); if (f.reuniao && rnd() < dt * .05) this.falar(f, um(['Pode aprovar?', 'Falta seu aval.', 'Está pronto para revisar.']), 'tarefa'); continue; }
+      if (f.tarefa || f.reuniao) { c.gesto = f.reuniao ? 'falar' : f.tarefa.etapa === 'executando' ? (Math.sin(c.fasePose + performance.now() / 9000) > .55 ? 'mouse' : 'digitar') : 'ler'; c.mao = ''; if (f.tarefa?.etapa === 'executando' && NA_MESA[f.dep] && rnd() < dt * .03) this.falar(f, um(NA_MESA[f.dep]), 'tarefa'); if (f.reuniao && rnd() < dt * .05) this.falar(f, um(['Pode aprovar?', 'Falta seu aval.', 'Está pronto para revisar.']), 'tarefa'); continue; }
       if (f.cena) { const s = f.cena, fala = s.vez === f; c.gesto = fala ? 'falar' : s.lugar === 'cafe' ? 'cafe' : 'descansar'; c.mao = s.lugar === 'cafe' ? 'xicara' : ''; continue; }
       // rotina: só visual, custo zero
-      const pt = a.posto; c.mao = ''; if (!pt) c.gesto = 'falar'; else if (pt.tipo === 'mesa') c.gesto = 'ler'; else if (pt.tipo === 'balcao' || pt.tipo === 'cafe') { c.gesto = Math.sin(c.fasePose + performance.now() / 4000) > .2 ? 'falar' : 'cafe'; c.mao = 'xicara'; } else if (pt.tipo === 'sofa') { c.gesto = f.id % 2 ? 'ler' : 'descansar'; c.mao = f.id % 2 ? 'tablet' : ''; } else c.gesto = 'falar';
+      const pt = a.posto; c.mao = ''; if (!pt) c.gesto = 'falar'; else if (pt.tipo === 'mesa') { const m = Math.sin(c.fasePose * 2 + performance.now() / 11000); c.gesto = m > .45 ? 'celular' : m > -.2 ? 'mouse' : 'ler'; } else if (pt.tipo === 'balcao' || pt.tipo === 'cafe') { c.gesto = Math.sin(c.fasePose + performance.now() / 4000) > .2 ? 'falar' : 'cafe'; c.mao = 'xicara'; } else if (pt.tipo === 'sofa') { c.gesto = f.id % 3 === 0 ? 'cruzar' : f.id % 2 ? 'ler' : 'descansar'; c.mao = f.id % 2 ? 'tablet' : ''; } else c.gesto = 'falar';
       if (pt && pt.tipo !== 'mesa' && rnd() < dt * .035) this.falar(f, chuva > .2 && rnd() > .4 ? um(CHUVA) : um(ROTINA), 'rotina');
       f.tempo -= dt; if (f.tempo > 0) continue; f.tempo = entre(16, 40); if (f.dep === 'Atendimento' && a.posto === f.mesa && rnd() > .15) continue;
       if (pt !== f.mesa && rnd() > .45) { a.ir(f.mesa, f.ponte); continue; } if (rnd() < .13 && !f.socio) { const x = um([-26, -11, 11, 26]) + entre(-1.5, 1.5), z = entre(19, 21); a.ir({ fora: [x, z], via: [[x * .9, 13.4]], r: entre(-.6, .6) }, f.ponte); continue; }
