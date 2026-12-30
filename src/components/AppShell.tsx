@@ -286,6 +286,13 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M15 8.5a4.5 4.5 0 0 1 0 7M7 14.5V19a1.8 1.8 0 0 0 3.6 0v-3" />
     </>
   ),
+  "social-media-hub": (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.2" cy="6.8" r=".8" />
+    </>
+  ),
   conhecimento: (
     <>
       <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v17.5H7.5A2.5 2.5 0 0 0 5 22z" />
