@@ -57,6 +57,11 @@ export async function proxy(request: NextRequest) {
     || pathname === "/portal/login" || pathname.startsWith("/portal/convite/")) {
     return NextResponse.next();
   }
+  // Código e modelos 3D da AI City: arquivo estático, sem dado nenhum.
+  // A página (.html) e a API continuam exigindo sessão.
+  if (/^\/cidade-3d\/[\w/.-]+\.(js|css|json|txt)$/.test(pathname)) {
+    return NextResponse.next();
+  }
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith("/icons/"))) {
     return NextResponse.next();
   }

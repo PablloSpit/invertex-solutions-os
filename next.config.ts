@@ -26,6 +26,8 @@ const contentSecurityPolicy = [...cspBase, "frame-ancestors 'none'"].join("; ");
 // Só o painel WhatsApp IA pode ser enquadrado, e só pela extensão Chrome
 // (painelzinho na página, pedido do Pabllo em 28/12). Resto segue 'none'.
 const whatsappIaCsp = [...cspBase, "frame-ancestors 'self' chrome-extension:"].join("; ");
+// A AI City abre em moldura dentro do próprio sistema (/ai-city).
+const cidadeCsp = [...cspBase, "frame-ancestors 'self'"].join("; ");
 
 const nextConfig: NextConfig = {
   images: { localPatterns: [{ pathname: "/brand/**" }] },
@@ -55,6 +57,10 @@ const nextConfig: NextConfig = {
       { source: "/whatsapp-ia", headers: [
         { key: "X-Frame-Options", value: "SAMEORIGIN" },
         { key: "Content-Security-Policy", value: whatsappIaCsp },
+      ]},
+      { source: "/cidade-3d/index.html", headers: [
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: cidadeCsp },
       ]},
     ];
   },
