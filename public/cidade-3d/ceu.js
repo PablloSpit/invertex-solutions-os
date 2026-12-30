@@ -3,14 +3,14 @@ import { THREE, mix, lim, suave } from './base.js';
 // Paletas por altura do sol (graus): sol quente e sombra azul na hora dourada, noite com luz fria.
 const P = [
   [-14, '#060b18', '#0d1730', '#16233f', '#8fa9dc', .55, '#3a4f82', '#3a4152', 2.3],
-  [-5, '#132447', '#38517f', '#8a7f94', '#93a5d6', .4, '#6076b0', '#3c3d4c', 1.6],
-  [1, '#294a78', '#8c93a6', '#f3a866', '#ff9a4d', 1.5, '#7f95c4', '#6e5c52', 1.9],
-  [9, '#3a6fa8', '#a9bccb', '#ffd9a3', '#ffc584', 2.5, '#9db6dc', '#7d7062', 1.9],
-  [35, '#2f77c2', '#8dbde4', '#dbeaf3', '#fff0d8', 3.1, '#b9d2ee', '#8d877a', 1.7],
+  [-5, '#152650', '#4d5488', '#d68a7c', '#93a5d6', .4, '#566cab', '#363848', 1.5],
+  [1, '#24427c', '#b97f96', '#ff9460', '#ff8748', 1.5, '#7389c0', '#5c4c4a', 1.55],
+  [9, '#3570b4', '#9fbcd6', '#ffd3a0', '#ffc584', 2.7, '#9db6dc', '#7d7062', 1.75],
+  [35, '#1f6cc4', '#66aeea', '#cfe6f5', '#fff0d8', 3.6, '#bcd6f2', '#958d7c', 1.45],
 ].map((l) => l.map((v) => typeof v === 'string' ? new THREE.Color(v) : v));
 
 export const CLIMAS = {
-  sol: { nome: 'Sol', nuvem: .22, chuva: 0, nev: 1, cinza: 0 },
+  sol: { nome: 'Sol', nuvem: .4, chuva: 0, nev: 1, cinza: 0 },
   nublado: { nome: 'Nublado', nuvem: .8, chuva: 0, nev: .8, cinza: .6 },
   garoa: { nome: 'Garoa', nuvem: .85, chuva: .3, nev: .6, cinza: .7 },
   chuva: { nome: 'Chuva', nuvem: .95, chuva: .75, nev: .5, cinza: .82 },
@@ -33,13 +33,14 @@ export class Ceu {
       fragmentShader: `varying vec3 d; uniform vec3 uTopo,uMeio,uHor,uSol,uCorSol; uniform float uNuvem,uT,uNoite,uRaio;
         float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
         float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+        float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<6;i++){s+=a*n(p);p=p*2.07+vec2(3.1,1.7);a*=.5;}return s;}
         void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
           vec3 c=mix(uHor,uMeio,smoothstep(0.,.2,y)); c=mix(c,uTopo,smoothstep(.12,.7,y));
           float s=max(dot(r,uSol),0.); c+=uCorSol*(pow(s,350.)*3.*(1.-uNuvem)+pow(s,10.)*.32*(1.-uNoite));
           if(uNoite>.3){ vec2 q=floor(r.xz/(r.y+.25)*130.); float e=step(.9965,h(q)); c+=e*h(q+3.)*uNoite*(1.-uNuvem)*smoothstep(.08,.3,y); }
-          if(r.y>.01){ vec2 q=r.xz/(r.y+.16)*1.25+uT*.006; float f=n(q)*.55+n(q*2.3+4.)*.28+n(q*5.1)*.17;
-            float a=smoothstep(.72-uNuvem*.5,1.02-uNuvem*.35,f)*smoothstep(.01,.14,r.y);
-            vec3 k=mix(mix(uMeio,uHor,.45)*.82,uHor+uCorSol*.18,pow(s,3.)*.8+.2); k=mix(k,uMeio*.75,uNuvem*.5); c=mix(c,k,a*.86); }
+          if(r.y>.01){ vec2 q=r.xz/(r.y+.2)*1.15+uT*.005; vec2 w=vec2(n(q*1.3+7.),n(q*1.3+19.))*.7; float f=fb(q+w); vec2 so=normalize(uSol.xz+vec2(.001))*.16; float f2=fb(q+w+so);
+            float a=smoothstep(.66-uNuvem*.42,.84-uNuvem*.34,f)*smoothstep(.012,.12,r.y); float sombra=clamp(.5+(f-f2)*3.2,0.,1.), baixo=smoothstep(1.,.25,uSol.y*2.);
+            vec3 luzN=mix(vec3(1.)*(.55+.55*uCorSol),uCorSol*1.15+uHor*.2,baixo)*(1.-uNoite*.86), esc=mix(uMeio*.72+uHor*.18,uTopo*.55+uHor*.34,baixo); vec3 k=mix(esc,luzN,sombra*(1.-uNuvem*.55)); k=mix(k,uMeio*.8+uHor*.1,smoothstep(.6,1.,uNuvem)*.75); k+=uCorSol*pow(s,8.)*.25*(1.-uNoite); c=mix(c,k,a*.93); }
           c+=uRaio*.6; gl_FragColor=vec4(c,1.); 
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -49,7 +50,7 @@ export class Ceu {
     const s = this.sol.shadow; s.camera.left = s.camera.bottom = -78; s.camera.right = s.camera.top = 78; s.camera.near = 20; s.camera.far = 330; s.bias = -.0012; s.normalBias = .25; s.autoUpdate = false;
     this.amb = new THREE.HemisphereLight(0xffffff, 0x888888, 1.5); cena.add(this.amb);
     cena.fog = new THREE.Fog(0xffffff, 120, 420);
-    this.alvoCubo = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType }); this.camCubo = new THREE.CubeCamera(1, 500, this.alvoCubo);
+    this.alvoCubo = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); this.camCubo = new THREE.CubeCamera(1, 500, this.alvoCubo);
     this.cenaCubo = new THREE.Scene(); this.ultimo = -99; this.raio = 0;
     // chuva: riscos presos à câmera, calculados na placa de vídeo
     const N = 2600, p = new Float32Array(N * 6), e = new Float32Array(N * 2);
@@ -80,7 +81,7 @@ export class Ceu {
     this.sol.color.copy(u.uCorSol.value); this.sol.intensity = mix(a[5], b[5], f) * (1 - v.cinza * .82);
     pinta(this.amb.color, 6, .55); this.amb.groundColor.copy(a[7]).lerp(b[7], f); this.amb.intensity = mix(a[8], b[8], f) * (1 + v.cinza * .35);
     g.copy(u.uHor.value).lerp(u.uMeio.value, .35); this.cena.fog.color.copy(g);
-    this.cena.fog.near = mix(12, 105, v.nev * v.nev); this.cena.fog.far = mix(110, 390, v.nev);
+    this.cena.fog.near = mix(12, 170, v.nev * v.nev); this.cena.fog.far = mix(110, 640, v.nev);
     // relâmpago só na tempestade
     if (v.chuva > .92 && Math.random() < dt * .12) this.raio = 1; this.raio = Math.max(0, this.raio - dt * 3.2); u.uRaio.value = this.raio * (Math.sin(t * 60) > 0 ? 1 : .3); this.amb.intensity += u.uRaio.value * 1.5;
     this.riscos.visible = v.chuva > .04; this.uC.uA.value = v.chuva * .55; this.uC.uT.value = t % 1000; this.uC.uCam.value.copy(cam.position);

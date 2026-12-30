@@ -38,7 +38,8 @@ export class Obra {
       V.fromBufferAttribute(G, k).applyMatrix3(N).normalize(); this.n.push(V.x, V.y, V.z);
       if (K) this.c.push(C.r * K.getX(k), C.g * K.getY(k), C.b * K.getZ(k)); else this.c.push(C.r, C.g, C.b);
       this.t.push(cam);
-      if (uv) { const nx = Math.abs(G.getX(k)), ny = Math.abs(G.getY(k)); this.u.push(ny > .5 ? 0 : U.getX(k) * Math.round((nx > .5 ? sz : sx) / uv), ny > .5 ? 0 : U.getY(k) * Math.round(sy / uv)); }
+      if (Array.isArray(uv)) { const nx = Math.abs(G.getX(k)), ny = Math.abs(G.getY(k)); this.u.push(ny > .5 ? .002 : U.getX(k) * (nx > .5 ? uv[1] : uv[0]) + (uv[3] ?? 0), ny > .5 ? .98 : U.getY(k) * uv[2]); }
+      else if (uv) { const nx = Math.abs(G.getX(k)), ny = Math.abs(G.getY(k)); this.u.push(ny > .5 ? 0 : U.getX(k) * Math.round((nx > .5 ? sz : sx) / uv), ny > .5 ? 0 : U.getY(k) * Math.round(sy / uv)); }
       else this.u.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0);
     }
     if (g.index) for (let k = 0; k < g.index.count; k++) this.i.push(o + g.index.getX(k));

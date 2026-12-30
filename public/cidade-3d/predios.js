@@ -17,6 +17,7 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [
 
 const K = { piso: '#b9a88f', carpete: '#8d95a1', laje: '#d9dde2', metal: '#3a4149', aco: '#a7b0b9', madeira: '#a87a4f', madeira2: '#6d4a30', branco: '#eef0f2', grafite: '#2a3038', azul: '#0057FF', tecido: '#5b6b82', planta: '#4f8a4c', vaso: '#d8d3ca', quente: '#ffcf8f' };
 
+export const verdes = []; // [prédio, andar, x, y, z, tamanho, árvore]
 export const postos = []; // cadeira, sofá, balcão: onde alguém pode ficar
 let nPosto = 0;
 
@@ -115,14 +116,16 @@ export function montarPredios(cena, ceu) {
   };
   // vidro refletivo de verdade: o reflexo do céu entra filtrado, sem lavar a fachada
   // cada painel tem uma inclinação mínima, e o horizonte da cidade aparece no reflexo
-  mats.vidro.userData.dia = { value: 1 };
-  mats.vidro.onBeforeCompile = (s) => { s.uniforms.uDia = mats.vidro.userData.dia; s.fragmentShader = 'uniform float uDia; float hv(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*4137.7); }\n' + s.fragmentShader.replace('#include <envmap_fragment>', `
+  mats.vidro.userData.dia = { value: 1 }; mats.vidro.userData.aceso = { value: 0 }; mats.vidro.userData.oco = { value: 0 };
+  mats.vidro.onBeforeCompile = (s) => { s.uniforms.uDia = mats.vidro.userData.dia; s.uniforms.uAceso = mats.vidro.userData.aceso; s.uniforms.uOco = mats.vidro.userData.oco; s.fragmentShader = 'uniform float uDia, uAceso, uOco; float hv(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*4137.7); }\n' + s.fragmentShader.replace('#include <envmap_fragment>', `
     vec3 gi=normalize(vWorldPosition-cameraPosition), gn=inverseTransformDirection(normal,viewMatrix); float lado=step(.5,abs(gn.x));
     vec2 pn=vec2(floor((lado>.5?vWorldPosition.z+9.:vWorldPosition.x+30.)/1.3+.01),floor((vWorldPosition.y-1.2)/2.)); float hp=hv(pn+lado*17.); gn=normalize(gn+vec3(hv(pn+3.)-.5,hv(pn+7.)-.5,hv(pn+11.)-.5)*.028);
     vec3 rf=reflect(gi,gn); vec3 ceuR=textureCube(envMap,vec3(flipEnvMap*rf.x,max(rf.y,.04),rf.z)).rgb; float az=atan(rf.z,rf.x)*7.+vWorldPosition.x*.012, bl=floor(az), fz=fract(az);
-    float alto=.05+hv(vec2(bl,2.))*.34, bd=smoothstep(.0,.03,fz)*smoothstep(1.,.97,fz); float torre=(1.-smoothstep(alto-.006,alto+.006,rf.y))*mix(.75,1.,bd); vec3 predio=mix(vec3(.16,.24,.33),vec3(.3,.4,.5),hv(vec2(bl,5.)))*(.75+.35*step(.45,fract(rf.y*26.)))*(.35+.65*uDia);
-    vec3 azul=ceuR*mix(vec3(.4,.56,.74),vec3(.62,.76,.9),clamp(rf.y*1.6,0.,1.)); vec3 esp=mix(azul,predio,torre*.72)*(.9+hp*.16); float fr=pow(1.-min(1.,abs(dot(gi,gn))),3.);
-    outgoingLight=esp+specularStrength*0.; diffuseColor.a=clamp(diffuseColor.a*(.92+hp*.12)*(vWorldPosition.y<5.?.72:1.)+fr*.45,0.,.97);`); };
+    float alto=.05+hv(vec2(bl,2.))*.34, bd=smoothstep(.0,.03,fz)*smoothstep(1.,.97,fz); float torre=(1.-smoothstep(alto-.006,alto+.006,rf.y))*mix(.75,1.,bd); vec3 predio=mix(vec3(.05,.1,.19),vec3(.12,.2,.33),hv(vec2(bl,5.)))*(.75+.35*step(.45,fract(rf.y*26.)))*(.35+.65*uDia);
+    vec3 azul=ceuR*mix(vec3(.09,.18,.34),vec3(.17,.33,.58),clamp(rf.y*1.7,0.,1.)); vec3 esp=mix(azul,predio,torre*.72)*(.9+hp*.16); float fr=pow(1.-min(1.,abs(dot(gi,gn))),3.);
+    float sl=floor((lado>.5?vWorldPosition.z+9.:vWorldPosition.x+30.)/2.6+.01), an=floor((vWorldPosition.y-1.2)/4.), py=fract((vWorldPosition.y-1.2)/4.), terreo=step(vWorldPosition.y,5.), jan=max(terreo,step(.52,hv(vec2(sl,an*3.+lado*29.)))*(.55+.45*hv(vec2(sl+5.,an))));
+    esp=mix(esp,vec3(.012,.035,.095)+esp*vec3(.16,.3,.52),uAceso); esp=mix(esp,vec3(.95,.46,.12)*(.3+.75*smoothstep(0.,1.,py)),jan*uAceso*.86);
+    outgoingLight=esp+specularStrength*0.; diffuseColor.a=clamp(diffuseColor.a*(.92+hp*.12)*(vWorldPosition.y<5.?.3+.25*uAceso:1.)+fr*.45,0.,.97)*(1.-.3*uAceso*jan); diffuseColor.a=mix(diffuseColor.a,1.,uOco*step(5.,vWorldPosition.y)*step(vWorldPosition.y,21.));`); };
   const andares = [[], []], logo = new THREE.TextureLoader().load('img/icon.png'), nome = new THREE.TextureLoader().load('img/wordmark.png'), nomeEsc = nome;
   logo.colorSpace = nome.colorSpace = THREE.SRGBColorSpace;
   for (let b = 0; b < 2; b++) {
@@ -143,17 +146,19 @@ export function montarPredios(cena, ceu) {
       { const n = new THREE.Mesh(new THREE.PlaneGeometry(.62, .31), new THREE.MeshBasicMaterial({ map: tela(128, 64, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#ffffff'; c.font = '600 40px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${f + 1}º`, 64, 34); }) })); n.position.set(0, 2.62, -5.915); g.add(n); }
       if (f) { planta(o, -2.4, 7.9, 1.5); planta(o, 2.4, 7.9, 1.5); sofa(o, 0, 7.6, Math.PI, 2, '#8d95a1'); }
       // fachada: pilares, esquadrias finas, aletas
-      for (const [x, z] of [[-13, -9], [13, -9], [-13, 9], [13, 9], [-3, 9], [3, 9], [-3, -9], [3, -9]]) fo.cx(x, -t, z, .42, h, .42, '#717b86');
-      const ponteLado = b ? -1 : 1, aberto = (x, z) => (f === 0 && z > 8 && Math.abs(x) < 1.6) || (f === 4 && x * ponteLado > 12 && z > -3.1 && z < -.1);
-      for (let i = 0; i <= 20; i++) for (const z of [-9, 9]) { const x = -13 + i * 1.3; if (!aberto(x, z)) fo.cx(x, 0, z, .1, h - t, .1, K.metal); if (f && i % 2 === 0) fo.cx(x, -t, z + Math.sign(z) * .3, .09, h, .42, K.aco); }
-      for (let i = 0; i <= 14; i++) for (const x of [-13, 13]) { const z = -9 + i * 18 / 14; if (!aberto(x, z)) fo.cx(x, 0, z, .1, h - t, .1, K.metal); if (f && i % 2 === 0) fo.cx(x + Math.sign(x) * .3, -t, z, .42, h, .09, K.aco); }
-      for (const z of [-9, 9]) { fo.cx(0, -t, z, W + .5, t, .5, '#c3cad1'); if (!(f === 0 && z > 0)) fo.cx(0, 2.75, z, W, .1, .1, K.metal); else for (const s of [-1, 1]) fo.cx(s * 7.3, 2.75, z, 11.4, .1, .1, K.metal); }
-      for (const x of [-13, 13]) { fo.cx(x, -t, 0, .5, t, D + .5, '#c3cad1'); fo.cx(x, 2.75, 0, .1, .1, D, K.metal); }
+      const BR = '#f1f1ee', MT = '#1b2632'; for (const [x, z] of [[-13, -9], [13, -9], [-13, 9], [13, 9], [-3, 9], [3, 9], [-3, -9], [3, -9]]) if (f) fo.cx(x, -t, z, .16, h, .16, MT); else { fo.cil(x * .985, 0, z * .985, .3, h - t, '#e6e1d8'); fo.cil(x * .985, 0, z * .985, .38, .25, '#c7b8a4'); }
+      
+const ponteLado = b ? -1 : 1, aberto = (x, z) => (f === 0 && z > 8 && Math.abs(x) < 1.6) || (f === 4 && x * ponteLado > 12 && z > -3.1 && z < -.1);
+      for (let i = 0; i <= 20; i++) for (const z of [-9, 9]) { const x = -13 + i * 1.3; if (!aberto(x, z)) fo.cx(x, 0, z, .055, h - t, .12, MT); }
+      for (let i = 0; i <= 14; i++) for (const x of [-13, 13]) { const z = -9 + i * 18 / 14; if (!aberto(x, z)) fo.cx(x, 0, z, .12, h - t, .055, MT); }
+      for (const z of [-9, 9]) { fo.cx(0, f === 1 ? -.62 : -.36, z + Math.sign(z) * .42, W + 1.8, f === 1 ? .74 : .4, 1, BR); if (!(f === 0 && z > 0)) fo.cx(0, 2.75, z, W, .06, .1, MT); else for (const s of [-1, 1]) fo.cx(s * 7.3, 2.75, z, 11.4, .06, .1, MT); }
+      for (const x of [-13, 13]) { fo.cx(x + Math.sign(x) * .42, f === 1 ? -.62 : -.36, 0, 1, f === 1 ? .74 : .4, D + 1.8, BR); fo.cx(x, 2.75, 0, .1, .06, D, MT); if (x * ponteLado < 0) fo.cx(x + Math.sign(x) * .12, -t, -6.6, .34, h, 3.4, '#d9dde2'); }
+      if (f) for (const s of [-1, 1]) fo.cx(s * 13.02, -t, 9.02, .3, h, .3, BR);
       const pano = (x, z, w, d, y = 0, alt = h - t) => gl.cx(x, y, z, w, alt, d, '#ffffff');
       pano(0, -9, W, .02); if (f) pano(0, 9, W, .02); else { pano(-7.3, 9, 11.4, .02); pano(7.3, 9, 11.4, .02); pano(0, 9, 3.2, .02, 3, h - t - 3); }
       for (const x of [-13, 13]) if (f === 4 && x * ponteLado > 0) { pano(x, -6.1, .02, 5.8); pano(x, 4.5, .02, 9); } else pano(x, 0, .02, D);
       if (f === 0) { // entrada: marquise e logo oficial, só aqui
-        fo.cx(0, 3.25, 10.4, 7.2, .22, 3.2, ACENTO[b]); for (const s of [-1, 1]) fo.cx(s * 3.3, -.05, 11.7, .16, 3.3, .16, K.metal); lit.cx(0, 3.2, 10.4, 6.4, .04, 2.4, '#ffdca8');
+        fo.cx(0, 3.25, 10.4, 7.2, .26, 3.2, '#23303f'); fo.cx(0, 3.3, 12.02, 7.24, .12, .05, b ? ACENTO[1] : '#c9a678'); for (const s of [-1, 1]) fo.cx(s * 3.3, -.05, 11.7, .16, 3.3, .16, K.metal); lit.cx(0, 3.2, 10.4, 6.4, .04, 2.4, '#ffdca8');
         lit.cx(0, 3.47, 11.9, 5.6, 1.15, .1, '#f7f9fb');
         const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: logo, transparent: true })); p1.position.set(-2.05, 4.05, 11.97);
         const p2 = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.7 * .28), new THREE.MeshBasicMaterial({ map: nome, transparent: true })); p2.position.set(.55, 4.05, 11.97); g.add(p1, p2); g.userData.placa = [p1, p2];
@@ -162,25 +167,37 @@ export function montarPredios(cena, ceu) {
         for (const [x, z, w, d] of [[-7.55, 9.42, 11.9, .5], [7.55, 9.42, 11.9, .5], [0, -9.42, W + 1.3, .5], [-13.42, 0, .5, D + 1.3], [13.42, 0, .5, D + 1.3]]) { fo.cx(x, -.2, z, w, .52, d, '#8f969d'); fo.cx(x, .32, z, w + .04, .05, d + .04, '#c3cad1'); }
         for (const [k, l] of [[0, 1.5], [1, .9]]) fo.cx(0, -.2, 9.6 + l / 2, 3.6 + (1 - k) * 1.2, .12 + k * .06, l, '#a9a295'); for (const s of [-1, 1]) { o.cx(s * 2.6, .12, 10.2, .7, .55, .7, '#d8d3ca'); for (let i = 0; i < 4; i++) o.add(unit.ico, s * 2.6 + Math.sin(i * 2) * .12, .95 + i * .22, 10.2 + Math.cos(i * 2) * .12, .62 - i * .08, .5, .62 - i * .08, i % 2 ? K.planta : '#3f7441', i); }
         o.cx(0, .015, 7.6, 2.6, .012, 1.7, '#3a4149');
+        // jardineiras na base e parede verde na recepção
+        for (const s of [-1, 1]) { fo.cx(s * 8.1, -.05, 10.35, 8.6, .55, 1, '#ddd8cd'); for (let i = 0; i < 13; i++) verdes.push([b, 0, s * 8.1 - 3.9 + i * .65, .66, 10.35 + (i % 2 - .5) * .2, .3 + (i % 3) * .05]); }
+        for (let i = 0; i < 15; i++) for (let j = 0; j < 7; j++) o.add(unit.ico, -12.62, .7 + j * .5, .8 + i * .22, .16, .56, .36, ['#6aa35a', '#4f8a4c', '#7fb35a', '#3f7441', '#8fb84f'][(i * 3 + j * 7) % 5], i + j);
+
       }
       const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3; m[4].castShadow = f > 0 && false;
       g.add(...m); cena.add(g); andares[b].push(g);
     }
     // cobertura: mesma forma, detalhe próprio de cada sócio
     const g = new THREE.Group(); g.position.set(CX[b], TOPO, 0); const o = new Obra(), lit = new Obra(), v = new Obra();
-    o.cx(0, -.3, 0, W + .5, .35, D + .5, "#c3cad1"); lit.cx(0, -.312, 0, W, .01, D, "#9a9c9c"); for (const x of [-10, -6, 6, 10]) for (const z of [-6, 2.6, 6.4]) lit.cx(x, -.34, z, 1.8, .03, .22, '#fff1da');
-    for (const z of [-9, 9]) v.cx(0, .05, z, W, 1.05, .03, '#fff'); for (const x of [-13, 13]) v.cx(x, .05, 0, .03, 1.05, D, '#fff');
-    o.cx(0, .05, -7.2, 4, 2.7, 3.4, '#a7b0b9'); o.cx(8, .05, -6.6, 3.4, 1.3, 2, '#8d959e'); o.cx(-8, .05, -6.6, 3.4, 1.3, 2, '#8d959e');
-    const cor = b ? '#c9a678' : '#2b3037', dk = b ? '#b98f60' : '#4a4038'; o.chao(0, .06, 3, 20, 9, dk);
-    for (const x of [-4, 4]) for (const z of [0, 6]) o.cx(x, .05, z, .18, 2.7, .18, cor); for (let i = 0; i < 11; i++) o.cx(0, 2.75, i * .6, 8.6, .12, .12, cor);
-    if (b) { for (const x of [-9, 9]) { o.cx(x, .05, 3, 3.2, .55, 6, '#d8d3ca'); for (let i = 0; i < 9; i++) o.add(unit.ico, x + Math.sin(i * 5) * 1.1, 1, .8 + i * .55, 1.3, 1.2, 1.3, i % 2 ? '#4f8a4c' : '#6aa35a', i); } sofa(o, 0, 1.6, 0, 3, '#3d5a86'); }
-    else { sofa(o, -2, 1.4, 0, 2.4, '#23272d'); sofa(o, 2, 4.8, Math.PI, 2.4, '#23272d'); o.cx(9, .05, 3, 3, 1, 5, '#2b3037'); lit.cx(9, 1.05, 3, 2.4, .05, .3, '#ff9f45'); for (const z of [-1, 7.4]) for (const x of [-9, -7]) planta(o, x, z, 2); }
-    g.add(o.malha(mats.fora), lit.malha(mats.lit, false), v.malha(mats.vidro, false)); g.children[2].renderOrder = 3; cena.add(g); andares[b].push(g);
+    o.cx(0, -.36, 0, W + 1.9, .42, D + 1.9, '#f1f1ee'); lit.cx(0, -.372, 0, W, .01, D, '#9a9c9c'); for (const x of [-10, -6, 6, 10]) for (const z of [-6, 2.6, 6.4]) lit.cx(x, -.4, z, 1.8, .03, .22, '#fff1da');
+    for (const z of [-9.5, 9.5]) { v.cx(0, .05, z, W + 1, 1.05, .03, '#fff'); o.cx(0, 1.1, z, W + 1, .05, .07, '#c3cad1'); } for (const x of [-13.5, 13.5]) { v.cx(x, .05, 0, .03, 1.05, D + 1, '#fff'); o.cx(x, 1.1, 0, .07, .05, D + 1, '#c3cad1'); }
+    // terraço executivo: deck, salão recuado de vidro, forro de madeira e laje branca em balanço
+    o.chao(0, .07, 0, W, D, b ? '#c9b18c' : '#b98f60'); const cor = b ? '#c9a678' : '#a87a4f', alt = 3.3; o.cx(0, .05, -4.6, 5, alt, 6.6, '#d9dde2');
+    for (const [x, z, w, d] of [[0, 1.6, 17, .04], [0, -7.6, 17, .04], [-8.5, -3, .04, 9.2], [8.5, -3, .04, 9.2]]) v.cx(x, .08, z, w, alt - .05, d, '#fff'); for (let i = 0; i <= 10; i++) for (const z of [1.6, -7.6]) o.cx(-8.5 + i * 1.7, .05, z, .06, alt, .1, '#1b2632'); for (let i = 0; i <= 5; i++) for (const x of [-8.5, 8.5]) o.cx(x, .05, -7.6 + i * 1.84, .1, alt, .06, '#1b2632');
+    o.cx(0, alt + .02, -2.2, 22.4, .1, 13.6, cor); o.cx(0, alt + .12, -2.2, 23, .62, 14.2, '#f1f1ee'); o.cx(0, alt + .74, -3.6, 17, .7, 9, '#d9dde2'); for (const x of [-6, -2, 2, 6]) for (const z of [-5, 0, 3.2]) lit.cx(x, alt, z, .5, .03, .5, '#ffdca8'); lit.cx(0, .4, -1.2, 5, 2.1, .06, '#d99c58'); for (const x of [-10.6, 10.6]) for (const z of [-7.6, 4]) o.cx(x, .05, z, .22, alt, .22, '#e6e1d8');
+    sofa(o, -5.4, -2, 0, 2.6, b ? '#3d5a86' : '#23272d'); sofa(o, 5.4, -2, 0, 2.6, b ? '#3d5a86' : '#23272d'); o.cil(-5.4, 0, -.3, .5, .4, K.madeira); o.cil(5.4, 0, -.3, .5, .4, K.madeira); if (b) { o.cx(-9.9, .05, 6, 3, .55, 1.6, cor); sofa(o, 0, 5.4, 0, 3, '#c5ccd6'); o.cil(0, 0, 7.1, .6, .36, K.madeira); } else { sofa(o, -2.6, 6, Math.PI / 2, 2.4, '#d9cfc0'); sofa(o, 2.6, 6, -Math.PI / 2, 2.4, '#d9cfc0'); o.cil(0, 0, 6, .7, .4, '#2b2320'); lit.cil(0, .4, 6, .4, .05, '#ff9f45'); }
+    const jd = ['#6aa35a', '#4f8a4c', '#7fb35a', '#3f7441', '#8fb84f']; const cant = (x, z, w, d) => { o.cx(x, .05, z, w, .6, d, '#e6e1d8'); const n = Math.round(Math.max(w, d) / .62); for (let i = 0; i < n; i++) { const u = (i + .5) / n - .5, s = .8 + (i * 7 % 5) * .13; if (i % 3 !== 2) verdes.push([b, 5, x + (w > d ? u * w : (i % 2 - .5) * .2), .78, z + (w > d ? (i % 2 - .5) * .2 : u * d), s * .36]); } }; const arvo = (x, z, h) => { o.tubo(x, .5, z, .07, h, '#6b5440'); verdes.push([b, 5, x, h - 1.1, z, .62, 1]); };
+    for (const x of [-8.2, 8.2]) cant(x, 8.6, 8.6, 1); for (const x of [-12.6, 12.6]) { cant(x, 4.2, 1, 7); cant(x, -5, 1, 6.4); arvo(x, 7.8, 1.6); arvo(x, -7.8, 1.9); } arvo(-7, 8.5, 1.3); arvo(7, 8.5, 1.5); for (const x of [-11.6, -3.6, 3.6, 11.6]) { o.tubo(x, .05, 8.1, .05, .7, '#2f363e'); lit.cil(x, .75, 8.1, .09, .16, '#ffdca8'); } for (const x of [-9, 0, 9]) o.cx(x, alt + 1.44, -4.4, 2.6, .9, 2.2, '#c3cad1');
+    
+g.add(o.malha(mats.fora), lit.malha(mats.lit, false), v.malha(mats.vidro, false)); g.children[2].renderOrder = 3; cena.add(g); andares[b].push(g);
   }
+  // ligação envidraçada entre os prédios, com pé-direito alto e jardim na cobertura
+  { const g = new THREE.Group(), o = new Obra(), v = new Obra(), l = new Obra(), H = 4.3; o.chao(0, .23, 1, 7.6, 9.6, '#dcd8cf'); o.cx(0, H, .9, 7.6, .5, 11.4, '#f1f1ee'); l.cx(0, H - .06, .9, 6, .04, 8.6, '#ffdca8'); for (const z of [5.6, -3.6]) { v.cx(0, .22, z, 7.5, H - .2, .03, '#fff'); for (let i = 0; i <= 6; i++) o.cx(-3.7 + i * 7.4 / 6, .2, z, .07, H - .2, .12, '#1b2632'); o.cx(0, 2.9, z, 7.5, .07, .12, '#1b2632'); } o.cx(0, .2, -3, 4.4, 3.6, .3, '#a87a4f'); for (let i = 0; i < 24; i++) o.cx(-2.1 + i * .183, .2, -2.8, .07, 3.6, .12, '#6d4a30'); l.cx(0, 3.7, -2.7, 4.2, .05, .06, K.quente); planta(o, -2.9, 3.6, 2.2); planta(o, 2.9, 3.6, 2.2); sofa(o, 0, .6, 0, 2.6, K.tecido); o.cx(0, 3.1, 6.6, 5, .14, 2.2, '#23303f'); l.cx(0, 3.07, 6.6, 4.4, .02, 1.6, '#ffdca8'); for (const [k, w] of [[0, 5.6], [1, 4.8]]) o.cx(0, .16 + k * .05, 6.6 - k * .3, w, .08, 2 - k * .6, '#a9a295');
+    for (const z of [6.2, -4.2]) for (let i = 0; i < 10; i++) verdes.push([-1, 0, -3.2 + i * .72, H + .7, z, .34 + (i % 3) * .05]); for (const x of [-2.2, 2.2]) { o.tubo(x, H + .5, 1.4, .07, 1.3, '#6b5440'); verdes.push([-1, 0, x, H - .3, 1.4, .62, 1]); }
+    g.add(o.malha(mats.fora), l.malha(mats.lit, false), v.malha(mats.vidro, false)); g.children[2].renderOrder = 3; cena.add(g); andares.meio = g; }
   // ponte de vidro do 5º andar
+
   const g = new THREE.Group(); g.position.y = Y[4]; const o = new Obra(), v = new Obra(), l = new Obra(), zc = (PONTE.z0 + PONTE.z1) / 2;
   o.cx(0, -.3, zc, 8, .3, 3.3, '#c3cad1'); o.chao(0, .012, zc, 8, 3, '#a9a295'); o.cx(0, 3, zc, 8, .16, 3.4, '#c3cad1'); l.cx(0, 2.95, zc, 7.6, .05, .16, '#fff1da');
-  for (let i = 0; i <= 6; i++) for (const z of [PONTE.z0, PONTE.z1]) o.cx(-4 + i * 8 / 6, 0, z, .07, 3, .07, K.metal); for (const z of [PONTE.z0, PONTE.z1]) { v.cx(0, 0, z, 8, 3, .02, '#fff'); o.cx(0, 1.02, z, 8, .05, .06, K.aco); }
+  for (let i = 0; i <= 6; i++) for (const z of [PONTE.z0, PONTE.z1]) { o.cx(-4 + i * 8 / 6, 0, z, .07, 3, .07, '#e6e8ea'); if (i < 6) o.add(unit.box, -4 + (i + .5) * 8 / 6, 1.5, z, .05, 3.26, .05, '#e6e8ea', 0, 0, i % 2 ? .418 : -.418); } for (const z of [PONTE.z0, PONTE.z1]) { v.cx(0, 0, z, 8, 3, .02, '#fff'); o.cx(0, 1.02, z, 8, .05, .06, K.aco); }
   g.add(o.malha(mats.dentro), l.malha(mats.lit, false), v.malha(mats.vidro, false)); g.children[2].renderOrder = 3; cena.add(g);
   return { andares, ponte: g, mats };
 }
