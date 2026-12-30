@@ -22,8 +22,8 @@ function folhagem() {
 
 const bolota = () => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, v = [], ix = []; for (let i = 0; i < p.count; i++) { let k = v.findIndex((a) => Math.hypot(a[0] - p.getX(i), a[1] - p.getY(i), a[2] - p.getZ(i)) < 1e-3); if (k < 0) k = v.push([p.getX(i), p.getY(i), p.getZ(i)]) - 1; ix.push(k); } const s = new THREE.BufferGeometry(), f = new Float32Array(v.flat()); s.setAttribute('position', new THREE.BufferAttribute(f, 3)); s.setAttribute('normal', new THREE.BufferAttribute(f.slice(), 3)); s.setIndex(ix); return s; };
 export class Cidade {
-  constructor(cena, ceu) {
-    this.cena = cena; this.ceu = ceu; this.t = 0;
+  constructor(cena, ceu, meu = 0) {
+    this.cena = cena; this.ceu = ceu; this.meu = meu; this.t = 0;
     const o = new Obra(), via = new Obra(), lit = new Obra(), torres = [...fachadas, ...casas].map(() => new Obra()); let nT = 0; this.luzes = []; this.pocas = []; this.arv = []; this.moita = []; this.flor = []; this.semaforos = []; this.solidos = [];
     via.camada = 1; via.chao(0, 0, 0, 900, 900, '#565a5f'); via.camada = 0;
     const marca = (x, z, w, d, c = '#e4e6e6') => via.chao(x, .025, z, w, d, c);
@@ -124,10 +124,10 @@ this.contato();
   }
   mesinhas(o, x, z, cor) { o.cil(x, .92, z, .55, .05, '#a87a4f'); o.tubo(x, .18, z, .05, .75, '#39414a'); o.cil(x, .18, z, .3, .04, '#39414a'); const s = new THREE.ConeGeometry(.5, 1, 8, 1, true); o.add(s, x, 2.75, z, 3, .55, 3, cor, .39); o.add(s, x, 2.72, z, 2.98, -.5, 2.98, cor, .39); o.tubo(x, .9, z, .03, 2.1, '#e8e8e8'); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .5, cx = x + Math.sin(a) * .98, cz = z + Math.cos(a) * .98; o.cx(cx, .6, cz, .42, .05, .42, '#a87a4f', a); o.cx(cx + Math.sin(a) * .2, .65, cz + Math.cos(a) * .2, .42, .45, .05, '#a87a4f', a); for (const [u, v] of [[-.17, -.17], [.17, -.17], [-.17, .17], [.17, .17]]) o.cx(cx + u, .18, cz + v, .035, .43, .035, '#6d4a30'); } o.cil(x + .2, .97, z, .04, .09, '#ffffff'); o.cil(x - .2, .97, z + .1, .04, .09, '#ffffff'); }
   // em aparelho fraco a cidade usa menos arbustos e menos copas distantes
-  detalhe(n) { this.mMoita.count = Math.round(this.moita.length * [.42, .72, 1][n]); this.mLonge.count = Math.round(this.nLonge * [.4, .7, 1][n]); }
+  detalhe(n) { const k = [.42, .72, .92, 1][n] ?? 1; this.mMoita.count = Math.round(this.moita.length * k); this.mLonge.count = Math.round(this.nLonge * k); }
   // sombra de contato: nenhum prédio flutua
   contato() {
-    const t = tela(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.filter = 'blur(7px)'; c.fillStyle = '#000'; c.fillRect(20, 20, w - 40, w - 40); }), l = [...this.solidos, [-17, 0, 13.7, 9.7], [17, 0, 13.7, 9.7]], m = new THREE.InstancedMesh(unit.plano, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), l.length), a = new THREE.Matrix4();
+    const t = tela(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.filter = 'blur(7px)'; c.fillStyle = '#000'; c.fillRect(20, 20, w - 40, w - 40); }), l = [...this.solidos, [(this.meu ? 17 : -17), 0, 13.7, 9.7]], m = new THREE.InstancedMesh(unit.plano, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), l.length), a = new THREE.Matrix4();
     l.forEach(([x, z, w, d], i) => m.setMatrixAt(i, a.makeScale(w * 2 * 1.3, 1, d * 2 * 1.36).setPosition(x, .222, z))); m.frustumCulled = false; m.renderOrder = .2; this.cena.add(m);
   }
   poste(o, x, z, r, eixo) { const s = Math.sin(r), c = Math.cos(r); o.tubo(x, .1, z, .09, 5.4, '#2f363e'); o.cx(x - c * 2.6, 5.3, z + s * 2.6, 5.2, .1, .1, '#2f363e', r); for (const k of [2.4, 4.9]) { o.cx(x - c * k, 4.45, z + s * k, .34, 1, .3, '#1b2026', r); this.semaforos.push({ x: x - c * k + s * .17, z: z + s * k + c * .17, y: 4.95, eixo }); } }

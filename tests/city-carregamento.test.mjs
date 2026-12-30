@@ -29,8 +29,8 @@ test("principal define vista0/verAndar/focar/passeio/eu usados na abertura", () 
 test("animação é os arcos da logo girando em torno do IN, sem círculo externo", () => {
   const html = read("public/cidade-3d/index.html");
   const css = read("public/cidade-3d/estilo.css");
-  assert.match(html, /class="arcos" src="img\/icon\.png"/);
-  assert.match(html, /class="in" src="img\/icon\.png"/);
+  assert.match(html, /class="arcos" src="data:image\/png;base64,/);
+  assert.match(html, /class="in" src="data:image\/png;base64,/);
   assert.doesNotMatch(html, /class="anel"/);
   assert.match(css, /\.logo-carga \.arcos\{animation:abrindo-giro/);
 });
@@ -39,7 +39,24 @@ test("arte aceita índice fracionário sem quebrar a abertura (85%)", () => {
   const js = read("public/cidade-3d/predios.js");
   assert.match(js, /Math\.abs\(Math\.round\(k\)\) % 3/);
   const css = read("public/cidade-3d/estilo.css");
-  // corte em px: o IN inteiro fica parado, só os arcos giram, sem resíduo interno
-  assert.match(css, /radial-gradient\(circle at 50% 50%,transparent 0 31px,#000 32\.5px\)/);
-  assert.match(css, /\.logo-carga \.in\{clip-path:circle\(32px at 50% 50%\)\}/);
+  // camadas próprias da logo, sem máscara dura; giro bem lento
+  assert.doesNotMatch(css, /logo-carga \.arcos\{[^}]*mask/);
+  assert.match(css, /abrindo-giro 9s linear/);
+});
+
+test("cada sócio só monta o próprio escritório, sem telhado", () => {
+  const principal = read("public/cidade-3d/principal.js");
+  const predios = read("public/cidade-3d/predios.js");
+  const simul = read("public/cidade-3d/simul.js");
+  assert.match(principal, /montarPredios\(cena, ceu, meu\)/);
+  assert.match(predios, /for \(const b of \[meu\]\)/);
+  assert.doesNotMatch(predios, /cobertura:|ligação envidraçada/);
+  assert.match(simul, /INICIAIS\.filter\(\(f\) => f\.dono === dono\)/);
+  assert.match(simul, /guarda = `\$\{GUARDA_ANTIGA\}-\$\{dono\}`/);
+});
+
+test("qualidade adaptativa chega a Ultra 4K", () => {
+  const principal = read("public/cidade-3d/principal.js");
+  assert.match(principal, /Ultra \(4K\).*dpr: 4/);
+  assert.match(principal, /est\.nivel < 3/);
 });

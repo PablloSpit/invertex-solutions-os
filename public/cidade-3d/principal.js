@@ -22,33 +22,34 @@ const fraca = /SwiftShader|Basic Render|Mali-[4T]|Adreno \(TM\) [1-5]\d\d|Intel\
 if (!teste) { $('#abrindo p').textContent = 'Este navegador está sem aceleração 3D. Abra no Chrome ou Edge atualizado.'; throw new Error('sem WebGL2'); }
 
 const NIVEL = [
-  { nome: 'Leve', dpr: .8, sombra: 0, carros: 22, ped: 22 },
-  { nome: 'Médio', dpr: 1, sombra: 1024, carros: 30, ped: 30 },
-  { nome: 'Alto', dpr: 2, sombra: 2048, carros: 48, ped: 52 },
+  { nome: 'Leve', dpr: 1, sombra: 0, carros: 22, ped: 22 },
+  { nome: 'Médio', dpr: 1.5, sombra: 1024, carros: 30, ped: 30 },
+  { nome: 'Alto (1080p)', dpr: 2.5, sombra: 2048, carros: 48, ped: 52 },
+  { nome: 'Ultra (4K)', dpr: 4, sombra: 4096, carros: 60, ped: 52 },
 ];
 const cel = matchMedia('(pointer: coarse)').matches;
-export const est = { modo: localStorage.getItem('aicity-qualidade') ?? 'auto', nivel: fraca ? 0 : cel ? 1 : 2, escala: 1, hora: null, dia: false, clima: 'sol', temp: 24, fonte: 'teste', corte: null, foco: null, andando: false, fps: 0, vendo: 'Pablo' };
-if (est.modo !== 'auto') est.nivel = Number(est.modo);
+export const est = { modo: localStorage.getItem('aicity-qualidade') ?? 'auto', nivel: fraca ? 0 : 2, escala: 1, hora: null, dia: false, clima: 'sol', temp: 24, fonte: 'teste', corte: null, foco: null, andando: false, fps: 0, vendo: 'Pablo' };
+if (est.modo !== 'auto') est.nivel = Math.min(3, Number(est.modo));
 
-await abre(.1);
+await abre(.1); if (NO_SISTEMA) await ler(); est.vendo = dados.socio ?? (new URLSearchParams(location.search).get('dono') === 'Matheus' ? 'Matheus' : 'Pablo'); const meu = est.vendo === 'Matheus' ? 1 : 0;
 const render = new THREE.WebGLRenderer({ canvas: cv, antialias: new URLSearchParams(location.search).has('aa') || !fraca, powerPreference: 'high-performance' }); render.toneMapping = THREE.ACESFilmicToneMapping; render.toneMappingExposure = 1.02; render.shadowMap.type = THREE.PCFShadowMap;
 const cena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .4, 800);
 const ceu = new Ceu(cena, render); await abre(.25);
-const predios = montarPredios(cena, ceu); await abre(.5);
-const cidade = new Cidade(cena, ceu); await abre(.75);
-for (const b of [-1, 0, 1]) for (const f of [0, 1]) { const l = verdes.filter((v) => v[0] === b && v[1] === f).map((v) => v.slice(2)); if (l.length) cidade.jardim(b < 0 ? predios.andares.meio : predios.andares[b][f], l); }
+const predios = montarPredios(cena, ceu, meu); await abre(.5);
+const cidade = new Cidade(cena, ceu, meu); await abre(.75);
+{ const l = verdes.filter((v) => v[0] === meu && v[1] === 0).map((v) => v.slice(2)); if (l.length) cidade.jardim(predios.andares[meu][0], l); }
 const elev = [new Elevador(0, cena, predios.mats), new Elevador(1, cena, predios.mats)];
-const portas = new Portas(cena, predios.mats), fumaca = new Fumaca(cena); let elenco = null; const povo = new Povo(cena), rua = new Rua(), pedes = new Pedestres(cidade, 52);
-const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), () => ({ h: hora() })); const som = new Som(); await abre(.9);
+const portas = new Portas(cena, predios.mats, meu), fumaca = new Fumaca(cena); let elenco = null; const povo = new Povo(cena), rua = new Rua(), pedes = new Pedestres(cidade, 52);
+const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), () => ({ h: hora() }), est.vendo); const som = new Som(); await abre(.9);
 
 const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .09, minDistance: 3, maxDistance: 190, maxPolarAngle: 1.53, zoomToCursor: true, screenSpacePanning: false, zoomSpeed: .9, rotateSpeed: .7 }); ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 /* ---------- câmera ---------- */
 let voo = null;
-function vista() { const a = innerWidth / innerHeight, k = Math.max(1, 1.3 / a) ** (a < .8 ? .98 : .78); return [new THREE.Vector3(27 * k * (a < .8 ? .55 : 1), 21 * k + 3, 74 * k), new THREE.Vector3(0, a < .8 ? 8 : 10.5, 0)]; }
+function vista() { const a = innerWidth / innerHeight, k = Math.max(1, 1.35 / a) ** (a < .8 ? .9 : .72); return [new THREE.Vector3(CX[meu] + 5 * k, 34 * k, 38 * k), new THREE.Vector3(CX[meu], 0, 1)]; }
 function voar(p, q, ms = 900) { voo = { p0: cam.position.clone(), q0: ctl.target.clone(), p, q, t: 0, d: calmo ? .001 : ms / 1000 }; }
-function cortar(b, f) { est.corte = b === null ? null : { b, f: 0 }; for (let i = 0; i < 2; i++) { predios.andares[i][0].visible = true; if (predios.andares[i][1]) predios.andares[i][1].visible = !est.corte; } predios.ponte.visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
-const vista0 = () => { if (est.andando) passeio(false); est.foco = null; cortar(null); voar(...vista()); tela.pintar(); };
-function verAndar(b) { if (est.andando) passeio(false); est.foco = null; cortar(b, 0); const k = Math.max(1, 1.25 / (innerWidth / innerHeight)) ** .8, dx = innerWidth > 1000 && tela.aberto ? 3 : 0; voar(new THREE.Vector3(CX[b] + dx + 4, Y[0] + 24 * k, 21 * k), new THREE.Vector3(CX[b] + dx, Y[0], .8)); }
+function cortar(b, f) { est.corte = b === null ? null : { b: meu, f: 0 }; predios.andares[meu][0].visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
+const vista0 = () => { if (est.andando) passeio(false); est.foco = null; cortar(meu, 0); voar(...vista()); tela.pintar(); };
+function verAndar(b0) { const b = meu; if (est.andando) passeio(false); est.foco = null; cortar(b, 0); const k = Math.max(1, 1.25 / (innerWidth / innerHeight)) ** .8, dx = innerWidth > 1000 && tela.aberto ? 3 : 0; voar(new THREE.Vector3(CX[b] + dx + 4, Y[0] + 24 * k, 21 * k), new THREE.Vector3(CX[b] + dx, Y[0], .8)); }
 function focar(f) { if (est.andando) passeio(false); est.foco = f; if (f) { const c = f.corpo; ajustarCorte(f); const s = Math.sin(c.r + .5), k = Math.cos(c.r + .5), l = c.dentro ? 4.8 : 8; voar(new THREE.Vector3(c.x + s * l, c.y + (c.dentro ? 5.7 : 3.4), c.z + k * l), new THREE.Vector3(c.x, c.y + 1, c.z), 700); } }
 function ajustarCorte(f) { const a = f.anda, c = f.corpo; if (c.dentro && a.b >= 0) { if (!est.corte || est.corte.b !== a.b) cortar(a.b, 0); } else if (est.corte) cortar(null); }
 
@@ -71,7 +72,7 @@ function sentarEm(p) { const a = eu.anda; if (!eu.corpo.sentado) a.volta = volta
 // toque no chão, na cadeira, na porta ou no elevador
 function tocar(ex, ey) {
   const c = eu.corpo, a = eu.anda; if (!a.chegou) return; raio.setFromCamera(new THREE.Vector2(ex / innerWidth * 2 - 1, 1 - ey / innerHeight * 2), cam); const o = raio.ray.origin, d = raio.ray.direction; if (d.y > -.015) return; const k = (c.y - o.y) / d.y, x = o.x + d.x * k, z = o.z + d.z * k; if (k > 90) return;
-  const b = [0, 1].find((i) => Math.abs(x - CX[i]) < 12.9 && Math.abs(z) < 8.9);
+  const b = Math.abs(x - CX[meu]) < 12.9 && Math.abs(z) < 8.9 ? meu : undefined;
   if (c.dentro) {
     if (b === a.b) { if (Math.abs(x - CX[b]) < 1.9 && z < -4.4) { ir2([[CX[b], -4.5]]); return tela.aviso('Você já está no andar único'); } const p = assento(x, z, .95); if (p) return sentarEm(p); const sai = c.z < -3.2, vai = z < -3.2, m = lado8(c.x, b), n = lado8(x, b), r = []; if (sai !== vai || (sai && m !== n)) { if (sai) r.push([m, -3.9], [m, -1.9]); if (vai) r.push([n, -1.9], [n, -3.9]); } return ir2([...r, [x, z]]); }
     if (b !== undefined) return a.f === 4 ? ir2([...voltaDe(), [CX[a.b] + (a.b ? -10 : 10), -1.6], [CX[b] + (b ? -10 : 10), -1.6], [x, z]]) : tela.aviso('A passagem entre as áreas fica no térreo');
@@ -84,15 +85,15 @@ function acaoPerto() {
   const c = eu.corpo, a = eu.anda; if (!a.chegou) return null; if (c.sentado) return ['Levantar', () => { levantar(); }];
   const g = sim.func.find((f) => f !== eu.f && !f.corpo.fora && Math.abs(f.corpo.y - c.y) < .5 && Math.hypot(f.corpo.x - c.x, f.corpo.z - c.z) < 1.7); if (g) return [`Ver ${g.nome.split(' ')[0]}`, () => { c.r = Math.atan2(g.corpo.x - c.x, g.corpo.z - c.z); tela.ficha(g); }];
   const p = assento(c.x, c.z, 1.25); if (p) return ['Sentar', () => sentarEm(p)];
-  for (const b of [0, 1]) if (Math.abs(c.x - CX[b]) < 3.2) { if (!c.dentro && c.z > 9 && c.z < 16) return ['Entrar', () => ir2([[CX[b], 11.6], [CX[b], 5.5]])]; if (c.dentro && a.f === 0 && c.z > 5.2) return ['Sair do prédio', () => ir2([[CX[b], 7.4], [CX[b], 12.6]])]; }
+  for (const b of [meu]) if (Math.abs(c.x - CX[b]) < 3.2) { if (!c.dentro && c.z > 9 && c.z < 16) return ['Entrar', () => ir2([[CX[b], 11.6], [CX[b], 5.5]])]; if (c.dentro && a.f === 0 && c.z > 5.2) return ['Sair do prédio', () => ir2([[CX[b], 7.4], [CX[b], 12.6]])]; }
   return null;
 }
 const agir = () => { const q = acaoPerto(); if (q) { q[1](); eu.acao = acaoPerto(); tela.passeio(); } };
 // móveis grandes também param o passo
 function movel(x, z) { const a = eu.anda, b = a.b, lx = x - CX[b], ax = Math.abs(lx); for (const p of postos) { if (p.b !== b || p.f !== a.f) continue; if (p.tipo === 'mesa' && Math.abs(x - p.x) < (p.socio ? 1.35 : .9) && Math.abs(z - p.z - .8) < .48) return true; if (p.tipo === 'reuniao' && Math.abs(ax - 8) < 2.4 && Math.abs(z + 6) < .85) return true; if (p.tipo === 'balcao' && ax > 11.6 && z > .9 && z < 6.3 && lx * (p.x - CX[b]) > 0) return true; } return a.f === 0 && lx < 0 && Math.abs(ax - 8) < 2.75 && (Math.abs(z - .5) < .3 || Math.abs(z - 3.6) < .6); }
 function livre(x, z) {
-  const c = eu.corpo; if (c.dentro) { const f = eu.anda.f; if (f === 4 && x > -4.5 && x < 4.5 && z > PONTE.z0 + .35 && z < PONTE.z1 - .35) return true; const b = x < 0 ? 0 : 1, lx = x - CX[b], ax = Math.abs(lx); if (f === 0 && ax < 1.3 && z > 8 && z < 10) return true; if (ax > 12.6 || Math.abs(z) > 8.6) return f === 4 && ax < 13.6 && (b ? lx < 0 : lx > 0) && z > PONTE.z0 + .35 && z < PONTE.z1 - .35; if (ax < 2 && z < -5.6) return false; if (z < -2.95 && z > -3.45 && ax > 2.8 && Math.abs(ax - 8) > .55) return false; if (z < -3.2 && Math.abs(ax - 3.05) < .3) return false; return true; }
-  if (Math.abs(x) > 148 || Math.abs(z) > 112) return false; for (const b of CX) if (Math.abs(x - b) < 13.4 && Math.abs(z) < 9.4 && !(Math.abs(x - b) < 1.3 && z > 8)) return false; for (const [a, d, w, h] of cidade.solidos) if (Math.abs(x - a) < w && Math.abs(z - d) < h) return false; return true;
+  const c = eu.corpo; if (c.dentro) { const f = eu.anda.f; if (f === 4 && x > -4.5 && x < 4.5 && z > PONTE.z0 + .35 && z < PONTE.z1 - .35) return true; const b = meu, lx = x - CX[b], ax = Math.abs(lx); if (f === 0 && ax < 1.3 && z > 8 && z < 10) return true; if (ax > 12.6 || Math.abs(z) > 8.6) return f === 4 && ax < 13.6 && (b ? lx < 0 : lx > 0) && z > PONTE.z0 + .35 && z < PONTE.z1 - .35; if (ax < 2 && z < -5.6) return false; if (z < -2.95 && z > -3.45 && ax > 2.8 && Math.abs(ax - 8) > .55) return false; if (z < -3.2 && Math.abs(ax - 3.05) < .3) return false; return true; }
+  if (Math.abs(x) > 148 || Math.abs(z) > 112) return false; for (const b of [CX[meu]]) if (Math.abs(x - b) < 13.4 && Math.abs(z) < 9.4 && !(Math.abs(x - b) < 1.3 && z > 8)) return false; for (const [a, d, w, h] of cidade.solidos) if (Math.abs(x - a) < w && Math.abs(z - d) < h) return false; return true;
 }
 const passa = (x, z) => livre(x, z) && !(eu.corpo.dentro && movel(x, z)), camLivre = (x, z) => { const c = eu.corpo, b = eu.anda.b; if (!c.dentro) return livre(x, z); const ax = Math.abs(x - CX[b]); return (ax < 12.6 && Math.abs(z) < 8.6 && !(ax < 2 && z < -5.7)) || (eu.anda.f === 4 && Math.abs(x) < 5 && z > PONTE.z0 + .3 && z < PONTE.z1 - .3); };
 function passoPasseio(dt) {
@@ -102,7 +103,7 @@ function passoPasseio(dt) {
     else if (eu.rota.length) { const [x, z] = eu.rota[0], dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz); if (a.posto) a.soltar(); c.mao = c.gesto = ''; if (d < .22) eu.rota.shift(); else { const u = Math.min(2.7, 1 + d * 2); tx = dx / d * u; tz = dz / d * u; eu.yaw += dif(Math.atan2(dx, dz) + Math.PI, eu.yaw) * (1 - Math.exp(-dt * 1.6)); } }
     eu.vx += (tx - eu.vx) * m; eu.vz += (tz - eu.vz) * m; const nx = c.x + eu.vx * dt, nz = c.z + eu.vz * dt, x0 = c.x, z0 = c.z, solto = !passa(c.x, c.z); if (!c.sentado) { if (solto ? livre(nx, c.z) : passa(nx, c.z)) c.x = nx; if (solto ? livre(c.x, nz) : passa(c.x, nz)) c.z = nz; }
     const sp = Math.hypot(c.x - x0, c.z - z0) / Math.max(dt, .001); c.andando = sp > .25; if (c.andando) { const e = dif(Math.atan2(c.x - x0, c.z - z0), c.r); c.r += e * (1 - Math.exp(-dt * 11)); c.passada += sp * dt * 3.3; c.vel = Math.min(sp, 2.6); } if (eu.rota.length && (eu.preso = sp < .35 ? eu.preso + dt : 0) > .8) eu.rota = [];
-    let b = -1; for (const i of [0, 1]) if (Math.abs(c.x - CX[i]) < 13.2 && c.z < 8.9 && c.z > -9) b = i; if (c.dentro && a.f === 4 && Math.abs(c.x) < 4.5) b = c.x < 0 ? 0 : 1; const antes = `${a.b}${a.f}`; if (b < 0 && a.f === 0) { c.dentro = false; a.b = -1; } else if (b >= 0) { c.dentro = true; a.b = b; } c.y = c.dentro ? Y[a.f] : Math.abs(c.x) < 44 && c.z > -28 && c.z < 34 ? .19 : .1; if (antes !== `${a.b}${a.f}`) tela.passeio(); }
+    let b = -1; for (const i of [meu]) if (Math.abs(c.x - CX[i]) < 13.2 && c.z < 8.9 && c.z > -9) b = i; if (c.dentro && a.f === 4 && Math.abs(c.x) < 4.5) b = c.x < 0 ? 0 : 1; const antes = `${a.b}${a.f}`; if (b < 0 && a.f === 0) { c.dentro = false; a.b = -1; } else if (b >= 0) { c.dentro = true; a.b = b; } c.y = c.dentro ? Y[a.f] : Math.abs(c.x) < 44 && c.z > -28 && c.z < 34 ? .19 : .1; if (antes !== `${a.b}${a.f}`) tela.passeio(); }
   alvoChao.visible = eu.rota.length > 0; if (eu.rota.length) { const [x, z] = eu.rota.at(-1); alvoChao.position.set(x, c.y + .05, z); }
   // câmera atrás do personagem, sem atravessar parede; de perto vira os olhos dele
   const alta = c.y + (c.sentado ? 1.22 : 1.62) * c.esc, sx = Math.sin(eu.yaw), sz = Math.cos(eu.yaw), max = eu.olho === 1 || a.ap?.p.fase === 'dentro' ? 0 : c.dentro ? 2.9 : 4.4; let r = 0; while (r < max && camLivre(c.x + sx * (r + .3), c.z + sz * (r + .3))) r += .15; eu.dist += (r - eu.dist) * (1 - Math.exp(-dt * (r < eu.dist ? 14 : 5))); const D3 = eu.dist, teto = c.dentro ? c.y + ALT(Math.max(0, a.f)) - .55 : 99;
@@ -116,7 +117,7 @@ const man = $('#manche'); const mover = (e) => { const r = man.getBoundingClient
 let ini = null; const raio = new THREE.Raycaster(), v = new THREE.Vector3(), caixa = new THREE.Box3();
 cv.addEventListener('pointerdown', (e) => { som.iniciar(); ini = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, m: 0 }; if (est.andando) cv.setPointerCapture(e.pointerId); else voo = null; });
 cv.addEventListener('pointermove', (e) => { if (!ini) return; ini.m = Math.max(ini.m, Math.hypot(e.clientX - ini.x, e.clientY - ini.y)); if (est.andando) { eu.yaw += (e.clientX - ini.px) * .0042; eu.pit = lim(eu.pit + (e.clientY - ini.py) * .0036, -1.2, 1.2); ini.px = e.clientX; ini.py = e.clientY; } else if (ini.m > 8 && est.foco) est.seguir = false; });
-cv.addEventListener('pointerup', (e) => { const i = ini; ini = null; if (!i || i.m > 7) return; const f = quem(e.clientX, e.clientY); if (f) { tela.ficha(f); return; } if (est.andando) return tocar(e.clientX, e.clientY); raio.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let m = null, d = 1e9; for (const b of [0, 1]) for (let k = 0; k < 1; k++) { if (est.corte && est.corte.b === b && k > est.corte.f) continue; caixa.min.set(CX[b] - W / 2, Y[k] - .3, -D / 2); caixa.max.set(CX[b] + W / 2, est.corte?.b === b && est.corte.f === k ? Y[k] + .1 : Y[k] + ALT(k) - .3, D / 2); const p = raio.ray.intersectBox(caixa, v); if (p) { const q = p.distanceTo(cam.position); if (q < d) { d = q; m = [b, k]; } } } if (m && !(est.corte && est.corte.b === m[0] && est.corte.f === m[1])) verAndar(...m); });
+cv.addEventListener('pointerup', (e) => { const i = ini; ini = null; if (!i || i.m > 7) return; const f = quem(e.clientX, e.clientY); if (f) { tela.ficha(f); return; } if (est.andando) return tocar(e.clientX, e.clientY); raio.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let m = null, d = 1e9; for (const b of [meu]) for (let k = 0; k < 1; k++) { if (est.corte && est.corte.b === b && k > est.corte.f) continue; caixa.min.set(CX[b] - W / 2, Y[k] - .3, -D / 2); caixa.max.set(CX[b] + W / 2, est.corte?.b === b && est.corte.f === k ? Y[k] + .1 : Y[k] + ALT(k) - .3, D / 2); const p = raio.ray.intersectBox(caixa, v); if (p) { const q = p.distanceTo(cam.position); if (q < d) { d = q; m = [b, k]; } } } if (m && !(est.corte && est.corte.b === m[0] && est.corte.f === m[1])) verAndar(...m); });
 cv.addEventListener('wheel', () => { voo = null; som.iniciar(); }, { passive: true });
 const visivel = (f) => { const c = f.corpo; if (c.fora) return false; if (f.controle && est.andando) return eu.dist > .75; if (!c.dentro || !est.corte) return true; const a = f.anda; const k = a.ap ? elev[a.ap.b].f : a.f; return a.b !== est.corte.b || k <= est.corte.f; };
 function quem(x, y) { let m = null, d = 30; for (const f of sim.func) { if (!visivel(f) || (f.controle && est.andando) || (est.andando && (f.anda.b !== eu.anda.b || (f.corpo.dentro && f.anda.f !== eu.anda.f)))) continue; const c = f.corpo; for (const h of [.8, 1.4]) { v.set(c.x, c.y + h, c.z); if (v.distanceTo(cam.position) > 60) continue; v.project(cam); if (v.z > 1) continue; const k = Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y); if (k < d) { d = k; m = f; } } } return m; }
@@ -131,10 +132,10 @@ function etiquetas() {
 }
 
 /* ---------- qualidade ---------- */
-function qualidade(n, modo) { if (modo !== undefined) { est.modo = modo; localStorage.setItem('aicity-qualidade', modo); est.escala = 1; } est.nivel = n; const q = NIVEL[n]; ceu.sol.castShadow = q.sombra > 0; render.shadowMap.enabled = q.sombra > 0; if (q.sombra && ceu.sol.shadow.mapSize.x !== q.sombra) { ceu.sol.shadow.mapSize.set(q.sombra, q.sombra); ceu.sol.shadow.map?.dispose(); ceu.sol.shadow.map = null; } ceu.sol.shadow.needsUpdate = true; cidade.nCarros = q.carros; cidade.detalhe(n); cidade.perto = [1000, 2500, 8000][n]; relevo.value = [0, .035, .05][n]; tamanho(); }
+function qualidade(n, modo) { if (modo !== undefined) { est.modo = modo; localStorage.setItem('aicity-qualidade', modo); est.escala = 1; } est.nivel = n; const q = NIVEL[n]; ceu.sol.castShadow = q.sombra > 0; render.shadowMap.enabled = q.sombra > 0; if (q.sombra && ceu.sol.shadow.mapSize.x !== q.sombra) { ceu.sol.shadow.mapSize.set(q.sombra, q.sombra); ceu.sol.shadow.map?.dispose(); ceu.sol.shadow.map = null; } ceu.sol.shadow.needsUpdate = true; cidade.nCarros = q.carros; cidade.detalhe(n); cidade.perto = [1000, 2500, 8000, 16000][n]; relevo.value = [0, .035, .05, .06][n]; tamanho(); }
 function tamanho() { render.setPixelRatio(Math.min(devicePixelRatio, NIVEL[est.nivel].dpr) * est.escala); render.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', tamanho);
-let soma = 0, qtd = 0, subiu = false; function medir(dt) { if (document.hidden || dt > .5) return; soma += dt; if (++qtd < 45 && soma < 4) return; const m = soma / qtd; soma = qtd = 0; est.fps = Math.round(1 / m); if (est.modo !== 'auto') return; if (m > (est.nivel ? .042 : .05)) { if (est.nivel > 0) { subiu = true; qualidade(est.nivel - 1); } else if (est.escala > .8) { est.escala -= .12; tamanho(); } } else if (m < .0185 && est.nivel < 2 && !subiu) { subiu = true; qualidade(est.nivel + 1); } }
+let soma = 0, qtd = 0, espera = 0; function medir(dt) { if (document.hidden || dt > .5) return; soma += dt; if (++qtd < 45 && soma < 4) return; const m = soma / qtd; soma = qtd = 0; est.fps = Math.round(1 / m); if (est.modo !== 'auto') return; espera = Math.max(0, espera - 1); if (m > (est.nivel ? .042 : .05)) { if (est.nivel > 0 && !espera) { espera = 3; qualidade(est.nivel - 1); } else if (est.escala > .8) { est.escala -= .12; tamanho(); } } else if (m < .0165 && est.nivel < 3 && !espera) { espera = 4; qualidade(est.nivel + 1); } }
 
 /* ---------- tempo e clima ---------- */
 const horaReal = () => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date()), g = (t) => Number(p.find((x) => x.type === t).value); return g('hour') % 24 + g('minute') / 60 + g('second') / 3600; };
@@ -147,12 +148,12 @@ async function climaReal(avisar) {
   try { const r = await fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-23.18&lon=-45.88', { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); const l = (await r.json()).properties.timeseries, j = l.findLast((x) => new Date(x.time) <= Date.now()) ?? l[0], t = j.data.instant.details.air_temperature, c = j.data.next_1_hours?.summary?.symbol_code ?? ''; if (typeof t !== 'number' || !c) throw new Error('sem dado'); if (!est.sincro) return; est.falhou = false; est.clima = /thunder/.test(c) ? 'tempestade' : /^light(rain|sleet)/.test(c) ? 'garoa' : /rain|sleet|snow/.test(c) ? 'chuva' : /fog/.test(c) ? 'neblina' : /^(cloudy|partlycloudy)/.test(c) ? 'nublado' : 'sol'; est.temp = Math.round(t); est.fonte = 'real'; est.lido = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); localStorage.setItem(GUARDA_CLIMA, JSON.stringify({ clima: est.clima, temp: est.temp, lido: est.lido })); if (avisar) tela.aviso(`São José dos Campos agora: ${CLIMAS[est.clima].nome.toLowerCase()}, ${est.temp}°`); } catch { est.falhou = true; if (avisar) tela.aviso("O clima não respondeu. Mantive o último estado."); } tela.pintar(); }
 
 const tela = new Tela({ est, sim, som, NIVEL, CLIMAS, PLANTAS, vista0, verAndar, focar, passeio, subir, agir, eu, qualidade, climaReal, lerSistema, hora, cam, elev });
-let guiou = false; async function lerSistema() { await ler(); if (dados.socio && !est.andando) est.vendo = dados.socio; tela.selo(); if (REAL && !guiou && dados.configuracao && !localStorage.getItem(`aicity-guia-${dados.socio}`)) { guiou = true; localStorage.setItem(`aicity-guia-${dados.socio}`, '1'); tela.abrir('inicio'); } else tela.pintar(); }
+let guiou = false; async function lerSistema() { await ler();  tela.selo(); if (REAL && !guiou && dados.configuracao && !localStorage.getItem(`aicity-guia-${dados.socio}`)) { guiou = true; localStorage.setItem(`aicity-guia-${dados.socio}`, '1'); tela.abrir('inicio'); } else tela.pintar(); }
 if (REAL) { lerSistema(); setInterval(() => { if (!document.hidden) lerSistema(); }, 18e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) lerSistema(); }); }
 if (!REAL && NO_SISTEMA) lerSistema(); // no teste dentro do sistema, cada conta continua sendo só o próprio sócio
 $('.selo').textContent = REAL ? 'Dados do sistema' : 'Teste, dados fictícios'; $('.selo').classList.toggle('real', REAL); if (self !== top) document.documentElement.classList.add('dentro');
 climaReal(); setInterval(() => { if (est.sincro && !document.hidden) climaReal(); }, 6e5); document.addEventListener("visibilitychange", () => { if (!document.hidden && est.sincro) climaReal(); });
-qualidade(est.nivel); { const [p, q] = vista(); cam.position.copy(p); ctl.target.copy(q); ctl.update(); }
+qualidade(est.nivel); est.corte = { b: meu, f: 0 }; tela.andar(); { const [p, q] = vista(); cam.position.copy(p); ctl.target.copy(q); ctl.update(); }
 
 /* ---------- laço ---------- */
 let ult = performance.now(), T = 0, et = 0;
@@ -169,8 +170,8 @@ function quadro(agora) {
     else if (est.foco && est.seguir !== false) { const c = est.foco.corpo; if (c.fora) { est.foco = null; cortar(null); } else { ajustarCorte(est.foco); v.set(c.x, c.y + 1, c.z).sub(ctl.target).multiplyScalar(1 - Math.exp(-dt * 5)); ctl.target.add(v); cam.position.add(v); } }
     ctl.target.x = lim(ctl.target.x, -120, 120); ctl.target.z = lim(ctl.target.z, -95, 100); ctl.target.y = lim(ctl.target.y, .5, 45); ctl.update(); if (cam.position.y < 1.2) cam.position.y = 1.2; } desviar(dt);
   povo.abrir(cam); elenco?.zerar(); const pinta = (c, q, longe) => { if (povo.desenhar(c, dt, q, est.nivel)) return; elenco ??= new Elenco(cena, est.nivel === 0); posar(c, dt, T); elenco.desenhar(c, longe); }; const d2 = (c) => (c.x - cam.position.x) ** 2 + (c.z - cam.position.z) ** 2 + (c.y - cam.position.y) ** 2;
-  for (const f of sim.func) if (visivel(f) && !(est.oco && f.corpo.dentro && f.corpo.y > 5 && f.corpo.y < 21)) { const q = d2(f.corpo); pinta(f.corpo, q, q > [260, 1300, 4000][est.nivel]); }
-  const frio = est.temp < 18, calor = est.temp > 25; for (let i = 0; i < pedes.n; i++) { const p = pedes.l[i], d = d2(p); if (d > 26000) continue; p.casaco = frio; p.verao = calor; pinta(p, d, d > [150, 700, 2200][est.nivel]); } rua.passo(dt, hora(), ceu.chuva); for (const a of rua.ativos) { const d = d2(a); if (d < 26000) pinta(a, d, true); } povo.fechar(); elenco?.fechar(); fumaca.passo(povo.xicaras, T, cam.position);
+  for (const f of sim.func) if (visivel(f) && !(est.oco && f.corpo.dentro && f.corpo.y > 5 && f.corpo.y < 21)) { const q = d2(f.corpo); pinta(f.corpo, q, q > [260, 1300, 4000, 9000][est.nivel]); }
+  const frio = est.temp < 18, calor = est.temp > 25; for (let i = 0; i < pedes.n; i++) { const p = pedes.l[i], d = d2(p); if (d > 26000) continue; p.casaco = frio; p.verao = calor; pinta(p, d, d > [150, 700, 2200, 5000][est.nivel]); } rua.passo(dt, hora(), ceu.chuva); for (const a of rua.ativos) { const d = d2(a); if (d < 26000) pinta(a, d, true); } povo.fechar(); elenco?.fechar(); fumaca.passo(povo.xicaras, T, cam.position);
   render.render(cena, cam); etiquetas(); if ((et += dt) > .4) { et = 0; tela.pulso(); if (est.andando) { const q = acaoPerto(), n = `${q?.[0]}${eu.corpo.dentro}${eu.anda.f}${eu.anda.b}${!!eu.anda.ap}`; if (n !== eu.sinal) { eu.sinal = n; eu.acao = q; tela.passeio(); } } som.passo({ dentro: est.andando ? eu.corpo.dentro : !!est.corte && cam.position.distanceTo(ctl.target) < 40, noite: ceu.noite, chuva: ceu.chuva }); }
 }
 render.setAnimationLoop(quadro); povo.preparar([eu.corpo, ...sim.func.map((f) => f.corpo)]); pronto = true; await abre(1); setTimeout(() => $('#abrindo').classList.add('fim'), 120); setTimeout(() => $('#abrindo').remove(), 700);
