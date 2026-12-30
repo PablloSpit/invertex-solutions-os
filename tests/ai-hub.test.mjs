@@ -29,6 +29,7 @@ test("AI Hub sem OpenCode, provedores e fallback", () => {
   const s = fs.readFileSync("src/lib/server/aiHub.ts", "utf8");
   assert.match(s, /chatWithFallback/);
   assert.match(s, /encryptSecret/);
+  assert.match(s, /applyRecommendations\(parseAiHub/);
   const n = fs.readFileSync("src/lib/navigation.ts", "utf8");
   assert.match(n, /InVertex AI Hub/);
 });

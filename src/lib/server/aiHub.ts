@@ -27,12 +27,13 @@ export function aiAdmin() {
 
 export async function loadHub(db: HubDb) {
   const { data } = await db.from("settings").select("value").eq("key", "ai_hub").maybeSingle();
-  return parseAiHub(data?.value);
+  // Finalidades vazias já abrem com agentes + melhores grátis selecionados.
+  return applyRecommendations(parseAiHub(data?.value));
 }
 
 export async function saveHub(db: HubDb, cfg: AiHubConfig) {
   // parseAiHub remove qualquer modelo pago/sem preço comprovado antes de gravar.
-  const clean = parseAiHub(cfg);
+  const clean = applyRecommendations(parseAiHub(cfg));
   const { error } = await db.from("settings").upsert({ key: "ai_hub", value: clean });
   if (error) throw error;
   return clean;
