@@ -701,3 +701,30 @@ html[data-abertura="fim"] #abertura i{opacity:1}
 @keyframes peca{from{opacity:0;transform:var(--de)}to{opacity:1;transform:none}}
 @keyframes abertura-fundo{from{background-color:#fff}to{background-color:transparent;visibility:hidden}}
 @keyframes abertura-sobe{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-72px) scale(.94)}}
+
+/* PADRÃO DE CARDS/JANELAS (30/12, pedido do Pabllo): toda telinha que
+   abre fica centrada com respiro em cima/embaixo, nada cortado, o
+   conteúdo rola DENTRO dela e cabeçalho + botões (salvar/baixar/etc.)
+   ficam sempre visíveis. Vale para TODOS os modais/drawers do sistema
+   (componente único Modal/Drawer), inclusive o banco de áudios. */
+.modal-overlay{place-items:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.modal-overlay:has(.modal-audio){place-items:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.modal,.modal-audio{width:min(560px,100%);height:auto;max-height:calc(100dvh - 24px);max-height:calc(100svh - 24px);min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.modal-wide{width:min(820px,100%)}
+.modal-audio{width:min(680px,100%)}
+.modal-head,.modal-foot,.modal-error{flex:none}
+.modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.modal-foot{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.modal-foot .btn{min-height:48px}
+.drawer{height:100dvh;height:100svh;max-height:100dvh;max-height:100svh}
+.drawer .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);max-height:calc(100svh - 24px);overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:640px){
+  .modal-overlay,.modal-overlay:has(.modal-audio){place-items:center;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+  .modal,.modal-wide,.modal-audio{width:100%;max-height:calc(100dvh - 20px);max-height:calc(100svh - 20px)}
+  .modal-head{padding:14px 16px 0}
+  .modal-body{padding:12px 16px}
+  .modal-foot{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+  .modal-foot .btn{flex:1 1 120px;min-height:52px}
+  .drawer{width:min(420px,100vw)}
+}
