@@ -3,15 +3,15 @@ import { THREE, Obra, mix } from './base.js';
 import { CX } from './predios.js';
 const m = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Vector3();
 export class Portas {
-  constructor(cena, mats) {
+  constructor(cena, mats, meu = 0) { this.meu = meu;
     const f = new Obra(), g = new Obra(), L = 1.5; g.cx(0, 0, 0, L, 2.96, .03, '#ffffff'); for (const s of [-1, 1]) f.cx(s * (L / 2 - .03), 0, 0, .06, 2.96, .07, '#717b86'); for (const y of [0, 2.9]) f.cx(0, y, 0, L, .06, .07, '#717b86'); f.cx(0, 1.02, .05, .05, .5, .05, '#c3cad1');
-    this.a = [0, 0]; this.l = [new THREE.InstancedMesh(f.geo(), mats.fora, 4), new THREE.InstancedMesh(g.geo(), mats.vidro, 4)]; this.l[1].renderOrder = 3; for (const i of this.l) { i.frustumCulled = false; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cena.add(i); }
+    this.a = [0, 0]; this.l = [new THREE.InstancedMesh(f.geo(), mats.fora, 2), new THREE.InstancedMesh(g.geo(), mats.vidro, 2)]; this.l[1].renderOrder = 3; for (const i of this.l) { i.frustumCulled = false; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cena.add(i); }
   }
   // abre quando alguém chega perto, espera passar e fecha
   passo(dt, gente, corte) {
-    for (let b = 0; b < 2; b++) {
+    for (const b of [this.meu]) {
       const perto = gente.some((c) => Math.abs(c.x - CX[b]) < 2.2 && Math.abs(c.z - 9) < 2.9 && c.y < 1.5); this.a[b] = Math.max(0, Math.min(1, this.a[b] + (perto ? dt * 2.4 : -dt * 1.1)));
-      const k = this.a[b] * this.a[b] * (3 - 2 * this.a[b]), y = corte?.b === b && corte.f === 0 ? .1 : 1; for (const s of [0, 1]) for (const i of this.l) i.setMatrixAt(b * 2 + s, m.compose(v.set(CX[b] + (s ? 1 : -1) * mix(.77, 2.1, k), .02, 9.06), q, e.set(1, y, 1)));
+      const k = this.a[b] * this.a[b] * (3 - 2 * this.a[b]), y = corte?.b === b && corte.f === 0 ? .1 : 1; for (const s of [0, 1]) for (const i of this.l) i.setMatrixAt(s, m.compose(v.set(CX[b] + (s ? 1 : -1) * mix(.77, 2.1, k), .02, 9.06), q, e.set(1, y, 1)));
     }
     for (const i of this.l) i.instanceMatrix.needsUpdate = true;
   }
