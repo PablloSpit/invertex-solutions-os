@@ -435,14 +435,18 @@ export function outgoingContent(corpo, midia) {
   if (!midia) return { text: corpo };
   const file = { url: midia.url };
   // Rótulo interno ("[imagem]") nunca vira legenda para o cliente.
-  const caption = /^\[(áudio|imagem|documento)\]$/.test(corpo)
+  const caption = /^\[(áudio|imagem|documento|vídeo)\]$/.test(corpo)
     ? undefined : corpo;
   if (midia.tipo === "audio") {
     return { audio: file, ptt: true, mimetype: midia.mime === "audio/ogg"
       ? "audio/ogg; codecs=opus" : midia.mime };
   }
   if (midia.tipo === "imagem") return { image: file, caption };
-  if (midia.mime === "video/mp4") {
+  // MP4/MOV/3GP até 16 MB toca como vídeo; outro formato ou maior
+  // vai como documento com a legenda, sem conversão nenhuma.
+  if (["video/mp4", "video/quicktime", "video/3gpp"]
+      .includes(midia.mime)
+    && !(midia.tamanho > 16 * 1024 * 1024)) {
     return { video: file, mimetype: midia.mime, caption };
   }
   return { document: file, mimetype: midia.mime,

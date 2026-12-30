@@ -103,7 +103,7 @@ export async function GET(request: Request) {
   // espera na fila em vez de chegar ao cliente como "[imagem]".
   const acceptsMedia = new URL(request.url).searchParams.get("midia") === "1";
   let queue = db.from("whatsapp_messages")
-    .select("id,body,conversation_id,kind,media_path,media_mime,media_name")
+    .select("id,body,conversation_id,kind,media_path,media_mime,media_name,media_size")
     .eq("owner_profile_id", owner).eq("status", "aprovada")
     .eq("direction", "enviada").not("body", "is", null);
   if (!acceptsMedia) queue = queue.is("media_path", null);
@@ -157,6 +157,7 @@ export async function GET(request: Request) {
     return url ? [{ ...base, midia: {
       url, tipo: m.kind as string, mime: m.media_mime as string,
       nome: (m.media_name as string | null) ?? null,
+      tamanho: (m.media_size as number | null) ?? null,
     } }] : [];
   });
   return NextResponse.json({ ok: true, messages, ...extras });

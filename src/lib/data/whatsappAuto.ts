@@ -12,6 +12,21 @@ import {
   type WhatsappStage, type WhatsappSyncRequestStatus,
   type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import {
+  whatsappBankImageError, whatsappBankImageExtension,
+  whatsappBankImageMime, whatsappBankImageMimeFromName,
+  whatsappBankImageSignatureError,
+} from "@/lib/domain/whatsapp-image-bank";
+import { prepareWhatsappBankImage } from "@/lib/client/whatsappImageSend";
+import {
+  whatsappBankVideoError, whatsappBankVideoExtension,
+  whatsappBankVideoFileMime, whatsappBankVideoSignatureError,
+  whatsappVideoSendPlan,
+} from "@/lib/domain/whatsapp-video-bank";
+import {
+  DEFAULT_WHATSAPP_AI_COMMAND, normalizeWhatsappAiCommand,
+  type WhatsappAiCommandConfig, type WhatsappMediaKind,
+} from "@/lib/domain/whatsapp-ai-command";
 
 /**
  * Dados da Aba WhatsApp Auto (Fase 1). Tudo no Supabase real com RLS
@@ -76,6 +91,31 @@ export interface WhatsappAudioRow {
   play_url?: string | null;
   created_at: string;
 }
+export interface WhatsappImageRow {
+  id: string; title: string; category: string;
+  caption_template: string; file_path: string; mime: string;
+  size_bytes: number; original_name: string | null;
+  width: number | null; height: number | null;
+  /** Prévia assinada do bucket privado (só o dono, via RLS). */
+  preview_url?: string | null;
+  created_at: string; updated_at: string;
+}
+export interface WhatsappVideoRow {
+  id: string; title: string; category: string;
+  caption_template: string; file_path: string; mime: string;
+  size_bytes: number; original_name: string | null;
+  width: number | null; height: number | null;
+  duration_seconds: number | null;
+  /** Prévia assinada do bucket privado (só o dono, via RLS). */
+  preview_url?: string | null;
+  created_at: string; updated_at: string;
+}
+export interface WhatsappMediaUsageRow {
+  id: string; conversation_id: string | null;
+  media_kind: WhatsappMediaKind; media_id: string | null;
+  media_title: string; sent_by: "manual" | "ia";
+  created_at: string;
+}
 export interface WhatsappLabelRow {
   id: string; external_id: string; name: string;
   color: number | null; deleted: boolean;
@@ -102,6 +142,16 @@ export interface WhatsappAutoData {
   conversations: WhatsappConversationRow[];
   messages: WhatsappMessageRow[];
   audios: WhatsappAudioRow[];
+  images: WhatsappImageRow[];
+  videos: WhatsappVideoRow[];
+  /** Migration 085 aplicada (bancos de imagens/vídeos disponíveis). */
+  imagesReady: boolean;
+  videosReady: boolean;
+  /** Uso de mídia por conversa (anti-rajada/cooldown/não repetir). */
+  mediaUsage: WhatsappMediaUsageRow[];
+  /** IA comandante + regras de mídia do dono (banco, por sócio). */
+  aiCommand: WhatsappAiCommandConfig;
+  aiCommandReady: boolean;
   labels: WhatsappLabelRow[];
   conversationLabels: WhatsappConversationLabelRow[];
   schedules: WhatsappScheduleRow[];
@@ -115,6 +165,9 @@ export interface WhatsappAutoData {
 export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   session: null, settings: DEFAULT_WHATSAPP_SETTINGS,
   conversations: [], messages: [], audios: [],
+  images: [], videos: [], imagesReady: false, videosReady: false,
+  mediaUsage: [], aiCommand: DEFAULT_WHATSAPP_AI_COMMAND,
+  aiCommandReady: false,
   labels: [], conversationLabels: [], schedules: [],
   syncRequest: null, labelsReady: false, slotSessions: [],
   slotOrder: [1,2,3,4,5,6,7,8,9,10], slotProxy: null,
@@ -281,6 +334,65 @@ export function createWhatsappAutoData(
       ? { error: "O arquivo não foi enviado. Tente de novo." } : { path };
   }
 
+  /** Imagem do banco: valida formato/assinatura e guarda o original. */
+  async function uploadBankImage(
+    owner: string, file: File,
+  ): Promise<{ path: string; mime: string } | { error: string }> {
+    const problem = whatsappBankImageError(file);
+    if (problem) return { error: problem };
+    const mime = whatsappBankImageMime(file.type)
+      ?? whatsappBankImageMimeFromName(file.name);
+    if (!mime) return { error: "Formato não aceito. Use PNG, JPG, "
+      + "JPEG, WEBP, GIF, AVIF, BMP, HEIC ou HEIF." };
+    const head = new Uint8Array(
+      await file.slice(0, 32).arrayBuffer());
+    const signature = whatsappBankImageSignatureError(head, mime);
+    if (signature) return { error: signature };
+    const path = `${owner}/imagens/${crypto.randomUUID()}.${
+      whatsappBankImageExtension(mime)}`;
+    const { error } = await client!.storage.from("whatsapp-media")
+      .upload(path, file, { contentType: mime });
+    return error
+      ? { error: "A imagem não foi enviada. Tente de novo." }
+      : { path, mime };
+  }
+
+  /** Vídeo do banco: valida formato/assinatura e guarda o original. */
+  async function uploadBankVideo(
+    owner: string, file: File,
+  ): Promise<{ path: string; mime: string } | { error: string }> {
+    const problem = whatsappBankVideoError(file);
+    if (problem) return { error: problem };
+    const mime = whatsappBankVideoFileMime(file);
+    if (!mime) return { error: "Formato não aceito. Use MP4, MOV, "
+      + "WEBM, MKV, AVI, M4V, 3GP, MPEG, MPG, WMV, FLV, OGV, TS "
+      + "ou MTS." };
+    const head = new Uint8Array(
+      await file.slice(0, 8192).arrayBuffer());
+    const signature = whatsappBankVideoSignatureError(head, mime);
+    if (signature) return { error: signature };
+    const path = `${owner}/videos/${crypto.randomUUID()}.`
+      + whatsappBankVideoExtension(mime);
+    const { error } = await client!.storage.from("whatsapp-media")
+      .upload(path, file, { contentType: mime });
+    return error
+      ? { error: "O vídeo não foi enviado. Tente de novo; arquivo "
+          + "grande depende da rede." }
+      : { path, mime };
+  }
+
+  /** Registro de uso: anti-rajada, cooldown e não repetir (085). */
+  async function recordMediaUsage(
+    owner: string, conversationId: string, kind: WhatsappMediaKind,
+    mediaId: string, title: string,
+  ) {
+    await client!.from("whatsapp_media_usage").insert({
+      owner_profile_id: owner, conversation_id: conversationId,
+      media_kind: kind, media_id: mediaId,
+      media_title: title.slice(0, 200), sent_by: "manual",
+    }).then(() => undefined, () => undefined);
+  }
+
   async function audit(
     owner: string, action: string, detail: string,
     conversationId?: string | null,
@@ -290,6 +402,28 @@ export function createWhatsappAutoData(
       owner_profile_id: owner, conversation_id: conversationId ?? null,
       action, detail,
     });
+  }
+
+  /** Arquivo na fila aprovada da conversa (worker envia e confirma). */
+  async function queueFile(
+    owner: string, conversationId: string, file: File,
+    caption: string, auditDetail: string,
+  ): Promise<{ error?: string }> {
+    const upload = await uploadFile(owner, "envio", file);
+    if ("error" in upload) return { error: upload.error };
+    const kind = whatsappFileKind(file.type);
+    const { error } = await client!.from("whatsapp_messages").insert({
+      owner_profile_id: owner, conversation_id: conversationId,
+      direction: "enviada", kind,
+      body: caption.trim() || `[${kind === "audio" ? "áudio" : kind}]`,
+      media_path: upload.path, media_mime: file.type,
+      media_size: file.size, media_name: file.name.slice(0, 200),
+      sender: "humano", status: "aprovada",
+      approved_by: owner, approved_at: new Date().toISOString(),
+    });
+    if (error) return { error: friendlyError(error.message) };
+    await audit(owner, "resposta_manual", auditDetail, conversationId);
+    return {};
   }
 
   return {
@@ -335,13 +469,20 @@ export function createWhatsappAutoData(
       }
       const [settings, conversations, messages, audios, opened] =
         await Promise.all([
+          // ai_command (085) e slot_order (064): antes das
+          // migrations lê sem as colunas novas, config nasce manual.
           client.from("whatsapp_settings")
-            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts,slot_order")
+            .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts,slot_order,ai_command")
             .eq("owner_profile_id", owner).maybeSingle()
             .then(async (r) => r.error
               ? client.from("whatsapp_settings")
-                .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts")
+                .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts,slot_order")
                 .eq("owner_profile_id", owner).maybeSingle()
+                .then(async (r2) => r2.error
+                  ? client.from("whatsapp_settings")
+                    .select("pilot_approval,emergency_paused,delay_seconds,hourly_limit,monthly_ai_cap_cents,tone,scripts")
+                    .eq("owner_profile_id", owner).maybeSingle()
+                  : r2)
               : r),
           // Painel completo (059): todas as conversas por última
           // mensagem. Antes da 059, lê sem as colunas novas.
@@ -392,7 +533,8 @@ export function createWhatsappAutoData(
         .sort((a, b) => messageTime(a) - messageTime(b));
       // Etiquetas/sincronização/agenda (060): antes da migration a
       // aba segue funcionando e a tela rotula como aguardando 060.
-      const [labels, conversationLabels, schedules, syncRequest] =
+      const [labels, conversationLabels, schedules, syncRequest,
+        images, videos, mediaUsage] =
         await Promise.all([
           client.from("whatsapp_labels")
             .select("id,external_id,name,color,deleted,origin,system_tag")
@@ -410,7 +552,30 @@ export function createWhatsappAutoData(
             .eq("owner_profile_id", owner)
             .order("requested_at", { ascending: false }).limit(1)
             .maybeSingle(),
+          // Banco de imagens (085): antes da migration a aba segue
+          // funcionando e a tela rotula como aguardando 085.
+          client.from("whatsapp_image_bank")
+            .select("id,title,category,caption_template,file_path,mime,size_bytes,original_name,width,height,created_at,updated_at")
+            .eq("owner_profile_id", owner)
+            .order("created_at", { ascending: false }).limit(500),
+          // Banco de vídeos e uso de mídia (085): só do dono.
+          client.from("whatsapp_video_bank")
+            .select("id,title,category,caption_template,file_path,mime,size_bytes,original_name,width,height,duration_seconds,created_at,updated_at")
+            .eq("owner_profile_id", owner)
+            .order("created_at", { ascending: false }).limit(500),
+          client.from("whatsapp_media_usage")
+            .select("id,conversation_id,media_kind,media_id,media_title,sent_by,created_at")
+            .eq("owner_profile_id", owner)
+            .order("created_at", { ascending: false }).limit(1000),
         ]);
+      const imagesReady = !images.error;
+      const imageRows = imagesReady
+        ? (images.data ?? []) as WhatsappImageRow[] : [];
+      const videosReady = !videos.error;
+      const videoRows = videosReady
+        ? (videos.data ?? []) as WhatsappVideoRow[] : [];
+      const mediaUsageRows = !mediaUsage.error
+        ? (mediaUsage.data ?? []) as WhatsappMediaUsageRow[] : [];
       const labelsReady = !labels.error && !conversationLabels.error
         && !schedules.error && !syncRequest.error;
       const slotSessionsRes = await client.from("whatsapp_sessions")
@@ -447,6 +612,8 @@ export function createWhatsappAutoData(
         ...messageRows.map((m) => m.media_path),
         ...audioRows.map((a) => a.file_url && !isLink(a.file_url)
           ? a.file_url : null),
+        ...imageRows.map((i) => i.file_path),
+        ...videoRows.map((v) => v.file_path),
       ].filter(Boolean) as string[])];
       await signMedia(mediaPaths);
       const failed = [session, settings, conversations, messages, audios]
@@ -511,6 +678,20 @@ export function createWhatsappAutoData(
                 : signedMedia.get(a.file_url)?.url ?? null
               : null,
           })),
+          images: imageRows.map((i) => ({
+            ...i,
+            preview_url: signedMedia.get(i.file_path)?.url ?? null,
+          })),
+          videos: videoRows.map((v) => ({
+            ...v,
+            preview_url: signedMedia.get(v.file_path)?.url ?? null,
+          })),
+          imagesReady, videosReady,
+          mediaUsage: mediaUsageRows,
+          aiCommand: normalizeWhatsappAiCommand(
+            (s as { ai_command?: unknown } | null)?.ai_command),
+          aiCommandReady: videosReady || Boolean(s
+            && "ai_command" in (s as Record<string, unknown>)),
           labels: labelsReady
             ? (labels.data ?? []) as WhatsappLabelRow[] : [],
           conversationLabels: labelsReady
@@ -726,22 +907,88 @@ export function createWhatsappAutoData(
       if (!client) return { error: NOT_CONFIGURED };
       const owner = await ownerId();
       if (!owner) return { error: "Sessão expirada. Entre de novo." };
-      const upload = await uploadFile(owner, "envio", file);
-      if ("error" in upload) return { error: upload.error };
-      const kind = whatsappFileKind(file.type);
+      return queueFile(owner, conversationId, file, caption,
+        "Dono enviou arquivo pela conversa.");
+    },
+
+    /**
+     * Imagem do banco na conversa real: baixa o original, converte a
+     * cópia quando o WhatsApp exige (original intacto) e entra na
+     * mesma fila aprovada do arquivo manual — worker envia/confirma.
+     */
+    async sendBankImage(
+      conversationId: string, image: WhatsappImageRow, caption: string,
+    ): Promise<{ error?: string; converted?: boolean; note?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { data: blob, error: downloadError } = await client.storage
+        .from("whatsapp-media").download(image.file_path);
+      if (downloadError || !blob) {
+        return { error: "Não deu para abrir a imagem do banco. "
+          + "Tente de novo." };
+      }
+      const prepared = await prepareWhatsappBankImage(blob, image);
+      if ("error" in prepared) return { error: prepared.error };
+      const sent = await queueFile(owner, conversationId,
+        prepared.file, caption,
+        `Dono enviou imagem do banco: ${image.title}.`);
+      if (!sent.error) {
+        await recordMediaUsage(owner, conversationId, "imagem",
+          image.id, image.title);
+      }
+      return sent.error ? sent
+        : { converted: prepared.converted, note: prepared.note };
+    },
+
+    /**
+     * Vídeo do banco na conversa real, pela mesma fila aprovada:
+     * MP4/MOV/3GP até 16 MB sai como vídeo; outro formato ou maior
+     * sai como documento com a legenda, sem conversão. A cópia de
+     * envio é feita no bucket (sem baixar 200 MB no aparelho) e o
+     * original do banco fica intacto.
+     */
+    async sendBankVideo(
+      conversationId: string, video: WhatsappVideoRow,
+      caption: string,
+    ): Promise<{ error?: string; note?: string;
+      asDocument?: boolean }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const plan = whatsappVideoSendPlan(video.mime, video.size_bytes);
+      if (plan.action === "erro") return { error: plan.note };
+      const copyPath = `${owner}/envio/${crypto.randomUUID()}.`
+        + whatsappBankVideoExtension(video.mime);
+      const { error: copyError } = await client.storage
+        .from("whatsapp-media").copy(video.file_path, copyPath);
+      if (copyError) {
+        return { error: "Não deu para preparar o vídeo do banco. "
+          + "Tente de novo." };
+      }
       const { error } = await client.from("whatsapp_messages").insert({
         owner_profile_id: owner, conversation_id: conversationId,
-        direction: "enviada", kind,
-        body: caption.trim() || `[${kind === "audio" ? "áudio" : kind}]`,
-        media_path: upload.path, media_mime: file.type,
-        media_size: file.size, media_name: file.name.slice(0, 200),
+        direction: "enviada", kind: "documento",
+        body: caption.trim()
+          || (plan.action === "video" ? "[vídeo]" : "[documento]"),
+        media_path: copyPath, media_mime: video.mime,
+        media_size: video.size_bytes,
+        media_name: (video.original_name
+          ?? `${video.title}.${whatsappBankVideoExtension(video.mime)}`)
+          .slice(0, 200),
         sender: "humano", status: "aprovada",
         approved_by: owner, approved_at: new Date().toISOString(),
       });
-      if (error) return { error: friendlyError(error.message) };
+      if (error) {
+        await client.storage.from("whatsapp-media").remove([copyPath]);
+        return { error: friendlyError(error.message) };
+      }
+      await recordMediaUsage(owner, conversationId, "video",
+        video.id, video.title);
       await audit(owner, "resposta_manual",
-        "Dono enviou arquivo pela conversa.", conversationId);
-      return {};
+        `Dono enviou vídeo do banco: ${video.title}.`, conversationId);
+      return { note: plan.note,
+        asDocument: plan.action === "documento" };
     },
 
     /** Botão Sincronizar: registra o pedido; worker executa. */
@@ -907,5 +1154,220 @@ export function createWhatsappAutoData(
       await audit(owner, "audio_cadastrado", input.title.trim());
       return {};
     },
+    /** Banco de imagens: nasce vazio; dono adiciona manualmente. */
+    async addImage(input: {
+      title: string; category: string; captionTemplate: string;
+      file: File | null; width: number | null; height: number | null;
+    }): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!input.title.trim()) return { error: "Dê um título à imagem." };
+      if (!input.file) return { error: "Escolha a imagem." };
+      const upload = await uploadBankImage(owner, input.file);
+      if ("error" in upload) return { error: upload.error };
+      const { error } = await client.from("whatsapp_image_bank").insert({
+        owner_profile_id: owner, title: input.title.trim().slice(0, 200),
+        category: input.category.trim().slice(0, 80),
+        caption_template: input.captionTemplate.slice(0, 4000),
+        file_path: upload.path, mime: upload.mime,
+        size_bytes: input.file.size,
+        original_name: input.file.name.slice(0, 200),
+        width: input.width, height: input.height,
+      });
+      if (error) {
+        await client.storage.from("whatsapp-media")
+          .remove([upload.path]);
+        return { error: /whatsapp_image_bank|relation|schema cache/i
+          .test(error.message)
+          ? "Banco de imagens aguarda a atualização 085 do banco."
+          : friendlyError(error.message) };
+      }
+      await audit(owner, "imagem_cadastrada", input.title.trim());
+      return {};
+    },
+
+    async updateImage(id: string, input: {
+      title: string; category: string; captionTemplate: string;
+      file: File | null; width: number | null; height: number | null;
+      currentPath: string;
+    }): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!input.title.trim()) return { error: "Dê um título à imagem." };
+      let uploaded: { path: string; mime: string } | null = null;
+      if (input.file) {
+        const upload = await uploadBankImage(owner, input.file);
+        if ("error" in upload) return { error: upload.error };
+        uploaded = upload;
+      }
+      const patch: Record<string, unknown> = {
+        title: input.title.trim().slice(0, 200),
+        category: input.category.trim().slice(0, 80),
+        caption_template: input.captionTemplate.slice(0, 4000),
+        updated_at: new Date().toISOString(),
+      };
+      if (uploaded && input.file) {
+        patch.file_path = uploaded.path;
+        patch.mime = uploaded.mime;
+        patch.size_bytes = input.file.size;
+        patch.original_name = input.file.name.slice(0, 200);
+        patch.width = input.width;
+        patch.height = input.height;
+      }
+      const { error } = await client.from("whatsapp_image_bank")
+        .update(patch).eq("id", id).eq("owner_profile_id", owner);
+      if (error) {
+        if (uploaded) {
+          await client.storage.from("whatsapp-media")
+            .remove([uploaded.path]);
+        }
+        return { error: friendlyError(error.message) };
+      }
+      // Arquivo antigo sai só depois de a troca estar salva.
+      if (uploaded && input.currentPath !== uploaded.path) {
+        await client.storage.from("whatsapp-media")
+          .remove([input.currentPath]);
+      }
+      await audit(owner, "imagem_editada", input.title.trim());
+      return {};
+    },
+
+    async deleteImage(id: string, filePath: string):
+      Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { error } = await client.from("whatsapp_image_bank").delete()
+        .eq("id", id).eq("owner_profile_id", owner);
+      if (error) return { error: friendlyError(error.message) };
+      await client.storage.from("whatsapp-media").remove([filePath]);
+      await audit(owner, "imagem_excluida", "Imagem removida do banco.");
+      return {};
+    },
+
+    /** Banco de vídeos: nasce vazio; dono adiciona manualmente. */
+    async addVideo(input: {
+      title: string; category: string; captionTemplate: string;
+      file: File | null; width: number | null; height: number | null;
+      durationSeconds: number | null;
+    }): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!input.title.trim()) return { error: "Dê um título ao vídeo." };
+      if (!input.file) return { error: "Escolha o vídeo." };
+      const upload = await uploadBankVideo(owner, input.file);
+      if ("error" in upload) return { error: upload.error };
+      const { error } = await client.from("whatsapp_video_bank").insert({
+        owner_profile_id: owner, title: input.title.trim().slice(0, 200),
+        category: input.category.trim().slice(0, 80),
+        caption_template: input.captionTemplate.slice(0, 4000),
+        file_path: upload.path, mime: upload.mime,
+        size_bytes: input.file.size,
+        original_name: input.file.name.slice(0, 200),
+        width: input.width, height: input.height,
+        duration_seconds: input.durationSeconds,
+      });
+      if (error) {
+        await client.storage.from("whatsapp-media")
+          .remove([upload.path]);
+        return { error: /whatsapp_video_bank|relation|schema cache/i
+          .test(error.message)
+          ? "Banco de vídeos aguarda a atualização 085 do banco."
+          : friendlyError(error.message) };
+      }
+      await audit(owner, "video_cadastrado", input.title.trim());
+      return {};
+    },
+
+    async updateVideo(id: string, input: {
+      title: string; category: string; captionTemplate: string;
+      file: File | null; width: number | null; height: number | null;
+      durationSeconds: number | null; currentPath: string;
+    }): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      if (!input.title.trim()) return { error: "Dê um título ao vídeo." };
+      let uploaded: { path: string; mime: string } | null = null;
+      if (input.file) {
+        const upload = await uploadBankVideo(owner, input.file);
+        if ("error" in upload) return { error: upload.error };
+        uploaded = upload;
+      }
+      const patch: Record<string, unknown> = {
+        title: input.title.trim().slice(0, 200),
+        category: input.category.trim().slice(0, 80),
+        caption_template: input.captionTemplate.slice(0, 4000),
+        updated_at: new Date().toISOString(),
+      };
+      if (uploaded && input.file) {
+        patch.file_path = uploaded.path;
+        patch.mime = uploaded.mime;
+        patch.size_bytes = input.file.size;
+        patch.original_name = input.file.name.slice(0, 200);
+        patch.width = input.width;
+        patch.height = input.height;
+        patch.duration_seconds = input.durationSeconds;
+      }
+      const { error } = await client.from("whatsapp_video_bank")
+        .update(patch).eq("id", id).eq("owner_profile_id", owner);
+      if (error) {
+        if (uploaded) {
+          await client.storage.from("whatsapp-media")
+            .remove([uploaded.path]);
+        }
+        return { error: friendlyError(error.message) };
+      }
+      if (uploaded && input.currentPath !== uploaded.path) {
+        await client.storage.from("whatsapp-media")
+          .remove([input.currentPath]);
+      }
+      await audit(owner, "video_editado", input.title.trim());
+      return {};
+    },
+
+    async deleteVideo(id: string, filePath: string):
+      Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const { error } = await client.from("whatsapp_video_bank").delete()
+        .eq("id", id).eq("owner_profile_id", owner);
+      if (error) return { error: friendlyError(error.message) };
+      await client.storage.from("whatsapp-media").remove([filePath]);
+      await audit(owner, "video_excluido", "Vídeo removido do banco.");
+      return {};
+    },
+
+    /**
+     * IA comandante + regras de mídia do dono, salvas no banco
+     * (whatsapp_settings.ai_command, RLS do dono). Recarregar
+     * mantém; nada em localStorage. Escolher IA não conecta nada
+     * e nenhuma regra envia mídia sem aprovação.
+     */
+    async saveAiCommand(
+      config: WhatsappAiCommandConfig,
+    ): Promise<{ error?: string }> {
+      if (!client) return { error: NOT_CONFIGURED };
+      const owner = await ownerId();
+      if (!owner) return { error: "Sessão expirada. Entre de novo." };
+      const clean = normalizeWhatsappAiCommand(config);
+      const { error } = await client.from("whatsapp_settings").upsert({
+        owner_profile_id: owner, ai_command: clean,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "owner_profile_id" });
+      if (error) {
+        return { error: /ai_command|schema cache/i.test(error.message)
+          ? "Configuração da IA aguarda a atualização 085 do banco."
+          : friendlyError(error.message) };
+      }
+      await audit(owner, "ia_comandante_salva",
+        `Comandante: ${clean.commander}.`);
+      return {};
+    },
+
   };
 }

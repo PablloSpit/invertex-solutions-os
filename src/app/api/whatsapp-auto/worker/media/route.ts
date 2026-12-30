@@ -19,7 +19,12 @@ export const dynamic = "force-dynamic";
 const ALLOWED = new Set([
   "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav",
   "image/jpeg", "image/png", "image/webp", "image/gif",
+  "image/avif", "image/bmp", "image/x-ms-bmp",
+  "image/heic", "image/heif",
   "video/mp4", "video/quicktime", "video/webm",
+  "video/x-matroska", "video/x-msvideo", "video/x-m4v",
+  "video/3gpp", "video/mpeg", "video/x-ms-wmv",
+  "video/x-flv", "video/ogg", "video/mp2t",
   "application/pdf", "text/plain", "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel",
