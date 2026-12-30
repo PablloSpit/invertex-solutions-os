@@ -1,15 +1,15 @@
 import { THREE, lim, mix } from './base.js';
 import { OrbitControls } from './lib/OrbitControls.js';
 import { Ceu, CLIMAS } from './ceu.js';
-import { montarPredios, Elevador, CX, Y, TOPO, W, D, PLANTAS, ALT, PONTE } from './predios.js';
-import { Cidade } from './cidade.js';
-import { Elenco, Pedestres, Andador, posar, pessoa } from './gente.js?v=movimentos1';
-import { Simulacao, onde } from './simul.js?v=movimentos1';
+import { montarPredios, Elevador, CX, Y, TOPO, W, D, PLANTAS, ALT, PONTE } from './predios.js?v=padrao-aprovado2';
+import { Cidade } from './cidade.js?v=padrao-aprovado2';
+import { Elenco, Pedestres, Andador, posar, pessoa } from './gente.js?v=padrao-aprovado2';
+import { Simulacao, onde } from './simul.js?v=padrao-aprovado2';
 import { Som } from './som.js';
 import { relevo } from './texturas.js';
 import { Portas, Fumaca } from './vida.js';
 import { Tela } from './telas.js';
-import { PacoteCidade } from './modelos.js?v=movimentos1';
+import { PacoteCidade } from './modelos.js?v=padrao-aprovado2';
 import { REAL, dados, ler } from './dados.js';
 
 const $ = (s) => document.querySelector(s), calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;

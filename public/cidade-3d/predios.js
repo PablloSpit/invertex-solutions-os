@@ -21,27 +21,38 @@ export const postos = []; // cadeira, sofá, balcão: onde alguém pode ficar
 let nPosto = 0;
 
 function planta(o, x, z, h = 1.2) { o.cil(x, 0, z, .2, .38, K.vaso); for (let i = 0; i < 5; i++) o.add(unit.ico, x + Math.sin(i * 2.4) * .16, .45 + h * .3 + i * h * .1, z + Math.cos(i * 2.4) * .16, .5, h * .5, .5, i % 2 ? K.planta : '#3f7441', i); }
-function cadeira(o, x, z, r, cor = K.grafite) { const s = Math.sin(r), c = Math.cos(r); for (const l of [-1, 1]) { o.cx(x + c * l * .27 - s * .02, .62, z - s * l * .27 - c * .02, .05, .04, .3, K.metal, r); o.cx(x + c * l * .27 - s * .1, .45, z - s * l * .27 - c * .1, .04, .18, .04, K.metal, r); } o.cx(x - s * .29, .66, z - c * .29, .3, .2, .03, K.aco, r); o.cx(x, .42, z, .5, .09, .5, cor, r); o.cx(x - s * .25, .52, z - c * .25, .46, .55, .07, cor, r); o.tubo(x, .08, z, .035, .36, K.aco); o.cx(x, .04, z, .5, .05, .08, K.aco, r + .7); o.cx(x, .04, z, .5, .05, .08, K.aco, r - .7); }
+function cadeira(o, x, z, r, cor = K.grafite) { const s = Math.sin(r), c = Math.cos(r), q = (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz];
+  let [a, b] = q(0, 0); o.cx(a, .43, b, .56, .11, .54, cor, r); o.cx(a, .52, b, .5, .035, .48, '#111820', r);
+  [a, b] = q(0, -.29); o.cx(a, .55, b, .54, .72, .09, cor, r); o.cx(a, .62, b + c * .055, .44, .56, .025, '#17212c', r); o.cx(a, 1.24, b, .34, .17, .1, cor, r);
+  for (const l of [-1, 1]) { [a, b] = q(l * .32, -.02); o.cx(a, .43, b, .055, .28, .055, K.metal, r); o.cx(a, .7, b, .09, .045, .42, '#111820', r); }
+  o.tubo(x, .1, z, .04, .34, K.aco);
+  for (let k = 0; k < 5; k++) { const an = r + k * Math.PI * 2 / 5; o.cx(x + Math.sin(an) * .27, .045, z + Math.cos(an) * .27, .07, .09, .07, '#111820', an); o.cx(x + Math.sin(an) * .14, .075, z + Math.cos(an) * .14, .3, .035, .055, K.aco, an + Math.PI / 2); } }
 function mesa(o, lit, x, z, r, larg = 1.6, tampo = K.madeira) {
   const s = Math.sin(r), c = Math.cos(r), p = (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz];
-  let [a, b] = p(0, .78); o.cx(a, .72, b, larg, .05, .72, tampo, r);
-  for (const l of [-1, 1]) { [a, b] = p(l * (larg / 2 - .06), .78); o.cx(a, 0, b, .05, .72, .62, K.metal, r); }
-  [a, b] = p(0, 1.0); o.cx(a, .77, b, .24, .02, .16, K.metal, r); o.cx(a, .78, b, .05, .2, .04, K.metal, r); o.cx(a, .93, b, .68, .4, .035, K.grafite, r);
-  [a, b] = p(0, .978); lit.cx(a, .95, b, .63, .35, .01, '#9cc3ff', r);
-  [a, b] = p(0, .968); lit.cx(a - 0, 1.2, b, .5, .03, .012, '#ffffff', r); lit.cx(a, 1.1, b, .4, .02, .012, '#3f7dff', r);
-  [a, b] = p(0, .62); o.cx(a, .77, b, .42, .02, .14, K.branco, r); [a, b] = p(.34, .62); o.cx(a, .77, b, .07, .025, .1, K.branco, r);
-  [a, b] = p(-.55, .8); o.cil(a, .77, b, .04, .1, K.branco); [a, b] = p(-.4, .62); o.cx(a, .77, b, .21, .018, .29, '#e9e4da', r + .18); [a, b] = p(-.41, .61); o.cx(a, .788, b, .15, .012, .21, nMesa % 2 ? '#0057FF' : '#5b6b82', r + .1);
-  [a, b] = p(larg / 2 - .16, 1.0); o.cil(a, .77, b, .075, .02, K.metal); o.tubo(a, .78, b, .012, .4, K.metal); [a, b] = p(larg / 2 - .27, .95); o.cx(a, 1.17, b, .3, .025, .07, K.metal, r); lit.cx(a, 1.158, b, .26, .012, .05, '#ffdca8', r);
-  [a, b] = p(0, 1.1); o.cx(a, .28, b, larg - .16, .42, .025, '#c3cad1', r); [a, b] = p(-(larg / 2 - .3), .8); o.cx(a, .04, b, .4, .56, .5, K.branco, r); [a, b] = p(-(larg / 2 - .3), .545); for (const y of [.2, .38]) o.cx(a, y, b, .16, .02, .02, K.metal, r);
-  if (nMesa++ % 3 === 0) { [a, b] = p(-(larg / 2 - .16), 1.02); o.cil(a, .77, b, .055, .1, K.vaso); o.add(unit.ico, a, .95, b, .2, .22, .2, K.planta, 1); }
+  let [a, b] = p(0, .8); o.cx(a, .72, b, larg, .065, .78, tampo, r); o.cx(a, .785, b, larg - .04, .012, .72, '#c9a678', r);
+  for (const l of [-1, 1]) { [a, b] = p(l * (larg / 2 - .07), .8); o.cx(a, 0, b, .06, .72, .66, '#20262d', r); }
+  // Dois monitores grandes com interface colorida, costas com faixa luminosa e logo.
+  for (const l of [-1, 1]) { const rr = r - l * .18; [a, b] = p(l * .36, 1.02);
+    o.cx(a, .775, b, .3, .025, .2, '#20262d', rr); o.cx(a, .79, b, .055, .24, .045, '#39424d', rr);
+    o.cx(a, .94, b, .72, .46, .04, '#111820', rr);
+    const fx = a - Math.sin(rr) * .026, fz = b - Math.cos(rr) * .026;
+    lit.cx(fx, .965, fz, .66, .4, .012, l < 0 ? '#dff0ff' : '#e9f4ff', rr);
+    lit.cx(fx, 1.31, fz, .6, .045, .014, '#0A2A5E', rr);
+    for (let k = 0; k < 4; k++) lit.cx(fx - Math.cos(rr) * .18, 1.2 - k * .075, fz + Math.sin(rr) * .18, .24 - k * .025, .032, .015, ['#0057FF', '#35b6ff', '#ffb347', '#42c98a'][k], rr);
+    for (let k = 0; k < 3; k++) lit.cx(fx + Math.cos(rr) * .17, 1.19 - k * .1, fz - Math.sin(rr) * .17, .18, .065, .015, ['#ffffff', '#cfe5ff', '#ffe0ae'][k], rr);
+    const bx = a + Math.sin(rr) * .026, bz = b + Math.cos(rr) * .026;
+    lit.cx(bx, 1.16, bz, .34, .035, .012, '#35b6ff', rr); lit.cx(bx, 1.03, bz, .12, .12, .012, '#ffffff', rr); }
+  // Teclado com teclas, mouse, notebook, celular, caneca e planta: posto visível de qualquer ângulo.
+  [a, b] = p(-.08, .58); o.cx(a, .79, b, .52, .025, .18, '#20262d', r);
+  for (let j = 0; j < 4; j++) for (let k = 0; k < 12; k++) { const [tx, tz] = p(-.3 + k * .04, .525 + j * .037); o.cx(tx, .815, tz, .03, .012, .026, (j + k) % 7 ? '#e8edf2' : '#35b6ff', r); }
+  [a, b] = p(.34, .58); o.add(unit.sph, a, .815, b, .09, .045, .14, '#20262d', r); lit.cx(a, .84, b, .012, .008, .07, '#35b6ff', r);
+  [a, b] = p(-.62, .72); o.cx(a, .79, b, .34, .025, .24, '#39424d', r + .28); o.cx(a, .815, b, .3, .22, .018, '#111820', r + .28); lit.cx(a - Math.sin(r + .28) * .014, .84, b - Math.cos(r + .28) * .014, .26, .17, .01, '#dff0ff', r + .28);
+  [a, b] = p(.62, .68); o.cx(a, .79, b, .09, .018, .18, '#111820', r - .35); lit.cx(a, .81, b, .075, .008, .16, '#7fd0ff', r - .35);
+  [a, b] = p(.58, .94); o.cil(a, .79, b, .045, .11, '#ffffff'); o.cil(a, .895, b, .038, .012, '#4a2c18');
+  [a, b] = p(-.66, .98); o.cil(a, .79, b, .055, .09, '#e8e0d2'); o.add(unit.ico, a, .98, b, .2, .24, .2, '#4f8a4c'); o.add(unit.ico, a + .05, 1.08, b, .15, .18, .15, '#6aa35a');
+  // Luminária articulada quente.
+  [a, b] = p(.72, 1.05); o.cil(a, .79, b, .07, .025, '#20262d'); o.tubo(a, .8, b, .014, .42, '#39424d'); const [lx, lz] = p(.58, .96); o.cx((a + lx) / 2, 1.2, (b + lz) / 2, .025, .025, .3, '#39424d', r + .7); lit.bola(lx, 1.2, lz, .055, K.quente);
 }
-let nMesa = 0;
-// quadro na parede: moldura, passe-partout e arte abstrata nas cores da marca
-function arte(o, x, y, z, l, a, r, k = 0) { const s = Math.sin(r), c = Math.cos(r), q = (d) => [x + s * d, z + c * d]; let [i, j] = q(0); o.cx(i, y, j, l, a, .04, '#2b2320', r); [i, j] = q(.022); o.cx(i, y + .05, j, l - .1, a - .1, .01, '#f2efe8', r); const t = [['#0A1628', '#0057FF', '#c9a678'], ['#5b6b82', '#d9dde2', '#0057FF'], ['#c98b4f', '#0A1628', '#8fa3b5']][k % 3]; for (let n = 0; n < 3; n++) { [i, j] = q(.03 + n * .003); const u = (n - 1) * l * .2; o.cx(i + c * u, y + a * (.16 + n * .08), j - s * u, l * .24, a * (.62 - n * .14), .006, t[n], r); } }
-function estante(o, x, z, r, l, alt = 2.1) { const s = Math.sin(r), c = Math.cos(r), cor = ['#0057FF', '#d9dde2', '#5b6b82', '#c98b4f', '#0A1628', '#e9e4da']; o.cx(x - s * .16, 0, z - c * .16, l, alt, .03, K.madeira2, r); for (const k of [-1, 1]) o.cx(x + c * k * l / 2, 0, z - s * k * l / 2, .04, alt, .36, K.madeira, r); for (let y = .06, n = 0; y < alt; y += .5, n++) { o.cx(x, y, z, l, .035, .36, K.madeira, r); if (y + .4 > alt) break; for (let u = -l / 2 + .12, k = n; u < l / 2 - .1; k++) { const w = .05 + (k * 7 % 5) * .014; if (k % 9 === 7) { o.cil(x + c * (u + .1), y + .035, z - s * (u + .1), .07, .12, K.vaso); o.add(unit.ico, x + c * (u + .1), y + .24, z - s * (u + .1), .22, .2, .22, K.planta, k); u += .28; } else { o.cx(x + c * u, y + .035, z - s * u, w, .24 + (k * 5 % 4) * .035, .22, cor[(k * 5 + n) % 6], r); u += w + .012; } } } }
-function ripado(o, x, z, r, l, alt) { const s = Math.sin(r), c = Math.cos(r); o.cx(x, 0, z, l, alt, .05, K.madeira2, r); for (let u = -l / 2 + .06; u < l / 2; u += .16) o.cx(x + c * u + s * .04, 0, z - s * u + c * .04, .08, alt, .045, K.madeira, r); }
-function pendente(o, lit, x, z, f, w = 1.7) { const y = ALT(f) - 1.25; for (const k of [-1, 1]) o.tubo(x + k * w * .4, y, z, .008, .95, K.metal); o.cx(x, y - .02, z, w, .07, .1, K.grafite); lit.cx(x, y - .035, z, w - .06, .015, .07, '#fff1da'); }
-function lixeira(o, x, z) { o.cil(x, 0, z, .14, .36, K.metal); }
 function sofa(o, x, z, r, larg, cor) { const s = Math.sin(r), c = Math.cos(r); o.cx(x, .1, z, larg, .32, .85, cor, r); o.cx(x - s * .36, .4, z - c * .36, larg, .42, .16, cor, r); for (const l of [-1, 1]) { o.cx(x + c * l * larg / 2, .1, z - s * l * larg / 2, .16, .5, .85, cor, r); for (const k of [-.3, .3]) o.cx(x + c * l * (larg / 2 - .06) + s * k, 0, z - s * l * (larg / 2 - .06) + c * k, .06, .1, .06, K.madeira2, r); }
   const n = Math.max(2, Math.round(larg / .9)), w = (larg - .2) / n; for (let k = 0; k < n; k++) { const u = (k - (n - 1) / 2) * w; o.cx(x + c * u + s * .05, .42, z - s * u + c * .05, w - .03, .1, .68, cor, r); o.add(unit.box, x + c * u - s * .24, .68, z - s * u - c * .24, w - .06, .36, .13, cor, r, -.16); }
   for (const l of [-1, 1]) { const u = l * (larg / 2 - .3); o.add(unit.box, x + c * u - s * .1, .67, z - s * u - c * .1, .36, .34, .12, l > 0 ? '#c9a678' : '#c5ccd6', r + l * .2, -.35, l * .12); } }
@@ -49,8 +60,8 @@ function sofa(o, x, z, r, larg, cor) { const s = Math.sin(r), c = Math.cos(r); o
 function posto(b, f, zona, tipo, x, z, r, via, extra = {}) { postos.push({ id: nPosto++, b, f, zona, tipo, x: CX[b] + x, z, r, via: via.map(([a, c]) => [CX[b] + a, c]), dep: PLANTAS[b][f][zona][1], livre: true, ...extra }); }
 
 function zonaFrente(o, lit, b, f, s, tipo, zona) {
-  const X = (v) => s * v, porta = [X(8), -1.5], cor = b ? '#2f63c4' : '#1c2c47';
-  o.chao(X(8), .012, 4.4, 9.6, 8.8, tipo === 'cafe' || tipo === 'copa' ? '#c8b496' : tipo === 'recepcao' ? '#d8d6d0' : tipo === 'diretoria' ? '#8a6a4a' : K.carpete);
+  const X = (v) => s * v, porta = [X(8), -1.5], cor = b ? '#17365f' : '#20262d';
+  o.chao(X(8), .012, 4.4, 9.6, 8.8, tipo === 'cafe' || tipo === 'copa' ? '#c8b496' : tipo === 'recepcao' ? '#d8d6d0' : tipo === 'diretoria' ? '#8a6a4a' : '#7f8a96');
   if (tipo === 'aberto') {
     for (const z of [2.4, 6.2]) for (const x of [5.4, 10.6]) { cadeira(o, X(x), z, 0, cor); mesa(o, lit, X(x), z, 0); posto(b, f, zona, 'mesa', X(x), z, 0, [porta, [X(8), z - .7], [X(x), z - .7]]); }
     estante(o, X(12.68), 4.4, -s * Math.PI / 2, 2.6, 1.2); planta(o, X(12.5), 8.3, 1.6); planta(o, X(3.5), 8.3, 1.4); for (const z of [3.2, 7]) for (const x of [5.4, 10.6]) { pendente(o, lit, X(x), z, f); o.chao(X(x), .02, z - .3, 3.4, 2.7, b ? '#c5ccd6' : '#5b6b82'); lixeira(o, X(x) + 1.15, z + .1); }

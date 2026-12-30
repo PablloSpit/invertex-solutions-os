@@ -9,32 +9,46 @@ function lofte(aneis, seg = 16, achata = 2.5) { // cada anel: [y, meiaLargura, m
   for (const [j, inv] of [[0, 0], [aneis.length - 1, 1]]) { const c = p.length / 3; p.push(0, aneis[j][0], aneis[j][3] ?? 0); for (let k = 0; k < seg; k++) { const a = j * seg + k, b = j * seg + (k + 1) % seg; inv ? i.push(c, b, a) : i.push(c, a, b); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(i); g.computeVertexNormals(); return g;
 }
-const HR = .172; // raio da cabeça
-function esculpir(g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const b = lim(-y / HR, 0, 1), c = lim(y / HR, 0, 1); x *= .93 - b * b * .24; z *= .98 - b * b * .1 + (z > 0 ? 0 : c * .05); y *= 1.13 + b * .05; if (z > 0) z -= .012 * (1 - Math.abs(y) / HR > .5 ? 1 : 0); p.setXYZ(i, x, y, z); } g.computeVertexNormals(); return g; }
+const HR = .19; // raio da cabeça
+function esculpir(g) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const b = lim(-y / HR, 0, 1), c = lim(y / HR, 0, 1); x *= .98 - b * b * .17; z *= 1.02 - b * b * .06 + (z > 0 ? 0 : c * .05); y *= 1.08 + b * .04; if (z > 0) z -= .012 * (1 - Math.abs(y) / HR > .5 ? 1 : 0); p.setXYZ(i, x, y, z); } g.computeVertexNormals(); return g; }
 function naFace(az, y, fora = 1) { // ponto na pele: ângulo a partir da frente e altura
-  const b = lim(-y / (HR * 1.15), 0, 1), r = Math.sqrt(Math.max(.02, 1 - (y / (HR * 1.16)) ** 2)) * HR; return [Math.sin(az) * r * (.93 - b * b * .24) * fora, y, Math.cos(az) * r * (.98 - b * b * .1) * fora]; }
+  const b = lim(-y / (HR * 1.15), 0, 1), r = Math.sqrt(Math.max(.02, 1 - (y / (HR * 1.16)) ** 2)) * HR; return [Math.sin(az) * r * (.98 - b * b * .17) * fora, y, Math.cos(az) * r * (1.02 - b * b * .06) * fora]; }
 const TUFO = new THREE.IcosahedronGeometry(.5, 1), BR = '#ffffff';
 function pecas() {
   const P = {}, obra = (fn, cam) => { const o = new Obra(); o.camada = cam ?? 0; fn(o); return o.geo(); };
   const cab = esculpir(new THREE.SphereGeometry(HR, 26, 20));
-  P.cabeca = obra((o) => { o.add(cab, 0, 0, 0, 1, 1, 1, BR); for (const s of [-1, 1]) { o.add(unit.sph, s * .162, -.005, -.01, .04, .078, .055, '#f3e6e0', s * .3); } o.add(unit.sph, 0, -.028, .172, .042, .05, .05, '#fdf3ef'); o.add(unit.sph, 0, -.005, .163, .026, .07, .03, BR); o.cil(0, -.29, -.01, .062, .16, '#f0e2db'); });
-  P.rosto = obra((o) => { for (const s of [-1, 1]) { const [x, y, z] = naFace(s * .39, .028, .96); o.add(unit.sph, x, y, z, .062, .05, .03, '#ffffff', s * .32); o.add(unit.sph, x * .985, y, z + .0105, .03, .034, .018, '#3b2517', s * .2); o.add(unit.sph, x * .985, y, z + .016, .016, .018, .012, '#0b0806', s * .2); o.add(unit.sph, x * .985 + .006, y + .008, z + .0205, .007, .007, .005, '#ffffff'); o.add(unit.box, x * 1.02, y + .055, z + .006, .068, .013, .014, '#2a1c14', s * .36, 0, -s * .1); }
-    const n = 8; for (let k = 0; k <= n; k++) { const a = (k / n - .5) * .74, y = -.088 + Math.abs(k / n - .5) ** 2 * .085, [x, , z] = naFace(a, y, 1.004); o.add(unit.sph, x, y, z, .022, .014, .012, '#a14b45'); if (k > 0 && k < n) { const h = naFace(a, y + .008, 1.0); o.add(unit.box, h[0], y + .009, h[2], .02, .013, .011, '#fffdf8', a); } } });
+  P.cabeca = obra((o) => { o.add(cab, 0, 0, 0, 1, 1, 1, BR); for (const s of [-1, 1]) { o.add(unit.sph, s * .178, -.01, -.008, .05, .095, .068, '#f3e6e0', s * .3); o.add(unit.sph, s * .19, -.012, .006, .026, .055, .038, '#e8b7a6', s * .3); o.add(unit.sph, s * .105, -.072, .145, .105, .075, .045, '#f6c1a8', s * .45); } o.add(unit.sph, 0, -.032, .19, .052, .062, .058, '#fdf3ef'); o.add(unit.sph, 0, -.004, .18, .03, .082, .034, BR); o.cil(0, -.3, -.01, .07, .17, '#f0e2db'); });
+  P.rosto = obra((o) => { for (const s of [-1, 1]) { const [x, y, z] = naFace(s * .37, .03, .965);
+      o.add(unit.sph, x, y, z, .082, .068, .036, '#ffffff', s * .3);
+      o.add(unit.sph, x * .985, y - .002, z + .014, .044, .052, .022, '#4a2b18', s * .18);
+      o.add(unit.sph, x * .985, y - .002, z + .023, .023, .03, .014, '#090605', s * .18);
+      o.add(unit.sph, x * .985 + .009, y + .012, z + .031, .011, .011, .006, '#ffffff');
+      o.add(unit.sph, x * .985 - .008, y - .012, z + .03, .006, .006, .004, '#ffffff');
+      o.add(unit.box, x * 1.01, y + .043, z + .012, .082, .009, .012, '#241611', s * .34, 0, -s * .16);
+      for (let k = 0; k < 3; k++) o.add(unit.box, x + s * (.026 + k * .012), y + .035 - k * .004, z + .014, .018, .005, .008, '#241611', s * .4, 0, s * (.55 + k * .18));
+      o.add(unit.box, x * 1.02, y + .075, z + .008, .082, .017, .016, '#2a1c14', s * .36, 0, -s * .1);
+      const [bx, , bz] = naFace(s * .72, -.062, .99); o.add(unit.sph, bx, -.062, bz, .062, .034, .018, '#e98f7d', s * .65); }
+    const n = 10; for (let k = 0; k <= n; k++) { const a = (k / n - .5) * .86, y = -.098 + Math.abs(k / n - .5) ** 2 * .105, [x, , z] = naFace(a, y, 1.006);
+      o.add(unit.sph, x, y, z, .027, .017, .014, '#9e403d');
+      if (k > 0 && k < n) { const h = naFace(a, y + .009, 1.002); o.add(unit.box, h[0], y + .009, h[2], .024, .016, .012, '#fffdf8', a); } }
+    o.add(unit.sph, 0, -.118, .166, .062, .018, .018, '#c65b55'); });
   // cabelos
   const capa = (o, esc, corte, tomb, cor = BR) => { const g = new THREE.SphereGeometry(HR, 22, 12, 0, Math.PI * 2, 0, corte); g.rotateX(tomb); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * .93, p.getY(i) * 1.13, p.getZ(i)); g.computeVertexNormals(); o.add(g, 0, .004, -.006, esc, esc, esc, cor); };
-  P.cab0 = obra((o) => { capa(o, 1.07, 1.66, -.68); o.add(unit.sph, 0, .15, .05, .27, .1, .2, BR); });
+  P.cab0 = obra((o) => { capa(o, 1.08, 1.66, -.68); o.add(unit.sph, 0, .165, .045, .31, .13, .24, BR); for (let k = 0; k < 11; k++) { const x = (k - 5) * .031; o.add(TUFO, x, .19 - Math.abs(k - 5) * .006, .105 - Math.abs(x) * .32, .072, .062, .078, k % 2 ? '#d8d8d8' : BR, k * .35, .25); } for (const q of [-1, 1]) o.add(unit.sph, q * .155, .055, -.015, .075, .17, .15, '#e2e2e2'); });
   P.cabPablo = obra((o) => { capa(o, 1.06, 1.12, -.3); let q = 3; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 62; k++) { const a = r() * 6.283, d = Math.sqrt(r()), x = Math.cos(a) * d * .128, z = Math.sin(a) * d * .145 - .005; const y = Math.sqrt(Math.max(.01, 1 - (x / .175) ** 2 - (z / .195) ** 2)) * .2 + .004; const e = .05 + r() * .026; o.add(TUFO, x, y, z, e, e * .9, e, r() > .4 ? BR : '#c4c4c4'); } for (let k = 0; k < 9; k++) { const x = (k - 4) * .029; o.add(TUFO, x, .148 + (k % 2) * .014, .128 - Math.abs(x) * .28, .05, .05, .05, k % 2 ? BR : '#d0d0d0'); } });
   P.cabMatheus = obra((o) => { capa(o, 1.06, 1.12, -.3); let q = 11; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 46; k++) { const a = r() * 6.283, d = Math.sqrt(r()), x = Math.cos(a) * d * .125, z = Math.sin(a) * d * .135 - .012; const y = Math.sqrt(Math.max(.01, 1 - (x / .175) ** 2 - (z / .19) ** 2)) * .198; o.add(TUFO, x, y, z, .066, .042, .075, r() > .5 ? BR : '#cfcfcf', r()); } for (let k = 0; k < 7; k++) o.add(TUFO, (k - 3) * .032 + .006, .162, .115 - Math.abs(k - 3) * .009, .056, .05, .06, BR, 0, .4); });
   P.fade = obra((o) => capa(o, 1.03, 1.62, -.84));
-  P.cab2 = obra((o) => { capa(o, 1.075, 1.7, -.68); o.add(unit.sph, .045, .152, .085, .2, .085, .15, BR, .2, 0, -.2); o.add(unit.sph, -.09, .13, .06, .12, .09, .18, BR, 0, 0, .5); });
-  P.cab3 = obra((o) => { capa(o, 1.09, 1.7, -.7); o.add(unit.sph, 0, -.09, -.075, .335, .46, .2, BR); for (const s of [-1, 1]) o.add(unit.sph, s * .148, -.06, .02, .075, .38, .13, BR); o.add(unit.sph, .06, .14, .1, .19, .08, .1, BR, .3, 0, -.35); });
-  P.cab4 = obra((o) => { capa(o, 1.075, 1.7, -.68); o.add(unit.sph, 0, .17, -.12, .15, .14, .15, BR); o.add(unit.sph, -.05, .148, .095, .2, .07, .1, BR, -.3, 0, .3); });
+  P.cab2 = obra((o) => { capa(o, 1.085, 1.7, -.68); o.add(unit.sph, .05, .17, .08, .24, .115, .18, BR, .2, 0, -.22); o.add(unit.sph, -.1, .145, .055, .15, .11, .2, '#dedede', 0, 0, .5); for (let k = 0; k < 9; k++) o.add(TUFO, -.11 + k * .028, .185 - k * .003, .12 - k * .006, .07, .058, .075, k % 2 ? '#cfcfcf' : BR, k * .4, .3, -.25); for (const q of [-1, 1]) o.add(unit.sph, q * .16, .045, -.02, .07, .18, .15, BR); });
+  P.cab3 = obra((o) => { capa(o, 1.1, 1.7, -.7); o.add(unit.sph, 0, -.12, -.085, .37, .56, .22, BR); for (const s of [-1, 1]) { o.add(unit.sph, s * .165, -.08, .015, .09, .46, .15, BR); o.add(unit.sph, s * .145, -.28, .035, .075, .3, .12, '#dcdcdc', s * .12, 0, s * .08); } o.add(unit.sph, .065, .16, .1, .23, .1, .12, BR, .3, 0, -.35); o.add(unit.sph, -.075, .155, .095, .18, .085, .11, '#e4e4e4', -.25, 0, .3); for (let k = 0; k < 8; k++) o.add(TUFO, (k - 3.5) * .04, .195 - Math.abs(k - 3.5) * .008, .075, .075, .06, .08, k % 2 ? '#d2d2d2' : BR, k * .4); });
+  P.cab4 = obra((o) => { capa(o, 1.09, 1.7, -.68); o.add(unit.sph, 0, .195, -.13, .18, .17, .18, BR); o.add(unit.sph, -.055, .17, .095, .24, .09, .12, BR, -.3, 0, .3); o.add(unit.sph, .085, .15, .07, .15, .08, .13, '#dedede', .25, 0, -.3); for (const q of [-1, 1]) o.add(unit.sph, q * .158, .035, -.01, .07, .19, .14, BR); });
   const pelo = (o, l) => { for (const [a, y, e] of l) for (const s of a ? [-1, 1] : [1]) { const [x, , z] = naFace(a * s, y, 1.012); o.add(TUFO, x, y, z, e, e * .8, e * .62, BR, a * s); } };
   P.barbaPablo = obra((o) => { const l = []; for (let k = 0; k <= 5; k++) l.push([.06 + k * .068, -.058 - k * k * .0009, .034 - k * .0016]); for (let k = 0; k < 5; k++) l.push([.42 + (k % 2) * .03, -.075 - k * .017, .03]); for (let a = 0; a <= 4; a++) for (let j = 0; j < 4; j++) l.push([a * .1, -.128 - j * .019, .046]); pelo(o, l); });
   P.barbaMatheus = obra((o) => { const l = []; for (let k = 0; k <= 5; k++) l.push([.05 + k * .072, -.057 - k * k * .0008, .031]); for (let a = 0; a <= 15; a++) { const az = a * .098, topo = az < .42 ? -.128 : mix(-.108, .015, (az - .42) / 1.05); for (let y = topo; y > -.188 + az * .03; y -= .024) l.push([az, y, .043]); } pelo(o, l); });
   P.oculos = obra((o) => { for (const s of [-1, 1]) { const x = s * .066; for (const [a, b, w, h] of [[0, .03, .092, .007], [0, -.03, .078, .004], [.044, 0, .005, .06], [-.044, 0, .005, .06]]) o.add(unit.box, x + a, .026 + b, .18, w, h, .006, '#5a5f66', s * .14); o.add(unit.box, s * .15, .036, .08, .006, .008, .2, '#5a5f66', -s * .05); } o.add(unit.box, 0, .036, .187, .036, .006, .006, '#8a8f96'); });
   // roupas
-  P.paleto = obra((o) => { o.add(lofte([[-.13, .172, .118], [-.02, .16, .108], [.12, .155, .104], [.28, .185, .118], [.4, .2, .116], [.47, .172, .1], [.505, .1, .076], [.52, .07, .066]]), 0, 0, 0, 1, 1, 1, BR); for (const s of [-1, 1]) { o.add(unit.box, s * .062, .34, .112, .045, .25, .016, '#d6d6d6', s * .2, -.05, s * .3); o.add(unit.box, s * .1, .06, .104, .075, .018, .012, '#cfcfcf', s * .3); } o.add(unit.sph, 0, .13, .11, .016, .016, .01, '#777'); });
+  P.paleto = obra((o) => { o.add(lofte([[-.14, .178, .12], [-.03, .162, .108], [.11, .15, .102], [.27, .19, .12], [.4, .215, .12], [.47, .185, .103], [.505, .105, .078], [.52, .072, .067]]), 0, 0, 0, 1, 1, 1, BR);
+    for (const s of [-1, 1]) { o.add(unit.sph, s * .19, .425, 0, .13, .13, .15, BR); o.add(unit.box, s * .068, .345, .116, .055, .27, .018, '#e3e3e3', s * .22, -.05, s * .34); o.add(unit.box, s * .105, .055, .108, .082, .02, .014, '#d2d2d2', s * .3); o.add(unit.box, s * .145, .025, .09, .055, .09, .012, '#c8c8c8', s * .45); }
+    o.add(unit.box, -.112, .315, .112, .045, .045, .012, '#ffffff', -.25, 0, .35); o.add(unit.sph, 0, .14, .116, .02, .02, .012, '#8a8a8a'); o.add(unit.sph, 0, .045, .112, .018, .018, .011, '#777777'); });
   P.camisa = obra((o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, .17, .118, .07, .47, .098, -.07, .47, .098, .062, .36, .121, -.062, .36, .121], 3)); g.setIndex([0, 3, 4, 3, 1, 2, 3, 2, 4]); g.computeVertexNormals(); o.add(g, 0, 0, .006, 1, 1, 1, BR); o.cil(0, .47, 0, .073, .06, '#eeeeee'); });
   P.gravata = obra((o) => { o.add(unit.box, 0, .34, .132, .036, .24, .01, BR, 0, -.06); o.add(unit.box, 0, .46, .118, .04, .035, .02, '#dddddd'); });
   P.gola = obra((o) => o.add(lofte([[.46, .088, .082], [.5, .079, .075], [.57, .074, .071], [.585, .07, .067]]), 0, 0, 0, 1, 1, 1, BR));
@@ -43,12 +57,12 @@ function pecas() {
   P.gorro = obra((o) => { capa(o, 1.13, 1.55, -.28); o.add(new THREE.TorusGeometry(.165, .026, 6, 20).rotateX(Math.PI / 2 - .28), 0, .045, -.004, 1, 1, 1.04, '#e2e2e2'); o.bola(0, .235, -.06, .035, BR); });
   P.quadril = obra((o) => o.add(lofte([[-.1, .148, .105], [0, .158, .108], [.1, .15, .1]]), 0, 0, 0, 1, 1, 1, BR));
   const memb = (l) => obra((o) => o.add(lofte(l, 12, 2.1), 0, 0, 0, 1, 1, 1, BR));
-  P.coxa = memb([[.05, .05, .055], [.02, .082, .088], [-.2, .073, .078], [-.4, .06, .064], [-.44, .04, .045]]);
-  P.canela = memb([[.045, .04, .045], [.01, .061, .066], [-.2, .056, .062], [-.4, .057, .066], [-.41, .03, .04]]);
+  P.coxa = memb([[.05, .055, .06], [.02, .09, .096], [-.2, .08, .086], [-.4, .066, .07], [-.44, .045, .05]]);
+  P.canela = memb([[.045, .045, .05], [.01, .068, .073], [-.2, .062, .068], [-.4, .06, .07], [-.41, .034, .045]]);
   P.sapato = obra((o) => { o.add(unit.sph, 0, -.415, .045, .1, .1, .25, BR); o.add(unit.sph, 0, -.425, .1, .095, .075, .14, BR); o.add(unit.box, 0, -.452, .04, .088, .022, .25, '#6a5a4c'); });
-  P.braco = memb([[.05, .03, .035], [.02, .058, .062], [-.05, .061, .064], [-.24, .05, .053], [-.285, .03, .035]]);
-  P.ante = memb([[.035, .03, .032], [0, .05, .052], [-.12, .046, .048], [-.225, .042, .044], [-.23, .03, .03]]);
-  P.mao = obra((o) => { o.add(unit.sph, 0, -.272, .004, .066, .1, .05, BR); for (let k = 0; k < 4; k++) o.add(unit.sph, (k - 1.5) * .016, -.318, .006, .017, .05, .02, BR); o.add(unit.sph, .034, -.27, .02, .02, .055, .02, BR, 0, .3, .5); });
+  P.braco = memb([[.05, .04, .045], [.02, .068, .072], [-.05, .071, .074], [-.24, .058, .061], [-.285, .036, .04]]);
+  P.ante = memb([[.035, .036, .038], [0, .058, .06], [-.12, .053, .055], [-.225, .047, .049], [-.23, .034, .034]]);
+  P.mao = obra((o) => { o.add(unit.sph, 0, -.272, .004, .078, .115, .058, BR); for (let k = 0; k < 4; k++) o.add(unit.sph, (k - 1.5) * .019, -.325, .006, .02, .058, .023, BR); o.add(unit.sph, .034, -.27, .02, .02, .055, .02, BR, 0, .3, .5); });
   P.maoL = obra((o) => o.add(unit.ico, 0, -.285, .004, .068, .14, .055, BR));
   P.cabecaL = obra((o) => { o.add(esculpir(new THREE.SphereGeometry(HR, 12, 9)), 0, 0, 0, 1, 1, 1, BR); o.add(unit.cil6, 0, -.21, -.01, .12, .16, .12, '#f0e2db'); });
   P.cabL = obra((o) => { const g = new THREE.SphereGeometry(HR, 12, 6, 0, Math.PI * 2, 0, 1.66).rotateX(-.68); o.add(g, 0, .004, -.006, 1, 1.2, 1.06, BR); });
@@ -136,12 +150,12 @@ export function posar(a, dt, t) {
 }
 const tmpP = new Float32Array(16);
 
-const PELES = ['#f0c6a4', '#e2ad86', '#c98d63', '#a56b45', '#7d4c30', '#f3d0b3'], CABELOS = ['#1c1411', '#2e1e15', '#4b3020', '#7a5230', '#15120f', '#8d8580'], TERNOS = ['#26324a', '#3a4048', '#5b6470', '#1d2430', '#6a5a4c', '#7c8794', '#41536e', '#8b7a68'], CAMISAS = ['#ffffff', '#dce7f5', '#f3eee4', '#c9d6e6', '#efe0dc'], GRAV = ['#0057FF', '#7a2434', '#2f5d50', '#5b6b82', '#b07a34', '#3d3f6b'];
+const PELES = ['#f0c6a4', '#e2ad86', '#c98d63', '#a56b45', '#7d4c30', '#f3d0b3'], CABELOS = ['#1c1411', '#2e1e15', '#4b3020', '#7a5230', '#15120f', '#8d8580'], TERNOS = ['#172b4d', '#24262b', '#34445c', '#1d2430', '#4b3428', '#5b6470', '#243a5e', '#3d2c3f'], CAMISAS = ['#ffffff', '#dce7f5', '#f3eee4', '#c9d6e6', '#efe0dc'], GRAV = ['#0057FF', '#7a2434', '#2f5d50', '#5b6b82', '#b07a34', '#3d3f6b'];
 const C = (v) => new THREE.Color(v);
 export function pessoa(op = {}) {
-  const mulher = op.mulher ?? rnd() > .5, terno = um(TERNOS);
-  return { x: 0, y: 0, z: 0, r: 0, esc: mulher ? .95 : 1, pose: new Float32Array(16).fill(0).map((_, i) => i === 0 ? H0 : 0), passada: rnd() * 6, fasePose: rnd() * 20, vel: 1.3, andando: false, sentado: false, gesto: '', dentro: false, mao: '', cabelo: mulher ? um(['cab3', 'cab4', 'cab3']) : um(['cab0', 'cab2', 'cab2']), barba: !mulher && rnd() > .65 ? 'barbaMatheus' : '', oculos: rnd() > .72, gravata: !mulher && rnd() > .45, gola: false, relogio: rnd() > .5, cachecol: rnd() > .4, gorro: rnd() > .55, temGuarda: rnd() > .3,
-    cor: { pele: C(um(PELES)), cabelo: C(um(CABELOS)), paleto: C(terno), calca: C(rnd() > .5 ? terno : um(['#23272d', '#3a4048', '#4b4238'])), camisa: C(um(CAMISAS)), gravata: C(um(GRAV)), sapato: C(um(['#17120f', '#3b2417', '#22262b'])), casaco: C(um(['#23324d', '#5a4636', '#3c4a3e', '#7a2f35', '#2a2d33', '#8a7a66'])) }, ...op.fixo };
+  const mulher = op.mulher ?? rnd() > .5, terno = mulher ? um(['#243a5e', '#6d2f45', '#28565a', '#7a4a2f', '#3d2c5e', '#8a5a6a', '#2f4a3a']) : um(TERNOS);
+  return { mulher, x: 0, y: 0, z: 0, r: 0, esc: mulher ? .95 : 1, pose: new Float32Array(16).fill(0).map((_, i) => i === 0 ? H0 : 0), passada: rnd() * 6, fasePose: rnd() * 20, vel: 1.3, andando: false, sentado: false, gesto: '', dentro: false, mao: '', cabelo: mulher ? um(['cab3', 'cab4', 'cab3']) : um(['cab0', 'cab2', 'cab2']), barba: !mulher && rnd() > .65 ? 'barbaMatheus' : '', oculos: rnd() > .72, gravata: !mulher && rnd() > .45, gola: false, relogio: rnd() > .5, cachecol: rnd() > .4, gorro: rnd() > .55, temGuarda: rnd() > .3,
+    cor: { pele: C(um(PELES)), cabelo: C(um(CABELOS)), paleto: C(terno), calca: C(rnd() > .5 ? terno : um(['#23272d', '#3a4048', '#4b4238'])), camisa: C(mulher ? um(['#ffffff', '#f6d9df', '#d9e8ff', '#fff1d6', '#dff2e6']) : um(CAMISAS)), gravata: C(um(GRAV)), sapato: C(um(['#17120f', '#3b2417', '#22262b'])), casaco: C(um(['#23324d', '#5a4636', '#3c4a3e', '#7a2f35', '#2a2d33', '#8a7a66'])) }, ...op.fixo };
 }
 export const SOCIOS = {
   Pablo: { esc: 1.03, cabelo: 'cabPablo', barba: 'barbaPablo', oculos: false, gravata: false, gola: true, relogio: true, cor: { fade: C('#523629'), pele: C('#e0a886'), cabelo: C('#1a1310'), paleto: C('#24262b'), calca: C('#1c1e22'), camisa: C('#121316'), gravata: C('#2a2d33'), sapato: C('#0f0d0c'), casaco: C('#1e2126') } },
