@@ -247,6 +247,9 @@ export async function convertApprovedQuote(
         client_id: clientId, contract_id: existingId,
         project_id: existingProjectId, updated_at: new Date().toISOString(),
       }).eq("id", quote.id);
+      await linkQuoteServices(supabase, { quote, items, clientId,
+        contractId: existingId, projectId: existingProjectId,
+        partyName: party.name, actorProfileId, soldBy, leadRow });
       await recordQuoteEvent(supabase, {
         quoteId: quote.id, event: "convertido_contrato",
         detail: { contract_id: existingId, project_id: existingProjectId },
@@ -328,6 +331,8 @@ export async function convertApprovedQuote(
     }).eq("id", quote.lead_id).then(() => undefined, () => undefined);
   }
 
+  await linkQuoteServices(supabase, { quote, items, clientId, contractId,
+    projectId, partyName: party.name, actorProfileId, soldBy, leadRow });
   await recordQuoteEvent(supabase, {
     quoteId: quote.id, event: "convertido_contrato",
     detail: { contract_id: contractId, project_id: projectId },
@@ -341,4 +346,105 @@ export async function convertApprovedQuote(
   }).catch(() => null);
 
   return { ok: true, contractId, projectId, clientId };
+}
+
+const slugify = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "cliente";
+
+/** Interligação: item vendido cria ficha no módulo dono (idempotente). */
+export async function linkQuoteServices(
+  supabase: SupabaseClient,
+  input: { quote: QuoteRow; items: Record<string, unknown>[];
+    clientId: string; contractId: string; projectId: string | null;
+    partyName: string | null; actorProfileId: string; soldBy: string | null;
+    leadRow: Record<string, unknown> | null },
+): Promise<void> {
+  const name = input.partyName ?? "Cliente";
+  const slug = `${slugify(name)}-${input.quote.number}`;
+  const has = (re: RegExp) => input.items.filter((i) => re.test(String(i.name ?? "").toLowerCase()));
+  const amount = (rows: Record<string, unknown>[]) =>
+    rows.reduce((a, i) => a + Number(i.line_total_cents ?? 0), 0) / 100;
+  try {
+    const ot = has(/otimiza/);
+    if (ot.length) {
+      const { data: ex } = await supabase.from("otimizacao_google_projects")
+        .select("id").eq("contract_id", input.contractId).maybeSingle();
+      if (!ex) await supabase.from("otimizacao_google_projects").insert({
+        lead_id: input.quote.lead_id ?? null, client_id: input.clientId,
+        contract_id: input.contractId, company_name: name,
+        whatsapp: (input.leadRow?.phone as string) ?? null,
+        email: (input.leadRow?.email as string) ?? null,
+        city: (input.leadRow?.city as string) ?? null,
+        state: (input.leadRow?.state as string) ?? null,
+        niche: (input.leadRow?.niche as string) ?? null,
+        origin: "contrato", status: "onboarding_pendente",
+        contracted_amount: amount(ot.filter((i) => !i.recurring)) || amount(ot),
+        monthly_amount: amount(ot.filter((i) => i.recurring)) || null,
+        monthly_plan_status: ot.some((i) => i.recurring) ? "ativo" : "inativo",
+        sold_by: input.soldBy, created_by: input.actorProfileId,
+        notes: `Criado da venda (orçamento nº ${input.quote.number}).`,
+      });
+    }
+    if (has(/fideliza/).length) {
+      const { data: ex } = await supabase.from("merchants")
+        .select("id").eq("slug", slug).maybeSingle();
+      if (!ex) {
+        const { data: m } = await supabase.from("merchants").insert({
+          display_name: name.slice(0, 120), slug, active: false,
+        }).select("id").maybeSingle();
+        if (m) await supabase.from("loyalty_programs").insert({
+          merchant_id: (m as { id: string }).id,
+          name: `Fideliza ${name}`.slice(0, 120), status: "draft",
+        });
+      }
+    }
+    if (has(/mini ?app/).length) {
+      const { data: ex } = await supabase.from("studio_mini_apps")
+        .select("id").eq("client_id", input.clientId).maybeSingle();
+      if (!ex) await supabase.from("studio_mini_apps").insert({
+        client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
+        template_key: "generico", name: `Mini app ${name}`,
+        business_name: name, slug: `app-${slug}`, status: "inativo",
+        config: { origem: "orcamento", quote_id: input.quote.id },
+        created_by: input.actorProfileId,
+      });
+    }
+    if (has(/link inteligente/).length) {
+      const { data: ex } = await supabase.from("studio_smart_links")
+        .select("id").eq("client_id", input.clientId).maybeSingle();
+      if (!ex) await supabase.from("studio_smart_links").insert({
+        client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
+        business_name: name, slug: `link-${slug}`, status: "inativo",
+        whatsapp: (input.leadRow?.phone as string) ?? null,
+        created_by: input.actorProfileId,
+      });
+    }
+    if (has(/\bsite\b|landing/).length) {
+      const { data: ex } = await supabase.from("studio_site_generations")
+        .select("id").eq("client_id", input.clientId).eq("mode", "final")
+        .maybeSingle();
+      if (!ex) await supabase.from("studio_site_generations").insert({
+        client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
+        project_id: input.projectId, requested_by: input.actorProfileId,
+        mode: "final", origin: "cliente_fechado", status: "na_fila",
+        business_name: name, slug: `site-${slug}`,
+        niche: (input.leadRow?.niche as string) ?? null,
+        city: (input.leadRow?.city as string) ?? null,
+        state: (input.leadRow?.state as string) ?? null,
+      });
+    }
+    const nfc = has(/nfc|placa/);
+    if (nfc.length) {
+      const { data: prod } = await supabase.from("inventory_products")
+        .select("id").eq("kind", "nfc").eq("status", "active")
+        .limit(1).maybeSingle();
+      if (prod) await supabase.from("inventory_movements").upsert({
+        product_id: (prod as { id: string }).id, movement_type: "reserva",
+        quantity: Math.max(1, Math.round(Number(nfc[0].quantity ?? 1))),
+        actor_profile: input.actorProfileId,
+        note: `Reserva da venda ${name} (orçamento nº ${input.quote.number}).`,
+        idempotency_key: `quote-nfc-${input.quote.id}`,
+      }, { onConflict: "idempotency_key" });
+    }
+  } catch { /* interligação nunca derruba a conversão */ }
 }
