@@ -34,3 +34,17 @@ test("gravação no banco de áudios",()=>{
   assert.match(m,/useVoiceRecorder/); assert.match(m,/Gravar áudio/);
   assert.match(m,/Roteiros para gravar hoje/); assert.match(m,/deleteAudio/);
 });
+test("card de áudio sobe, rola, ouve e salva sem travar",()=>{
+  const m=read("src/components/modules/WhatsappAutoModule.tsx");
+  const css=read("src/app/visual.css");
+  assert.match(m,/className="modal-audio"/);
+  assert.match(m,/Ouvir antes de salvar/);
+  assert.match(m,/audioPreviewRef\.current\?\.scrollIntoView/);
+  assert.doesNotMatch(m,/src=\{URL\.createObjectURL\(audioFile\)\}/);
+  // Teleprompter não captura o dedo: a rolagem é do card.
+  assert.match(m,/overflowY: "hidden",\s+touchAction: "pan-y"/);
+  assert.match(css,/\.modal-overlay:has\(\.modal-audio\)\{place-items:start center/);
+  assert.match(css,/\.modal-audio \.modal-body\{[^}]*overflow-y:auto[^}]*overscroll-behavior:contain/);
+  assert.match(css,/\.modal-audio \.modal-head,\.modal-audio \.modal-foot\{flex:none\}/);
+  assert.match(css,/\.audio-preview audio\{display:block;width:100%\}/);
+});
