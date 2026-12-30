@@ -34,3 +34,12 @@ test("animação é os arcos da logo girando em torno do IN, sem círculo extern
   assert.doesNotMatch(html, /class="anel"/);
   assert.match(css, /\.logo-carga \.arcos\{animation:abrindo-giro/);
 });
+
+test("arte aceita índice fracionário sem quebrar a abertura (85%)", () => {
+  const js = read("public/cidade-3d/predios.js");
+  assert.match(js, /Math\.abs\(Math\.round\(k\)\) % 3/);
+  const css = read("public/cidade-3d/estilo.css");
+  // corte em px: o IN inteiro fica parado, só os arcos giram, sem resíduo interno
+  assert.match(css, /radial-gradient\(circle at 50% 50%,transparent 0 31px,#000 32\.5px\)/);
+  assert.match(css, /\.logo-carga \.in\{clip-path:circle\(32px at 50% 50%\)\}/);
+});
