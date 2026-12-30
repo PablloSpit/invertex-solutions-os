@@ -20,7 +20,17 @@
 <div id="passeio" hidden></div>
 <div id="manche" hidden aria-label="Andar"><i></i></div>
 <div id="aviso" role="status"></div>
-<div id="abrindo"><img src="img/icon.png" alt="" width="88" height="88"><p>Montando a cidade</p><span><i></i></span></div>
+<div id="abrindo"><div class="anel"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trilho" cx="60" cy="60" r="54"/><circle class="giro" cx="60" cy="60" r="54"/></svg><img src="img/icon.png" alt="" width="88" height="88"></div><p>Montando a cidade</p><strong id="carga-pct">0%</strong><span><i></i></span><button id="carga-retry" hidden>Tentar de novo</button></div>
+<script>
+(function(){var pct=document.getElementById('carga-pct'),barra=document.querySelector('#abrindo i'),txt=document.querySelector('#abrindo p'),retry=document.getElementById('carga-retry'),alvo=0,mostra=0,recursos=0,ultimo=Date.now(),fim=false;
+retry.onclick=function(){location.reload()};
+function trava(msg){if(fim)return;txt.textContent=msg;retry.hidden=false}
+window.__cidadeCarga={marco:function(v){alvo=Math.max(alvo,Math.min(100,v));ultimo=Date.now();if(v>=100)fim=true},erro:function(){trava('A cidade não carregou. Toque para tentar de novo.')}};
+try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(e.name.indexOf('/cidade-3d/')>-1){recursos++;ultimo=Date.now()}});alvo=Math.max(alvo,Math.min(85,recursos/55*85))}).observe({type:'resource',buffered:true})}catch(e){}
+(function passo(){mostra+=(alvo-mostra)*.06;if(alvo-mostra<.4)mostra=alvo;var v=Math.round(mostra);pct.textContent=v+'%';barra.style.transform='scaleX('+(mostra/100)+')';if(!fim&&Date.now()-ultimo>25000)trava('O carregamento travou. Toque para tentar de novo.');if(document.getElementById('abrindo'))requestAnimationFrame(passo)})();
+addEventListener('error',function(){setTimeout(function(){if(!fim&&alvo<100)trava('A cidade não carregou. Toque para tentar de novo.')},4000)});
+})();
+</script>
 <script type="module" src="principal.js"></script>
 </body>
 </html>
