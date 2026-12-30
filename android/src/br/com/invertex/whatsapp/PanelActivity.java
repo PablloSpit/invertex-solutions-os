@@ -5,7 +5,8 @@ import android.provider.MediaStore; import android.provider.Settings;
 import android.content.ContentValues; import android.os.Environment;
 import android.util.Base64; import java.io.File; import java.io.FileOutputStream;
 import java.io.OutputStream; import android.widget.Toast; import android.view.Gravity; import android.view.ViewGroup;
-import android.webkit.CookieManager; import android.webkit.JavascriptInterface; import android.webkit.WebChromeClient;
+import android.content.pm.PackageManager; import android.webkit.CookieManager; import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface; import android.webkit.PermissionRequest; import android.webkit.ValueCallback; import android.webkit.WebChromeClient;
 import android.webkit.WebSettings; import android.webkit.WebView; import android.webkit.WebViewClient;
 import android.widget.FrameLayout; import android.widget.ImageView; import android.widget.LinearLayout;
 public class PanelActivity extends Activity {
@@ -13,10 +14,41 @@ public class PanelActivity extends Activity {
     public static final String EXTRA_PATH="path";
     private static final String BASE="https://invertex-solutions-os.vercel.app";
     private WebView webView;
+    private PermissionRequest pendingWebPermission;
+    private GeolocationPermissions.Callback pendingGeoCallback;
+    private String pendingGeoOrigin;
+    private ValueCallback<Uri[]> filePathCallback;
+    private static final int REQ_WEB_PERMISSION=10;
+    private static final int REQ_GEO_PERMISSION=11;
+    private static final int REQ_FILE_CHOOSER=12;
+    private boolean hasPermission(String permission){
+        return Build.VERSION.SDK_INT<23 || checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;
+    }
+    private String[] missingPermissions(String[] permissions){
+        java.util.ArrayList<String> missing=new java.util.ArrayList<>();
+        for(String permission:permissions) if(!hasPermission(permission)) missing.add(permission);
+        return missing.toArray(new String[0]);
+    }
     boolean isWhatsappPanel(){ return false; }
     private String url(){ return isWhatsappPanel()?BASE+"/whatsapp-ia?app=android":BASE+"/dashboard"; }
     public class NativeBridge {
         @JavascriptInterface public void requestNotifications(){ runOnUiThread(() -> requestNativeNotifications(true)); }
+        /** Pede só o grupo usado (microfone/camera/galeria/localizacao/calendario). */
+        @JavascriptInterface public void requestAppPermission(String kind){
+            runOnUiThread(() -> {
+                String[] wanted;
+                if("microfone".equals(kind)) wanted=new String[]{"android.permission.RECORD_AUDIO"};
+                else if("camera".equals(kind)) wanted=new String[]{"android.permission.CAMERA"};
+                else if("galeria".equals(kind)) wanted=Build.VERSION.SDK_INT>=33
+                    ? new String[]{"android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_AUDIO"}
+                    : new String[]{"android.permission.READ_EXTERNAL_STORAGE"};
+                else if("localizacao".equals(kind)) wanted=new String[]{"android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION"};
+                else if("calendario".equals(kind)) wanted=new String[]{"android.permission.READ_CALENDAR","android.permission.WRITE_CALENDAR"};
+                else return;
+                String[] missing=missingPermissions(wanted);
+                if(missing.length>0) requestPermissions(missing,REQ_WEB_PERMISSION);
+            });
+        }
         /** Notificações do APK: registra a busca periódica nativa. */
         @JavascriptInterface public void setNotificationsEnabled(boolean enabled,String deviceId){
             runOnUiThread(() -> {
@@ -219,14 +251,53 @@ public class PanelActivity extends Activity {
         webView=new WebView(this);
         WebSettings st=webView.getSettings(); st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true); st.setLoadWithOverviewMode(true); st.setUseWideViewPort(true);
-        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.17 Android");
+        st.setGeolocationEnabled(true); st.setMediaPlaybackRequiresUserGesture(false);
+        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.21 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView,true);
         webView.setWebViewClient(new WebViewClient(){
             @Override public void onPageFinished(WebView v,String u){
                 if(openingRef[0]!=null) openingRef[0].setPageReady();
             }
-        }); webView.setWebChromeClient(new WebChromeClient());
+        }); webView.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(final PermissionRequest request){
+                runOnUiThread(() -> {
+                    java.util.ArrayList<String> wanted=new java.util.ArrayList<>();
+                    for(String resource:request.getResources()){
+                        if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) wanted.add("android.permission.RECORD_AUDIO");
+                        else if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) wanted.add("android.permission.CAMERA");
+                    }
+                    String[] missing=missingPermissions(wanted.toArray(new String[0]));
+                    if(missing.length==0){ request.grant(request.getResources()); return; }
+                    if(pendingWebPermission!=null) pendingWebPermission.deny();
+                    pendingWebPermission=request;
+                    requestPermissions(missing,REQ_WEB_PERMISSION);
+                });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request){
+                if(pendingWebPermission==request) pendingWebPermission=null;
+            }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
+                if(hasPermission("android.permission.ACCESS_FINE_LOCATION")
+                    || hasPermission("android.permission.ACCESS_COARSE_LOCATION")){
+                    callback.invoke(origin,true,false); return;
+                }
+                pendingGeoOrigin=origin; pendingGeoCallback=callback;
+                requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION"},REQ_GEO_PERMISSION);
+            }
+            @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(filePathCallback!=null) filePathCallback.onReceiveValue(null);
+                filePathCallback=callback;
+                try {
+                    Intent intent=params.createIntent();
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(Intent.createChooser(intent,"Escolher arquivo"),REQ_FILE_CHOOSER);
+                    return true;
+                } catch(Exception e){
+                    filePathCallback=null; callback.onReceiveValue(null); return false;
+                }
+            }
+        });
         webView.addJavascriptInterface(new NativeBridge(),"InVertexNative");
         webView.setDownloadListener((url,userAgent,disposition,mime,length) -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))); }
@@ -242,6 +313,33 @@ public class PanelActivity extends Activity {
         }
         if(!isWhatsappPanel()) UpdateChecker.check(this);
         NotificationPollReceiver.pollNow(this);
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        boolean granted=grantResults.length>0;
+        for(int result:grantResults) if(result!=PackageManager.PERMISSION_GRANTED) granted=false;
+        if(requestCode==REQ_WEB_PERMISSION && pendingWebPermission!=null){
+            if(granted) pendingWebPermission.grant(pendingWebPermission.getResources());
+            else pendingWebPermission.deny();
+            pendingWebPermission=null;
+        }
+        if(requestCode==REQ_GEO_PERMISSION && pendingGeoCallback!=null){
+            pendingGeoCallback.invoke(pendingGeoOrigin,granted,false);
+            pendingGeoCallback=null; pendingGeoOrigin=null;
+        }
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=REQ_FILE_CHOOSER || filePathCallback==null) return;
+        Uri[] result=null;
+        if(resultCode==RESULT_OK && data!=null){
+            if(data.getClipData()!=null && data.getClipData().getItemCount()>0){
+                result=new Uri[data.getClipData().getItemCount()];
+                for(int i=0;i<result.length;i++) result[i]=data.getClipData().getItemAt(i).getUri();
+            } else if(data.getData()!=null) result=new Uri[]{data.getData()};
+        }
+        filePathCallback.onReceiveValue(result);
+        filePathCallback=null;
     }
     @Override protected void onNewIntent(Intent intent){ super.onNewIntent(intent); setIntent(intent);
         String path=intent!=null?intent.getStringExtra(EXTRA_PATH):null;
