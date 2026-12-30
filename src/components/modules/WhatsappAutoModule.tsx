@@ -79,6 +79,25 @@ export function WhatsappAutoModule() {
   const [tpSpeed, setTpSpeed] = useState(24);
   const [tpPlaying, setTpPlaying] = useState(false);
   const tpRef = useRef<HTMLDivElement | null>(null);
+  const audioPreviewRef = useRef<HTMLDivElement | null>(null);
+  // URL do player estável: recriar a cada render reiniciava o áudio
+  // ao tentar ouvir o que acabou de gravar.
+  const audioPreviewUrl = useMemo(
+    () => (audioFile ? URL.createObjectURL(audioFile) : null),
+    [audioFile]);
+  useEffect(() => () => {
+    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+  }, [audioPreviewUrl]);
+  // Terminou de gravar/escolher: desce sozinho até o player, para
+  // ouvir antes de salvar sem caçar o áudio no fim do card.
+  useEffect(() => {
+    if (!audioModal || !audioFile) return;
+    const timer = setTimeout(() => {
+      audioPreviewRef.current?.scrollIntoView(
+        { behavior: "smooth", block: "nearest" });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [audioModal, audioFile]);
   // Teleprompter: rola o roteiro devagar enquanto grava (ou no
   // teste de leitura), na velocidade escolhida.
   useEffect(() => {
@@ -1090,7 +1109,8 @@ export function WhatsappAutoModule() {
         </>
       )}
 
-      <Modal open={audioModal} title="Adicionar áudio"
+      <Modal open={audioModal} title="Adicionar áudio" className="modal-audio"
+        busy={busy === "audio"}
         onClose={() => setAudioModal(false)} footer={(
           <>
             <Button variant="ghost"
@@ -1164,7 +1184,8 @@ export function WhatsappAutoModule() {
                 onChange={(e) => setRoteiroText(e.target.value)} />
             </Field>
             <div ref={tpRef} aria-label="Teleprompter"
-              style={{ height: 180, overflowY: "auto",
+              style={{ height: 180, overflowY: "hidden",
+                touchAction: "pan-y",
                 background: "#0A1628", color: "#fff",
                 borderRadius: 12, padding: "70px 18px",
                 fontSize: 26, lineHeight: 1.55, fontWeight: 600,
@@ -1217,12 +1238,13 @@ export function WhatsappAutoModule() {
           <p className="note">Escolher arquivo aceita só áudio
             (mp3, ogg/opus, m4a, wav). Documentos não aparecem
             porque não são áudio.</p>
-          {audioFile && (
-            <>
-              <p className="note">Pronto: {audioFile.name}
+          {audioFile && audioPreviewUrl && (
+            <div ref={audioPreviewRef} className="audio-preview">
+              <p className="note"><strong>Ouvir antes de salvar</strong>
+                {" — "}{audioFile.name}
                 {audioSeconds ? ` (${audioSeconds}s)` : ""}</p>
-              <audio controls src={URL.createObjectURL(audioFile)} />
-            </>
+              <audio controls preload="metadata" src={audioPreviewUrl} />
+            </div>
           )}
           {recorder.error && <p className="alert alert-error"
             role="alert">{recorder.error}</p>}
