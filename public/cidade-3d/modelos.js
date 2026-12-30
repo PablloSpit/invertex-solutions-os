@@ -2,7 +2,7 @@
 // animações idle/walk/sit_typing/talk/phone/coffee/wave) sobre a cidade atual.
 // Loader mínimo p/ GLB gerado pelo pacote (nós TRS + meshes + materiais PBR simples).
 import { THREE } from './base.js';
-import { MODELOS_GLB } from './modelos-dados.js';
+import { MODELOS_GLB } from './modelos-dados.js?v=personagens2';
 
 function bytes(b64){const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer;}
 function parse(buf){
@@ -19,6 +19,7 @@ function parse(buf){
     g.setAttribute('position',new THREE.BufferAttribute(acc(pr.attributes.POSITION),3));
     if(pr.attributes.NORMAL!==undefined)g.setAttribute('normal',new THREE.BufferAttribute(acc(pr.attributes.NORMAL),3));
     if(pr.indices!==undefined)g.setIndex(new THREE.BufferAttribute(acc(pr.indices),1));
+    if(pr.attributes.NORMAL===undefined)g.computeVertexNormals();
     return {g,mat:mats[pr.material??0]};}));
   const nodes=j.nodes.map(n=>{const o=new THREE.Group();o.name=n.name||'';
     if(n.translation)o.position.fromArray(n.translation);
@@ -55,9 +56,12 @@ export class PacoteCidade{
     this.itens=[];
     const por=(nome,x,z,ry=0,anim='idle',esc=1)=>{const m=modelo(nome);m.root.position.set(x,0.19,z);m.root.rotation.y=ry;m.root.scale.setScalar(esc);cena.add(m.root);m.tocar(anim);this.itens.push(m);return m;};
     // Fundadores em destaque na entrada, funcionários conversando/trabalhando, limpeza.
-    por('pablo',-3.2,16.5,.5,'talk'); por('matheus',3.2,16.5,-.5,'talk');
-    por('funcionario-homem-1',-7,18,1.2,'phone'); por('funcionaria-mulher-1',7,18,-1.2,'coffee');
-    por('funcionario-homem-3-limpeza',-11,14,2.2,'walk');
+    // Fundadores v2 (padrao aprovado) em destaque na entrada, de frente p/ camera.
+    por('pablo',-2.1,17.2,.38,'talk'); por('matheus',2.1,17.2,-.38,'talk');
+    por('funcionario-homem-1',-6.4,18.4,.9,'phone'); por('funcionaria-mulher-1',6.4,18.4,-.9,'coffee');
+    por('funcionaria-mulher-2',-9.6,16.2,.6,'wave'); por('funcionario-homem-2',9.6,16.2,-.6,'idle');
+    por('funcionaria-mulher-3',-12.6,18.8,1.1,'talk');
+    por('funcionario-homem-3-limpeza',12.8,14.6,-2.0,'walk');
     // Cenário: mesa 2 telas na praça (vitrine), árvores, ponto/poste/lixo, veículos parados na rua.
     por('mesa-2-telas',0,20,Math.PI,'idle');
     for(const x of[-16,-8,8,16])por('arvore-vento',x,22,0,'idle',1.15);

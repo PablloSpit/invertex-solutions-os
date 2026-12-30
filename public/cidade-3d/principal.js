@@ -9,7 +9,7 @@ import { Som } from './som.js';
 import { relevo } from './texturas.js';
 import { Portas, Fumaca } from './vida.js';
 import { Tela } from './telas.js';
-import { PacoteCidade } from './modelos.js';
+import { PacoteCidade } from './modelos.js?v=personagens2';
 import { REAL, dados, ler } from './dados.js';
 
 const $ = (s) => document.querySelector(s), calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
