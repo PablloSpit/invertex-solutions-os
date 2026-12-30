@@ -67,3 +67,10 @@ Correcao 2.18/versionCode 20: permissao removida do manifesto e
 UpdateChecker abre o download oficial no navegador (app nao baixa
 nem instala APK). Mesma chave, v2+v3. Nao reintroduzir
 REQUEST_INSTALL_PACKAGES nem instalador interno.
+
+## APK 2.20 (30/12/2026)
+2.20/versionCode 22, mesma chave, assinatura v2+v3, sem
+REQUEST_INSTALL_PACKAGES. Binario derivado do 2.19 comprovado,
+somente versao do manifesto alterada; sistema web atual (base de
+integracoes) carrega no WebView. SHA 318e5cdb... Anunciar somente
+com download servindo este binario (trava anti-loop).
