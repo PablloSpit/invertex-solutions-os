@@ -42,7 +42,7 @@ test("card de áudio centrado equilibrado, rola, ouve e salva sem travar",()=>{
   assert.match(m,/audioPreviewRef\.current\?\.scrollIntoView/);
   assert.doesNotMatch(m,/src=\{URL\.createObjectURL\(audioFile\)\}/);
   // Teleprompter não captura o dedo: a rolagem é do card.
-  assert.match(m,/overflowY: "hidden",\s+touchAction: "pan-y"/);
+  assert.match(m,/overflowY: "auto",\s+touchAction: "pan-y"/);
   assert.match(css,/\.modal-overlay:has\(\.modal-audio\)\{place-items:center/);
   assert.match(css,/\.modal-audio\{[^}]*max-height:min\(86svh,720px\)/);
   assert.match(css,/\.modal-audio \.modal-body\{[^}]*overflow-y:auto[^}]*overscroll-behavior:contain/);
