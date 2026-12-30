@@ -1,4 +1,6 @@
-import { parseContractBlocks } from "./contract-document.ts";
+import {
+  contractRepresentativeName, parseContractBlocks,
+} from "./contract-document.ts";
 import {
   CONTRACT_LOGO_HEIGHT, CONTRACT_LOGO_WIDTH, contractLogoJpeg,
 } from "./contract-logo.ts";
@@ -128,7 +130,11 @@ const BOTTOM = 66;
 const BODY = 10.5;
 const LEADING = 15.5;
 
-export function buildContractPdf(input: ContractPdfInput): Uint8Array {
+export function buildContractPdf(rawInput: ContractPdfInput): Uint8Array {
+  const input = {
+    ...rawInput,
+    sellerName: contractRepresentativeName(rawInput.sellerName),
+  };
   const blocks = parseContractBlocks(input.markdown);
   const title = blocks.find((block) => block.kind === "title");
   const firstHeading = blocks.findIndex((block) => block.kind === "heading");
