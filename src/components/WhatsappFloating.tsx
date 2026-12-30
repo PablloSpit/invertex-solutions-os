@@ -18,6 +18,7 @@ import {
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { WhatsappComposer } from "@/components/WhatsappComposer";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
+import { WhatsappImagePicker } from "@/components/WhatsappImageBank";
 import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
@@ -121,6 +122,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [pairingPhone, setPairingPhone] = useState("");
   const [pairingRequested, setPairingRequested] = useState(false);
   const [slot, setSlot] = useState(1);
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
   // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
   // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
   // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
@@ -900,7 +902,34 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                     onText={(text) => act(
                       () => db.sendManual(selected.id, text))}
                     onFile={(file, caption) => act(
-                      () => db.sendFile(selected.id, file, caption))} />
+                      () => db.sendFile(selected.id, file, caption))}>
+                    <button type="button" className="wa-composer-text"
+                      disabled={busy}
+                      title="Enviar imagem do banco"
+                      onClick={() => setImagePickerOpen(true)}>
+                      Imagens
+                    </button>
+                  </WhatsappComposer>
+                  <WhatsappImagePicker open={imagePickerOpen}
+                    onClose={() => setImagePickerOpen(false)}
+                    images={data.images} ready={data.imagesReady}
+                    conversationLabel={name(selected)}
+                    captionValues={{
+                      nome: selected.contact_name
+                        ?? selected.company_name,
+                      comercio: selected.company_name,
+                      cidade: selected.city,
+                      telefone: selected.contact_phone,
+                    }}
+                    onSend={async (image, caption) => {
+                      let result: { error?: string; note?: string } = {};
+                      await act(async () => {
+                        result = await db.sendBankImage(
+                          selected.id, image, caption);
+                        return result;
+                      });
+                      return result;
+                    }} />
                 </div>
               )}
             </div>

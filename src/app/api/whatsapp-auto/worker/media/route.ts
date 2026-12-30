@@ -19,6 +19,8 @@ export const dynamic = "force-dynamic";
 const ALLOWED = new Set([
   "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav",
   "image/jpeg", "image/png", "image/webp", "image/gif",
+  "image/avif", "image/bmp", "image/x-ms-bmp",
+  "image/heic", "image/heif",
   "video/mp4", "video/quicktime", "video/webm",
   "application/pdf", "text/plain", "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

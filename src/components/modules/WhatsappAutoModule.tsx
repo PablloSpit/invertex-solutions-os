@@ -17,6 +17,9 @@ import {
 } from "@/lib/domain/whatsapp-auto";
 import { formatSeconds, useVoiceRecorder } from "@/lib/client/useVoiceRecorder";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
+import {
+  WhatsappImageBankSection, WhatsappImagePicker,
+} from "@/components/WhatsappImageBank";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { WhatsappUnofficialConnect } from "@/components/WhatsappUnofficialConnect";
 import { qrSvg } from "@/lib/domain/qr-code";
@@ -26,7 +29,8 @@ import {
 } from "@/components/ui";
 import { ModuleState, useModuleLoad } from "./shared";
 
-type Tab = "conversas" | "aprovacoes" | "audios" | "configuracoes" | "teste";
+type Tab = "conversas" | "aprovacoes" | "audios" | "imagens"
+  | "configuracoes" | "teste";
 
 const todayKey = () => new Date().toLocaleDateString("en-CA", {
   timeZone: "America/Sao_Paulo",
@@ -140,6 +144,7 @@ export function WhatsappAutoModule() {
   const [proxyForm, setProxyForm] = useState(
     { proxyType: "http", host: "", port: "", username: "", password: "" });
   const [mobileChat, setMobileChat] = useState(false);
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
     useState<WhatsappProduct>("sites");
@@ -513,6 +518,8 @@ export function WhatsappAutoModule() {
                 count: suggestions.length },
               { id: "audios", label: "Banco de áudios",
                 count: data.audios.length },
+              { id: "imagens", label: "Banco de imagens",
+                count: data.images.length },
               { id: "configuracoes", label: "Configurações" },
               { id: "teste", label: "Teste simulado" },
             ]} />
@@ -818,6 +825,10 @@ export function WhatsappAutoModule() {
                             .then(() => setReplyText(""))}>
                           Enviar
                         </Button>
+                        <Button variant="secondary"
+                          onClick={() => setImagePickerOpen(true)}>
+                          Banco de imagens
+                        </Button>
                         <Button variant="ghost" loading={busy === "resolver"}
                           onClick={() => void run("resolver",
                             () => db.updateConversation(selected.id, {
@@ -908,6 +919,37 @@ export function WhatsappAutoModule() {
                 </div>
               ))}
             </section>
+          )}
+
+          {tab === "imagens" && (
+            <WhatsappImageBankSection images={data.images}
+              ready={data.imagesReady}
+              onAdd={async (input) => {
+                const result = await db.addImage(input);
+                if (!result.error) {
+                  setNotice("Imagem salva no banco.");
+                  state.reload();
+                }
+                return result;
+              }}
+              onUpdate={async (image, input) => {
+                const result = await db.updateImage(image.id,
+                  { ...input, currentPath: image.file_path });
+                if (!result.error) {
+                  setNotice("Imagem atualizada.");
+                  state.reload();
+                }
+                return result;
+              }}
+              onDelete={async (image) => {
+                const result = await db.deleteImage(
+                  image.id, image.file_path);
+                if (!result.error) {
+                  setNotice("Imagem excluída do banco.");
+                  state.reload();
+                }
+                return result;
+              }} />
           )}
 
           {tab === "configuracoes" && (
@@ -1098,6 +1140,30 @@ export function WhatsappAutoModule() {
         </>
       )}
 
+      {selected && (
+        <WhatsappImagePicker open={imagePickerOpen}
+          onClose={() => setImagePickerOpen(false)}
+          images={data.images} ready={data.imagesReady}
+          conversationLabel={conversationName(selected)}
+          captionValues={{
+            nome: selected.contact_name ?? selected.company_name,
+            comercio: selected.company_name,
+            cidade: selected.city,
+            telefone: selected.contact_phone,
+          }}
+          onSend={async (image, caption) => {
+            const result = await db.sendBankImage(
+              selected.id, image, caption);
+            if (!result.error) {
+              setNotice(result.converted
+                ? "Imagem convertida para JPG e na fila de envio; "
+                  + "o original continua no banco."
+                : "Imagem na fila de envio da conversa.");
+              state.reload();
+            }
+            return result;
+          }} />
+      )}
       <Modal open={audioModal} title="Adicionar áudio" className="modal-audio"
         busy={busy === "audio"}
         onClose={() => setAudioModal(false)} footer={(
