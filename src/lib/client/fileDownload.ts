@@ -23,12 +23,13 @@ export function isNativeApp(): boolean {
   return nativeBridge() !== null;
 }
 
-// A ponte nativa não muda enquanto a tela está aberta.
-const noSubscription = () => () => {};
-
 /** Compartilhar só existe no APK (folha nativa). Link/computador: só baixar. */
 export function useIsNativeApp(): boolean {
-  return useSyncExternalStore(noSubscription, isNativeApp, () => false);
+  return useSyncExternalStore(
+    () => () => {},
+    isNativeApp,
+    () => false,
+  );
 }
 
 const EXT_BY_MIME: Record<string,string> = {

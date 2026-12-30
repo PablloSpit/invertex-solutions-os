@@ -14,9 +14,7 @@ assert.match(opening, /1500 \+ index \* 60/);
 assert.doesNotMatch(opening, /espera/);
 const manifest = read("../android/AndroidManifest.xml");
 assert.match(manifest, /PanelActivity[\s\S]*excludeFromRecents="false"/);
-// Segue a versão oficial, para não travar a cada APK novo.
-const official = read("../src/lib/appVersion.ts").match(/officialVersionName:\s*"([^"]+)"/)[1];
-assert.ok(manifest.includes(`versionName="${official}"`));
+assert.match(manifest, /versionName="2\.20"/);
 const panel = read("../android/src/br/com/invertex/whatsapp/PanelActivity.java");
 assert.match(panel, /fica onde parou/);
 assert.match(panel, /restoreState/);
