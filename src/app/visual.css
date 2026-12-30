@@ -728,3 +728,10 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);max-height:ca
   .modal-foot .btn{flex:1 1 120px;min-height:52px}
   .drawer{width:min(420px,100vw)}
 }
+
+/* Cards no celular (30/12, prints do Pabllo): modal/drawer/toast agora
+   vão por portal no body; respiro final do corpo para o último campo/
+   variáveis nunca ficar colado/cortado pelos botões. */
+.modal-overlay{height:100dvh;height:100svh}
+.modal-body{padding-bottom:28px;scroll-padding-bottom:28px}
+.modal-body>:last-child{margin-bottom:4px}
