@@ -13,7 +13,8 @@ import { Tela } from './telas.js';
 import { NO_SISTEMA, REAL, dados, ler } from './dados.js';
 
 const $ = (s) => document.querySelector(s), calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const abre = (v) => { $('#abrindo i').style.transform = `scaleX(${v})`; return new Promise((r) => setTimeout(r, 16)); };
+const abre = (v) => { window.__cidadeCarga?.marco(v * 100); return new Promise((r) => setTimeout(r, 16)); };
+addEventListener('unhandledrejection', () => window.__cidadeCarga?.erro());
 const cv = $('#cena');
 const teste = document.createElement('canvas').getContext('webgl2'); const placa = teste ? (teste.getExtension('WEBGL_debug_renderer_info') ? teste.getParameter(teste.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) : '') : '';
 teste?.getExtension('WEBGL_lose_context')?.loseContext();
