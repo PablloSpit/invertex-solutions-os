@@ -537,7 +537,7 @@ export type WhatsappProduct =
   | "link_inteligente" | "mini_apps";
 export interface WhatsappProductScript {
   abertura: string; qualificacao: string; apresentacao: string;
-  oferta: string; objecoes: string; fechamento: string;
+  oferta: string; objecoes: string; fechamento: string; referencias: string;
   followup: string; recusa: string; humano: string;
 }
 export type WhatsappScripts =
@@ -557,6 +557,7 @@ export const WHATSAPP_SCRIPT_FIELDS: {
   { id: "oferta", label: "Oferta e preços oficiais" },
   { id: "objecoes", label: "Quebra de objeções" },
   { id: "fechamento", label: "Fechamento e link de pagamento" },
+  { id: "referencias", label: "Pedir referências (site, link, imagem/print, cores e estilo — cai em Referências do cliente p/ criar demonstração/site)" },
   { id: "followup", label: "Follow-up em 2 dias" },
   { id: "recusa", label: "Recusa e reativação em 60 dias" },
   { id: "humano", label: "Transferir para humano / desconfiança de robô" },
@@ -566,7 +567,7 @@ export const WHATSAPP_SCRIPT_FIELDS: {
 // Estrutura (produtos x etapas) fica; conteúdo nasce vazio.
 const EMPTY_SCRIPT: WhatsappProductScript = {
   abertura: "", qualificacao: "", apresentacao: "", oferta: "",
-  objecoes: "", fechamento: "", followup: "", recusa: "", humano: "",
+  objecoes: "", fechamento: "", referencias: "", followup: "", recusa: "", humano: "",
 };
 export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
   sites: { ...EMPTY_SCRIPT }, otimizacao: { ...EMPTY_SCRIPT },

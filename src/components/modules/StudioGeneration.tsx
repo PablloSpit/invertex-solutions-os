@@ -287,6 +287,18 @@ export function StudioGeneration() {
               <input value={specs.pages}
                 onChange={(e) => setSpecs({ ...specs, pages: e.target.value })}
                 placeholder="Início, Serviços, Sobre, Contato" /></label>
+
+            <fieldset className="field"><legend>O que entra no site (selecione várias)</legend>
+              <div className="form-grid">
+              {["Início","Serviços","Sobre","Depoimentos","Galeria/Fotos","Cardápio/Catálogo","Agendamento","Botão WhatsApp","Mapa/Como chegar","Avaliações Google","Instagram","Formulário de orçamento","Blog","Área do cliente","Link inteligente","Placa NFC","Fideliza"].map((opt) => {
+                const chosen = specs.features.split(",").map((x) => x.trim()).includes(opt);
+                return (<label key={opt}><input type="checkbox" checked={chosen}
+                  onChange={() => setSpecs({ ...specs, features: chosen
+                    ? specs.features.split(",").map((x) => x.trim()).filter((x) => x && x !== opt).join(", ")
+                    : [specs.features, opt].filter(Boolean).join(", ") })} /> {opt}</label>);
+              })}
+              </div>
+            </fieldset>
             <label className="field">Funcionalidades (separar por vírgula)
               <input value={specs.features}
                 onChange={(e) => setSpecs({ ...specs, features: e.target.value })}

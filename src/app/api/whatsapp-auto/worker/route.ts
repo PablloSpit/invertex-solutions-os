@@ -646,6 +646,17 @@ export async function POST(request: Request) {
           { status: 500 });
       }
       inserted = fresh.length;
+      // Referência do cliente: link enviado por ele cai em
+      // Referências do cliente (pendente de aprovação), sem duplicar.
+      const refRows = fresh.filter((m) => !m.fromMe && m.body)
+        .flatMap((m) => (m.body!.match(/https?:\/\/[^\s]+/g) ?? [])
+          .map((url) => ({ source: "whatsapp", title: "Referência enviada no WhatsApp",
+            url: url.replace(/[),.]+$/, ""), query: "",
+            client_name: m.participantName ?? "", status: "pendente" })));
+      if (refRows.length) {
+        await db.from("client_references").insert(refRows)
+          .then(() => undefined, () => undefined);
+      }
       // Prévia/hora da conversa segue a mensagem mais nova do lote.
       const latestByJid = new Map<string, WhatsappSyncMessage>();
       for (const msg of fresh) {

@@ -562,37 +562,6 @@ export function QuoteFlowModule() {
             </section>
           )}
 
-          {aiQuote && ai && (
-            <section className="card" aria-label="Sugestão por regras">
-              <div className="card-head">
-                <h2>IA por regras — orçamento nº {aiQuote.number}</h2>
-                <Button variant="ghost" size="sm"
-                  onClick={() => setAiQuoteId(null)}>Fechar</Button>
-              </div>
-              <p><strong>Resumo (só dados reais):</strong> {ai.summary}</p>
-              <p>
-                <strong>Follow-up sugerido:</strong>{" "}
-                {ai.date ? dateBR(ai.date) : "não se aplica"} — {ai.reason}
-              </p>
-              {ai.messageDraft && (
-                <p><strong>Rascunho de mensagem:</strong> {ai.messageDraft}</p>
-              )}
-              {ai.date && isOpenQuote(aiQuote) && (
-                <Button size="sm" loading={busy === `ai-fu-${aiQuote.id}`}
-                  onClick={() => void act(`ai-fu-${aiQuote.id}`, async () => {
-                    await post({
-                      action: "followup", quote_id: aiQuote.id,
-                      follow_up_on: ai.date,
-                      follow_up_note: ai.reason,
-                    });
-                    return `Follow-up do nº ${aiQuote.number} marcado para ${dateBR(ai.date)}.`;
-                  })}>
-                  Marcar follow-up sugerido
-                </Button>
-              )}
-            </section>
-          )}
-
           <section aria-label="Orçamentos">
             <h2 className="section-title">
               Orçamentos ({filtered.length})
@@ -671,7 +640,7 @@ export function QuoteFlowModule() {
                       PDF
                     </Button>
                     <Button size="sm" variant="ghost"
-                      onClick={() => setAiQuoteId(quote.id)}>
+                      onClick={() => setAiQuoteId(aiQuoteId === quote.id ? null : quote.id)}>
                       IA: resumo e follow-up
                     </Button>
                     {quote.state === "aprovado" && !quote.contract_id && (
@@ -771,6 +740,37 @@ export function QuoteFlowModule() {
                       </Button>
                     </div>
                   )}
+          {aiQuote && aiQuoteId === quote.id && ai && (
+            <section className="note" aria-label="Sugestão por regras">
+              <div className="card-head">
+                <strong>IA por regras — resumo</strong>
+                <Button variant="ghost" size="sm"
+                  onClick={() => setAiQuoteId(null)}>Fechar</Button>
+              </div>
+              <p><strong>Resumo (só dados reais):</strong> {ai.summary}</p>
+              <p>
+                <strong>Follow-up sugerido:</strong>{" "}
+                {ai.date ? dateBR(ai.date) : "não se aplica"} — {ai.reason}
+              </p>
+              {ai.messageDraft && (
+                <p><strong>Rascunho de mensagem:</strong> {ai.messageDraft}</p>
+              )}
+              {ai.date && isOpenQuote(aiQuote) && (
+                <Button size="sm" loading={busy === `ai-fu-${aiQuote.id}`}
+                  onClick={() => void act(`ai-fu-${aiQuote.id}`, async () => {
+                    await post({
+                      action: "followup", quote_id: aiQuote.id,
+                      follow_up_on: ai.date,
+                      follow_up_note: ai.reason,
+                    });
+                    return `Follow-up do nº ${aiQuote.number} marcado para ${dateBR(ai.date)}.`;
+                  })}>
+                  Marcar follow-up sugerido
+                </Button>
+              )}
+            </section>
+          )}
+
                 </article>
               );
             })}
