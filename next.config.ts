@@ -62,6 +62,11 @@ const nextConfig: NextConfig = {
         { key: "X-Frame-Options", value: "SAMEORIGIN" },
         { key: "Content-Security-Policy", value: cidadeCsp },
       ]},
+      // Código da cidade sempre revalidado: mistura de versão velha/nova no
+      // cache do celular já travou a abertura (85%).
+      { source: "/cidade-3d/:path*", headers: [
+        { key: "Cache-Control", value: "no-cache" },
+      ]},
     ];
   },
 };
