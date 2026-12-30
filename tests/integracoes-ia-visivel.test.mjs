@@ -12,7 +12,7 @@ test("sem aba Integrações IA; AI City visível, Visão geral aberta",()=>{
 });
 test("cada integração no seu lugar, referências fora da tela",()=>{
   assert.doesNotMatch(users,/OpenCode/);
-  assert.match(wa,/WhatsApp API \(candidatos GitHub\)/);
+  assert.match(wa,/WhatsappUnofficialConnect/);
   assert.match(integrations,/id: "paperclip"/); assert.doesNotMatch(integrations,/id: "opencode"|whatsapp-api-candidatos/);
   assert.doesNotMatch(video,/superpowers|last30days|hyperframes|paletas|tijolos/);
 });
