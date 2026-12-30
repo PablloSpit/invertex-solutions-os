@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 /**
  * Baixar/compartilhar arquivo de verdade em qualquer aparelho.
@@ -23,11 +23,12 @@ export function isNativeApp(): boolean {
   return nativeBridge() !== null;
 }
 
+// A ponte nativa não muda enquanto a tela está aberta.
+const noSubscription = () => () => {};
+
 /** Compartilhar só existe no APK (folha nativa). Link/computador: só baixar. */
 export function useIsNativeApp(): boolean {
-  const [native, setNative] = useState(false);
-  useEffect(() => { setNative(isNativeApp()); }, []);
-  return native;
+  return useSyncExternalStore(noSubscription, isNativeApp, () => false);
 }
 
 const EXT_BY_MIME: Record<string,string> = {
