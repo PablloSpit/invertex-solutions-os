@@ -320,6 +320,7 @@ export function WhatsappAutoModule() {
               { id: "configuracoes", label: "Configurações" },
               { id: "teste", label: "Teste simulado" },
             ]} />
+          {tab === "conversas" && (<>
           <section className="card compact-card">
             <div className="paylink-head">
               <h2>{sessionStatus === "conectado" && !expired
@@ -530,6 +531,7 @@ export function WhatsappAutoModule() {
               value={counts.waitingClient} />
             <StatCard label="Vendas do dia" value={counts.salesToday} />
           </div>
+          </>)}
 
 
           {tab === "conversas" && (
