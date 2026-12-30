@@ -37,7 +37,7 @@ export function videoIntegrationStatus(env: Record<string, string | undefined>) 
   }));
 }
 
-export type TaskRoute = "claude-code";
+export type TaskRoute = "ai-hub" | "claude-code";
 /** Roteamento: simples+baixo risco → OpenCode free; resto → Claude Code. */
 export function routeAgentTask(t: { complexity: "simples" | "complexa"; risk: "baixo" | "alto"; touchesCredential?: boolean; publishes?: boolean; sendsToClient?: boolean }): { route: TaskRoute; review: "codex-ou-claude"; reason: string } {
   if (t.touchesCredential || t.publishes || t.sendsToClient)
