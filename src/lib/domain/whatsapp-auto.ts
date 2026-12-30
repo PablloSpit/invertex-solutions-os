@@ -508,9 +508,33 @@ export const WHATSAPP_HOUSE_RULES = [
   "Cliente que pediu para parar nunca recebe de novo. Grupo não é atendido, só conversa individual.",
 ] as const;
 
+/** Guia da IA: script é instrução de condução, nunca texto fixo. */
+export const WHATSAPP_AI_GUIDE_RULES = [
+  "O script é guia de condução: adapte palavras, ordem e tamanho ao que o cliente escreveu; nunca copie o script como resposta pronta.",
+  "Responda primeiro o que o cliente perguntou, depois avance uma etapa por vez: abertura, qualificação, apresentação, oferta, objeção, fechamento.",
+  "Preço, desconto, promessa, prazo especial e contrato só com aprovação do dono; sem dado oficial, pergunte ou chame o dono.",
+  "Áudio do banco só quando o contexto encaixa: envie como gravado na hora, com presença de gravação e espera proporcional à duração, sem anunciar que é áudio pronto.",
+] as const;
+/** Espera natural antes do áudio sair (gravação simulada pelo tempo real). */
+export function whatsappAudioNaturalDelaySeconds(
+  durationSeconds: number | null | undefined,
+): number {
+  const d = Number(durationSeconds);
+  if (!Number.isFinite(d) || d <= 0) return 8;
+  return Math.min(90, Math.max(4, Math.round(d) + 2));
+}
+/** Áudio de demonstração/teste: sai do banco; áudio real do dono fica. */
+export function isWhatsappDemoAudio(
+  title: string | null | undefined, context?: string | null,
+): boolean {
+  return /demonstra|fict[ií]cio|exemplo de teste/i
+    .test(`${title ?? ""} ${context ?? ""}`);
+}
+
 /** Scripts guiados por produto (27/12/2026, pedido de Pabllo). */
 export type WhatsappProduct =
-  | "sites" | "otimizacao" | "nfc_fideliza" | "link_inteligente";
+  | "sites" | "otimizacao" | "placa_nfc" | "fideliza"
+  | "link_inteligente" | "mini_apps";
 export interface WhatsappProductScript {
   abertura: string; qualificacao: string; apresentacao: string;
   oferta: string; objecoes: string; fechamento: string;
@@ -520,8 +544,8 @@ export type WhatsappScripts =
   Record<WhatsappProduct, WhatsappProductScript>;
 export const WHATSAPP_PRODUCT_LABELS: Record<WhatsappProduct, string> = {
   sites: "Sites", otimizacao: "Otimização Google",
-  nfc_fideliza: "Placa NFC / Fideliza",
-  link_inteligente: "Link inteligente / Mini app",
+  placa_nfc: "Placa NFC", fideliza: "Comércio Fideliza",
+  link_inteligente: "Link inteligente", mini_apps: "Mini apps",
 };
 export const WHATSAPP_SCRIPT_MAX = 4000;
 export const WHATSAPP_SCRIPT_FIELDS: {
@@ -555,7 +579,7 @@ export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
     oferta: "Otimização Google: entrada R$ 297 + R$ 117/mês. Nunca garantir posição, venda ou avaliação.",
     objecoes: "Já aparece no Maps: aparecer não é estar bem posicionado nem completo. Sem avaliações: mostrar como pedir do jeito certo, sem avaliação falsa.",
     fechamento: "Enviar link oficial da entrada, explicar a mensalidade de 30 dias e pedir acesso só pelo gerenciador, nunca a senha do cliente." },
-  nfc_fideliza: { ...BASE,
+  placa_nfc: { ...BASE,
     qualificacao: "Confirmar a cidade antes de ofertar: placa NFC e Fideliza só em São José dos Campos e Jacareí, por enquanto. Perguntar fluxo de clientes e se já tem programa de fidelidade.",
     oferta: "Fideliza: instalação com plaquinha R$ 297 + R$ 97/mês. Placa NFC avulsa R$ 85, duas por R$ 150. Só nas duas cidades.",
     objecoes: "Cliente não volta: cartão no celular do cliente lembra do comércio. Papelzinho some: o digital fica na carteira do Google.",
@@ -565,6 +589,16 @@ export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
     oferta: "Link inteligente / mini app conforme a necessidade do comércio. Sem valor fechado na conversa: confirmar a oferta oficial com o dono antes de passar preço.",
     objecoes: "Já tem link na bio: o link inteligente qualifica, captura o lead e organiza o pedido, não é só uma lista de botões.",
     fechamento: "Mostrar a prévia aprovada pelo dono antes de enviar. Link de pagamento só o oficial da área de Links." },
+  fideliza: { ...BASE,
+    qualificacao: "Confirmar cidade (São José dos Campos ou Jacareí), fluxo de retorno e se usa cartão de papel hoje.",
+    oferta: "Comércio Fideliza: instalação R$ 297 + R$ 97/mês, cartão na carteira do Google do cliente. Só nas duas cidades.",
+    objecoes: "Papel some e cliente esquece: o cartão digital fica no celular e lembra do comércio.",
+    fechamento: "Agendar instalação ou enviar link oficial. Confirmar só após pagamento confirmado." },
+  mini_apps: { ...BASE,
+    qualificacao: "Perguntar o que vende, pedidos/agendamento hoje, cidade e o que o cliente precisa fazer no mini app.",
+    oferta: "Mini app conforme a necessidade do comércio. Sem valor fechado na conversa: confirmar oferta oficial com o dono antes de preço.",
+    objecoes: "Já tem Instagram: mini app organiza pedido, vitrine e captura, não é só perfil.",
+    fechamento: "Mostrar prévia aprovada pelo dono antes de enviar. Pagamento só pelo link oficial." },
 };
 export function normalizeWhatsappScripts(
   value: unknown,
@@ -572,10 +606,15 @@ export function normalizeWhatsappScripts(
   const raw = (value && typeof value === "object")
     ? value as Record<string, unknown> : {};
   const out = {} as WhatsappScripts;
+  const legacy: Record<string, string> = {
+    placa_nfc: "nfc_fideliza", fideliza: "nfc_fideliza",
+    mini_apps: "link_inteligente",
+  };
   for (const product of Object.keys(
     DEFAULT_WHATSAPP_SCRIPTS) as WhatsappProduct[]) {
-    const item = (raw[product] && typeof raw[product] === "object")
-      ? raw[product] as Record<string, unknown> : {};
+    const source = raw[product] ?? raw[legacy[product] ?? ""];
+    const item = (source && typeof source === "object")
+      ? source as Record<string, unknown> : {};
     const script = { ...DEFAULT_WHATSAPP_SCRIPTS[product] };
     for (const field of WHATSAPP_SCRIPT_FIELDS) {
       const v = item[field.id];

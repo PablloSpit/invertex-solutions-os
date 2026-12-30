@@ -5,7 +5,7 @@ import {
   type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
-  DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_HOUSE_RULES,
+  DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_AI_GUIDE_RULES, WHATSAPP_HOUSE_RULES,
   WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_PRODUCT_LABELS,
   WHATSAPP_SCHEDULE_LABELS, WHATSAPP_SCRIPT_FIELDS,
   WHATSAPP_SESSION_LABELS, WHATSAPP_SIM_SCENARIOS,
@@ -15,6 +15,7 @@ import {
   whatsappSimReply, type WhatsappProduct, type WhatsappSettings,
   type WhatsappSimProfile, type WhatsappSimState, type WhatsappTag,
 } from "@/lib/domain/whatsapp-auto";
+import { formatSeconds, useVoiceRecorder } from "@/lib/client/useVoiceRecorder";
 import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { WhatsappUnofficialConnect } from "@/components/WhatsappUnofficialConnect";
@@ -61,7 +62,12 @@ export function WhatsappAutoModule() {
   const [notice, setNotice] = useState<string | null>(null);
   const [audioModal, setAudioModal] = useState(false);
   const [audioForm, setAudioForm] = useState(
-    { title: "", context: "", fileUrl: "" });
+    { title: "", context: "" });
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioSeconds, setAudioSeconds] = useState<number | null>(null);
+  const recorder = useVoiceRecorder((file, seconds) => {
+    setAudioFile(file); setAudioSeconds(seconds);
+  });
   const [audioError, setAudioError] = useState<string | null>(null);
   const [settingsForm, setSettingsForm] =
     useState<WhatsappSettings | null>(null);
@@ -187,11 +193,12 @@ export function WhatsappAutoModule() {
 
   async function submitAudio() {
     setBusy("audio"); setAudioError(null);
-    const result = await db.addAudio({ title: audioForm.title, context: audioForm.context, file: null, durationSeconds: null, fileUrl: audioForm.fileUrl } as Parameters<typeof db.addAudio>[0]);
+    const result = await db.addAudio({ title: audioForm.title, context: audioForm.context, file: audioFile, durationSeconds: audioSeconds });
     setBusy(null);
     if (result.error) { setAudioError(result.error); return; }
     setAudioModal(false);
-    setAudioForm({ title: "", context: "", fileUrl: "" });
+    setAudioForm({ title: "", context: "" });
+    setAudioFile(null); setAudioSeconds(null);
     setNotice("Áudio cadastrado no banco e disponível para a IA usar no contexto certo.");
     state.reload();
   }
@@ -838,9 +845,34 @@ export function WhatsappAutoModule() {
                 <EmptyState title="Nenhum áudio cadastrado"
                   text="Cadastre o primeiro áudio com título e o contexto em que ele deve ser usado." />
               ) : data.audios.map((a) => (
-                <p key={a.id}><strong>{a.title}</strong>
-                  {a.context ? ` — ${a.context}` : ""}</p>
+                <div key={a.id} className="paylink-head">
+                  <p><strong>{a.title}</strong>
+                    {a.context ? ` — ${a.context}` : ""}
+                    {a.duration_seconds ? ` (${a.duration_seconds}s)` : ""}</p>
+                  {a.play_url && <audio controls src={a.play_url} />}
+                  <Button size="sm" variant="ghost" onClick={() =>
+                    void run(`audio-del-${a.id}`,
+                      () => db.deleteAudio(a.id), "Áudio removido.")}>
+                    Excluir</Button>
+                </div>
               ))}
+              <h3>Roteiros para gravar hoje</h3>
+              <p className="note">Um áudio por etapa e serviço. Clique
+                para preencher título e contexto, depois grave.</p>
+              <div className="paylink-filters">
+                {Object.entries(WHATSAPP_PRODUCT_LABELS).flatMap(
+                  ([product, label]) => WHATSAPP_SCRIPT_FIELDS.slice(0, 5)
+                    .map((field) => (
+                      <Button key={`${product}-${field.id}`} size="sm"
+                        variant="ghost" onClick={() => {
+                          setAudioForm({
+                            title: `${label} — ${field.label.split(" (")[0]}`,
+                            context: `${label}: ${field.id}`,
+                          });
+                          setAudioModal(true);
+                        }}>{label}: {field.label.split(" (")[0]}</Button>
+                    )))}
+              </div>
             </section>
           )}
 
@@ -889,7 +921,8 @@ export function WhatsappAutoModule() {
                       { ...settings, tone: e.target.value })} />
                 </Field>
               </div>
-              <h3>Scripts por produto: como ele guia o cliente</h3>
+              <h3>Scripts por produto: guia da IA, não resposta fixa</h3>
+              <p className="note">{WHATSAPP_AI_GUIDE_RULES.join(" ")}</p>
               <div className="paylink-filters">
                 {Object.entries(WHATSAPP_PRODUCT_LABELS)
                   .map(([product, label]) => (
@@ -1052,11 +1085,25 @@ export function WhatsappAutoModule() {
             onChange={(e) => setAudioForm(
               { ...audioForm, context: e.target.value })} />
         </Field>
-        <Field label="Link do arquivo de áudio">
-          <TextInput value={audioForm.fileUrl}
-            placeholder="Cole o link do áudio gravado"
-            onChange={(e) => setAudioForm(
-              { ...audioForm, fileUrl: e.target.value })} />
+        <Field label="Gravar agora ou escolher arquivo">
+          <div className="paylink-filters">
+            {recorder.recording ? (
+              <Button onClick={recorder.stop}>
+                Parar ({formatSeconds(recorder.seconds)})</Button>
+            ) : (
+              <Button variant="secondary" onClick={() =>
+                void recorder.start()}>Gravar áudio</Button>
+            )}
+            <input type="file" accept="audio/*" aria-label="Escolher áudio"
+              onChange={(e) => {
+                setAudioFile(e.target.files?.[0] ?? null);
+                setAudioSeconds(null);
+              }} />
+          </div>
+          {audioFile && <p className="note">Pronto: {audioFile.name}
+            {audioSeconds ? ` (${audioSeconds}s)` : ""}</p>}
+          {recorder.error && <p className="alert alert-error"
+            role="alert">{recorder.error}</p>}
         </Field>
       </Modal>
     </div>
