@@ -69,3 +69,41 @@ test("API usa dono da sessão e configuração cifrada por sócio", () => {
   assert.match(server, /encryptSecret/);
   assert.match(server, /invertexsolutions/);
 });
+
+test("Makers: pacotes sem preço inventado e divisão Claude/Codex/Muse", () => {
+  const config = defaultSocialHub("pabllocosta.001@gmail.com");
+  assert.equal(config.packages.length, 3);
+  assert.ok(config.packages.every((p) => p.monthlyPriceCents === null));
+  assert.equal(config.aiAssignments.video, "agent:claude_code");
+  assert.equal(config.aiAssignments.carrossel, "agent:codex");
+  assert.equal(config.aiAssignments.calendario, "agent:muse");
+  assert.equal(config.aiAssignments.publicacao, "agent:muse");
+  assert.equal(config.aiAssignments.relatorio, "agent:muse");
+  assert.equal(config.aiAssignments.captacao, "agent:muse");
+  // Configuração antiga (tudo Muse) migra vídeo/carrossel; escolha
+  // diferente do sócio é respeitada.
+  const migrated = parseSocialHub({ aiAssignments: { video: "agent:muse", carrossel: "agent:muse" } });
+  assert.equal(migrated.aiAssignments.video, "agent:claude_code");
+  assert.equal(migrated.aiAssignments.carrossel, "agent:codex");
+  const kept = parseSocialHub({ aiAssignments: { video: "agent:codex" } });
+  assert.equal(kept.aiAssignments.video, "agent:codex");
+});
+
+test("Makers: cliente, captação e banco do cliente sobrevivem ao parse", () => {
+  const config = parseSocialHub({
+    clients: [{ id: "c1", businessName: "Padaria", packageId: "makers-completo", status: "ativo" }],
+    captureLeads: [{ id: "l1", businessName: "Loja", status: "novo" }],
+    clientAssets: [{ id: "a1", clientId: "c1", kind: "video", title: "Fachada", usageConfirmed: true }],
+    contents: [{ id: "p1", accountId: "ig-empresa", clientId: "c1", title: "Post" }],
+  });
+  assert.equal(config.clients[0].status, "ativo");
+  assert.equal(config.captureLeads[0].status, "novo");
+  assert.equal(config.clientAssets[0].usageConfirmed, true);
+  assert.equal(config.contents[0].clientId, "c1");
+  const route = readFileSync("src/app/api/social-media-hub/route.ts", "utf8");
+  assert.match(route, /social-makers\/\$\{g\.profile\.id\}\//);
+  const migration = readFileSync(
+    "supabase/migrations/202612300086_social_media_makers.sql", "utf8");
+  assert.match(migration, /social-media-makers-completo/);
+  assert.doesNotMatch(migration, /price_cents/);
+});

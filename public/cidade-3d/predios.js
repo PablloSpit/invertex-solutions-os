@@ -21,7 +21,7 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
 export const SALAS = [
   { zona: 'coordenacao', lado: -1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [-11.3, -8.7, -6.1], mesaZ: 6.3 },
   { zona: 'prospeccao', lado: -1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [-11.3, -8.7, -6.1], mesaZ: 2.1 },
-  { zona: 'criacao', lado: -1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [-11.3, -8.7, -6.1], mesaZ: -5.0 },
+  { zona: 'criacao', lado: -1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [-11.6, -9.5, -7.4, -5.3], mesaZ: -5.0 },
   { zona: 'diretoria', lado: -1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [-8.7], mesaZ: -7.9 },
   { zona: 'comercial', lado: 1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [6.1, 8.7, 11.3], mesaZ: 6.3 },
   { zona: 'atendimento', lado: 1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [6.1, 8.7, 11.3], mesaZ: 2.1 },

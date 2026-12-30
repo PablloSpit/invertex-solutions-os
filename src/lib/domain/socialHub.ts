@@ -1,5 +1,7 @@
 export const SOCIAL_TABS = [
   { id: "visao", label: "Visão geral" },
+  { id: "makers", label: "Social Media / Makers" },
+  { id: "banco", label: "Banco do cliente" },
   { id: "contas", label: "Contas" },
   { id: "radar", label: "Radar e concorrentes" },
   { id: "conteudo", label: "Conteúdo e roteiros" },
@@ -12,13 +14,25 @@ export const SOCIAL_TABS = [
 ] as const;
 
 export const SOCIAL_AI_FUNCTIONS = [
+  { id: "captacao", label: "Captação de clientes" },
   { id: "radar", label: "Radar e concorrentes" },
   { id: "conteudo", label: "Ideias e roteiros" },
-  { id: "carrossel", label: "Carrosséis e posts" },
-  { id: "video", label: "Vídeos e edição" },
+  { id: "carrossel", label: "Carrosséis e posts (Codex)" },
+  { id: "video", label: "Vídeos e edição (Claude)" },
+  { id: "calendario", label: "Calendário de conteúdo (Muse)" },
+  { id: "publicacao", label: "Publicação aprovada (Muse)" },
+  { id: "relatorio", label: "Relatório do cliente (Muse)" },
   { id: "mensagens", label: "Mensagens e vendas" },
   { id: "metricas", label: "Métricas e aprendizado" },
 ] as const;
+
+/** Divisão definida por Pabllo em 30/12/2026. Editável na tela. */
+export const SOCIAL_AI_DEFAULTS: Record<string, string> = {
+  captacao: "agent:muse", radar: "agent:muse", conteudo: "agent:muse",
+  carrossel: "agent:codex", video: "agent:claude_code",
+  calendario: "agent:muse", publicacao: "agent:muse",
+  relatorio: "agent:muse", mensagens: "agent:muse", metricas: "agent:muse",
+};
 
 export type SocialPlatform = "instagram" | "threads";
 export type SocialAccountType = "pessoal" | "empresa" | "outro";
@@ -99,6 +113,8 @@ export interface SocialPattern {
 export interface SocialContent {
   id: string;
   accountId: string;
+  /** Cliente do serviço Makers; vazio = conta própria. */
+  clientId: string;
   platform: SocialPlatform;
   format: string;
   title: string;
@@ -159,6 +175,79 @@ export interface SocialEvent {
   status: string;
 }
 
+export interface SocialPackage {
+  id: string;
+  name: string;
+  /** O que entra no pacote, em texto editável pelo sócio. */
+  deliverables: string;
+  /** Quantidades mensais; null = a definir, nunca inventado. */
+  carouselsPerMonth: number | null;
+  videosPerMonth: number | null;
+  storiesPerMonth: number | null;
+  /** Preço mensal em centavos; null = preço a definir. */
+  monthlyPriceCents: number | null;
+  captureIncluded: boolean;
+  calendarIncluded: boolean;
+  reportIncluded: boolean;
+  active: boolean;
+}
+
+export type SocialClientStatus =
+  | "captacao" | "onboarding" | "producao" | "aguardando_aprovacao"
+  | "ativo" | "pausado" | "encerrado";
+
+export interface SocialClientService {
+  id: string;
+  businessName: string;
+  contactName: string;
+  handle: string;
+  packageId: string;
+  status: SocialClientStatus;
+  objective: string;
+  offer: string;
+  keyword: string;
+  whatsapp: string;
+  tone: string;
+  audience: string;
+  /** O que o cliente já tem: fotos, vídeos, logo, depoimentos. */
+  materialNotes: string;
+  nextReportOn: string;
+  notes: string;
+}
+
+export type SocialCaptureStatus =
+  | "novo" | "qualificando" | "whatsapp" | "proposta" | "cliente" | "perdido";
+
+export interface SocialCaptureLead {
+  id: string;
+  businessName: string;
+  handle: string;
+  source: string;
+  interest: string;
+  status: SocialCaptureStatus;
+  nextAction: string;
+  notes: string;
+}
+
+export type SocialAssetKind =
+  | "foto" | "video" | "logo" | "arte" | "texto" | "depoimento" | "referencia" | "outro";
+
+export interface SocialClientAsset {
+  id: string;
+  clientId: string;
+  kind: SocialAssetKind;
+  title: string;
+  /** Link externo ou caminho no armazenamento privado do sistema. */
+  url: string;
+  storagePath: string;
+  mime: string;
+  tags: string;
+  /** Direito de uso confirmado pelo cliente; sem isso, não publicar. */
+  usageConfirmed: boolean;
+  notes: string;
+  createdAt: string;
+}
+
 export interface SocialHubConfig {
   version: 1;
   accounts: SocialAccount[];
@@ -166,6 +255,10 @@ export interface SocialHubConfig {
   trends: SocialTrend[];
   patterns: SocialPattern[];
   contents: SocialContent[];
+  packages: SocialPackage[];
+  clients: SocialClientService[];
+  captureLeads: SocialCaptureLead[];
+  clientAssets: SocialClientAsset[];
   flows: SocialFlow[];
   metrics: SocialMetric[];
   events: SocialEvent[];
@@ -298,17 +391,32 @@ export function defaultSocialHub(ownerEmail = ""): SocialHubConfig {
       editing: "Não se aplica.", caption: "Legenda em primeira pessoa.",
       hashtags: "5 hashtags reais do nicho", cta: "Salve e compartilhe", active: true },
   ];
+  const packages: SocialPackage[] = [
+    { id: "makers-captacao", name: "Makers Captação",
+      deliverables: "Diagnóstico do perfil, oferta e palavra-chave de captação, bio e destaques orientados, roteiro de abordagem e direcionamento para o WhatsApp.",
+      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
+      monthlyPriceCents: null, captureIncluded: true,
+      calendarIncluded: false, reportIncluded: true, active: true },
+    { id: "makers-conteudo", name: "Makers Conteúdo",
+      deliverables: "Carrosséis pelo Codex, vídeos pelo Claude, legendas e hashtags, calendário e publicação somente após aprovação da versão exata.",
+      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
+      monthlyPriceCents: null, captureIncluded: false,
+      calendarIncluded: true, reportIncluded: true, active: true },
+    { id: "makers-completo", name: "Makers Completo",
+      deliverables: "Captação, conteúdo, calendário, publicação aprovada, banco de conteúdo do cliente e relatório mensal com números reais.",
+      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
+      monthlyPriceCents: null, captureIncluded: true,
+      calendarIncluded: true, reportIncluded: true, active: true },
+  ];
   return {
     version: 1, accounts, competitors: [], trends: [], patterns,
-    contents: [], flows: [], metrics: [], events: [],
-    aiAssignments: {
-      radar: "agent:muse", conteudo: "agent:muse", carrossel: "agent:muse",
-      video: "agent:muse", mensagens: "agent:muse", metricas: "agent:muse",
-    },
+    contents: [], packages, clients: [], captureLeads: [], clientAssets: [],
+    flows: [], metrics: [], events: [],
+    aiAssignments: { ...SOCIAL_AI_DEFAULTS },
     settings: {
       hashtagCount: 5, frequency: "", preferredTimes: "",
       forbiddenWords: "primeiro lugar garantido, venda garantida, resultado garantido",
-      offers: "Sites, Otimização Google, placas NFC, Fideliza, link inteligente e mini apps.",
+      offers: "Sites, Otimização Google, placas NFC, Fideliza, link inteligente, mini apps e Social Media / Makers.",
       alertOwner: true, autoPublish: false,
     },
   };
@@ -350,6 +458,7 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
     })),
     contents: list<Partial<SocialContent>>(v.contents).slice(0, 1000).map((x, i) => ({
       id: id(x.id, `conteudo-${i + 1}`), accountId: text(x.accountId, 80),
+      clientId: text(x.clientId, 80),
       platform: x.platform === "threads" ? "threads" : "instagram",
       format: text(x.format, 60), title: text(x.title, 240), objective: text(x.objective, 300),
       hook: text(x.hook, 500), script: text(x.script, 8000), scenes: text(x.scenes, 4000),
@@ -362,6 +471,49 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       approvedVersion: numOrNull(x.approvedVersion), approvedAt: text(x.approvedAt, 40) || null,
       sourceTrendId: text(x.sourceTrendId, 80), notes: text(x.notes, 1000),
       updatedAt: text(x.updatedAt, 40),
+    })),
+    packages: (list<Partial<SocialPackage>>(v.packages).length
+      ? list<Partial<SocialPackage>>(v.packages) : d.packages).slice(0, 50).map((x, i) => ({
+      id: id(x.id, `pacote-${i + 1}`), name: text(x.name, 160),
+      deliverables: text(x.deliverables, 3000),
+      carouselsPerMonth: numOrNull(x.carouselsPerMonth),
+      videosPerMonth: numOrNull(x.videosPerMonth),
+      storiesPerMonth: numOrNull(x.storiesPerMonth),
+      monthlyPriceCents: numOrNull(x.monthlyPriceCents),
+      captureIncluded: bool(x.captureIncluded),
+      calendarIncluded: bool(x.calendarIncluded),
+      reportIncluded: bool(x.reportIncluded, true),
+      active: bool(x.active, true),
+    })),
+    clients: list<Partial<SocialClientService>>(v.clients).slice(0, 500).map((x, i) => ({
+      id: id(x.id, `cliente-makers-${i + 1}`),
+      businessName: text(x.businessName, 200), contactName: text(x.contactName, 160),
+      handle: text(x.handle, 80).replace(/^@/, ""), packageId: text(x.packageId, 80),
+      status: ["captacao", "onboarding", "producao", "aguardando_aprovacao",
+        "ativo", "pausado", "encerrado"].includes(String(x.status))
+        ? x.status! : "captacao",
+      objective: text(x.objective, 1000), offer: text(x.offer, 1000),
+      keyword: text(x.keyword, 60), whatsapp: text(x.whatsapp, 30).replace(/\D/g, ""),
+      tone: text(x.tone, 500), audience: text(x.audience, 500),
+      materialNotes: text(x.materialNotes, 2000),
+      nextReportOn: text(x.nextReportOn, 20), notes: text(x.notes, 2000),
+    })),
+    captureLeads: list<Partial<SocialCaptureLead>>(v.captureLeads).slice(0, 1000).map((x, i) => ({
+      id: id(x.id, `captacao-${i + 1}`), businessName: text(x.businessName, 200),
+      handle: text(x.handle, 80).replace(/^@/, ""), source: text(x.source, 160),
+      interest: text(x.interest, 500),
+      status: ["novo", "qualificando", "whatsapp", "proposta", "cliente", "perdido"]
+        .includes(String(x.status)) ? x.status! : "novo",
+      nextAction: text(x.nextAction, 500), notes: text(x.notes, 1000),
+    })),
+    clientAssets: list<Partial<SocialClientAsset>>(v.clientAssets).slice(0, 2000).map((x, i) => ({
+      id: id(x.id, `material-${i + 1}`), clientId: text(x.clientId, 80),
+      kind: ["foto", "video", "logo", "arte", "texto", "depoimento", "referencia", "outro"]
+        .includes(String(x.kind)) ? x.kind! : "outro",
+      title: text(x.title, 200), url: text(x.url, 1000),
+      storagePath: text(x.storagePath, 500), mime: text(x.mime, 120),
+      tags: text(x.tags, 300), usageConfirmed: bool(x.usageConfirmed),
+      notes: text(x.notes, 1000), createdAt: text(x.createdAt, 40),
     })),
     flows: list<Partial<SocialFlow>>(v.flows).slice(0, 200).map((x, i) => ({
       id: id(x.id, `fluxo-${i + 1}`), accountId: text(x.accountId, 80),
@@ -386,9 +538,14 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       id: id(x.id, `evento-${i + 1}`), at: text(x.at, 40), accountId: text(x.accountId, 80),
       type: text(x.type, 80), detail: text(x.detail, 1000), status: text(x.status, 120),
     })),
-    aiAssignments: Object.fromEntries(SOCIAL_AI_FUNCTIONS.map((fn) => [
-      fn.id, text(v.aiAssignments?.[fn.id], 200) || d.aiAssignments[fn.id],
-    ])),
+    aiAssignments: Object.fromEntries(SOCIAL_AI_FUNCTIONS.map((fn) => {
+      const saved = text(v.aiAssignments?.[fn.id], 200);
+      // Divisão de 30/12/2026: vídeo sai do padrão antigo (Muse) para o
+      // Claude e carrossel para o Codex; escolha diferente é respeitada.
+      const migrated = (fn.id === "video" || fn.id === "carrossel")
+        && saved === "agent:muse" ? d.aiAssignments[fn.id] : saved;
+      return [fn.id, migrated || d.aiAssignments[fn.id]];
+    })),
     settings: {
       hashtagCount: Math.max(0, Math.min(30, Number(v.settings?.hashtagCount) || 5)),
       frequency: text(v.settings?.frequency, 300),

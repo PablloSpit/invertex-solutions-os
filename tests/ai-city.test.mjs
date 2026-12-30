@@ -68,3 +68,18 @@ test("primeira abertura lista o que falta configurar", () => {
   assert.deepEqual(buildCitySetup({ whatsapp: false, ia: true, agentes: false }).faltas.map((f) => f.chave), ["whatsapp", "agentes"]);
   assert.equal(buildCitySetup({ whatsapp: true, ia: true, agentes: true }).completa, true);
 });
+
+test("City cobre todas as funções do sistema e agentes Makers", async () => {
+  const { NAV_ITEMS } = await import("../src/lib/navigation.ts");
+  const simul = readFileSync("public/cidade-3d/simul.js", "utf8");
+  for (const item of NAV_ITEMS) {
+    assert.ok(simul.includes(`'${item.label}'`), `falta na City: ${item.label}`);
+  }
+  for (const cargo of ["Produtor de Vídeo", "Designer de Carrossel",
+    "Calendário e Publicação", "Captador Social"]) {
+    assert.ok(simul.includes(cargo), `falta agente: ${cargo}`);
+  }
+  assert.match(simul, /'Produtor de Vídeo', 'Criação', d, 'claude'/);
+  assert.match(simul, /'Designer de Carrossel', 'Criação', d, 'codex'/);
+  assert.match(simul, /'Calendário e Publicação', 'Criação', d, 'muse'/);
+});
