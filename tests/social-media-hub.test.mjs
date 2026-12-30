@@ -70,10 +70,14 @@ test("API usa dono da sessão e configuração cifrada por sócio", () => {
   assert.match(server, /invertexsolutions/);
 });
 
-test("Makers: pacotes sem preço inventado e divisão Claude/Codex/Muse", () => {
+test("Makers: valores aprovados 157/257/357 e divisão Claude/Codex/Muse", () => {
   const config = defaultSocialHub("pabllocosta.001@gmail.com");
   assert.equal(config.packages.length, 3);
-  assert.ok(config.packages.every((p) => p.monthlyPriceCents === null));
+  assert.deepEqual(config.packages.map((p) => p.monthlyPriceCents),
+    [15700, 25700, 35700]);
+  assert.deepEqual(config.packages.map((p) => [
+    p.carouselsPerMonth, p.videosPerMonth, p.storiesPerMonth]),
+    [[4, 0, 8], [8, 8, 12], [8, 8, 16]]);
   assert.equal(config.aiAssignments.video, "agent:claude_code");
   assert.equal(config.aiAssignments.carrossel, "agent:codex");
   assert.equal(config.aiAssignments.calendario, "agent:muse");
@@ -105,5 +109,8 @@ test("Makers: cliente, captação e banco do cliente sobrevivem ao parse", () =>
   const migration = readFileSync(
     "supabase/migrations/202612300086_social_media_makers.sql", "utf8");
   assert.match(migration, /social-media-makers-completo/);
-  assert.doesNotMatch(migration, /price_cents/);
+  assert.match(migration, /15700/);
+  assert.match(migration, /service_prices/);
+  assert.match(migration, /where not exists/);
+  assert.match(migration, /makers_completo/);
 });

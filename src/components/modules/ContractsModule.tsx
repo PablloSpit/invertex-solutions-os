@@ -19,6 +19,7 @@ import {
   planContractPayments, type PaymentMethodId,
 } from "@/lib/domain/finance";
 import { contractStockSale } from "@/lib/domain/inventory";
+import { MAKERS_PACKAGES, makersPackageForName } from "@/lib/domain/makers";
 import { CONTRACT_STATUS_LABELS, summarizeStock } from "@/lib/domain/modules";
 import {
   createModulesData, type ClientRow, type ClosedLeadOption,
@@ -52,6 +53,7 @@ const SERVICES = [
   "Fideliza: cartão de fidelidade com plaquinha NFC",
   "Placa NFC (São José dos Campos e Jacareí)",
   "Mini app / solução para empresa",
+  ...MAKERS_PACKAGES.map((pkg) => pkg.contractName),
 ];
 
 interface ContractsData {
@@ -185,9 +187,20 @@ export function ContractsModule() {
     clientForm[key] ?? knownClient?.[key]
     ?? (key === "phone" ? lead?.phone : key === "email" ? lead?.email : "") ?? "";
   const kinds = new Set(services.map((service) => serviceKind(service.name)));
+  const makersMonthlyCents = services.reduce((sum, service) => {
+    const pkg = makersPackageForName(service.name);
+    if (!pkg) return sum;
+    return sum + (pkg.id === "makers-captacao"
+      ? state.data.pricing.makersCaptacaoMonthlyCents
+      : pkg.id === "makers-conteudo"
+        ? state.data.pricing.makersConteudoMonthlyCents
+        : state.data.pricing.makersCompletoMonthlyCents);
+  }, 0);
+  const hasMakers = makersMonthlyCents > 0;
   const suggestedMonthly = (
     (kinds.has("google") ? state.data.pricing.otimizacaoMonthlyCents : 0)
-    + (kinds.has("fideliza") ? state.data.pricing.fidelizaMonthlyCents : 0)) / 100;
+    + (kinds.has("fideliza") ? state.data.pricing.fidelizaMonthlyCents : 0)
+    + makersMonthlyCents) / 100;
   const monthlyText = monthlyChoice ?? (suggestedMonthly > 0 ? String(suggestedMonthly) : "0");
   const monthlyAmount = monthlyText.trim() === "" ? null : Number(monthlyText);
   const entryAmount = entry.trim() === "" ? null : Number(entry);
@@ -202,7 +215,7 @@ export function ContractsModule() {
     contactName: clientValue("contact_name"), address: clientValue("address"),
     phone: clientValue("phone"), email: clientValue("email"),
     entryAmount, monthlyAmount,
-    monthlyStartsOn: monthlyStart || undefined,
+    monthlyStartsOn: monthlyStart || (hasMakers ? dueDate : undefined),
     scopeIncluded, scopeExcluded,
     services, items, domainYears,
     discountPercent, discountAmount, increasePercent, increaseAmount,
@@ -409,7 +422,13 @@ export function ContractsModule() {
                   <div className="form-grid" key={index}>
                     <label className="field">Serviço
                       <select value={line.name}
-                        onChange={(e) => setServiceLine(index, { name: e.target.value })}>
+                        onChange={(e) => {
+                          const pkg = makersPackageForName(e.target.value);
+                          setServiceLine(index, pkg
+                            ? { name: e.target.value, amount: pkg.monthlyPriceCents / 100 }
+                            : { name: e.target.value });
+                          if (pkg) setMethod("cakto");
+                        }}>
                         {SERVICES.map((s) => <option key={s}>{s}</option>)}
                       </select></label>
                     <label className="field">Valor do serviço (R$)
@@ -427,6 +446,15 @@ export function ContractsModule() {
                   onClick={() => setServices([...services, { name: SERVICES[0], amount: 0 }])}>
                   Adicionar serviço
                 </button>
+                {hasMakers && (
+                  <p className="note">
+                    Social Media / Makers: Captação R$ 157/mês, Conteúdo
+                    R$ 257/mês, Completo R$ 357/mês — mínimo de 3 meses,
+                    anúncio à parte, mensalidade pela Cakto. As cláusulas
+                    detalhadas do pacote entram no contrato gerado; cole o
+                    link Cakto da assinatura em Pagamento.
+                  </p>
+                )}
 
                 <Accordion title="Escopo no contrato" inline>
                   <label className="field">O que está incluso (um por linha)

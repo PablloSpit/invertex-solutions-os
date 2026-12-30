@@ -138,7 +138,8 @@ export function SocialMediaHubModule() {
       id: uid("cliente-makers"), businessName: "Novo cliente", contactName: "",
       handle: "", packageId: config.packages[0]?.id || "", status: "captacao",
       objective: "", offer: "", keyword: "", whatsapp: "", tone: "",
-      audience: "", materialNotes: "", nextReportOn: "", notes: "",
+      audience: "", materialNotes: "", crmClientId: "", email: "",
+      caktoSubscriptionId: "", nextReportOn: "", notes: "",
     };
     setConfig({ ...config, clients: [item, ...config.clients] });
     setSelectedClient(item.id);
@@ -272,7 +273,7 @@ export function SocialMediaHubModule() {
         <>
           <section className="card">
             <h2>Pacotes Social Media / Makers</h2>
-            <p className="note">Preço e quantidades nascem “a definir”: preencha os seus valores. Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse.</p>
+            <p className="note">Valores aprovados em 30/12/2026: Captação R$ 157/mês, Conteúdo R$ 257/mês e Completo R$ 357/mês, com mínimo de 3 meses e anúncio à parte. Pagamento mensal pela Cakto (assinatura do cliente liga o pacote aqui pelo webhook). Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse. Você pode editar preço e quantidades; o que você editar não é sobrescrito.</p>
             <button className="btn btn-secondary" onClick={addPackage}>Adicionar pacote</button>
             {config.packages.map((pack) => (
               <article className="card" key={pack.id}>
@@ -283,11 +284,11 @@ export function SocialMediaHubModule() {
                   {(["carouselsPerMonth", "videosPerMonth", "storiesPerMonth"] as const).map((key) => (
                     <label className="field" key={key}>{{
                       carouselsPerMonth: "Carrosséis/mês", videosPerMonth: "Vídeos/mês", storiesPerMonth: "Stories/mês",
-                    }[key]}<input type="number" min="0" value={pack[key] ?? ""} placeholder="a definir"
+                    }[key]}<input type="number" min="0" value={pack[key] ?? ""} placeholder="quantidade/mês"
                       onChange={(e) => patchPackage(pack.id, { [key]: e.target.value === "" ? null : Number(e.target.value) })} /></label>
                   ))}
                   <label className="field">Preço mensal (R$)<input type="number" min="0" step="0.01"
-                    value={pack.monthlyPriceCents === null ? "" : pack.monthlyPriceCents / 100} placeholder="a definir"
+                    value={pack.monthlyPriceCents === null ? "" : pack.monthlyPriceCents / 100} placeholder="quantidade/mês"
                     onChange={(e) => patchPackage(pack.id, { monthlyPriceCents: e.target.value === "" ? null : Math.round(Number(e.target.value) * 100) })} /></label>
                 </div>
                 <label><input type="checkbox" checked={pack.captureIncluded} onChange={(e) => patchPackage(pack.id, { captureIncluded: e.target.checked })} /> Captação incluída</label>{" "}
@@ -322,6 +323,9 @@ export function SocialMediaHubModule() {
                   <label className="field">Tom de voz<textarea value={client.tone} onChange={(e) => patchClient(client.id, { tone: e.target.value })} /></label>
                   <label className="field">Público<textarea value={client.audience} onChange={(e) => patchClient(client.id, { audience: e.target.value })} /></label>
                   <label className="field">Material que o cliente tem<textarea value={client.materialNotes} placeholder="fotos, vídeos, logo, depoimentos…" onChange={(e) => patchClient(client.id, { materialNotes: e.target.value })} /></label>
+                  {(client.caktoSubscriptionId || client.email) && (
+                    <p className="note">Cakto: {client.caktoSubscriptionId ? "assinatura ligada" : "sem assinatura ligada"}{client.email ? ` · ${client.email}` : ""}</p>
+                  )}
                   <label className="field">Próximo relatório<input type="date" value={client.nextReportOn} onChange={(e) => patchClient(client.id, { nextReportOn: e.target.value })} /></label>
                   <label className="field">Observações<textarea value={client.notes} onChange={(e) => patchClient(client.id, { notes: e.target.value })} /></label>
                 </div>

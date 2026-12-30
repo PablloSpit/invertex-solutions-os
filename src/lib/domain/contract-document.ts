@@ -1,4 +1,8 @@
 import { roundMoney } from "./types.ts";
+import {
+  MAKERS_PACKAGES, makersContractRules, makersPackageForName,
+  type MakersPackageDef,
+} from "./makers.ts";
 
 /**
  * Contrato completo: junta cliente, proposta, contrato e financeiro em um
@@ -99,9 +103,12 @@ export interface ContractFacts {
   proposalNumber?: string | null;
 }
 
-export type ServiceKind = "site" | "google" | "fideliza" | "nfc" | "app" | "outro";
+export type ServiceKind = "site" | "google" | "fideliza" | "nfc" | "app"
+  | "makers_captacao" | "makers_conteudo" | "makers_completo" | "outro";
 
 export function serviceKind(name: string): ServiceKind {
+  const makers = makersPackageForName(name);
+  if (makers) return makers.serviceId;
   const text = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (/fideliza|fidelidade/.test(text)) return "fideliza";
   if (/google|maps|gmb|perfil da empresa/.test(text)) return "google";
@@ -151,6 +158,10 @@ const SCOPE: Record<ServiceKind, { included: string[]; excluded: string[] }> = {
     included: ["Desenvolvimento do mini app com as funções descritas e aprovadas neste contrato."],
     excluded: ["Funções novas pedidas depois da aprovação do escopo."],
   },
+  ...Object.fromEntries(MAKERS_PACKAGES.map((pkg) => [pkg.serviceId, {
+    included: pkg.included, excluded: pkg.excluded,
+  }])) as Record<"makers_captacao" | "makers_conteudo" | "makers_completo",
+    { included: string[]; excluded: string[] }>,
   outro: {
     included: ["Execução do serviço conforme descrito neste contrato."],
     excluded: ["Tudo o que não estiver descrito neste contrato."],
@@ -208,10 +219,14 @@ export function contractPendencies(facts: ContractFacts): ContractPendency[] {
   // InVertex: sem CNPJ por enquanto (CPF pessoal não entra) e endereço/
   // cidade oficiais já são o padrão do documento — nada disso é pendência.
   need(contractRepresentativeName(facts.sellerName), "Quem vendeu", "contrato");
-  need(facts.deadline, "Prazo de entrega", "contrato");
+  const makersOnly = facts.services.length > 0 && facts.services.every(
+    (service) => serviceKind(service.name).startsWith("makers_"));
+  // Serviço mensal Makers segue calendário, não prazo único de entrega.
+  if (!makersOnly) need(facts.deadline, "Prazo de entrega", "contrato");
   if (!(facts.total > 0)) out.push({ field: "Valor total", where: "contrato" });
   if (facts.monthlyAmount == null && facts.services.some((service) =>
-    ["google", "fideliza"].includes(serviceKind(service.name)))) {
+    ["google", "fideliza"].includes(serviceKind(service.name))
+    || serviceKind(service.name).startsWith("makers_"))) {
     out.push({ field: "Mensalidade (ou zero, se não houver)", where: "contrato" });
   }
   if ((facts.monthlyAmount ?? 0) > 0) {
@@ -234,7 +249,13 @@ export function buildContractMarkdown(facts: ContractFacts): string {
   const hasSite = kinds.includes("site");
   const hasGoogle = kinds.includes("google");
   const monthly = facts.monthlyAmount ?? null;
-  const needsMonthly = monthly == null && (hasGoogle || kinds.includes("fideliza"));
+  const makersPkgs = unique(facts.services
+    .map((service) => makersPackageForName(service.name))
+    .filter((pkg): pkg is MakersPackageDef => Boolean(pkg))
+    .map((pkg) => pkg.id))
+    .map((id) => MAKERS_PACKAGES.find((pkg) => pkg.id === id)!);
+  const needsMonthly = monthly == null && (hasGoogle
+    || kinds.includes("fideliza") || makersPkgs.length > 0);
   const scope = defaultScope([
     ...facts.services.map((service) => service.name),
     ...items.map((item) => item.name),
@@ -331,18 +352,30 @@ export function buildContractMarkdown(facts: ContractFacts): string {
       `- Início da mensalidade: ${facts.monthlyStartsOn
         ? contractDateBr(facts.monthlyStartsOn) : CONTRACT_BLANK}`,
     ] : needsMonthly ? [`- Mensalidade: ${CONTRACT_BLANK}`] : []),
+    ...(makersPkgs.length ? [
+      "- Social Media / Makers: mensalidade paga mensalmente pela Cakto, no ciclo da assinatura, com permanência mínima de 3 meses; anúncio/verba à parte.",
+    ] : []),
     "Quando houver parcelamento no cartão, os juros e as taxas da operadora são por conta do CONTRATANTE.",
     ...conditions.map((line) => `Condição da proposta: ${line}`),
   ]);
 
-  section("Prazo de entrega", [
-    `- Prazo: ${fill(facts.deadline)}`,
-    "O prazo começa a contar quando o CONTRATANTE entregar tudo o que o serviço depende:",
-    "- material (textos, fotos, logo e informações da empresa);",
-    "- acessos necessários para executar o serviço;",
-    ...(hasSite ? ["- aprovação da referência visual do site."] : ["- aprovação do que for apresentado para conferência."]),
-    "Atraso do CONTRATANTE em qualquer um desses pontos adia o prazo pelo mesmo tempo.",
-  ]);
+  if (makersPkgs.length && !hasSite) {
+    section("Calendário e início do serviço mensal", [
+      "- O serviço Social Media / Makers é mensal e segue o calendário de conteúdo combinado a cada mês.",
+      "A produção começa quando o CONTRATANTE entregar o material e os acessos necessários (sem senha pessoal) e aprovar o calendário do mês.",
+      "Atraso do CONTRATANTE em material, acesso ou aprovação adia produção e publicação pelo mesmo tempo, sem acumular quantidades para o mês seguinte.",
+      ...(facts.deadline ? [`- Prazo combinado: ${facts.deadline}`] : []),
+    ]);
+  } else {
+    section("Prazo de entrega", [
+      `- Prazo: ${fill(facts.deadline)}`,
+      "O prazo começa a contar quando o CONTRATANTE entregar tudo o que o serviço depende:",
+      "- material (textos, fotos, logo e informações da empresa);",
+      "- acessos necessários para executar o serviço;",
+      ...(hasSite ? ["- aprovação da referência visual do site."] : ["- aprovação do que for apresentado para conferência."]),
+      "Atraso do CONTRATANTE em qualquer um desses pontos adia o prazo pelo mesmo tempo.",
+    ]);
+  }
 
   if (domain && (hasSite || domain.clientAdditionalAmount > 0)) {
     section("Domínio", [
@@ -375,7 +408,16 @@ export function buildContractMarkdown(facts: ContractFacts): string {
       facts.serviceRules.map((rule) => `- ${rule}`));
   }
 
-  section("Garantia e alterações", [
+  for (const pkg of makersPkgs) {
+    section(`Social Media / Makers — regras do pacote ${pkg.name.replace("Makers ", "")}`,
+      makersContractRules(pkg).map((rule) => `- ${rule}`));
+  }
+
+  section("Garantia e alterações", makersPkgs.length && !hasSite ? [
+    "- Erro da CONTRATADA em conteúdo publicado é corrigido sem custo.",
+    "- Ajustes de texto/arte dentro das quantidades do pacote, antes da aprovação final; depois de aprovado e publicado, alteração conta como conteúdo novo.",
+    "- Pedidos fora do escopo ou além das quantidades mensais são orçados à parte, com aprovação prévia.",
+  ] : [
     "- Garantia de 15 dias após a entrega, para corrigir defeito do que foi entregue.",
     "- 2 alterações gratuitas em até 1 semana após a entrega.",
     "- Alterações fora do escopo ou depois desse prazo são orçadas à parte, com aprovação prévia.",
@@ -411,6 +453,9 @@ export function buildContractMarkdown(facts: ContractFacts): string {
     "No encerramento antes da entrega, é devido o valor do que já foi executado; o que tiver sido pago a mais é devolvido.",
     ...((monthly ?? 0) > 0 || needsMonthly ? [
       "O serviço mensal pode ser cancelado por escrito antes do próximo vencimento. Meses já prestados continuam devidos.",
+    ] : []),
+    ...(makersPkgs.length ? [
+      "No Social Media / Makers vale a permanência mínima de 3 meses e a regra de cancelamento da cláusula do pacote contratado.",
     ] : []),
     "Ficam preservados os direitos do CONTRATANTE previstos em lei.",
   ]);

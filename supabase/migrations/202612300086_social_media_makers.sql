@@ -1,10 +1,14 @@
--- 30/12/2026 — Serviço Social Media / Makers no catálogo de orçamentos.
--- Pedido de Pabllo: pacotes, captação, Claude no vídeo, Codex no
--- carrossel, Muse no calendário/publicação/relatório e banco de
--- conteúdo do cliente (a operação vive no Social Media Hub, por sócio).
--- Preço e quantidades NÃO foram definidos: os pacotes nascem sem preço
--- ("preço a definir" na calculadora) para o sócio preencher. Nada de
--- valor inventado. ADITIVA e idempotente: só insere o que falta.
+-- 30/12/2026 — Serviço Social Media / Makers com valores aprovados
+-- por Pabllo: Captação R$ 157/mês, Conteúdo R$ 257/mês, Completo
+-- R$ 357/mês (preço de começo, praticamente quase completo),
+-- permanência mínima de 3 meses, anúncio/verba à parte e pagamento
+-- mensal pela Cakto. A operação vive no Social Media Hub, por sócio.
+-- ADITIVA e idempotente: catálogo entra/atualiza descrição; preço em
+-- service_prices só entra onde ainda não há preço (nunca sobrescreve
+-- preço editado pelos sócios). Também libera os produtos Makers no
+-- webhook Cakto (official_product e assinatura). Nada é apagado.
+-- BACKUP OBRIGATÓRIO ANTES: exportação manual. Reversão: revert do PR;
+-- catálogo/preços/constraints aditivos ficam.
 begin;
 
 insert into public.service_catalog
@@ -13,22 +17,79 @@ insert into public.service_catalog
 values
   ('social-media-makers-captacao', 'Social Media / Makers — Captação',
    'pacotes',
-   'Diagnóstico do perfil, oferta e palavra-chave de captação, bio e destaques orientados e direcionamento para o WhatsApp.',
+   'Diagnóstico do perfil, bio e destaques orientados, oferta e palavra-chave de captação, 4 carrosséis/mês, 8 stories/mês, roteiros, calendário mensal e relatório. Sem edição de vídeo e sem captação presencial.',
    'mês', 'recorrente',
-   'Captação, roteiro de abordagem e relatório.',
-   'Preço e quantidades a definir pelos sócios.'),
+   'Diagnóstico, bio/destaques, oferta e palavra-chave, 4 carrosséis/mês, 8 stories/mês, roteiros, calendário e relatório.',
+   'R$ 157/mês pela Cakto. Mínimo de 3 meses. Anúncio/verba à parte. Quantidades mensais não acumulam.'),
   ('social-media-makers-conteudo', 'Social Media / Makers — Conteúdo',
    'pacotes',
-   'Carrosséis, vídeos, legendas e hashtags com calendário e publicação somente após aprovação da versão exata.',
+   '8 carrosséis/mês, 8 vídeos/mês editados a partir do material do cliente, 12 stories/mês, legendas e hashtags, calendário mensal, publicação somente após aprovação da versão exata e relatório mensal.',
    'mês', 'recorrente',
-   'Carrosséis (Codex), vídeos (Claude), calendário, publicação aprovada e relatório (Muse).',
-   'Preço e quantidades a definir pelos sócios.'),
+   '8 carrosséis/mês (Codex), 8 vídeos/mês do material do cliente (Claude), 12 stories/mês, legendas, calendário, publicação aprovada e relatório (Muse).',
+   'R$ 257/mês pela Cakto. Mínimo de 3 meses. Anúncio/verba à parte. Sem captação presencial. Quantidades mensais não acumulam.'),
   ('social-media-makers-completo', 'Social Media / Makers — Completo',
    'pacotes',
-   'Captação, conteúdo, calendário, publicação aprovada, banco de conteúdo do cliente e relatório mensal com números reais.',
+   'Tudo do Makers Conteúdo, com captação presencial mensal de até 2h em São José dos Campos/Jacareí gerando 8 Reels/mês e 20 fotos/mês para o banco do cliente, 16 stories/mês, reunião mensal e relatório mensal.',
    'mês', 'recorrente',
-   'Captação, carrosséis, vídeos, calendário, publicação, banco do cliente e relatório.',
-   'Preço e quantidades a definir pelos sócios.')
-on conflict (code) do nothing;
+   'Captação presencial mensal até 2h (SJC/Jacareí), 8 carrosséis/mês, 8 Reels/mês, 20 fotos/mês, banco do cliente, 16 stories/mês, legendas, calendário, publicação aprovada, reunião e relatório.',
+   'R$ 357/mês pela Cakto. Mínimo de 3 meses. Anúncio/verba à parte. Fora de SJC/Jacareí ou além de 2h/mês é orçado à parte. Quantidades mensais não acumulam.')
+on conflict (code) do update set
+  name = excluded.name,
+  category = excluded.category,
+  client_description = excluded.client_description,
+  unit = excluded.unit,
+  billing_model = excluded.billing_model,
+  included_items = excluded.included_items,
+  limits = excluded.limits,
+  updated_at = now();
+
+-- Preço aprovado só onde ainda não existe preço cadastrado.
+insert into public.service_prices (service_id, price_cents)
+select c.id, p.price_cents
+from (values
+  ('social-media-makers-captacao', 15700),
+  ('social-media-makers-conteudo', 25700),
+  ('social-media-makers-completo', 35700)
+) as p(code, price_cents)
+join public.service_catalog c on c.code = p.code
+where not exists (
+  select 1 from public.service_prices sp where sp.service_id = c.id
+);
+
+-- Webhook Cakto reconhece os 3 produtos Makers como produto oficial e
+-- como serviço de assinatura (constraints antigas só tinham os
+-- produtos anteriores). Troca só a constraint de check de cada coluna.
+do $$
+declare r record;
+begin
+  for r in
+    select conname from pg_constraint
+    where conrelid = 'public.expansion_payments'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) like '%official_product%'
+  loop
+    execute format('alter table public.expansion_payments drop constraint %I', r.conname);
+  end loop;
+  for r in
+    select conname from pg_constraint
+    where conrelid = 'public.cakto_subscriptions'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) like '%otimizacao_google%'
+  loop
+    execute format('alter table public.cakto_subscriptions drop constraint %I', r.conname);
+  end loop;
+end $$;
+
+alter table public.expansion_payments
+  add constraint expansion_payments_official_product_check
+  check (official_product is null or official_product in
+    ('site_brl', 'site_usd', 'otimizacao_google', 'fideliza', 'placa_nfc',
+     'makers_captacao', 'makers_conteudo', 'makers_completo'));
+
+alter table public.cakto_subscriptions
+  add constraint cakto_subscriptions_service_check
+  check (service is null or service in
+    ('otimizacao_google', 'fideliza',
+     'makers_captacao', 'makers_conteudo', 'makers_completo'));
 
 commit;

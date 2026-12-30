@@ -136,6 +136,9 @@ export function SettingsModule() {
     fidelizaMonthlyCents: reaisInput(state.data.pricing.fidelizaMonthlyCents / 100),
     placaNfcCents: reaisInput(state.data.pricing.placaNfcCents / 100),
     placaNfcPairCents: reaisInput(state.data.pricing.placaNfcPairCents / 100),
+    makersCaptacaoMonthlyCents: reaisInput(state.data.pricing.makersCaptacaoMonthlyCents / 100),
+    makersConteudoMonthlyCents: reaisInput(state.data.pricing.makersConteudoMonthlyCents / 100),
+    makersCompletoMonthlyCents: reaisInput(state.data.pricing.makersCompletoMonthlyCents / 100),
   };
   async function savePricing() {
     const cents = (v: string) => Math.round((fromMoneyInput(v) ?? 0) * 100);
@@ -147,6 +150,9 @@ export function SettingsModule() {
       fidelizaMonthlyCents: cents(pricingValues.fidelizaMonthlyCents),
       placaNfcCents: cents(pricingValues.placaNfcCents),
       placaNfcPairCents: cents(pricingValues.placaNfcPairCents),
+      makersCaptacaoMonthlyCents: cents(pricingValues.makersCaptacaoMonthlyCents),
+      makersConteudoMonthlyCents: cents(pricingValues.makersConteudoMonthlyCents),
+      makersCompletoMonthlyCents: cents(pricingValues.makersCompletoMonthlyCents),
     });
     setBusy(false);
     if (result.error) { setError(result.error); return; }
@@ -300,7 +306,9 @@ export function SettingsModule() {
                     <small>{product.caktoName}</small>
                     <small>
                       {product.kind === "assinatura"
-                        ? `${formatPriceCents(product.setupCents ?? 0)} de entrada + ${formatPriceCents(product.monthlyCents ?? 0)}/mês`
+                        ? product.setupCents
+                          ? `${formatPriceCents(product.setupCents)} de entrada + ${formatPriceCents(product.monthlyCents ?? 0)}/mês`
+                          : `${formatPriceCents(product.monthlyCents ?? 0)}/mês (assinatura)`
                         : `Ofertas: ${product.offersCents.map((c) => formatPriceCents(c, product.currency)).join(" · ")}`}
                     </small>
                   </span>
@@ -315,6 +323,9 @@ export function SettingsModule() {
                 ["fidelizaMonthlyCents", "Fideliza — mensalidade (R$)"],
                 ["placaNfcCents", "Placa NFC — 1 unidade (R$)"],
                 ["placaNfcPairCents", "Placa NFC — 2 unidades (R$)"],
+                ["makersCaptacaoMonthlyCents", "Makers Captação — mensalidade (R$)"],
+                ["makersConteudoMonthlyCents", "Makers Conteúdo — mensalidade (R$)"],
+                ["makersCompletoMonthlyCents", "Makers Completo — mensalidade (R$)"],
               ] as [keyof PricingSettings, string][]).map(([key, label]) => (
                 <label key={key} className="field">{label}
                   <input inputMode="decimal" value={pricingValues[key]}

@@ -5,6 +5,7 @@ import {
 } from "@/lib/domain/expansion";
 import {
   caktoAlertForState, caktoSellerLabel, caktoServiceForProduct,
+  isMakersService, parseCaktoSellers,
   classifyCaktoEvent, convertCentsToBrl, formatCaktoAmount,
   matchCaktoCandidate, normalizeEmail, parseCaktoOrder,
   resolveCaktoSeller, type CaktoSellerKey,
@@ -22,6 +23,8 @@ import {
 import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
 import { provisionPortalAccess } from "@/lib/server/portalAccess";
 import { buildReferenceSearches } from "@/lib/domain/client-references";
+import { makersByServiceId } from "@/lib/domain/makers";
+import { syncMakersClientFromCakto } from "@/lib/server/socialHub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +55,14 @@ function productIdsForSeller(seller: CaktoSellerKey) {
     otimizacao_google: process.env[`CAKTO_PRODUCT_OTIMIZACAO${suffix}_ID`],
     fideliza: process.env[`CAKTO_PRODUCT_FIDELIZA${suffix}_ID`],
     placa_nfc: process.env[`CAKTO_PRODUCT_PLACA_NFC${suffix}_ID`],
+    // Makers: CAKTO_PRODUCT_MAKERS_CAPTACAO_ID / _CONTEUDO_ID /
+    // _COMPLETO_ID; Matheus aceita _MATHEUS antes ou depois do _ID.
+    makers_captacao: process.env[`CAKTO_PRODUCT_MAKERS_CAPTACAO${suffix}_ID`]
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_CAPTACAO_ID${suffix}`],
+    makers_conteudo: process.env[`CAKTO_PRODUCT_MAKERS_CONTEUDO${suffix}_ID`]
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_CONTEUDO_ID${suffix}`],
+    makers_completo: process.env[`CAKTO_PRODUCT_MAKERS_COMPLETO${suffix}_ID`]
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_COMPLETO_ID${suffix}`],
   };
 }
 
@@ -163,6 +174,22 @@ export async function POST(request: Request) {
         .select("id").ilike("email", sellerEmail.trim()).maybeSingle();
       sellerProfileId = (sellerProfile as { id?: string } | null)?.id ?? null;
     }
+    let sellerProfileEmail = sellerEmail?.trim() ?? null;
+    if (seller && !sellerProfileId) {
+      // Reforço: settings.cakto_sellers guarda profile/e-mail de cada
+      // sócio; sem isso o cliente Makers não teria Hub para ligar.
+      const { data: sellersRow } = await supabase.from("settings")
+        .select("value").eq("key", "cakto_sellers").maybeSingle();
+      const identity = parseCaktoSellers(
+        (sellersRow as { value?: unknown } | null)?.value)[seller];
+      sellerProfileId = identity.profileId;
+      sellerProfileEmail = identity.email ?? sellerProfileEmail;
+      if (!sellerProfileId && identity.email) {
+        const { data: sellerProfile } = await supabase.from("profiles")
+          .select("id").ilike("email", identity.email).maybeSingle();
+        sellerProfileId = (sellerProfile as { id?: string } | null)?.id ?? null;
+      }
+    }
     await enqueueJob(supabase, {
       kind: "cakto.processar_evento",
       payload: { webhookEventId }, dedupeKey: `job:${idempotencyKey}`,
@@ -243,6 +270,7 @@ export async function POST(request: Request) {
       productExternalId: order.productExternalId,
       productName: order.productName,
       currency: order.currency,
+      grossCents: order.grossCents,
       configured: productIdsForSeller(seller ?? "pabllo"),
     });
     const classification = classifyCaktoEvent(event, order.status);
@@ -441,13 +469,17 @@ export async function POST(request: Request) {
     }
     // Assinatura mensal (Otimização Google / Fideliza, BRL): o evento
     // liga, atrasa, pausa ou cancela o serviço no sistema.
+    const sellerProductIds = productIdsForSeller(seller ?? "pabllo");
     const service = caktoServiceForProduct({
       productExternalId: order.productExternalId,
       productName: order.productName,
+      grossCents: order.grossCents,
       configured: {
-        otimizacao_google:
-          productIdsForSeller(seller ?? "pabllo").otimizacao_google,
-        fideliza: productIdsForSeller(seller ?? "pabllo").fideliza,
+        otimizacao_google: sellerProductIds.otimizacao_google,
+        fideliza: sellerProductIds.fideliza,
+        makers_captacao: sellerProductIds.makers_captacao,
+        makers_conteudo: sellerProductIds.makers_conteudo,
+        makers_completo: sellerProductIds.makers_completo,
       },
     });
     const subscriptionAction = classification.subscription
@@ -530,8 +562,21 @@ export async function POST(request: Request) {
           setup_cents: _setup, monthly_cents: _monthly, ...legacySub
         } = subscriptionRow;
         void _s; void _sp; void _setup; void _monthly;
+        const legacyUpsert = await supabase.from("cakto_subscriptions")
+          .upsert(legacySub, { onConflict: "external_id" });
+        if (legacyUpsert.error && isMakersService(service)) {
+          // Migration 086 pendente (constraint sem Makers): grava a
+          // assinatura sem o serviço; o próximo evento, já com a
+          // migration, regrava o mesmo external_id completo.
+          await supabase.from("cakto_subscriptions")
+            .upsert({ ...legacySub, service: null },
+              { onConflict: "external_id" })
+            .then(() => undefined, () => undefined);
+        }
+      } else if (subUpsert.error && isMakersService(service)) {
         await supabase.from("cakto_subscriptions")
-          .upsert(legacySub, { onConflict: "external_id" })
+          .upsert({ ...subscriptionRow, service: null },
+            { onConflict: "external_id" })
           .then(() => undefined, () => undefined);
       }
       // Planilha financeira: aba Assinaturas reflete entrada/mensalidade/
@@ -544,12 +589,35 @@ export async function POST(request: Request) {
         p_idempotency_key:
           `cakto_subscription:${scopedExternalId}:${event}`,
       }).then(() => undefined, () => undefined);
+      // Cliente Makers no Hub do sócio dono da venda (sem duplicar).
+      const makersPkg = makersByServiceId(service);
+      if (makersPkg && sellerProfileId) {
+        await syncMakersClientFromCakto(supabase, {
+          ownerId: sellerProfileId,
+          ownerEmail: sellerProfileEmail ?? "",
+          packageId: makersPkg.id,
+          action: subscriptionAction,
+          subscriptionExternalId,
+          crmClientId: identification.clientId ?? contractClientId,
+          businessName: (matchedClient?.company_name as string | null)
+            ?? customer.name,
+          contactName: (matchedClient?.contact_name as string | null)
+            ?? customer.name,
+          email: customer.email
+            ?? (matchedClient?.email as string | null) ?? null,
+          whatsapp: customer.phone
+            ?? (matchedClient?.phone as string | null) ?? null,
+        }).catch(() => undefined);
+      }
     }
     // Lembrete de cobrança da mensalidade (migration 050): entrada/
     // assinatura confirmada agenda +30 dias; renovação baixa o vencido
     // e agenda o próximo; cancelamento cancela os futuros. Fail-soft.
     let lembrete: string | null = null;
-    if (service && stateApplied
+    // Makers é assinatura mensal pura na Cakto: sem lembrete de
+    // cobrança (a Cakto já cobra o ciclo; lembrete duplicaria).
+    if ((service === "otimizacao_google" || service === "fideliza")
+      && stateApplied
       && (state === "confirmado" || subscriptionAction === "cancelar")) {
       const productNameNorm = (order.productName ?? "")
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
