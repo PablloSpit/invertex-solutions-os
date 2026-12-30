@@ -51,6 +51,13 @@ export function useVoiceRecorder(
     startingRef.current = true;
     let stream: MediaStream | null = null;
     try {
+      // No APK, pede a permissao nativa antes: sem isso o WebView
+      // recusa o microfone mesmo com a permissao liberada.
+      const native = (window as unknown as {
+        InVertexNative?: { requestAppPermission?: (k: string) => void };
+      }).InVertexNative;
+      native?.requestAppPermission?.("microfone");
+      await new Promise((r) => setTimeout(r, 350));
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       // A tela pode ter fechado enquanto o aparelho pedia a permissão.
       if (!aliveRef.current) {
@@ -84,10 +91,13 @@ export function useVoiceRecorder(
       recorder.start();
       setSeconds(0);
       setRecording(true);
-    } catch {
+    } catch (err) {
       stream?.getTracks().forEach((track) => track.stop());
       recorderRef.current = null;
-      setError("Libere o microfone para o InVertex Solutions e tente de novo.");
+      const name = err instanceof Error ? err.name : "";
+      setError(name === "NotFoundError"
+        ? "Nenhum microfone encontrado neste aparelho."
+        : "Microfone bloqueado. Atualize o app para a versão mais nova, permita o microfone nas configurações do aparelho e tente de novo.");
     } finally {
       startingRef.current = false;
     }

@@ -85,3 +85,11 @@ READ/WRITE_CALENDAR. WebView trata onPermissionRequest
 (galeria/arquivos). Binario derivado do 2.20 comprovado (Firebase
 preservado), trocando PanelActivity e manifesto. SHA 56b2fc86...
 Anunciar somente com download servindo este binario (anti-loop).
+
+## APK 2.22 (30/12/2026)
+2.22/versionCode 24, mesma chave, assinatura v2+v3, sem
+REQUEST_INSTALL_PACKAGES. Correcao da gravacao de audio: adicionada
+MODIFY_AUDIO_SETTINGS (sem ela o WebView recusava getUserMedia mesmo
+com RECORD_AUDIO liberado). Binario derivado do 2.21 comprovado
+(Firebase preservado), manifesto e UA atualizados. SHA dee02130...
+Anunciar somente com download servindo este binario (anti-loop).

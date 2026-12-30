@@ -600,6 +600,80 @@ export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
     objecoes: "Já tem Instagram: mini app organiza pedido, vitrine e captura, não é só perfil.",
     fechamento: "Mostrar prévia aprovada pelo dono antes de enviar. Pagamento só pelo link oficial." },
 };
+
+/** Roteiros falados para gravar no banco de áudios (teleprompter).
+ * Texto para ler em voz alta, por serviço e etapa, sem promessa
+ * inventada. O guia da IA continua sendo DEFAULT_WHATSAPP_SCRIPTS;
+ * aqui é o que o dono fala no áudio. */
+export const WHATSAPP_AUDIO_ROTEIROS: WhatsappScripts = {
+  sites: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Eu dei uma olhada no seu comércio e percebi um ponto que pode estar fazendo você perder cliente no Google. Posso te mostrar rapidinho o que eu vi?",
+    qualificacao: "Pra eu entender melhor: hoje os seus clientes chegam mais pelo Instagram, pelo Google ou por indicação? E o que mais trava a sua venda hoje?",
+    apresentacao: "Eu te mandei uma apresentação curtinha pra você ver como ficaria um site profissional do seu comércio, com botão de WhatsApp, serviços e localização. Dá uma olhada e me fala o que achou.",
+    oferta: "O site completo fica em novecentos e noventa e sete reais, e dependendo do tamanho do comércio a gente consegue uma condição menor. Inclui domínio por um ano e você acompanha tudo antes de ir ao ar.",
+    objecoes: "Eu entendo a preocupação com o valor. Pensa assim: se o site trouxer um cliente a mais por mês, ele já se paga. E você não precisa mexer em nada, a gente monta tudo pra você.",
+    fechamento: "Se fizer sentido pra você, eu te mando o link oficial de pagamento e já começo a montar. Você tem alguma referência de site que gosta, ou prefere que eu monte no estilo do seu comércio?",
+    followup: "Oi, passando pra saber se você conseguiu ver a apresentação que te mandei. Se quiser, eu te explico em dois minutos como ficaria pro seu comércio, sem compromisso.",
+    recusa: "Sem problema, obrigado pelo seu tempo. Se um dia quiser melhorar a presença do comércio no Google, é só me chamar por aqui.",
+    humano: "Sou eu mesmo falando com você, o Pablo. Se preferir, a gente continua por áudio ou eu te ligo rapidinho, como ficar melhor pra você.",
+  },
+  otimizacao: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Vi o perfil do seu comércio no Google Maps e tem alguns pontos incompletos que podem estar escondendo você de quem procura na região. Posso te mostrar?",
+    qualificacao: "Hoje o seu perfil no Google tem fotos atualizadas, horário certinho e avaliações? Você aparece quando alguém busca o seu serviço aqui no bairro?",
+    apresentacao: "Te mandei um material mostrando como fica um perfil otimizado: fotos, serviços, horário, rota e botão de contato. É isso que o cliente vê antes de decidir onde ir.",
+    oferta: "A otimização do perfil fica em duzentos e noventa e sete reais de entrada, mais cento e dezessete por mês de acompanhamento. Eu não prometo posição no Google, prometo o perfil completo e cuidado todo mês.",
+    objecoes: "Aparecer no Maps não é o mesmo que estar bem posicionado e completo. Perfil sem foto, sem serviço e sem avaliação perde pro concorrente do lado, mesmo você sendo melhor.",
+    fechamento: "Pra começar, eu te mando o link oficial da entrada e depois você me coloca só como gerenciador do perfil. Nunca preciso da sua senha, tá bom?",
+    followup: "Oi, conseguiu ver o material do perfil no Google? Se quiser, eu te mostro em dois minutos o que está faltando no seu perfil hoje.",
+    recusa: "Tudo bem, obrigado pela atenção. Quando quiser cuidar do perfil no Google, me chama aqui que a gente retoma.",
+    humano: "Sou eu mesmo, o Pablo, falando com você. Se preferir continuar por áudio, sem problema nenhum.",
+  },
+  placa_nfc: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com placa NFC e cartão de fidelidade digital aqui em São José dos Campos e Jacareí. Posso te mostrar como funciona pro seu comércio?",
+    qualificacao: "Hoje os seus clientes voltam com que frequência? Você usa cartãozinho de papel ou algum programa de fidelidade?",
+    apresentacao: "Te mandei uma apresentação mostrando a plaquinha no balcão: o cliente aproxima o celular e cai direto na avaliação, no WhatsApp ou no cartão de fidelidade dele.",
+    oferta: "A placa NFC avulsa fica em oitenta e cinco reais, duas por cento e cinquenta. E o Fideliza completo, com instalação, fica em duzentos e noventa e sete mais noventa e sete por mês.",
+    objecoes: "O cartão de papel some na carteira. O digital fica no celular do cliente, na carteira do Google, e lembra ele de voltar. É isso que faz diferença.",
+    fechamento: "Se quiser, eu agendo uma visita rápida aí no comércio pra instalar e deixar tudo funcionando, ou te mando o link oficial. O que prefere?",
+    followup: "Oi, passando pra saber se viu a apresentação da plaquinha. Posso passar aí rapidinho e te mostrar funcionando, sem compromisso.",
+    recusa: "Sem problema, obrigado pelo tempo. Se mudar de ideia, é só me chamar por aqui.",
+    humano: "Sou eu mesmo falando, o Pablo. A gente pode continuar por áudio tranquilamente.",
+  },
+  fideliza: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com cartão de fidelidade digital aqui em São José dos Campos e Jacareí. Posso te mostrar como seus clientes podem voltar mais?",
+    qualificacao: "Seus clientes costumam voltar toda semana? Hoje você usa cartão de papel, carimbo ou nada ainda?",
+    apresentacao: "Te mandei o material mostrando o cartão no celular do cliente, com os carimbos e a recompensa. Ele não perde, não esquece e você acompanha tudo.",
+    oferta: "O Comércio Fideliza fica em duzentos e noventa e sete reais de instalação, mais noventa e sete por mês. Inclui a plaquinha e a configuração completa do seu comércio.",
+    objecoes: "Cliente esquece do papelzinho, mas o celular está sempre com ele. O cartão digital fica na carteira do Google e lembra ele do seu comércio.",
+    fechamento: "Quer que eu agende a instalação aí no comércio? Deixo tudo funcionando e te ensino a carimbar em segundos.",
+    followup: "Oi, conseguiu ver como funciona o cartão de fidelidade digital? Se quiser, te mostro funcionando em dois minutos.",
+    recusa: "Tudo bem, obrigado pela atenção. Quando quiser fidelizar seus clientes, me chama aqui.",
+    humano: "Sou eu mesmo, o Pablo. Podemos continuar por áudio sem problema.",
+  },
+  link_inteligente: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Vi que você divulga seu comércio nas redes e percebi que dá pra organizar muito melhor quem chega pelo link. Posso te mostrar?",
+    qualificacao: "Hoje, quando o cliente clica no seu link, o que acontece? Você recebe pedidos, agendamentos ou só conversa no WhatsApp?",
+    apresentacao: "Te mandei uma prévia do link inteligente: ele recebe o cliente, entende o que ele procura e já deixa tudo organizado pra você atender.",
+    oferta: "O valor depende do que o seu comércio precisa: vitrine, pedidos ou agendamento. Eu monto a proposta certinha pra você, sem surpresa depois.",
+    objecoes: "Link na bio comum é só uma lista de botões. O link inteligente qualifica o cliente, captura o contato e organiza o pedido antes de chegar em você.",
+    fechamento: "Se gostou da prévia, eu te mando o link oficial e já deixo o seu no ar. Quer ajustar alguma cor ou texto antes?",
+    followup: "Oi, conseguiu abrir a prévia do link inteligente? Me fala o que achou que eu ajusto do seu jeito.",
+    recusa: "Sem problema, obrigado pelo tempo. Se um dia quiser organizar melhor os pedidos, me chama.",
+    humano: "Sou eu mesmo falando com você, o Pablo. Continuamos por áudio, tranquilo.",
+  },
+  mini_apps: {
+    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com mini apps pra comércios locais organizarem pedidos e agendamentos pelo celular do cliente. Posso te mostrar?",
+    qualificacao: "Hoje como chegam os seus pedidos? É tudo no WhatsApp, um por um? E agendamento, você controla como?",
+    apresentacao: "Te mandei uma prévia do mini app do seu comércio: vitrine, pedidos e agendamento num lugar só, sem o cliente precisar baixar nada.",
+    oferta: "O valor depende das funções que você precisa. Eu monto a proposta completa pra você avaliar, sem compromisso e sem surpresa.",
+    objecoes: "Instagram mostra seu trabalho, mas não organiza pedido nem agendamento. O mini app faz essa parte chata por você.",
+    fechamento: "Se aprovou a prévia, eu te mando o link oficial e começo a deixar o seu mini app pronto. Quer mudar alguma coisa antes?",
+    followup: "Oi, conseguiu testar a prévia do mini app? Me conta o que achou que eu deixo do seu jeito.",
+    recusa: "Tudo bem, obrigado pela atenção. Quando quiser organizar os pedidos, é só me chamar.",
+    humano: "Sou eu mesmo, o Pablo, falando com você. Podemos seguir por áudio.",
+  },
+};
+
 export function normalizeWhatsappScripts(
   value: unknown,
 ): WhatsappScripts {

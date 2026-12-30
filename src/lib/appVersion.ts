@@ -11,16 +11,16 @@
  *  3. a rota /api/app-version voltar a anunciar versão hardcoded.
  *
  * Versionamento (Pabllo, 29/12/2026): voltou ao antigo, sem 1.0.
- * Atual: 2.21/versionCode 23. Próxima versão: 2.22/versionCode 24,
+ * Atual: 2.22/versionCode 24. Próxima versão: 2.23/versionCode 25,
  * sempre uma acima da última, só anunciada com o binário no download.
  *
  * Ao subir APK novo: atualizar manifesto, partes do binário E este
  * arquivo (versão + hash) no mesmo commit/PR. Ver docs/PADRAO-VERSAO-APK.md.
  */
 export const ANDROID_APP_VERSION = {
-  versionCode: 23,
-  officialVersionName: "2.21",
-  apkVersionName: "2.21",
-  apkSha256: "56b2fc864f6ddb01dc80ff92683a9d835ab3091c999e0177fac860f805b5c602",
-  notes: "Permissoes de microfone, camera, galeria, localizacao, arquivos e calendario.",
+  versionCode: 24,
+  officialVersionName: "2.22",
+  apkVersionName: "2.22",
+  apkSha256: "dee02130ebc6c3ec490cf11287e208a2d92c66456b4be9d21c2108f37b7b07c3",
+  notes: "Correcao da gravacao de audio no app (microfone) e teleprompter de roteiros.",
 } as const;
