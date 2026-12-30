@@ -9,7 +9,7 @@ export const CAMADA = Object.fromEntries([
   ...porCor(5, ['#a87a4f', '#6d4a30', '#c9b18c', '#2b2320', '#3b2d24', '#c9a678', '#b98f60', '#4a4038', '#5c4a38']), ...porCor(6, ['#8a6a4a', '#c8b496', '#c9bda8']),
   ...porCor(8, ['#8d95a1', '#5b6b82', '#7f8894', '#98a0aa', '#3d5a86', '#23272d', '#4a5058', '#cfc6b6', '#c5ccd6', '#4a4f57', '#48607f', '#8a5a36', '#1c2c47', '#2f63c4', '#2a3038', '#1b1f25']), ...porCor(7, ['#d8d6d0', '#dcd8cf', '#a9a295', '#c9c4ba']),
   ...porCor(3, ['#d9dde2', '#e6e8ea', '#c3cad1', '#b9b4a9', '#8f969d', '#aab1b8', '#98a1aa', '#87909a', '#d9cfc0', '#c7b8a4', '#e6e1d8', '#b7a18a', '#8f877b', '#ddd8cd', '#d8d3ca']),
-  ...porCor(2, ['#b9b6af', '#a5a49e', '#c6c1b6', '#d7d2c7', '#cbbfa8']), ...porCor(1, ['#50565e']), ...porCor(4, ['#6f9459', '#74844f', '#7c8a56', '#5d8a4b', '#7a6a55', '#4f8a4c', '#3f7441']), ...porCor(9, ['#6b5440'])]);
+  ...porCor(2, ['#b7ab9a', '#8f877d', '#b9b6af', '#a5a49e', '#c6c1b6', '#d7d2c7', '#cbbfa8']), ...porCor(1, ['#50565e']), ...porCor(4, ['#6f9459', '#74844f', '#7c8a56', '#5d8a4b', '#7a6a55', '#4f8a4c', '#3f7441']), ...porCor(9, ['#6b5440'])]);
 const nomes = ['asfalto', 'calcada', 'concreto', 'grama', 'madeira', 'assoalho', 'granito', 'tecido', 'casca', 'fachada1', 'fachada2', 'fachada3', 'folhas', 'folhas-corte'];
 const I = Object.fromEntries((await Promise.all(nomes.map(abre))).map((im, k) => [nomes[k], im]));
 const quadro = (w = T, h = T) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; };

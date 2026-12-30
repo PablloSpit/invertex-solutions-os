@@ -67,3 +67,6 @@ a.bt{display:inline-flex;align-items:center;text-decoration:none}
 #passeio{white-space:nowrap}#passeio .quem strong{display:block;font-size:14px}#passeio .quem small{font-size:13px;color:var(--cinza)}
 @media(max-width:760px){#passeio{gap:8px}#passeio .quem{flex:1 1 40%}#passeio .bt{flex:1 1 auto;height:44px;padding:0 10px}#passeio .nums button{width:42px;height:44px}#manche{bottom:calc(262px + env(safe-area-inset-bottom))}}
 @media(min-width:761px) and (max-width:1200px){body.com-painel #andar small{display:none}body.com-painel #andar>div:first-child{min-width:0}body.com-painel #andar .nums button{width:34px}}#andar .bt{white-space:nowrap}
+
+/* celular deitado: o menu inteiro cabe na tela */
+@media(max-height:460px) and (min-width:701px){#barra{display:grid;grid-template-columns:1fr 1fr;width:252px;top:66px}#barra button{height:44px}}
