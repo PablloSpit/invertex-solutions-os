@@ -17,3 +17,10 @@ test("menu de seções do WhatsApp Auto fica no topo, antes da conexão", () => 
   const stats = wa.indexOf('className="grid stats-grid"');
   assert.ok(tabs > 0 && tabs < conexao && tabs < stats);
 });
+
+test("banco clicado mostra conteúdo no topo, sem conexão no meio", () => {
+  assert.match(wa, /\{tab === "conversas" && \(<>\s*<section className="card compact-card">/);
+  for (const tab of ["audios", "imagens", "videos"]) {
+    assert.ok(wa.indexOf(`{tab === "${tab}"`) > wa.indexOf('className="grid stats-grid"'), tab);
+  }
+});

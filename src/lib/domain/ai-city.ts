@@ -63,3 +63,34 @@ export function buildCityView(
       })),
   };
 }
+
+export type CityRevenueRow = {
+  amount: number | string | null; net_amount: number | string | null;
+  currency: string | null; seller: string | null;
+};
+/** Faturamento do dia da empresa: Pablo + Matheus, sem converter moeda. */
+export function buildCityRevenue(rows: CityRevenueRow[]) {
+  const moedas: Record<string, { empresa: number; pablo: number; matheus: number; semVendedor: number }> = {};
+  for (const row of rows) {
+    const moeda = (row.currency || "BRL").toUpperCase();
+    const valor = Number(row.net_amount ?? row.amount ?? 0);
+    if (!Number.isFinite(valor)) continue;
+    const bucket = moedas[moeda] ??= { empresa: 0, pablo: 0, matheus: 0, semVendedor: 0 };
+    bucket.empresa += valor;
+    if (/math?eus/i.test(row.seller ?? "")) bucket.matheus += valor;
+    else if (/pabl+o/i.test(row.seller ?? "")) bucket.pablo += valor;
+    else bucket.semVendedor += valor;
+  }
+  if (!moedas.BRL) moedas.BRL = { empresa: 0, pablo: 0, matheus: 0, semVendedor: 0 };
+  return { moedas };
+}
+export type CitySetup = { whatsapp: boolean; ia: boolean; agentes: boolean };
+/** Primeira abertura guiada: o que falta para a City IA do sócio abrir pronta. */
+export function buildCitySetup(setup: CitySetup) {
+  const faltas = [
+    ...(!setup.whatsapp ? [{ chave: "whatsapp", rotulo: "Conectar seu WhatsApp", href: "/whatsapp-auto" }] : []),
+    ...(!setup.ia ? [{ chave: "ia", rotulo: "Configurar uma IA no AI Hub", href: "/invertex-ai-hub" }] : []),
+    ...(!setup.agentes ? [{ chave: "agentes", rotulo: "Configurar seus agentes na City IA", href: "/ai-city" }] : []),
+  ];
+  return { completa: faltas.length === 0, faltas };
+}

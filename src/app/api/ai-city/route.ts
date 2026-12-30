@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  buildCityView, CITY_COUNTS, type CityItem, type CityRoom,
+  buildCityRevenue, buildCitySetup, buildCityView, CITY_COUNTS, type CityItem, type CityRoom,
 } from "@/lib/domain/ai-city";
 import { PROJECT_STATUS_LABELS } from "@/lib/domain/modules";
 import {
@@ -146,9 +146,41 @@ export async function GET() {
         detalhe: TICKET_STATUS_LABELS[row.status ?? ""] ?? "" })),
   ]);
 
+  const start = `${today}T00:00:00-03:00`;
+  const end = new Date(Date.parse(start) + 86400000).toISOString();
+  const [paid, wa, hub] = await Promise.all([
+    supabase.from("payments").select("amount,net_amount,currency,contract_id")
+      .eq("status", "pago").gte("paid_at", start).lt("paid_at", end),
+    supabase.from("whatsapp_sessions").select("status")
+      .eq("owner_profile_id", profile.id).limit(10),
+    supabase.from("settings").select("value").eq("key", "ai_hub").maybeSingle(),
+  ]);
+  const contractIds = [...new Set((paid.data ?? []).map((r) => r.contract_id).filter(Boolean))];
+  const contracts = contractIds.length
+    ? await supabase.from("contracts").select("id,sold_by,created_by").in("id", contractIds)
+    : { data: [] };
+  const sellerIds = [...new Set((contracts.data ?? [])
+    .flatMap((c) => [c.sold_by, c.created_by]).filter(Boolean))];
+  const people = sellerIds.length
+    ? await supabase.from("people").select("id,full_name").in("id", sellerIds)
+    : { data: [] };
+  const sellerByContract = new Map((contracts.data ?? []).map((c) => [
+    c.id, (people.data ?? []).find((personRow) =>
+      personRow.id === (c.sold_by ?? c.created_by))?.full_name ?? null,
+  ]));
+  const faturamentoDia = paid.error ? null : buildCityRevenue(
+    (paid.data ?? []).map((r) => ({ ...r, seller: r.contract_id ? sellerByContract.get(r.contract_id) ?? null : null })));
+  const hubValue = hub.data?.value as { providers?: unknown[] } | null;
+  const configuracao = buildCitySetup({
+    whatsapp: (wa.data ?? []).some((r) => r.status === "conectado" || r.status === "connected"),
+    ia: Array.isArray(hubValue?.providers) && hubValue.providers.length > 0,
+    agentes: false,
+  });
+
   return NextResponse.json({
     ok: true,
     socio: partnerFromAccount(person.data?.full_name, profile.email),
+    faturamentoDia, configuracao,
     ...buildCityView(counts, allowed, items),
     lidoEm: now,
   }, { headers: { "Cache-Control": "no-store" } });

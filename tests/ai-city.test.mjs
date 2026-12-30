@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { buildCityView, CITY_COUNTS, CITY_ROOMS } from "../src/lib/domain/ai-city.ts";
+import { buildCityRevenue, buildCitySetup, buildCityView, CITY_COUNTS, CITY_ROOMS } from "../src/lib/domain/ai-city.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -53,4 +53,18 @@ test("moldura liberada só para o próprio sistema", () => {
   const config = read("next.config.ts");
   assert.match(config, /cidadeCsp = \[\.\.\.cspBase, "frame-ancestors 'self'"\]/);
   assert.match(config, /source: "\/cidade-3d\/index\.html"/);
+});
+
+test("faturamento do dia soma Pablo e Matheus sem converter moeda", () => {
+  const r = buildCityRevenue([
+    { amount: 100, net_amount: 90, currency: "BRL", seller: "Pablo Victor" },
+    { amount: 50, net_amount: null, currency: "BRL", seller: "Matheus" },
+    { amount: 20, net_amount: 20, currency: "USD", seller: "Pabllo" },
+  ]);
+  assert.deepEqual(r.moedas.BRL, { empresa: 140, pablo: 90, matheus: 50, semVendedor: 0 });
+  assert.equal(r.moedas.USD.empresa, 20);
+});
+test("primeira abertura lista o que falta configurar", () => {
+  assert.deepEqual(buildCitySetup({ whatsapp: false, ia: true, agentes: false }).faltas.map((f) => f.chave), ["whatsapp", "agentes"]);
+  assert.equal(buildCitySetup({ whatsapp: true, ia: true, agentes: true }).completa, true);
 });
