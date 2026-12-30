@@ -20,6 +20,7 @@ export const PAYMENT_LINK_CATEGORIES = [
   { id: "otimizacao", label: "Otimização Google" },
   { id: "fideliza", label: "Fideliza" },
   { id: "placas", label: "Placas NFC" },
+  { id: "makers", label: "Social Media / Makers" },
   { id: "entradas", label: "Entradas" },
   { id: "assinaturas", label: "Assinaturas" },
 ] as const;
@@ -200,6 +201,22 @@ function catalog(
       priceLabel: `${formatPriceCents(pricing.fidelizaMonthlyCents)}/mês`,
       categories: ["fideliza", "assinaturas"],
     },
+    ...([
+      ["makers-captacao-assinatura", "Social Media / Makers — Captação",
+        "Assinatura mensal; mínimo de 3 meses, anúncio à parte",
+        pricing.makersCaptacaoMonthlyCents],
+      ["makers-conteudo-assinatura", "Social Media / Makers — Conteúdo",
+        "Assinatura mensal; mínimo de 3 meses, anúncio à parte",
+        pricing.makersConteudoMonthlyCents],
+      ["makers-completo-assinatura", "Social Media / Makers — Completo",
+        "Assinatura mensal; mínimo de 3 meses, anúncio à parte",
+        pricing.makersCompletoMonthlyCents],
+    ] as const).map(([key, label, detail, priceCents]) => ({
+      key, label, detail, priceCents, currency: "BRL" as const,
+      priceLabel: `${formatPriceCents(priceCents)}/mês`,
+      categories: ["makers", "assinaturas"] as
+        Exclude<PaymentLinkCategory, "todos">[],
+    })),
     {
       key: "placa-nfc-1",
       label: "Placa NFC — 1 unidade",

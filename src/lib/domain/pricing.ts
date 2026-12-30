@@ -16,9 +16,11 @@
  * produto configurado (variável de ambiente) ou nome do produto.
  */
 import { normalizeFullName } from "./cakto.ts";
+import { MAKERS_PACKAGES, makersPackageForName } from "./makers.ts";
 
 export type OfficialProductId =
-  | "site_brl" | "site_usd" | "otimizacao_google" | "fideliza" | "placa_nfc";
+  | "site_brl" | "site_usd" | "otimizacao_google" | "fideliza" | "placa_nfc"
+  | "makers_captacao" | "makers_conteudo" | "makers_completo";
 
 export interface OfficialProduct {
   id: OfficialProductId;
@@ -84,6 +86,16 @@ export const OFFICIAL_PRODUCTS: OfficialProduct[] = [
     offersCents: [8500, 15000],
     envIdKey: "CAKTO_PRODUCT_PLACA_NFC_ID",
   },
+  // Social Media / Makers (30/12/2026): assinatura mensal sem entrada.
+  ...MAKERS_PACKAGES.map((pkg): OfficialProduct => ({
+    id: pkg.serviceId,
+    name: pkg.contractName,
+    caktoName: pkg.caktoName,
+    currency: "BRL", kind: "assinatura",
+    setupCents: null, monthlyCents: pkg.monthlyPriceCents,
+    offersCents: [],
+    envIdKey: pkg.envIdKey,
+  })),
 ];
 
 export const officialProduct = (id: OfficialProductId): OfficialProduct =>
@@ -104,6 +116,8 @@ export function officialProductForCakto(input: {
   productExternalId: string | null;
   productName: string | null;
   currency?: string | null;
+  /** Valor do evento: desempata Makers sem nível no nome (nome+valor). */
+  grossCents?: number | null;
   configured?: Partial<Record<OfficialProductId, string | null | undefined>>;
 }): OfficialProduct | null {
   if (input.productExternalId) {
@@ -115,6 +129,8 @@ export function officialProductForCakto(input: {
   }
   const name = normalizeFullName(input.productName);
   if (!name) return null;
+  const makers = makersPackageForName(input.productName, input.grossCents);
+  if (makers) return officialProduct(makers.serviceId);
   if (/otimiza/.test(name)) return officialProduct("otimizacao_google");
   if (/fideliza|wallet/.test(name)) return officialProduct("fideliza");
   if (/placa|nfc/.test(name)) return officialProduct("placa_nfc");
@@ -141,6 +157,9 @@ export interface PricingSettings {
   fidelizaMonthlyCents: number;
   placaNfcCents: number;
   placaNfcPairCents: number;
+  makersCaptacaoMonthlyCents: number;
+  makersConteudoMonthlyCents: number;
+  makersCompletoMonthlyCents: number;
 }
 
 export const DEFAULT_PRICING: PricingSettings = {
@@ -150,6 +169,9 @@ export const DEFAULT_PRICING: PricingSettings = {
   fidelizaMonthlyCents: 9700,
   placaNfcCents: 8500,
   placaNfcPairCents: 15000,
+  makersCaptacaoMonthlyCents: 15700,
+  makersConteudoMonthlyCents: 25700,
+  makersCompletoMonthlyCents: 35700,
 };
 
 const centsOr = (v: unknown, fallback: number): number =>
@@ -166,6 +188,9 @@ export function parsePricingSettings(value: unknown): PricingSettings {
     fidelizaMonthlyCents: centsOr(raw.fidelizaMonthlyCents, DEFAULT_PRICING.fidelizaMonthlyCents),
     placaNfcCents: centsOr(raw.placaNfcCents, DEFAULT_PRICING.placaNfcCents),
     placaNfcPairCents: centsOr(raw.placaNfcPairCents, DEFAULT_PRICING.placaNfcPairCents),
+    makersCaptacaoMonthlyCents: centsOr(raw.makersCaptacaoMonthlyCents, DEFAULT_PRICING.makersCaptacaoMonthlyCents),
+    makersConteudoMonthlyCents: centsOr(raw.makersConteudoMonthlyCents, DEFAULT_PRICING.makersConteudoMonthlyCents),
+    makersCompletoMonthlyCents: centsOr(raw.makersCompletoMonthlyCents, DEFAULT_PRICING.makersCompletoMonthlyCents),
   };
 }
 
@@ -183,5 +208,6 @@ export function pricingScriptLines(pricing: PricingSettings = DEFAULT_PRICING) {
     otimizacao: `Otimização Google: entrada de ${formatPriceCents(pricing.otimizacaoSetupCents)} para arrumar o perfil e ${formatPriceCents(pricing.otimizacaoMonthlyCents)}/mês para manter.`,
     fideliza: `Fideliza: instalação com a plaquinha NFC por ${formatPriceCents(pricing.fidelizaSetupCents)} e ${formatPriceCents(pricing.fidelizaMonthlyCents)}/mês.`,
     placaNfc: `Placa NFC avulsa: ${formatPriceCents(pricing.placaNfcCents)} uma, ${formatPriceCents(pricing.placaNfcPairCents)} duas.`,
+    makers: `Social Media / Makers: Captação ${formatPriceCents(pricing.makersCaptacaoMonthlyCents)}/mês, Conteúdo ${formatPriceCents(pricing.makersConteudoMonthlyCents)}/mês e Completo ${formatPriceCents(pricing.makersCompletoMonthlyCents)}/mês, mínimo de 3 meses, anúncio à parte, pagamento mensal pela Cakto.`,
   };
 }

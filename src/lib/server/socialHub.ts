@@ -51,3 +51,81 @@ export async function saveSocialHub(
   if (error) throw error;
   return config;
 }
+
+/**
+ * Webhook Cakto -> cliente Makers no Hub do sócio dono da venda.
+ * Liga assinatura/cliente sem duplicar: casa por assinatura, cliente do
+ * CRM, e-mail, WhatsApp ou nome exato (só único); sem match e com
+ * ativação, cria o cliente em onboarding. Cancelar/pausar/atrasar
+ * reflete no status. Devolve o que fez, para o webhook registrar.
+ */
+export async function syncMakersClientFromCakto(
+  db: SupabaseClient,
+  input: {
+    ownerId: string; ownerEmail: string; packageId: string;
+    action: "ativar" | "atrasar" | "pausar" | "cancelar";
+    subscriptionExternalId: string;
+    crmClientId: string | null;
+    businessName: string | null; contactName: string | null;
+    email: string | null; whatsapp: string | null;
+  },
+): Promise<string> {
+  const config = await loadSocialHub(db, input.ownerId, input.ownerEmail);
+  const digits = (v: string | null) => (v ?? "").replace(/\D/g, "");
+  const plain = (v: string | null) => (v ?? "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const unique = <T,>(hits: T[]): T | null => hits.length === 1 ? hits[0] : null;
+  const client = unique(config.clients.filter(
+    (c) => c.caktoSubscriptionId === input.subscriptionExternalId))
+    ?? (input.crmClientId ? unique(config.clients.filter(
+      (c) => c.crmClientId === input.crmClientId)) : null)
+    ?? (input.email ? unique(config.clients.filter(
+      (c) => c.email.toLowerCase() === input.email!.toLowerCase())) : null)
+    ?? (digits(input.whatsapp) ? unique(config.clients.filter(
+      (c) => digits(c.whatsapp) === digits(input.whatsapp))) : null)
+    ?? (plain(input.businessName) ? unique(config.clients.filter(
+      (c) => plain(c.businessName) === plain(input.businessName))) : null);
+  const status = input.action === "cancelar" ? "encerrado" as const
+    : input.action === "ativar" ? null : "pausado" as const;
+  let result: string;
+  if (client) {
+    client.packageId = input.packageId;
+    client.caktoSubscriptionId = input.subscriptionExternalId;
+    if (input.crmClientId) client.crmClientId = input.crmClientId;
+    if (input.email && !client.email) client.email = input.email;
+    if (input.whatsapp && !client.whatsapp) {
+      client.whatsapp = digits(input.whatsapp);
+    }
+    client.status = status
+      ?? (client.status === "captacao" || client.status === "encerrado"
+        || client.status === "pausado" ? "onboarding" : client.status);
+    result = `cliente Makers atualizado (${client.businessName})`;
+  } else if (input.action === "ativar"
+    && (input.businessName || input.contactName)) {
+    config.clients.unshift({
+      id: `cliente-makers-${Date.now()}`,
+      businessName: input.businessName ?? input.contactName ?? "Cliente Makers",
+      contactName: input.contactName ?? "", handle: "",
+      packageId: input.packageId, status: "onboarding",
+      objective: "", offer: "", keyword: "",
+      whatsapp: digits(input.whatsapp), tone: "", audience: "",
+      materialNotes: "", crmClientId: input.crmClientId ?? "",
+      email: input.email ?? "",
+      caktoSubscriptionId: input.subscriptionExternalId,
+      nextReportOn: "",
+      notes: "Criado pelo webhook Cakto ao ativar a assinatura Makers.",
+    });
+    result = "cliente Makers criado em onboarding";
+  } else {
+    return "sem cliente Makers correspondente (nada criado)";
+  }
+  config.events.unshift({
+    id: `evento-cakto-${Date.now()}`, at: new Date().toISOString(),
+    accountId: "", type: "cakto_makers",
+    detail: `Assinatura Makers ${input.action}: ${result}.`,
+    status: input.action,
+  });
+  config.events = config.events.slice(0, 300);
+  await saveSocialHub(db, input.ownerId, input.ownerEmail, config);
+  return result;
+}

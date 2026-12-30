@@ -12,7 +12,7 @@ import { NAV_ITEMS } from "../src/lib/navigation.ts";
 
 test("catálogo: sites BRL/USD, entradas, assinaturas e placas 1 ou 2", () => {
   const items = buildPaymentLinks();
-  assert.equal(items.length, 25);
+  assert.equal(items.length, 28);
   const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
   const label = (i) => i.priceLabel.replace(/\u00a0/g, " ");
   assert.equal(label(byKey["site-brl-997"]), "R$ 997");
@@ -56,9 +56,10 @@ test("filtros por categoria, com entrada/assinatura cruzando produto", () => {
     PAYMENT_LINK_CATEGORIES.map((c) => c.label),
     ["Todos", "Sites em real", "Sites internacionais",
       "Otimização Google", "Fideliza", "Placas NFC",
-      "Entradas", "Assinaturas"],
+      "Social Media / Makers", "Entradas", "Assinaturas"],
   );
-  assert.equal(filterPaymentLinks(items, "todos").length, 25);
+  assert.equal(filterPaymentLinks(items, "todos").length, 28);
+  assert.equal(filterPaymentLinks(items, "makers").length, 3);
   // Real e internacional separados, sem misturar moeda.
   const brl = filterPaymentLinks(items, "sites-brl");
   const usd = filterPaymentLinks(items, "sites-usd");
@@ -70,8 +71,8 @@ test("filtros por categoria, com entrada/assinatura cruzando produto", () => {
   const groups = groupPaymentLinks(items);
   assert.deepEqual(groups.map((g) => g.label),
     ["Sites em real", "Sites internacionais", "Otimização Google",
-      "Fideliza", "Placas NFC"]);
-  assert.equal(groups.reduce((n, g) => n + g.items.length, 0), 25);
+      "Fideliza", "Placas NFC", "Social Media / Makers"]);
+  assert.equal(groups.reduce((n, g) => n + g.items.length, 0), 28);
   assert.equal(filterPaymentLinks(items, "otimizacao").length, 2);
   assert.equal(filterPaymentLinks(items, "fideliza").length, 2);
   assert.equal(filterPaymentLinks(items, "placas").length, 2);
@@ -81,7 +82,9 @@ test("filtros por categoria, com entrada/assinatura cruzando produto", () => {
   );
   assert.deepEqual(
     filterPaymentLinks(items, "assinaturas").map((i) => i.key),
-    ["otimizacao-assinatura", "fideliza-assinatura"],
+    ["otimizacao-assinatura", "fideliza-assinatura",
+      "makers-captacao-assinatura", "makers-conteudo-assinatura",
+      "makers-completo-assinatura"],
   );
 });
 

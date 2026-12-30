@@ -14,6 +14,8 @@
  * do primeiro evento real.
  */
 
+import { makersPackageForName } from "./makers.ts";
+
 export interface CaktoOrder {
   externalId: string;
   status: string | null;
@@ -305,7 +307,12 @@ export function matchCaktoCandidate(
 
 /* ------------------------------------ assinaturas (serviços mensais) */
 
-export type CaktoService = "otimizacao_google" | "fideliza";
+export type CaktoService = "otimizacao_google" | "fideliza"
+  | "makers_captacao" | "makers_conteudo" | "makers_completo";
+
+export const isMakersService = (
+  service: CaktoService | null | undefined,
+): boolean => Boolean(service?.startsWith("makers_"));
 
 /**
  * Qual serviço a assinatura liga/desliga: ID de produto configurado
@@ -315,14 +322,21 @@ export type CaktoService = "otimizacao_google" | "fideliza";
 export function caktoServiceForProduct(input: {
   productExternalId: string | null;
   productName: string | null;
+  /** Valor do evento: fallback Makers por nome+valor aprovado. */
+  grossCents?: number | null;
   configured: Partial<Record<CaktoService, string | null | undefined>>;
 }): CaktoService | null {
   if (input.productExternalId) {
-    if (input.configured.otimizacao_google === input.productExternalId) {
-      return "otimizacao_google";
+    for (const service of ["otimizacao_google", "fideliza",
+      "makers_captacao", "makers_conteudo", "makers_completo"] as const) {
+      if (input.configured[service]
+        && input.configured[service] === input.productExternalId) {
+        return service;
+      }
     }
-    if (input.configured.fideliza === input.productExternalId) return "fideliza";
   }
+  const makers = makersPackageForName(input.productName, input.grossCents);
+  if (makers) return makers.serviceId;
   const name = normalizeFullName(input.productName);
   if (/otimiza/.test(name)) return "otimizacao_google";
   if (/fideliza|wallet/.test(name)) return "fideliza";

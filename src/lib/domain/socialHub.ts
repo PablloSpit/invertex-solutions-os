@@ -1,3 +1,5 @@
+import { MAKERS_PACKAGES, makersPackageForName } from "./makers.ts";
+
 export const SOCIAL_TABS = [
   { id: "visao", label: "Visão geral" },
   { id: "makers", label: "Social Media / Makers" },
@@ -211,6 +213,11 @@ export interface SocialClientService {
   audience: string;
   /** O que o cliente já tem: fotos, vídeos, logo, depoimentos. */
   materialNotes: string;
+  /** Cliente do CRM ligado pelo webhook Cakto; vazio = só no Hub. */
+  crmClientId: string;
+  email: string;
+  /** Assinatura Cakto que paga o pacote; vazio = sem assinatura ligada. */
+  caktoSubscriptionId: string;
   nextReportOn: string;
   notes: string;
 }
@@ -391,23 +398,17 @@ export function defaultSocialHub(ownerEmail = ""): SocialHubConfig {
       editing: "Não se aplica.", caption: "Legenda em primeira pessoa.",
       hashtags: "5 hashtags reais do nicho", cta: "Salve e compartilhe", active: true },
   ];
-  const packages: SocialPackage[] = [
-    { id: "makers-captacao", name: "Makers Captação",
-      deliverables: "Diagnóstico do perfil, oferta e palavra-chave de captação, bio e destaques orientados, roteiro de abordagem e direcionamento para o WhatsApp.",
-      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
-      monthlyPriceCents: null, captureIncluded: true,
-      calendarIncluded: false, reportIncluded: true, active: true },
-    { id: "makers-conteudo", name: "Makers Conteúdo",
-      deliverables: "Carrosséis pelo Codex, vídeos pelo Claude, legendas e hashtags, calendário e publicação somente após aprovação da versão exata.",
-      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
-      monthlyPriceCents: null, captureIncluded: false,
-      calendarIncluded: true, reportIncluded: true, active: true },
-    { id: "makers-completo", name: "Makers Completo",
-      deliverables: "Captação, conteúdo, calendário, publicação aprovada, banco de conteúdo do cliente e relatório mensal com números reais.",
-      carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
-      monthlyPriceCents: null, captureIncluded: true,
-      calendarIncluded: true, reportIncluded: true, active: true },
-  ];
+  // Valores aprovados por Pabllo em 30/12/2026 (makers.ts).
+  const packages: SocialPackage[] = MAKERS_PACKAGES.map((pkg) => ({
+    id: pkg.id, name: pkg.name, deliverables: pkg.deliverables,
+    carouselsPerMonth: pkg.carouselsPerMonth,
+    videosPerMonth: pkg.videosPerMonth,
+    storiesPerMonth: pkg.storiesPerMonth,
+    monthlyPriceCents: pkg.monthlyPriceCents,
+    captureIncluded: pkg.captureIncluded,
+    calendarIncluded: pkg.calendarIncluded,
+    reportIncluded: pkg.reportIncluded, active: true,
+  }));
   return {
     version: 1, accounts, competitors: [], trends: [], patterns,
     contents: [], packages, clients: [], captureLeads: [], clientAssets: [],
@@ -473,18 +474,40 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       updatedAt: text(x.updatedAt, 40),
     })),
     packages: (list<Partial<SocialPackage>>(v.packages).length
-      ? list<Partial<SocialPackage>>(v.packages) : d.packages).slice(0, 50).map((x, i) => ({
-      id: id(x.id, `pacote-${i + 1}`), name: text(x.name, 160),
-      deliverables: text(x.deliverables, 3000),
-      carouselsPerMonth: numOrNull(x.carouselsPerMonth),
-      videosPerMonth: numOrNull(x.videosPerMonth),
-      storiesPerMonth: numOrNull(x.storiesPerMonth),
-      monthlyPriceCents: numOrNull(x.monthlyPriceCents),
-      captureIncluded: bool(x.captureIncluded),
-      calendarIncluded: bool(x.calendarIncluded),
-      reportIncluded: bool(x.reportIncluded, true),
-      active: bool(x.active, true),
-    })),
+      ? list<Partial<SocialPackage>>(v.packages) : d.packages).slice(0, 50).map((x, i) => {
+      // Migração 30/12/2026: pacote Makers salvo sem preço/quantidades
+      // recebe os valores aprovados; preço/quantidade editados pelo
+      // sócio nunca são sobrescritos.
+      const approved = MAKERS_PACKAGES.find((pkg) => pkg.id === x.id)
+        ?? makersPackageForName(text(x.name, 160));
+      const savedPrice = numOrNull(x.monthlyPriceCents);
+      const savedDeliverables = text(x.deliverables, 3000);
+      const legacyDeliverables = [
+        "Diagnóstico do perfil, oferta e palavra-chave de captação, bio e destaques orientados, roteiro de abordagem e direcionamento para o WhatsApp.",
+        "Carrosséis pelo Codex, vídeos pelo Claude, legendas e hashtags, calendário e publicação somente após aprovação da versão exata.",
+        "Captação, conteúdo, calendário, publicação aprovada, banco de conteúdo do cliente e relatório mensal com números reais.",
+      ];
+      return {
+        id: id(x.id, `pacote-${i + 1}`), name: text(x.name, 160),
+        deliverables: approved && (!savedDeliverables
+          || legacyDeliverables.includes(savedDeliverables))
+          ? approved.deliverables : savedDeliverables,
+        carouselsPerMonth: numOrNull(x.carouselsPerMonth)
+          ?? approved?.carouselsPerMonth ?? null,
+        videosPerMonth: numOrNull(x.videosPerMonth)
+          ?? approved?.videosPerMonth ?? null,
+        storiesPerMonth: numOrNull(x.storiesPerMonth)
+          ?? approved?.storiesPerMonth ?? null,
+        monthlyPriceCents: savedPrice && savedPrice > 0
+          ? savedPrice : approved?.monthlyPriceCents ?? savedPrice,
+        captureIncluded: typeof x.captureIncluded === "boolean"
+          ? x.captureIncluded : approved?.captureIncluded ?? false,
+        calendarIncluded: typeof x.calendarIncluded === "boolean"
+          ? x.calendarIncluded : approved?.calendarIncluded ?? false,
+        reportIncluded: bool(x.reportIncluded, true),
+        active: bool(x.active, true),
+      };
+    }),
     clients: list<Partial<SocialClientService>>(v.clients).slice(0, 500).map((x, i) => ({
       id: id(x.id, `cliente-makers-${i + 1}`),
       businessName: text(x.businessName, 200), contactName: text(x.contactName, 160),
@@ -496,6 +519,8 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       keyword: text(x.keyword, 60), whatsapp: text(x.whatsapp, 30).replace(/\D/g, ""),
       tone: text(x.tone, 500), audience: text(x.audience, 500),
       materialNotes: text(x.materialNotes, 2000),
+      crmClientId: text(x.crmClientId, 80), email: text(x.email, 200),
+      caktoSubscriptionId: text(x.caktoSubscriptionId, 160),
       nextReportOn: text(x.nextReportOn, 20), notes: text(x.notes, 2000),
     })),
     captureLeads: list<Partial<SocialCaptureLead>>(v.captureLeads).slice(0, 1000).map((x, i) => ({
