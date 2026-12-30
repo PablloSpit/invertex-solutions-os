@@ -371,6 +371,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" />
     </>
   ),
+  "ai-city": (
+    <>
+      <path d="M4 20V6.5l6-2V20M14 20V4.5l6 2V20M10 9h4M2.5 20h19" />
+      <path d="M7 9.5v.01M7 13.5v.01M17 10.5v.01M17 14.5v.01" />
+    </>
+  ),
   "sites-dominios": (
     <>
       <circle cx="12" cy="12" r="8.5" />
