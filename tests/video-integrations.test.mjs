@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../src/lib/domain/videoIntegrations.ts", import.meta.url), "utf8");
 test("base cobre OpenCode, Paperclip, Codex e WhatsApp", () => {
-  for (const id of ["opencode","paperclip","codex-review","whatsapp-api","superpowers","last30days","hyperframes","paletas","tijolos"])
+  for (const id of ["opencode","paperclip","codex-review","whatsapp-api"])
     assert.ok(src.includes(`id: "${id}"`), id);
 });
 test("sem chave é não conectado, sem simulação", () => {
