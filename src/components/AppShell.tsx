@@ -377,6 +377,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <path d="M7 9.5v.01M7 13.5v.01M17 10.5v.01M17 14.5v.01" />
     </>
   ),
+  "integracoes-ia": (
+    <>
+      <path d="M9 2.5v5M15 2.5v5M6 7.5h12v3a6 6 0 0 1-12 0zM12 16.5V21" />
+      <path d="M18.5 3.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />
+    </>
+  ),
   "sites-dominios": (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -404,11 +410,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // Grupos fechados por padrão (pedido do Pabllo): cada grupo só abre
-  // quando ele clica no título do grupo. A preferência salva neste
-  // aparelho (grupos que ele abriu) é aplicada logo após a pintura.
+  // Grupos fechados por padrão, exceto "Visão geral" (30/12/2026:
+  // AI City e Integrações IA precisam aparecer ao abrir o app).
+  // Os demais só abrem no clique do título do grupo.
   const [closedGroups, setClosedGroups] = useState<Set<string>>(
-    () => new Set(NAV_GROUPS.map((group) => group.label)));
+    () => new Set(NAV_GROUPS.map((group) => group.label)
+      .filter((label) => label !== "Visão geral")));
   const [role, setRole] = useState<AppRole | null>(null);
   const [overrides, setOverrides] = useState<RolePermissionRow[] | undefined>(undefined);
   const [profile, setProfile] = useState<{ name: string; email: string; avatarUrl: string | null } | null>(null);
@@ -491,7 +498,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const frame = window.requestAnimationFrame(() => {
       try {
         const closed = window.localStorage.getItem("invertex-menu-grupos-fechados");
-        if (closed) setClosedGroups(new Set(JSON.parse(closed) as string[]));
+        if (closed) {
+          const saved = new Set(JSON.parse(closed) as string[]);
+          // Migração única: força "Visão geral" aberto uma vez para
+          // AI City/Integrações IA aparecerem; depois vale a escolha dele.
+          if (!window.localStorage.getItem("invertex-menu-visao-geral-aberta-v1")) {
+            saved.delete("Visão geral");
+            window.localStorage.setItem("invertex-menu-visao-geral-aberta-v1", "1");
+          }
+          setClosedGroups(saved);
+        }
         if (window.localStorage.getItem("invertex-menu-recolhido") === "1") {
           setSidebarCollapsed(true);
         }

@@ -25,6 +25,8 @@ export const TOUR_TEXT_BY_HREF: Record<string, string> = {
     "Todos os avisos do sistema: lote pronto para aprovar, cliente respondeu, cobrança vencendo, venda nova e estoque acabando.",
   "/ai-city":
     "Os dois prédios da empresa em 3D: cada sala mostra os números reais da área e abre a aba certa. A cidade só consulta, não aprova nem envia nada.",
+  "/integracoes-ia":
+    "OpenCode, Paperclip, Codex, WhatsApp API e referências, com o estado real de cada integração e o que falta para conectar.",
   "/buscar":
     "Crie a lista por país, cidade, nicho e fonte (Maps, Instagram, Threads, Facebook e Google). O lote volta aguardando a sua aprovação — nada é enviado sozinho.",
   "/nfc-buscar":

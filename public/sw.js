@@ -13,7 +13,7 @@
  * Push: recebe a notificação, mostra na barra do celular/computador e
  * avisa as janelas abertas (venda toca o som de caixa registradora).
  */
-const CACHE = "invertex-shell-v11";
+const CACHE = "invertex-shell-v12";
 const SHELL = [
   "/manifest.webmanifest",
   "/pwa-icons/icon-192.png?v=4",
