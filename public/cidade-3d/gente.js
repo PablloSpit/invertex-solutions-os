@@ -109,13 +109,30 @@ export class Andador {
   }
 }
 
+
+/* ---------- 50 pessoas normais da rua (catalogo aprovado 30/12) ----------
+   13 homens + 12 mulheres + 10 criancas + 5 bebes + 10 idosos = 50.
+   Intercalados p/ os niveis Leve/Medio tambem mostrarem todas as idades.
+   Roupa normal (sem terno/gravata/uniforme); presets em presets-rua-50.json. */
+export const RUA50 = (() => { const quotas = [['homem', 13, 13], ['mulher', 12, 12], ['crianca', 10, 10], ['bebe', 5, 5], ['idoso', 10, 10]], l = [];
+  while (l.length < 50) { let melhor = null; for (const q of quotas) if (q[1] > 0 && (!melhor || q[1] / q[2] > melhor[1] / melhor[2])) melhor = q; melhor[1]--; l.push(melhor[0]); } return l; })();
+const RUA_ROUPA = ['#b9563f', '#6f8f6a', '#d9b36a', '#7f8fb0', '#54627a', '#c7ccd1', '#8a5a7a', '#3f7a8a', '#d98a4a', '#5a7a3f'], RUA_CALCA = ['#2e4a6b', '#23272d', '#6b7a8a', '#4b4238', '#8a9ab0'];
+function vestirRua(p, i) { const cat = RUA50[i % 50]; p.rua = cat; p.gravata = false; p.gola = false;
+  p.cor.paleto = C(RUA_ROUPA[i % RUA_ROUPA.length]); p.cor.calca = C(RUA_CALCA[i % RUA_CALCA.length]); p.cor.camisa = C('#ffffff');
+  if (cat === 'homem') { p.mulher = false; p.esc = entre(.94, 1.04); p.v0 = entre(1.15, 1.55); p.cabelo = um(['cab0', 'cab2']); }
+  else if (cat === 'mulher') { p.mulher = true; p.esc = entre(.9, .99); p.v0 = entre(1.1, 1.45); p.cabelo = um(['cab3', 'cab4', 'cab5']); p.barba = ''; }
+  else if (cat === 'crianca') { p.esc = entre(.58, .72); p.v0 = entre(1.0, 1.4); p.barba = ''; p.oculos = false; p.cabelo = um(['cab0', 'cab3', 'cab4']); }
+  else if (cat === 'bebe') { p.esc = entre(.38, .46); p.v0 = entre(.45, .65); p.barba = ''; p.oculos = false; p.temGuarda = false; p.cor.paleto = C(um(['#a9c8e8', '#f2b8c6', '#f7e3a1', '#b8e0c8'])); }
+  else { p.esc = entre(.88, .96); p.v0 = entre(.65, .95); p.cor.cabelo = C(um(['#d8d8d8', '#c9c9c9', '#e8e8e8'])); p.oculos = rnd() > .25; p.cabelo = um(['cab0', 'cab4']); }
+  return p; }
+
 /* ---------- pedestres: ambiente, sem IA e sem trabalho ---------- */
 const REC = 2.2;
 export class Pedestres {
   constructor(cidade, n) { this.cid = cidade; this.l = []; this.nos = []; QUADRAS.forEach((q, k) => { for (const [x, z] of [[q.x0 + REC, q.z0 + REC], [q.x1 - REC, q.z0 + REC], [q.x1 - REC, q.z1 - REC], [q.x0 + REC, q.z1 - REC]]) this.nos.push({ x, z, k, l: [] }); });
     const N = this.nos; for (let k = 0; k < 9; k++) for (let i = 0; i < 4; i++) { const a = k * 4 + i, b = k * 4 + (i + 1) % 4; N[a].l.push([b, -1]); N[b].l.push([a, -1]); } for (let a = 0; a < N.length; a++) for (let b = 0; b < N.length; b++) { if (N[a].k === N[b].k) continue; const dx = Math.abs(N[a].x - N[b].x), dz = Math.abs(N[a].z - N[b].z); if (dx < 21 && dz < .1) N[a].l.push([b, 1]); if (dz < 21 && dx < .1) N[a].l.push([b, 0]); }
     { const cn = (a, b) => { N[a].l.push([b, -1]); N[b].l.push([a, -1]); }, sem = (a, b) => { N[a].l = N[a].l.filter((e) => e[0] !== b); }; sem(18, 19); sem(19, 18); const i = N.length; for (const [x, z] of [[-17, 30], [17, 30], [-17, 12.4], [17, 12.4]]) N.push({ x, z, k: 4, l: [] }); cn(19, i); cn(i, i + 1); cn(i + 1, 18); cn(i, i + 2); cn(i + 1, i + 3); cn(i + 2, i + 3); }
-    const perto = [36, 37, 38, 39, 19, 18, 36, 39, 16, 17, 18, 19, 20, 21, 22, 23, 12, 13, 14, 15, 4, 5, 6, 7, 28, 29, 30, 31]; for (let i = 0; i < n; i++) { const p = pessoa(), a = perto[i % perto.length], e = um(N[a].l.filter((q) => q[1] < 0)), b = e[0], f = rnd(); if (rnd() > .5) { p.cor.paleto = C(um(['#b9563f', '#6f8f6a', '#d9b36a', '#7f8fb0', '#c7ccd1', '#54627a'])); p.gravata = false; } p.x = mix(N[a].x, N[b].x, f); p.z = mix(N[a].z, N[b].z, f); p.y = .18; p.de = a; p.ate = b; p.cruz = -1; p.lat = entre(-1, 1); p.v0 = entre(1.1, 1.55); p.vivo = 1; this.l.push(p); } }
+    const perto = [36, 37, 38, 39, 19, 18, 36, 39, 16, 17, 18, 19, 20, 21, 22, 23, 12, 13, 14, 15, 4, 5, 6, 7, 28, 29, 30, 31]; for (let i = 0; i < n; i++) { const p = pessoa(), a = perto[i % perto.length], e = um(N[a].l.filter((q) => q[1] < 0)), b = e[0], f = rnd(); if (rnd() > .5) { p.cor.paleto = C(um(['#b9563f', '#6f8f6a', '#d9b36a', '#7f8fb0', '#c7ccd1', '#54627a'])); p.gravata = false; } p.x = mix(N[a].x, N[b].x, f); p.z = mix(N[a].z, N[b].z, f); p.y = .18; p.de = a; p.ate = b; p.cruz = -1; p.lat = entre(-1, 1); p.v0 = entre(1.1, 1.55); p.vivo = 1; vestirRua(p, i); this.l.push(p); } }
   passo(dt, chuva, n) { const [f, tf] = this.cid.sinal(); this.n = Math.min(n, this.l.length); for (let i = 0; i < this.n; i++) { const p = this.l[i], N = this.nos[p.ate]; let v = p.v0 * (1 + chuva * (p.temGuarda ? .15 : .7)); p.guarda = p.temGuarda && chuva > .1; p.andando = false;
       if (p.espera) { const ok = p.cruz === 1 ? f === 0 : f === 2; if (!(ok && tf < 5)) { const r = Math.atan2(N.x - p.x, N.z - p.z); p.r += (((r - p.r + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 6); continue; } p.espera = false; }
       if (p.cruz >= 0) { v = Math.max(v, 1.9); p.y = Math.abs(p.x - this.nos[p.de].x) + Math.abs(p.z - this.nos[p.de].z) > 2.6 && Math.abs(p.x - N.x) + Math.abs(p.z - N.z) > 2.6 ? .02 : .16; } else p.y = Math.abs(p.x) < 42 && p.z > -26 && p.z < 32 ? .19 : .16;

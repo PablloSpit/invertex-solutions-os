@@ -3,13 +3,13 @@ import { OrbitControls } from './lib/OrbitControls.js';
 import { Ceu, CLIMAS } from './ceu.js';
 import { montarPredios, Elevador, CX, Y, TOPO, W, D, PLANTAS, ALT, PONTE } from './predios.js';
 import { Cidade } from './cidade.js';
-import { Elenco, Pedestres, Andador, posar, pessoa } from './gente.js';
+import { Elenco, Pedestres, Andador, posar, pessoa } from './gente.js?v=rua50';
 import { Simulacao, onde } from './simul.js';
 import { Som } from './som.js';
 import { relevo } from './texturas.js';
 import { Portas, Fumaca } from './vida.js';
 import { Tela } from './telas.js';
-import { PacoteCidade } from './modelos.js?v=personagens2';
+import { PacoteCidade } from './modelos.js?v=rua50';
 import { REAL, dados, ler } from './dados.js';
 
 const $ = (s) => document.querySelector(s), calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,7 +23,7 @@ if (!teste) { $('#abrindo p').textContent = 'Este navegador está sem aceleraç�
 const NIVEL = [
   { nome: 'Leve', dpr: .8, sombra: 0, carros: 22, ped: 22 },
   { nome: 'Médio', dpr: 1, sombra: 1024, carros: 30, ped: 30 },
-  { nome: 'Alto', dpr: 2, sombra: 2048, carros: 48, ped: 52 },
+  { nome: 'Alto', dpr: 2, sombra: 2048, carros: 48, ped: 50 },
 ];
 const cel = matchMedia('(pointer: coarse)').matches;
 export const est = { modo: localStorage.getItem('aicity-qualidade') ?? 'auto', nivel: fraca ? 0 : cel ? 1 : 2, escala: 1, hora: null, dia: false, clima: 'sol', temp: 24, fonte: 'teste', corte: null, foco: null, andando: false, fps: 0, vendo: 'Pablo' };
@@ -36,7 +36,7 @@ const ceu = new Ceu(cena, render); await abre(.25);
 const predios = montarPredios(cena, ceu); await abre(.5);
 const cidade = new Cidade(cena, ceu); await abre(.75);
 const elev = [new Elevador(0, cena, predios.mats), new Elevador(1, cena, predios.mats)];
-const portas = new Portas(cena, predios.mats), fumaca = new Fumaca(cena); const elenco = new Elenco(cena), pedes = new Pedestres(cidade, 52);
+const portas = new Portas(cena, predios.mats), fumaca = new Fumaca(cena); const elenco = new Elenco(cena), pedes = new Pedestres(cidade, 50);
 const pacote = new PacoteCidade(cena);
 const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), () => ({ h: hora() })); const som = new Som(); await abre(.9);
 
