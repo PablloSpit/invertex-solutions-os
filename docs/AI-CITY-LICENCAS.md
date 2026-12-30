@@ -23,7 +23,8 @@ Conferido em 30/12/2026.
 | `carros/sedan` | mint.gg, Four-Door Fastback Sedan | CC0 |
 | `carros/sedan2` | mint.gg, Bronze Luxury Sedan | CC0 |
 | `carros/onibus` | mint.gg, City Transit Bus | CC0 |
-| Prédios, ruas, móveis, personagens (corpo, rosto, cabelo e roupa em `corpo.js`), duas fachadas espelhadas, quadros, árvores, ícones e sons | Feitos em código para a AI City, sem usar foto de ninguém | InVertex Solutions |
+| `pessoas/` (21 personagens: malha, esqueleto e pintura) | Cabeça, olhos e mãos partem da malha base do MakeHuman (makehumancommunity.org), remodelada; roupa e cabelo modelados em código; pintura feita a partir das imagens em estilo cartoon entregues e aprovadas por Pabllo | Malha base CC0; imagens e resultado, InVertex Solutions |
+| Prédios, ruas, móveis, desenho simples de reserva dos personagens (`corpo.js`), duas fachadas espelhadas, quadros, árvores, ícones e sons | Feitos em código para a AI City, sem usar foto de ninguém | InVertex Solutions |
 | Clima de São José dos Campos | MET Norway (api.met.no) | Dados CC BY 4.0, uso comercial permitido com crédito, que aparece em Tempo |
 
 As imagens foram reduzidas e os carros foram aliviados para rodar em celular e computador fraco. A redução dos carros usou o meshoptimizer (MIT), que não acompanha o preview. Nenhum código do localworld (AGPL) foi copiado. Nenhum arquivo do Mixamo foi usado.
