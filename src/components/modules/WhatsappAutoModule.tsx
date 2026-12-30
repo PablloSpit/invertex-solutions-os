@@ -20,6 +20,11 @@ import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import {
   WhatsappImageBankSection, WhatsappImagePicker,
 } from "@/components/WhatsappImageBank";
+import {
+  WhatsappVideoBankSection, WhatsappVideoPicker,
+} from "@/components/WhatsappVideoBank";
+import { WhatsappAiCommandSection }
+  from "@/components/WhatsappAiCommand";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { WhatsappUnofficialConnect } from "@/components/WhatsappUnofficialConnect";
 import { qrSvg } from "@/lib/domain/qr-code";
@@ -30,7 +35,7 @@ import {
 import { ModuleState, useModuleLoad } from "./shared";
 
 type Tab = "conversas" | "aprovacoes" | "audios" | "imagens"
-  | "configuracoes" | "teste";
+  | "videos" | "configuracoes" | "teste";
 
 const todayKey = () => new Date().toLocaleDateString("en-CA", {
   timeZone: "America/Sao_Paulo",
@@ -145,6 +150,7 @@ export function WhatsappAutoModule() {
     { proxyType: "http", host: "", port: "", username: "", password: "" });
   const [mobileChat, setMobileChat] = useState(false);
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
+  const [videoPickerOpen, setVideoPickerOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [scriptProduct, setScriptProduct] =
     useState<WhatsappProduct>("sites");
@@ -520,6 +526,8 @@ export function WhatsappAutoModule() {
                 count: data.audios.length },
               { id: "imagens", label: "Banco de imagens",
                 count: data.images.length },
+              { id: "videos", label: "Banco de vídeos",
+                count: data.videos.length },
               { id: "configuracoes", label: "Configurações" },
               { id: "teste", label: "Teste simulado" },
             ]} />
@@ -829,6 +837,10 @@ export function WhatsappAutoModule() {
                           onClick={() => setImagePickerOpen(true)}>
                           Banco de imagens
                         </Button>
+                        <Button variant="secondary"
+                          onClick={() => setVideoPickerOpen(true)}>
+                          Banco de vídeos
+                        </Button>
                         <Button variant="ghost" loading={busy === "resolver"}
                           onClick={() => void run("resolver",
                             () => db.updateConversation(selected.id, {
@@ -952,6 +964,37 @@ export function WhatsappAutoModule() {
               }} />
           )}
 
+          {tab === "videos" && (
+            <WhatsappVideoBankSection videos={data.videos}
+              ready={data.videosReady}
+              onAdd={async (input) => {
+                const result = await db.addVideo(input);
+                if (!result.error) {
+                  setNotice("Vídeo salvo no banco.");
+                  state.reload();
+                }
+                return result;
+              }}
+              onUpdate={async (video, input) => {
+                const result = await db.updateVideo(video.id,
+                  { ...input, currentPath: video.file_path });
+                if (!result.error) {
+                  setNotice("Vídeo atualizado.");
+                  state.reload();
+                }
+                return result;
+              }}
+              onDelete={async (video) => {
+                const result = await db.deleteVideo(
+                  video.id, video.file_path);
+                if (!result.error) {
+                  setNotice("Vídeo excluído do banco.");
+                  state.reload();
+                }
+                return result;
+              }} />
+          )}
+
           {tab === "configuracoes" && (
             <section className="card">
               <h2>Configurações do seu atendimento</h2>
@@ -997,6 +1040,13 @@ export function WhatsappAutoModule() {
                       { ...settings, tone: e.target.value })} />
                 </Field>
               </div>
+              <WhatsappAiCommandSection value={data.aiCommand}
+                ready={data.aiCommandReady}
+                onSave={async (config) => {
+                  const result = await db.saveAiCommand(config);
+                  if (!result.error) state.reload();
+                  return result;
+                }} />
               <h3>Scripts por produto: guia da IA, não resposta fixa</h3>
               <p className="note">{WHATSAPP_AI_GUIDE_RULES.join(" ")}</p>
               <p className="note">Campos vazios de propósito: preencha
@@ -1159,6 +1209,30 @@ export function WhatsappAutoModule() {
                 ? "Imagem convertida para JPG e na fila de envio; "
                   + "o original continua no banco."
                 : "Imagem na fila de envio da conversa.");
+              state.reload();
+            }
+            return result;
+          }} />
+      )}
+      {selected && (
+        <WhatsappVideoPicker open={videoPickerOpen}
+          onClose={() => setVideoPickerOpen(false)}
+          videos={data.videos} ready={data.videosReady}
+          conversationLabel={conversationName(selected)}
+          captionValues={{
+            nome: selected.contact_name ?? selected.company_name,
+            comercio: selected.company_name,
+            cidade: selected.city,
+            telefone: selected.contact_phone,
+          }}
+          onSend={async (video, caption) => {
+            const result = await db.sendBankVideo(
+              selected.id, video, caption);
+            if (!result.error) {
+              setNotice(result.asDocument
+                ? "Vídeo na fila de envio como documento, com a "
+                  + "legenda; o original continua no banco."
+                : "Vídeo na fila de envio da conversa.");
               state.reload();
             }
             return result;

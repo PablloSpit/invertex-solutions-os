@@ -19,6 +19,7 @@ import { WhatsappMessageContent } from "@/components/WhatsappMessageContent";
 import { WhatsappComposer } from "@/components/WhatsappComposer";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { WhatsappImagePicker } from "@/components/WhatsappImageBank";
+import { WhatsappVideoPicker } from "@/components/WhatsappVideoBank";
 import { qrSvg } from "@/lib/domain/qr-code";
 
 /**
@@ -123,6 +124,7 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [pairingRequested, setPairingRequested] = useState(false);
   const [slot, setSlot] = useState(1);
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
+  const [videoPickerOpen, setVideoPickerOpen] = useState(false);
   // Dentro do APK a bolinha é a nativa (interruptor na aba WhatsApp
   // Auto): o ícone flutuante da web não aparece, ligado ou desligado,
   // para não duplicar. O painel standalone (/whatsapp-ia, aberto ao
@@ -909,6 +911,12 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                       onClick={() => setImagePickerOpen(true)}>
                       Imagens
                     </button>
+                    <button type="button" className="wa-composer-text"
+                      disabled={busy}
+                      title="Enviar vídeo do banco"
+                      onClick={() => setVideoPickerOpen(true)}>
+                      Vídeos
+                    </button>
                   </WhatsappComposer>
                   <WhatsappImagePicker open={imagePickerOpen}
                     onClose={() => setImagePickerOpen(false)}
@@ -926,6 +934,26 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                       await act(async () => {
                         result = await db.sendBankImage(
                           selected.id, image, caption);
+                        return result;
+                      });
+                      return result;
+                    }} />
+                  <WhatsappVideoPicker open={videoPickerOpen}
+                    onClose={() => setVideoPickerOpen(false)}
+                    videos={data.videos} ready={data.videosReady}
+                    conversationLabel={name(selected)}
+                    captionValues={{
+                      nome: selected.contact_name
+                        ?? selected.company_name,
+                      comercio: selected.company_name,
+                      cidade: selected.city,
+                      telefone: selected.contact_phone,
+                    }}
+                    onSend={async (video, caption) => {
+                      let result: { error?: string; note?: string } = {};
+                      await act(async () => {
+                        result = await db.sendBankVideo(
+                          selected.id, video, caption);
                         return result;
                       });
                       return result;

@@ -125,7 +125,7 @@ test("categorias do dono, sem repetir", () => {
 
 test("migration 085: tabela nova vazia, RLS, bucket ampliado, sem seed", () => {
   const sql = read(
-    "supabase/migrations/202612300085_whatsapp_banco_imagens.sql");
+    "supabase/migrations/202612300085_whatsapp_bancos_midia_ia.sql");
   assert.match(sql, /create table if not exists public\.whatsapp_image_bank/);
   assert.match(sql, /caption_template/);
   assert.match(sql, /enable row level security/);
