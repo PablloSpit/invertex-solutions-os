@@ -1314,7 +1314,7 @@ export function WhatsappAutoModule() {
                 onChange={(e) => setRoteiroText(e.target.value)} />
             </Field>
             <div ref={tpRef} aria-label="Teleprompter"
-              style={{ height: 180, overflowY: "hidden",
+              style={{ height: 180, overflowY: "auto",
                 touchAction: "pan-y",
                 background: "#0A1628", color: "#fff",
                 borderRadius: 12, padding: "70px 18px",
