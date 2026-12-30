@@ -253,7 +253,7 @@ public class PanelActivity extends Activity {
         WebSettings st=webView.getSettings(); st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true); st.setLoadWithOverviewMode(true); st.setUseWideViewPort(true);
         st.setGeolocationEnabled(true); st.setMediaPlaybackRequiresUserGesture(false);
-        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.21 Android");
+        st.setUserAgentString(st.getUserAgentString()+" InVertexApp/2.22 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView,true);
         webView.setWebViewClient(new WebViewClient(){

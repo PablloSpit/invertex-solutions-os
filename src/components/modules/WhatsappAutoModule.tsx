@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createWhatsappAutoData, EMPTY_WHATSAPP_AUTO,
   type WhatsappConversationRow,
 } from "@/lib/data/whatsappAuto";
 import {
-  DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_AI_GUIDE_RULES, WHATSAPP_HOUSE_RULES,
+  DEFAULT_WHATSAPP_SCRIPTS, WHATSAPP_AUDIO_ROTEIROS, WHATSAPP_AI_GUIDE_RULES, WHATSAPP_HOUSE_RULES,
   WHATSAPP_LABEL_SYNC_LABELS, WHATSAPP_PRODUCT_LABELS,
   WHATSAPP_SCHEDULE_LABELS, WHATSAPP_SCRIPT_FIELDS,
   WHATSAPP_SESSION_LABELS, WHATSAPP_SIM_SCENARIOS,
@@ -69,6 +69,38 @@ export function WhatsappAutoModule() {
     setAudioFile(file); setAudioSeconds(seconds);
   });
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioProduct, setAudioProduct] =
+    useState<WhatsappProduct>("sites");
+  const [audioStage, setAudioStage] =
+    useState<keyof typeof WHATSAPP_AUDIO_ROTEIROS.sites>("abertura");
+  const [roteiroText, setRoteiroText] = useState(
+    WHATSAPP_AUDIO_ROTEIROS.sites.abertura);
+  const [showRoteiro, setShowRoteiro] = useState(true);
+  const [tpSpeed, setTpSpeed] = useState(24);
+  const [tpPlaying, setTpPlaying] = useState(false);
+  const tpRef = useRef<HTMLDivElement | null>(null);
+  // Teleprompter: rola o roteiro devagar enquanto grava (ou no
+  // teste de leitura), na velocidade escolhida.
+  useEffect(() => {
+    if (!tpPlaying && !recorder.recording) return;
+    const timer = setInterval(() => {
+      const el = tpRef.current;
+      if (el) el.scrollTop += tpSpeed / 20;
+    }, 50);
+    return () => clearInterval(timer);
+  }, [tpPlaying, recorder.recording, tpSpeed]);
+  function pickRoteiro(product: WhatsappProduct,
+    stage: keyof typeof WHATSAPP_AUDIO_ROTEIROS.sites) {
+    setAudioProduct(product); setAudioStage(stage);
+    setRoteiroText(WHATSAPP_AUDIO_ROTEIROS[product][stage]);
+    const field = WHATSAPP_SCRIPT_FIELDS.find((f) => f.id === stage);
+    setAudioForm({
+      title: `${WHATSAPP_PRODUCT_LABELS[product]} — ${field ? field.label.split(" (")[0] : stage}`,
+      context: `${WHATSAPP_PRODUCT_LABELS[product]}: ${stage}`,
+    });
+    setShowRoteiro(true); setTpPlaying(false);
+    if (tpRef.current) tpRef.current.scrollTop = 0;
+  }
   const [settingsForm, setSettingsForm] =
     useState<WhatsappSettings | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -858,17 +890,14 @@ export function WhatsappAutoModule() {
               ))}
               <h3>Roteiros para gravar hoje</h3>
               <p className="note">Um áudio por etapa e serviço. Clique
-                para preencher título e contexto, depois grave.</p>
+                para abrir o roteiro completo no teleprompter e gravar lendo.</p>
               <div className="paylink-filters">
                 {Object.entries(WHATSAPP_PRODUCT_LABELS).flatMap(
-                  ([product, label]) => WHATSAPP_SCRIPT_FIELDS.slice(0, 5)
+                  ([product, label]) => WHATSAPP_SCRIPT_FIELDS
                     .map((field) => (
                       <Button key={`${product}-${field.id}`} size="sm"
                         variant="ghost" onClick={() => {
-                          setAudioForm({
-                            title: `${label} — ${field.label.split(" (")[0]}`,
-                            context: `${label}: ${field.id}`,
-                          });
+                          pickRoteiro(product as WhatsappProduct, field.id);
                           setAudioModal(true);
                         }}>{label}: {field.label.split(" (")[0]}</Button>
                     )))}
@@ -1073,6 +1102,28 @@ export function WhatsappAutoModule() {
         {audioError && (
           <p className="alert alert-error" role="alert">{audioError}</p>
         )}
+        <div className="form-grid">
+          <Field label="Serviço do roteiro">
+            <select value={audioProduct} onChange={(e) =>
+              pickRoteiro(e.target.value as WhatsappProduct, audioStage)}>
+              {Object.entries(WHATSAPP_PRODUCT_LABELS)
+                .map(([product, label]) => (
+                  <option key={product} value={product}>{label}</option>
+                ))}
+            </select>
+          </Field>
+          <Field label="Etapa do script de vendas">
+            <select value={audioStage} onChange={(e) =>
+              pickRoteiro(audioProduct,
+                e.target.value as typeof audioStage)}>
+              {WHATSAPP_SCRIPT_FIELDS.map((field) => (
+                <option key={field.id} value={field.id}>
+                  {field.label.split(" (")[0]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
         <Field label="Título">
           <TextInput value={audioForm.title}
             placeholder="Ex.: Explicando o prazo do site"
@@ -1085,23 +1136,94 @@ export function WhatsappAutoModule() {
             onChange={(e) => setAudioForm(
               { ...audioForm, context: e.target.value })} />
         </Field>
-        <Field label="Gravar agora ou escolher arquivo">
+        <div className="paylink-filters">
+          <Button size="sm" variant="secondary"
+            onClick={() => setShowRoteiro(!showRoteiro)}>
+            {showRoteiro ? "Ocultar roteiro" : "Ver roteiro antes de gravar"}
+          </Button>
+        </div>
+        {showRoteiro && (
+          <>
+            <p className="note"><strong>Guia desta etapa</strong>{" "}
+              (como a IA conduz; não é para ler em voz alta):{" "}
+              {(settings.scripts ?? DEFAULT_WHATSAPP_SCRIPTS)
+                [audioProduct][audioStage]}</p>
+            <details>
+              <summary>Passo a passo completo do script
+                de {WHATSAPP_PRODUCT_LABELS[audioProduct]}</summary>
+              {WHATSAPP_SCRIPT_FIELDS.map((field) => (
+                <p key={field.id} className="note">
+                  <strong>{field.label.split(" (")[0]}:</strong>{" "}
+                  {(settings.scripts ?? DEFAULT_WHATSAPP_SCRIPTS)
+                    [audioProduct][field.id]}
+                </p>
+              ))}
+            </details>
+            <Field label="Roteiro para ler no teleprompter (pode editar)">
+              <Textarea rows={4} value={roteiroText}
+                onChange={(e) => setRoteiroText(e.target.value)} />
+            </Field>
+            <div ref={tpRef} aria-label="Teleprompter"
+              style={{ height: 180, overflowY: "auto",
+                background: "#0A1628", color: "#fff",
+                borderRadius: 12, padding: "70px 18px",
+                fontSize: 26, lineHeight: 1.55, fontWeight: 600,
+                textAlign: "center" }}>
+              {roteiroText}
+            </div>
+            <div className="paylink-filters">
+              <Button size="sm" variant="ghost"
+                onClick={() => setTpPlaying(!tpPlaying)}>
+                {tpPlaying ? "Pausar rolagem" : "Testar rolagem"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => {
+                setTpPlaying(false);
+                if (tpRef.current) tpRef.current.scrollTop = 0;
+              }}>Reiniciar</Button>
+              <label className="note">Velocidade{" "}
+                <input type="range" min={8} max={70} value={tpSpeed}
+                  aria-label="Velocidade do teleprompter"
+                  onChange={(e) => setTpSpeed(Number(e.target.value))} />
+              </label>
+            </div>
+          </>
+        )}
+        <Field label="Gravar agora ou escolher arquivo de áudio">
           <div className="paylink-filters">
             {recorder.recording ? (
               <Button onClick={recorder.stop}>
                 Parar ({formatSeconds(recorder.seconds)})</Button>
             ) : (
-              <Button variant="secondary" onClick={() =>
-                void recorder.start()}>Gravar áudio</Button>
+              <Button variant="secondary" onClick={() => {
+                setShowRoteiro(true);
+                if (tpRef.current) tpRef.current.scrollTop = 0;
+                void recorder.start();
+              }}>Gravar áudio lendo o roteiro</Button>
             )}
-            <input type="file" accept="audio/*" aria-label="Escolher áudio"
+            <input type="file" aria-label="Escolher áudio"
+              accept="audio/*,.mp3,.ogg,.opus,.m4a,.wav,.aac,.amr,.3gp,.webm"
               onChange={(e) => {
-                setAudioFile(e.target.files?.[0] ?? null);
-                setAudioSeconds(null);
+                const file = e.target.files?.[0] ?? null;
+                if (file && !file.type.startsWith("audio/")
+                  && !/\.(mp3|ogg|opus|m4a|wav|aac|amr|3gp|webm)$/i
+                    .test(file.name)) {
+                  setAudioError("Esse arquivo não é áudio. Escolha mp3, ogg, m4a ou wav.");
+                  return;
+                }
+                setAudioError(null);
+                setAudioFile(file); setAudioSeconds(null);
               }} />
           </div>
-          {audioFile && <p className="note">Pronto: {audioFile.name}
-            {audioSeconds ? ` (${audioSeconds}s)` : ""}</p>}
+          <p className="note">Escolher arquivo aceita só áudio
+            (mp3, ogg/opus, m4a, wav). Documentos não aparecem
+            porque não são áudio.</p>
+          {audioFile && (
+            <>
+              <p className="note">Pronto: {audioFile.name}
+                {audioSeconds ? ` (${audioSeconds}s)` : ""}</p>
+              <audio controls src={URL.createObjectURL(audioFile)} />
+            </>
+          )}
           {recorder.error && <p className="alert alert-error"
             role="alert">{recorder.error}</p>}
         </Field>
