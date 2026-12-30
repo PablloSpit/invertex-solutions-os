@@ -8,9 +8,9 @@ import {
 } from "../src/lib/domain/whatsapp-auto.ts";
 const read=(p)=>readFileSync(new URL(`../${p}`,import.meta.url),"utf8");
 
-test("scripts guia por serviço, legado preservado",()=>{
+test("scripts vazios p/ preencher manual, legado preservado",()=>{
   for(const k of ["sites","otimizacao","placa_nfc","fideliza","link_inteligente","mini_apps"])
-    assert.ok(DEFAULT_WHATSAPP_SCRIPTS[k].abertura,k);
+    assert.equal(DEFAULT_WHATSAPP_SCRIPTS[k].abertura,"",k);
   const n=normalizeWhatsappScripts({nfc_fideliza:{oferta:"legado"},link_inteligente:{oferta:"link legado"}});
   assert.equal(n.placa_nfc.oferta,"legado"); assert.equal(n.fideliza.oferta,"legado");
   assert.equal(n.mini_apps.oferta,"link legado");
@@ -32,7 +32,7 @@ test("conversa @lid/nova não some; selo Novo fora",()=>{
 test("gravação no banco de áudios",()=>{
   const m=read("src/components/modules/WhatsappAutoModule.tsx");
   assert.match(m,/useVoiceRecorder/); assert.match(m,/Gravar áudio/);
-  assert.match(m,/Roteiros para gravar hoje/); assert.match(m,/deleteAudio/);
+  assert.doesNotMatch(m,/Roteiros para gravar hoje/); assert.match(m,/deleteAudio/);
 });
 test("card de áudio centrado equilibrado, rola, ouve e salva sem travar",()=>{
   const m=read("src/components/modules/WhatsappAutoModule.tsx");

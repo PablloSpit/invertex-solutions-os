@@ -561,117 +561,25 @@ export const WHATSAPP_SCRIPT_FIELDS: {
   { id: "recusa", label: "Recusa e reativação em 60 dias" },
   { id: "humano", label: "Transferir para humano / desconfiança de robô" },
 ];
-const BASE = {
-  abertura: "Abrir pelo nome do comércio, mostrar o problema real que viu e mandar print com o erro circulado. Sem “oi, tudo bem”, sem preço e sem link na abertura.",
-  apresentacao: "Antes do preço, enviar a apresentação em PDF e mostrar o que o comércio ganha. Só falar de valor depois do interesse.",
-  followup: "Sem retorno em 2 dias, mandar mensagem nova ligada à conversa, sem repetir a abertura.",
-  recusa: "Recusou: agradecer, registrar o motivo e reativar em 60 dias. Terceira recusa bloqueia. Pediu para parar: nunca mais abordar.",
-  humano: "Cliente irritado, pedindo humano ou desconfiando de robô: não negar nem inventar, pausar e avisar o dono para mandar áudio próprio.",
+// 30/12/2026 — ordem de Pabllo: scripts e roteiros NÃO vêm
+// preenchidos. Ele adiciona manualmente depois, campo a campo.
+// Estrutura (produtos x etapas) fica; conteúdo nasce vazio.
+const EMPTY_SCRIPT: WhatsappProductScript = {
+  abertura: "", qualificacao: "", apresentacao: "", oferta: "",
+  objecoes: "", fechamento: "", followup: "", recusa: "", humano: "",
 };
 export const DEFAULT_WHATSAPP_SCRIPTS: WhatsappScripts = {
-  sites: { ...BASE,
-    qualificacao: "Perguntar nicho, cidade, se já tem site, de onde vêm os clientes e o que mais trava a venda hoje.",
-    oferta: "Site profissional a partir dos valores oficiais da área de Links (R$ 997 cheio; ofertas menores só conforme o tamanho do comércio e a conversa, sem parecer desconto desesperado). Nunca inventar preço, prazo ou resultado.",
-    objecoes: "Caro: mostrar o custo de não ser encontrado e a opção que cabe. Sem tempo: o material é coletado com ele, sem travar a rotina. Já tem Instagram: Instagram não substitui site no Google.",
-    fechamento: "Estudar conversa, tamanho do comércio, urgência e orçamento antes do link. Enviar o link de pagamento oficial da área de Links, confirmar só após pagamento confirmado e perguntar se o cliente tem referência de site ou explicar o que gostaria (link, print, cores, estilo, animações); site responsivo celular/tablet/computador." },
-  otimizacao: { ...BASE,
-    qualificacao: "Perguntar cidade, como está o perfil no Google Maps, avaliações, fotos, horário e se aparece nas buscas do bairro.",
-    oferta: "Otimização Google: entrada R$ 297 + R$ 117/mês. Nunca garantir posição, venda ou avaliação.",
-    objecoes: "Já aparece no Maps: aparecer não é estar bem posicionado nem completo. Sem avaliações: mostrar como pedir do jeito certo, sem avaliação falsa.",
-    fechamento: "Enviar link oficial da entrada, explicar a mensalidade de 30 dias e pedir acesso só pelo gerenciador, nunca a senha do cliente." },
-  placa_nfc: { ...BASE,
-    qualificacao: "Confirmar a cidade antes de ofertar: placa NFC e Fideliza só em São José dos Campos e Jacareí, por enquanto. Perguntar fluxo de clientes e se já tem programa de fidelidade.",
-    oferta: "Fideliza: instalação com plaquinha R$ 297 + R$ 97/mês. Placa NFC avulsa R$ 85, duas por R$ 150. Só nas duas cidades.",
-    objecoes: "Cliente não volta: cartão no celular do cliente lembra do comércio. Papelzinho some: o digital fica na carteira do Google.",
-    fechamento: "Agendar visita presencial nas duas cidades ou enviar link oficial. Confirmar só após pagamento confirmado." },
-  link_inteligente: { ...BASE,
-    qualificacao: "Perguntar o que vende, como recebe pedidos hoje, cidade e se precisa de agendamento, vitrine ou catálogo.",
-    oferta: "Link inteligente / mini app conforme a necessidade do comércio. Sem valor fechado na conversa: confirmar a oferta oficial com o dono antes de passar preço.",
-    objecoes: "Já tem link na bio: o link inteligente qualifica, captura o lead e organiza o pedido, não é só uma lista de botões.",
-    fechamento: "Mostrar a prévia aprovada pelo dono antes de enviar. Link de pagamento só o oficial da área de Links." },
-  fideliza: { ...BASE,
-    qualificacao: "Confirmar cidade (São José dos Campos ou Jacareí), fluxo de retorno e se usa cartão de papel hoje.",
-    oferta: "Comércio Fideliza: instalação R$ 297 + R$ 97/mês, cartão na carteira do Google do cliente. Só nas duas cidades.",
-    objecoes: "Papel some e cliente esquece: o cartão digital fica no celular e lembra do comércio.",
-    fechamento: "Agendar instalação ou enviar link oficial. Confirmar só após pagamento confirmado." },
-  mini_apps: { ...BASE,
-    qualificacao: "Perguntar o que vende, pedidos/agendamento hoje, cidade e o que o cliente precisa fazer no mini app.",
-    oferta: "Mini app conforme a necessidade do comércio. Sem valor fechado na conversa: confirmar oferta oficial com o dono antes de preço.",
-    objecoes: "Já tem Instagram: mini app organiza pedido, vitrine e captura, não é só perfil.",
-    fechamento: "Mostrar prévia aprovada pelo dono antes de enviar. Pagamento só pelo link oficial." },
+  sites: { ...EMPTY_SCRIPT }, otimizacao: { ...EMPTY_SCRIPT },
+  placa_nfc: { ...EMPTY_SCRIPT }, fideliza: { ...EMPTY_SCRIPT },
+  link_inteligente: { ...EMPTY_SCRIPT }, mini_apps: { ...EMPTY_SCRIPT },
 };
 
-/** Roteiros falados para gravar no banco de áudios (teleprompter).
- * Texto para ler em voz alta, por serviço e etapa, sem promessa
- * inventada. O guia da IA continua sendo DEFAULT_WHATSAPP_SCRIPTS;
- * aqui é o que o dono fala no áudio. */
+/** Roteiros falados do banco de áudios: também nascem vazios.
+ * O dono escreve/cola o texto no teleprompter ao gravar. */
 export const WHATSAPP_AUDIO_ROTEIROS: WhatsappScripts = {
-  sites: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Eu dei uma olhada no seu comércio e percebi um ponto que pode estar fazendo você perder cliente no Google. Posso te mostrar rapidinho o que eu vi?",
-    qualificacao: "Pra eu entender melhor: hoje os seus clientes chegam mais pelo Instagram, pelo Google ou por indicação? E o que mais trava a sua venda hoje?",
-    apresentacao: "Eu te mandei uma apresentação curtinha pra você ver como ficaria um site profissional do seu comércio, com botão de WhatsApp, serviços e localização. Dá uma olhada e me fala o que achou.",
-    oferta: "O site completo fica em novecentos e noventa e sete reais, e dependendo do tamanho do comércio a gente consegue uma condição menor. Inclui domínio por um ano e você acompanha tudo antes de ir ao ar.",
-    objecoes: "Eu entendo a preocupação com o valor. Pensa assim: se o site trouxer um cliente a mais por mês, ele já se paga. E você não precisa mexer em nada, a gente monta tudo pra você.",
-    fechamento: "Se fizer sentido pra você, eu te mando o link oficial de pagamento e já começo a montar. Você tem alguma referência de site que gosta, ou prefere que eu monte no estilo do seu comércio?",
-    followup: "Oi, passando pra saber se você conseguiu ver a apresentação que te mandei. Se quiser, eu te explico em dois minutos como ficaria pro seu comércio, sem compromisso.",
-    recusa: "Sem problema, obrigado pelo seu tempo. Se um dia quiser melhorar a presença do comércio no Google, é só me chamar por aqui.",
-    humano: "Sou eu mesmo falando com você, o Pablo. Se preferir, a gente continua por áudio ou eu te ligo rapidinho, como ficar melhor pra você.",
-  },
-  otimizacao: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Vi o perfil do seu comércio no Google Maps e tem alguns pontos incompletos que podem estar escondendo você de quem procura na região. Posso te mostrar?",
-    qualificacao: "Hoje o seu perfil no Google tem fotos atualizadas, horário certinho e avaliações? Você aparece quando alguém busca o seu serviço aqui no bairro?",
-    apresentacao: "Te mandei um material mostrando como fica um perfil otimizado: fotos, serviços, horário, rota e botão de contato. É isso que o cliente vê antes de decidir onde ir.",
-    oferta: "A otimização do perfil fica em duzentos e noventa e sete reais de entrada, mais cento e dezessete por mês de acompanhamento. Eu não prometo posição no Google, prometo o perfil completo e cuidado todo mês.",
-    objecoes: "Aparecer no Maps não é o mesmo que estar bem posicionado e completo. Perfil sem foto, sem serviço e sem avaliação perde pro concorrente do lado, mesmo você sendo melhor.",
-    fechamento: "Pra começar, eu te mando o link oficial da entrada e depois você me coloca só como gerenciador do perfil. Nunca preciso da sua senha, tá bom?",
-    followup: "Oi, conseguiu ver o material do perfil no Google? Se quiser, eu te mostro em dois minutos o que está faltando no seu perfil hoje.",
-    recusa: "Tudo bem, obrigado pela atenção. Quando quiser cuidar do perfil no Google, me chama aqui que a gente retoma.",
-    humano: "Sou eu mesmo, o Pablo, falando com você. Se preferir continuar por áudio, sem problema nenhum.",
-  },
-  placa_nfc: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com placa NFC e cartão de fidelidade digital aqui em São José dos Campos e Jacareí. Posso te mostrar como funciona pro seu comércio?",
-    qualificacao: "Hoje os seus clientes voltam com que frequência? Você usa cartãozinho de papel ou algum programa de fidelidade?",
-    apresentacao: "Te mandei uma apresentação mostrando a plaquinha no balcão: o cliente aproxima o celular e cai direto na avaliação, no WhatsApp ou no cartão de fidelidade dele.",
-    oferta: "A placa NFC avulsa fica em oitenta e cinco reais, duas por cento e cinquenta. E o Fideliza completo, com instalação, fica em duzentos e noventa e sete mais noventa e sete por mês.",
-    objecoes: "O cartão de papel some na carteira. O digital fica no celular do cliente, na carteira do Google, e lembra ele de voltar. É isso que faz diferença.",
-    fechamento: "Se quiser, eu agendo uma visita rápida aí no comércio pra instalar e deixar tudo funcionando, ou te mando o link oficial. O que prefere?",
-    followup: "Oi, passando pra saber se viu a apresentação da plaquinha. Posso passar aí rapidinho e te mostrar funcionando, sem compromisso.",
-    recusa: "Sem problema, obrigado pelo tempo. Se mudar de ideia, é só me chamar por aqui.",
-    humano: "Sou eu mesmo falando, o Pablo. A gente pode continuar por áudio tranquilamente.",
-  },
-  fideliza: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com cartão de fidelidade digital aqui em São José dos Campos e Jacareí. Posso te mostrar como seus clientes podem voltar mais?",
-    qualificacao: "Seus clientes costumam voltar toda semana? Hoje você usa cartão de papel, carimbo ou nada ainda?",
-    apresentacao: "Te mandei o material mostrando o cartão no celular do cliente, com os carimbos e a recompensa. Ele não perde, não esquece e você acompanha tudo.",
-    oferta: "O Comércio Fideliza fica em duzentos e noventa e sete reais de instalação, mais noventa e sete por mês. Inclui a plaquinha e a configuração completa do seu comércio.",
-    objecoes: "Cliente esquece do papelzinho, mas o celular está sempre com ele. O cartão digital fica na carteira do Google e lembra ele do seu comércio.",
-    fechamento: "Quer que eu agende a instalação aí no comércio? Deixo tudo funcionando e te ensino a carimbar em segundos.",
-    followup: "Oi, conseguiu ver como funciona o cartão de fidelidade digital? Se quiser, te mostro funcionando em dois minutos.",
-    recusa: "Tudo bem, obrigado pela atenção. Quando quiser fidelizar seus clientes, me chama aqui.",
-    humano: "Sou eu mesmo, o Pablo. Podemos continuar por áudio sem problema.",
-  },
-  link_inteligente: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Vi que você divulga seu comércio nas redes e percebi que dá pra organizar muito melhor quem chega pelo link. Posso te mostrar?",
-    qualificacao: "Hoje, quando o cliente clica no seu link, o que acontece? Você recebe pedidos, agendamentos ou só conversa no WhatsApp?",
-    apresentacao: "Te mandei uma prévia do link inteligente: ele recebe o cliente, entende o que ele procura e já deixa tudo organizado pra você atender.",
-    oferta: "O valor depende do que o seu comércio precisa: vitrine, pedidos ou agendamento. Eu monto a proposta certinha pra você, sem surpresa depois.",
-    objecoes: "Link na bio comum é só uma lista de botões. O link inteligente qualifica o cliente, captura o contato e organiza o pedido antes de chegar em você.",
-    fechamento: "Se gostou da prévia, eu te mando o link oficial e já deixo o seu no ar. Quer ajustar alguma cor ou texto antes?",
-    followup: "Oi, conseguiu abrir a prévia do link inteligente? Me fala o que achou que eu ajusto do seu jeito.",
-    recusa: "Sem problema, obrigado pelo tempo. Se um dia quiser organizar melhor os pedidos, me chama.",
-    humano: "Sou eu mesmo falando com você, o Pablo. Continuamos por áudio, tranquilo.",
-  },
-  mini_apps: {
-    abertura: "Oi, tudo bem? Aqui é o Pablo, da InVertex. Trabalho com mini apps pra comércios locais organizarem pedidos e agendamentos pelo celular do cliente. Posso te mostrar?",
-    qualificacao: "Hoje como chegam os seus pedidos? É tudo no WhatsApp, um por um? E agendamento, você controla como?",
-    apresentacao: "Te mandei uma prévia do mini app do seu comércio: vitrine, pedidos e agendamento num lugar só, sem o cliente precisar baixar nada.",
-    oferta: "O valor depende das funções que você precisa. Eu monto a proposta completa pra você avaliar, sem compromisso e sem surpresa.",
-    objecoes: "Instagram mostra seu trabalho, mas não organiza pedido nem agendamento. O mini app faz essa parte chata por você.",
-    fechamento: "Se aprovou a prévia, eu te mando o link oficial e começo a deixar o seu mini app pronto. Quer mudar alguma coisa antes?",
-    followup: "Oi, conseguiu testar a prévia do mini app? Me conta o que achou que eu deixo do seu jeito.",
-    recusa: "Tudo bem, obrigado pela atenção. Quando quiser organizar os pedidos, é só me chamar.",
-    humano: "Sou eu mesmo, o Pablo, falando com você. Podemos seguir por áudio.",
-  },
+  sites: { ...EMPTY_SCRIPT }, otimizacao: { ...EMPTY_SCRIPT },
+  placa_nfc: { ...EMPTY_SCRIPT }, fideliza: { ...EMPTY_SCRIPT },
+  link_inteligente: { ...EMPTY_SCRIPT }, mini_apps: { ...EMPTY_SCRIPT },
 };
 
 export function normalizeWhatsappScripts(
@@ -692,7 +600,7 @@ export function normalizeWhatsappScripts(
     const script = { ...DEFAULT_WHATSAPP_SCRIPTS[product] };
     for (const field of WHATSAPP_SCRIPT_FIELDS) {
       const v = item[field.id];
-      if (typeof v === "string" && v.trim()) {
+      if (typeof v === "string") {
         script[field.id] = v.slice(0, WHATSAPP_SCRIPT_MAX);
       }
     }
@@ -724,7 +632,12 @@ export function whatsappSimReply(
   profile: WhatsappSimProfile, scripts: WhatsappScripts,
   state: WhatsappSimState, clientText: string,
 ): { reply: string; state: WhatsappSimState } {
-  const s = scripts[profile.product];
+  const raw = scripts[profile.product];
+  const fallback = "Script ainda não configurado para esta etapa. "
+    + "Preencha em WhatsApp Auto → Configurações antes de usar.";
+  const s = Object.fromEntries(Object.entries(raw).map(
+    ([k, v]) => [k, v && v.trim() ? v : fallback],
+  )) as unknown as WhatsappProductScript;
   const t = clientText.toLowerCase();
   const name = profile.niche || "seu comércio";
   if (/robô|robo|humano|pessoa|atendente/.test(t)) {
