@@ -46,6 +46,14 @@ export interface MakersPackageDef {
   monthlyPriceCents: number;
   /** Ofertas adicionais no mesmo produto Cakto (links próprios). */
   offerPricesCents: number[];
+  /** ID real do produto na Cakto do Pabllo (criado em 30/12/2026). */
+  caktoProductId: string;
+  /**
+   * Checkouts reais da Cakto do Pabllo, por valor mensal: preço de
+   * lançamento primeiro, depois as ofertas adicionais. URL é
+   * https://pay.cakto.com.br/<slug>. Só aparecem para o Pabllo.
+   */
+  checkoutOffers: { priceCents: number; checkoutSlug: string }[];
   carouselsPerMonth: number;
   videosPerMonth: number;
   storiesPerMonth: number;
@@ -76,6 +84,13 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Captação",
     monthlyPriceCents: 15700,
     offerPricesCents: [69700, 89700, 119700],
+    caktoProductId: "e91ec73f-21e9-41df-b0fc-f9e64f9b992a",
+    checkoutOffers: [
+      { priceCents: 15700, checkoutSlug: "qzq7u5a" },
+      { priceCents: 69700, checkoutSlug: "gk7ch59" },
+      { priceCents: 89700, checkoutSlug: "u3o3w9b" },
+      { priceCents: 119700, checkoutSlug: "ku7s6md" },
+    ],
     carouselsPerMonth: 4, videosPerMonth: 0, storiesPerMonth: 8,
     captureIncluded: true, calendarIncluded: true, reportIncluded: true,
     deliverables:
@@ -106,6 +121,13 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Conteúdo",
     monthlyPriceCents: 25700,
     offerPricesCents: [149700, 179700, 209700],
+    caktoProductId: "333db317-d9d4-4be6-b243-23c603a65ad5",
+    checkoutOffers: [
+      { priceCents: 25700, checkoutSlug: "idjewjp" },
+      { priceCents: 149700, checkoutSlug: "qdd96ca" },
+      { priceCents: 179700, checkoutSlug: "xxiwsm8" },
+      { priceCents: 209700, checkoutSlug: "3872k55" },
+    ],
     carouselsPerMonth: 8, videosPerMonth: 8, storiesPerMonth: 12,
     captureIncluded: false, calendarIncluded: true, reportIncluded: true,
     deliverables:
@@ -137,6 +159,13 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Completo",
     monthlyPriceCents: 35700,
     offerPricesCents: [249700, 299700, 349700],
+    caktoProductId: "5b5335e8-2252-40e6-bc33-b8fe1870322e",
+    checkoutOffers: [
+      { priceCents: 35700, checkoutSlug: "35oisyj" },
+      { priceCents: 249700, checkoutSlug: "58o7zdr" },
+      { priceCents: 299700, checkoutSlug: "o5wmiuj" },
+      { priceCents: 349700, checkoutSlug: "6zic3ss" },
+    ],
     carouselsPerMonth: 8, videosPerMonth: 8, storiesPerMonth: 16,
     captureIncluded: true, calendarIncluded: true, reportIncluded: true,
     deliverables:

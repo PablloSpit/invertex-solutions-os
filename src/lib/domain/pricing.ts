@@ -105,6 +105,9 @@ export const officialProduct = (id: OfficialProductId): OfficialProduct =>
 export const KNOWN_CAKTO_PRODUCT_IDS: Partial<Record<OfficialProductId, string>> = {
   site_brl: "d851d61c-c55f-4d7f-97d7-ab2d05712f14",
   site_usd: "3354c7c5-1c53-493b-86af-f41da6c37c1c",
+  // Makers criados na Cakto do Pabllo em 30/12/2026 (makers.ts).
+  ...Object.fromEntries(
+    MAKERS_PACKAGES.map((pkg) => [pkg.serviceId, pkg.caktoProductId])),
 };
 
 /**
