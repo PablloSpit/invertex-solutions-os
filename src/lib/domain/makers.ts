@@ -44,6 +44,8 @@ export interface MakersPackageDef {
   contractName: string;
   caktoName: string;
   monthlyPriceCents: number;
+  /** Ofertas adicionais no mesmo produto Cakto (links próprios). */
+  offerPricesCents: number[];
   carouselsPerMonth: number;
   videosPerMonth: number;
   storiesPerMonth: number;
@@ -73,6 +75,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     contractName: "Social Media / Makers — Captação",
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Captação",
     monthlyPriceCents: 15700,
+    offerPricesCents: [69700, 89700, 119700],
     carouselsPerMonth: 4, videosPerMonth: 0, storiesPerMonth: 8,
     captureIncluded: true, calendarIncluded: true, reportIncluded: true,
     deliverables:
@@ -102,6 +105,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     contractName: "Social Media / Makers — Conteúdo",
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Conteúdo",
     monthlyPriceCents: 25700,
+    offerPricesCents: [149700, 179700, 209700],
     carouselsPerMonth: 8, videosPerMonth: 8, storiesPerMonth: 12,
     captureIncluded: false, calendarIncluded: true, reportIncluded: true,
     deliverables:
@@ -132,6 +136,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
     contractName: "Social Media / Makers — Completo",
     caktoName: "INVERTEX SOLUTIONS | Social Media Makers Completo",
     monthlyPriceCents: 35700,
+    offerPricesCents: [249700, 299700, 349700],
     carouselsPerMonth: 8, videosPerMonth: 8, storiesPerMonth: 16,
     captureIncluded: true, calendarIncluded: true, reportIncluded: true,
     deliverables:
@@ -187,15 +192,16 @@ export function makersPackageForName(
   if (/completo/.test(text)) return makersPackage("makers-completo");
   if (/conteudo/.test(text)) return makersPackage("makers-conteudo");
   if (monthlyCents != null) {
-    return MAKERS_PACKAGES.find(
-      (p) => p.monthlyPriceCents === monthlyCents) ?? null;
+    return MAKERS_PACKAGES.find((p) =>
+      p.monthlyPriceCents === monthlyCents
+      || p.offerPricesCents.includes(monthlyCents)) ?? null;
   }
   return null;
 }
 
 /** Cláusulas detalhadas do pacote para o contrato (texto pronto). */
-export function makersContractRules(pkg: MakersPackageDef): string[] {
-  const price = (pkg.monthlyPriceCents / 100).toLocaleString("pt-BR", {
+export function makersContractRules(pkg: MakersPackageDef, monthlyCents = pkg.monthlyPriceCents): string[] {
+  const price = (monthlyCents / 100).toLocaleString("pt-BR", {
     style: "currency", currency: "BRL",
   });
   return [
