@@ -447,7 +447,13 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "solicitacoes" && (
         <>
           <section className="card">
-            <h2 className="section-title">Nova solicitação</h2>
+            <div className="card-head">
+              <h2 className="section-title">Solicitações</h2>
+              <AddBox label="Adicionar solicitação" title="Nova solicitação"
+                submitLabel="Criar solicitação"
+                onSubmit={async () => Boolean(await run({
+                  action: "criar_solicitacao", ...form,
+                }, "Solicitação criada."))}>
             <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
@@ -482,15 +488,14 @@ export function ExpansionModule({ section = "pendencias" }: {
               <Textarea value={String(form.description ?? "")}
                 onChange={set("description")} />
             </Field>
-            <Button onClick={() => void run({
-              action: "criar_solicitacao", ...form,
-            }, "Solicitação criada.")}>Criar solicitação</Button>
+              </AddBox>
+            </div>
           </section>
           <section className="card">
             <h2 className="section-title">Solicitações</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhuma solicitação"
-                  text="Crie a primeira solicitação acima; cliente também pode abrir pelo Portal." />
+                  text="Crie a primeira pelo botão Adicionar solicitação; cliente também pode abrir pelo Portal." />
               : (
                 <DataTable caption="Solicitações"
                   columns={["Nº", "Título", "Tipo", "Estado", "Criada", "Ação"]}>
@@ -541,7 +546,19 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "escopo" && (
         <>
           <section className="card">
-            <h2 className="section-title">Nova versão de escopo</h2>
+            <div className="card-head">
+              <h2 className="section-title">Escopo contratado</h2>
+              <AddBox label="Adicionar escopo" title="Nova versão de escopo"
+                submitLabel="Criar versão vigente"
+                onSubmit={async () => Boolean(await run({
+                  action: "criar_escopo", contract_id: form.contract_id,
+                  vigente: true,
+                  itens: [{
+                    description: form.scope_item,
+                    quantity: Number(form.scope_qty ?? 1),
+                    unit: form.scope_unit ?? "unidade",
+                  }],
+                }, "Versão de escopo criada."))}>
             <div className="grid">
               <Field label="Contrato">
                 <Select value={String(form.contract_id ?? "")}
@@ -567,26 +584,19 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("scope_unit")} />
               </Field>
             </div>
-            <Button onClick={() => void run({
-              action: "criar_escopo", contract_id: form.contract_id,
-              vigente: true,
-              itens: [{
-                description: form.scope_item,
-                quantity: Number(form.scope_qty ?? 1),
-                unit: form.scope_unit ?? "unidade",
-              }],
-            }, "Versão de escopo criada.")}>Criar versão vigente</Button>
             <p className="note">
               Aditivo cria nova versão sem apagar a anterior. Classificação
               é sugerida pelo sistema e confirmada por pessoa autorizada;
               indefinido bloqueia cobrança e execução.
             </p>
+              </AddBox>
+            </div>
           </section>
           <section className="card">
             <h2 className="section-title">Versões de escopo</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum escopo cadastrado"
-                  text="Cadastre o escopo do contrato acima, inclusive de contratos antigos." />
+                  text="Cadastre pelo botão Adicionar escopo, inclusive de contratos antigos." />
               : (
                 <DataTable caption="Versões de escopo"
                   columns={["Versão", "Origem", "Estado", "Vigência", "Criada"]}>
@@ -610,7 +620,17 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("client_approval")}
           <section className="card">
-            <h2 className="section-title">Nova aprovação formal</h2>
+            <div className="card-head">
+              <h2 className="section-title">Aprovações formais</h2>
+              <AddBox label="Adicionar aprovação" title="Nova aprovação formal"
+                submitLabel="Criar rascunho"
+                onSubmit={async () => Boolean(await run({
+                  action: "criar_aprovacao", client_id: form.client_id,
+                  title: form.title,
+                  aprovadores: [{
+                    name: form.approver_name, email: form.approver_email,
+                  }],
+                }, "Aprovação criada em rascunho."))}>
             <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
@@ -629,19 +649,14 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("approver_email")} />
               </Field>
             </div>
-            <Button onClick={() => void run({
-              action: "criar_aprovacao", client_id: form.client_id,
-              title: form.title,
-              aprovadores: [{
-                name: form.approver_name, email: form.approver_email,
-              }],
-            }, "Aprovação criada em rascunho.")}>Criar rascunho</Button>
+              </AddBox>
+            </div>
           </section>
           <section className="card">
             <h2 className="section-title">Aprovações</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhuma aprovação"
-                  text="Crie o rascunho acima e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
+                  text="Crie o rascunho pelo botão Adicionar aprovação e envie: validade padrão de 7 dias e textos padrão de aceite/privacidade." />
               : (
                 <DataTable caption="Aprovações formais"
                   columns={["Título", "Versão", "Valor", "Estado", "Criada", "Ação"]}>
@@ -810,7 +825,27 @@ export function ExpansionModule({ section = "pendencias" }: {
         <>
           {pendingBanner("cakto")}
           <section className="card">
-            <h2 className="section-title">Lançamento manual — Infinity Pay</h2>
+            <div className="card-head">
+              <h2 className="section-title">Infinity Pay</h2>
+              <AddBox label="Adicionar lançamento"
+                title="Lançamento manual — Infinity Pay"
+                submitLabel="Registrar lançamento"
+                onSubmit={async () => {
+                  const grossCents = reaisToCents(String(form.gross_reais ?? ""));
+                  if (!grossCents) {
+                    setNotice(null);
+                    setError("Confira o valor bruto. Exemplo: 1.500,00.");
+                    return false;
+                  }
+                  return Boolean(await run({
+                    action: "registrar_infinity", client_id: form.client_id,
+                    service_description: form.service_description,
+                    gross_cents: grossCents,
+                    received_on: form.received_on,
+                    payment_method: form.payment_method ?? "cartao",
+                    transaction_id: form.transaction_id || null,
+                  }, "Lançamento registrado para conferência."));
+                }}>
             <div className="grid">
               <Field label="Cliente">
                 <Select value={String(form.client_id ?? "")} onChange={set("client_id")}>
@@ -843,34 +878,18 @@ export function ExpansionModule({ section = "pendencias" }: {
                   onChange={set("transaction_id")} />
               </Field>
             </div>
-            <Button onClick={() => {
-              const grossCents = reaisToCents(String(form.gross_reais ?? ""));
-              if (!grossCents) {
-                setNotice(null);
-                setError("Confira o valor bruto. Exemplo: 1.500,00.");
-                return;
-              }
-              void run({
-              action: "registrar_infinity", client_id: form.client_id,
-              service_description: form.service_description,
-              gross_cents: grossCents,
-              received_on: form.received_on,
-              payment_method: form.payment_method ?? "cartao",
-              transaction_id: form.transaction_id || null,
-              }, "Lançamento registrado para conferência.");
-            }}>
-              Registrar (origem: Manual — Infinity Pay)
-            </Button>
             <p className="note">
               Sem integração automática. Comprovante e conferência por
               segunda pessoa são obrigatórios para liberar execução.
             </p>
+              </AddBox>
+            </div>
           </section>
           <section className="card">
             <h2 className="section-title">Lançamentos Infinity</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum lançamento manual"
-                  text="Registre o recebimento acima." />
+                  text="Registre pelo botão Adicionar lançamento." />
               : (
                 <DataTable caption="Infinity Pay manual"
                   columns={["Serviço", "Origem", "Valor", "Data", "Estado", "Ação"]}>
@@ -979,7 +998,15 @@ export function ExpansionModule({ section = "pendencias" }: {
       {!loading && tab === "monitor" && (
         <>
           <section className="card">
-            <h2 className="section-title">Novo ativo monitorado</h2>
+            <div className="card-head">
+              <h2 className="section-title">Monitor</h2>
+              <AddBox label="Adicionar ativo" title="Novo ativo monitorado"
+                submitLabel="Cadastrar ativo"
+                onSubmit={async () => Boolean(await run({
+                  action: "criar_ativo_monitor", name: form.asset_name,
+                  url: form.asset_url, client_id: form.client_id || null,
+                  monitoring_authorized: true,
+                }, "Ativo cadastrado."))}>
             <div className="grid">
               <Field label="Nome">
                 <TextInput value={String(form.asset_name ?? "")}
@@ -995,16 +1022,13 @@ export function ExpansionModule({ section = "pendencias" }: {
                 </Select>
               </Field>
             </div>
-            <Button onClick={() => void run({
-              action: "criar_ativo_monitor", name: form.asset_name,
-              url: form.asset_url, client_id: form.client_id || null,
-              monitoring_authorized: true,
-            }, "Ativo cadastrado.")}>Cadastrar ativo</Button>
             <p className="note">
               Endereço interno/local é bloqueado, inclusive após
               redirecionamento. Incidente abre após N falhas e recupera
               após M sucessos. Aviso ao cliente: somente interno.
             </p>
+              </AddBox>
+            </div>
           </section>
           <section className="card">
             <h2 className="section-title">Incidentes</h2>
