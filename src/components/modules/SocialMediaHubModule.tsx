@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createWhatsappAutoData, type WhatsappConversationRow } from "@/lib/data/whatsappAuto";
+import { Modal } from "@/components/ui";
 import {
-  SOCIAL_AI_FUNCTIONS, SOCIAL_TABS, defaultSocialHub, viralScore,
+  SOCIAL_AI_FUNCTIONS, SOCIAL_TABS, defaultSocialHub, metaPartnerGuideMessage, viralScore,
   type SocialAccount, type SocialCaptureLead, type SocialClientAsset,
   type SocialClientService, type SocialContent, type SocialHubConfig,
   type SocialPackage, type SocialPattern, type SocialTrend,
@@ -32,6 +34,10 @@ export function SocialMediaHubModule() {
   const [testText, setTestText] = useState("SITE");
   const [testResult, setTestResult] = useState("");
   const [selectedClient, setSelectedClient] = useState("");
+  const [guideClient, setGuideClient] = useState<SocialClientService | null>(null);
+  const [conversations, setConversations] = useState<WhatsappConversationRow[]>([]);
+  const [guideConversation, setGuideConversation] = useState("");
+  const wa = useMemo(() => createWhatsappAutoData(), []);
 
   async function call(body: Record<string, unknown>) {
     setBusy(true);
@@ -139,7 +145,7 @@ export function SocialMediaHubModule() {
       handle: "", packageId: config.packages[0]?.id || "", status: "captacao",
       objective: "", offer: "", keyword: "", whatsapp: "", tone: "",
       audience: "", materialNotes: "", crmClientId: "", email: "",
-      caktoSubscriptionId: "", nextReportOn: "", notes: "",
+      caktoSubscriptionId: "", nextReportOn: "", notes: "", metaPartnerStatus: "nao_solicitado",
     };
     setConfig({ ...config, clients: [item, ...config.clients] });
     setSelectedClient(item.id);
@@ -147,6 +153,30 @@ export function SocialMediaHubModule() {
   const patchClient = (id: string, patch: Partial<SocialClientService>) =>
     setConfig({ ...config, clients: config.clients.map((x) =>
       x.id === id ? { ...x, ...patch } : x) });
+  const openGuide = async (client: SocialClientService) => {
+    setGuideClient(client); setGuideConversation("");
+    try {
+      const result = await wa.load();
+      const list = result.data.conversations.filter((c) => !c.is_group);
+      setConversations(list);
+      const digits = client.whatsapp.replace(/\D/g, "");
+      const match = list.find((c) => digits && c.contact_phone.replace(/\D/g, "").endsWith(digits.slice(-8)));
+      if (match) setGuideConversation(match.id);
+    } catch { setConversations([]); }
+  };
+  const sendGuide = async () => {
+    if (!guideClient || !guideConversation) return;
+    setBusy(true);
+    try {
+      const result = await wa.sendManual(guideConversation,
+        metaPartnerGuideMessage(guideClient, config.settings.metaBusinessId));
+      if (result.error) throw new Error(result.error);
+      patchClient(guideClient.id, { metaPartnerStatus: "solicitado" });
+      setMsg("Passo a passo enviado no WhatsApp Auto. Salve para registrar o status.");
+      setGuideClient(null);
+    } catch (error) { setMsg(error instanceof Error ? error.message : "Erro ao enviar."); }
+    finally { setBusy(false); }
+  };
   const addCapture = () => setConfig({ ...config, captureLeads: [{
     id: uid("captacao"), businessName: "", handle: "", source: "Instagram",
     interest: "", status: "novo", nextAction: "", notes: "",
@@ -204,13 +234,10 @@ export function SocialMediaHubModule() {
     <main className="page">
       <header className="page-head">
         <h1>Social Media Hub</h1>
-        <p>Contas próprias e serviço Social Media / Makers para clientes, separados por sócio: pacotes, captação, banco do cliente, calendário, publicação aprovada e relatório.</p>
+        <p>Contas próprias e Makers, separados por sócio.</p>
       </header>
       {msg && <p className="alert alert-warn" role="status">{msg}</p>}
-      <p className="alert">
-        <strong>Conexão oficial:</strong> {connectionNote}
-        <span>Construir e configurar não publica nada. Perfis parados continuam parados até ordem nova.</span>
-      </p>
+      {connectionNote && <p className="alert"><strong>Conexão:</strong> {connectionNote}</p>}
 
       <div className="tabs" role="tablist" aria-label="Social Media Hub">
         {SOCIAL_TABS.map((item) => (
@@ -235,7 +262,7 @@ export function SocialMediaHubModule() {
             Salvar tudo
           </button>
         </div>
-        <p className="note">Cada sócio vê somente a própria operação. O Matheus conecta as contas dele logado como Matheus; a @invertexsolutions fica só com o Pablo.</p>
+        
       </section>
 
       {tab === "visao" && (
@@ -272,12 +299,17 @@ export function SocialMediaHubModule() {
       {tab === "makers" && (
         <>
           <section className="card">
-            <h2>Pacotes Social Media / Makers</h2>
-            <p className="note">Valores aprovados em 30/12/2026: Captação R$ 157/mês, Conteúdo R$ 257/mês e Completo R$ 357/mês, com mínimo de 3 meses e anúncio à parte. Trava de lançamento: primeiros 5 clientes de cada sócio ou contratos até 31/01/2027, preço mantido nas 3 primeiras mensalidades, quantidades fechadas, 2 revisões por peça, 1 visita mensal de até 2h em São José dos Campos/Jacareí no Completo e extras orçados à parte. Pagamento mensal pela Cakto (assinatura do cliente liga o pacote aqui pelo webhook). Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse. Você pode editar preço e quantidades; o que você editar não é sobrescrito.</p>
+            <h2>Pacotes Makers</h2>
+            <p className="note">157 / 257 / 357 por mês · lançamento: 5 primeiros clientes ou até 31/01/2027.</p>
+            <label className="field">ID da InVertex no Meta Business
+              <input value={config.settings.metaBusinessId} inputMode="numeric" placeholder="ID que o cliente cola ao conceder acesso"
+                onChange={(e) => setConfig({ ...config, settings: { ...config.settings, metaBusinessId: e.target.value.replace(/\D/g, "") } })} />
+            </label>
             <button className="btn btn-secondary" onClick={addPackage}>Adicionar pacote</button>
             {config.packages.map((pack) => (
               <article className="card" key={pack.id}>
                 <h3>{pack.name} <span className="badge">{pack.monthlyPriceCents === null ? "preço a definir" : `R$ ${(pack.monthlyPriceCents / 100).toFixed(2).replace(".", ",")}/mês`}</span></h3>
+                <details><summary>Editar pacote</summary>
                 <div className="form-grid">
                   <label className="field">Nome<input value={pack.name} onChange={(e) => patchPackage(pack.id, { name: e.target.value })} /></label>
                   <label className="field">O que entra<textarea value={pack.deliverables} onChange={(e) => patchPackage(pack.id, { deliverables: e.target.value })} /></label>
@@ -295,6 +327,7 @@ export function SocialMediaHubModule() {
                 <label><input type="checkbox" checked={pack.calendarIncluded} onChange={(e) => patchPackage(pack.id, { calendarIncluded: e.target.checked })} /> Calendário incluído</label>{" "}
                 <label><input type="checkbox" checked={pack.reportIncluded} onChange={(e) => patchPackage(pack.id, { reportIncluded: e.target.checked })} /> Relatório incluído</label>{" "}
                 <label><input type="checkbox" checked={pack.active} onChange={(e) => patchPackage(pack.id, { active: e.target.checked })} /> Pacote ativo</label>
+                </details>
               </article>
             ))}
           </section>
@@ -329,16 +362,25 @@ export function SocialMediaHubModule() {
                   <label className="field">Próximo relatório<input type="date" value={client.nextReportOn} onChange={(e) => patchClient(client.id, { nextReportOn: e.target.value })} /></label>
                   <label className="field">Observações<textarea value={client.notes} onChange={(e) => patchClient(client.id, { notes: e.target.value })} /></label>
                 </div>
+                <div className="form-grid">
+                  <label className="field">Instagram do cliente (Meta parceiro)
+                    <select value={client.metaPartnerStatus} onChange={(e) => patchClient(client.id, { metaPartnerStatus: e.target.value as SocialClientService["metaPartnerStatus"] })}>
+                      <option value="nao_solicitado">Não solicitado</option>
+                      <option value="solicitado">Solicitado — aguardando cliente</option>
+                      <option value="conectado">Conectado — posso publicar</option>
+                    </select></label>
+                </div>
                 <div className="actions">
-                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("banco"); }}>Abrir banco deste cliente</button>
-                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("calendario"); }}>Calendário deste cliente</button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void openGuide(client)}>Enviar passo a passo pro cliente</button>
+                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("banco"); }}>Banco</button>
+                  <button className="btn btn-secondary" onClick={() => { setSelectedClient(client.id); setTab("calendario"); }}>Calendário</button>
                 </div>
               </article>
             ))}
           </section>
           <section className="card">
             <h2>Captação para o serviço</h2>
-            <p className="note">Interessado vindo de comentário, Direct, indicação ou abordagem. Preço e promessa só com sua aprovação.</p>
+            
             <button className="btn btn-secondary" onClick={addCapture}>Adicionar interessado</button>
             {config.captureLeads.map((lead) => (
               <article className="card" key={lead.id}>
@@ -755,6 +797,29 @@ export function SocialMediaHubModule() {
             <p className="note">Publicação automática: desligada. Aprovação da versão exata continua obrigatória.</p>
           </section>
         </>
+      )}
+      {guideClient && (
+        <Modal open title={`Enviar para ${guideClient.businessName}`} onClose={() => setGuideClient(null)}>
+          <label className="field">Cliente no WhatsApp Auto
+            <select value={guideConversation} onChange={(e) => setGuideConversation(e.target.value)}>
+              <option value="">Selecione a conversa</option>
+              {conversations.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.company_name || c.contact_name || c.contact_phone} · {c.contact_phone}
+                </option>
+              ))}
+            </select></label>
+          {!conversations.length && <p className="note">Nenhuma conversa real no WhatsApp Auto ainda. Copie a mensagem abaixo e envie pelo canal que tiver.</p>}
+          <label className="field">Mensagem<textarea readOnly rows={10}
+            value={metaPartnerGuideMessage(guideClient, config.settings.metaBusinessId)} /></label>
+          {!config.settings.metaBusinessId && <p className="note">Preencha o ID da InVertex no Meta Business acima e salve antes de enviar.</p>}
+          <div className="actions">
+            <button className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(
+              metaPartnerGuideMessage(guideClient, config.settings.metaBusinessId))}>Copiar mensagem</button>
+            <button className="btn btn-primary" disabled={busy || !guideConversation || !config.settings.metaBusinessId}
+              onClick={() => void sendGuide()}>Enviar no WhatsApp Auto</button>
+          </div>
+        </Modal>
       )}
     </main>
   );

@@ -113,7 +113,7 @@ export async function syncMakersClientFromCakto(
       email: input.email ?? "",
       caktoSubscriptionId: input.subscriptionExternalId,
       nextReportOn: "",
-      notes: "Criado pelo webhook Cakto ao ativar a assinatura Makers.",
+      notes: "Criado pelo webhook Cakto ao ativar a assinatura Makers.", metaPartnerStatus: "nao_solicitado",
     });
     result = "cliente Makers criado em onboarding";
   } else {

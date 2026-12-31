@@ -220,6 +220,8 @@ export interface SocialClientService {
   caktoSubscriptionId: string;
   nextReportOn: string;
   notes: string;
+  /** Acesso de parceiro Meta ao Instagram do cliente (sem senha dele). */
+  metaPartnerStatus: "nao_solicitado" | "solicitado" | "conectado";
 }
 
 export type SocialCaptureStatus =
@@ -278,6 +280,8 @@ export interface SocialHubConfig {
     offers: string;
     alertOwner: boolean;
     autoPublish: boolean;
+    /** ID da empresa InVertex no Meta Business (o cliente concede a ele). */
+    metaBusinessId: string;
   };
 }
 
@@ -418,7 +422,7 @@ export function defaultSocialHub(ownerEmail = ""): SocialHubConfig {
       hashtagCount: 5, frequency: "", preferredTimes: "",
       forbiddenWords: "primeiro lugar garantido, venda garantida, resultado garantido",
       offers: "Sites, Otimização Google, placas NFC, Fideliza, link inteligente, mini apps e Social Media / Makers.",
-      alertOwner: true, autoPublish: false,
+      alertOwner: true, autoPublish: false, metaBusinessId: "",
     },
   };
 }
@@ -524,6 +528,8 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       crmClientId: text(x.crmClientId, 80), email: text(x.email, 200),
       caktoSubscriptionId: text(x.caktoSubscriptionId, 160),
       nextReportOn: text(x.nextReportOn, 20), notes: text(x.notes, 2000),
+      metaPartnerStatus: ["solicitado", "conectado"].includes(String(x.metaPartnerStatus))
+        ? x.metaPartnerStatus! : "nao_solicitado",
     })),
     captureLeads: list<Partial<SocialCaptureLead>>(v.captureLeads).slice(0, 1000).map((x, i) => ({
       id: id(x.id, `captacao-${i + 1}`), businessName: text(x.businessName, 200),
@@ -582,6 +588,7 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       alertOwner: bool(v.settings?.alertOwner, true),
       // Publicação automática nasce desligada e continua exigindo aprovação.
       autoPublish: false,
+      metaBusinessId: text(v.settings?.metaBusinessId, 40).replace(/\D/g, ""),
     },
   };
 }
@@ -661,4 +668,28 @@ export function contentApprovalIssue(content: SocialContent, hashtagCount = 5): 
     return `Use exatamente ${hashtagCount} hashtags neste padrão.`;
   }
   return null;
+}
+
+
+/** Passo a passo que o cliente recebe para conceder o Instagram à InVertex. */
+export function metaPartnerGuideMessage(
+  client: Pick<SocialClientService, "businessName" | "contactName" | "handle">,
+  metaBusinessId: string,
+): string {
+  const nome = client.contactName || client.businessName || "tudo bem";
+  const id = metaBusinessId.trim() || "[ID da InVertex — confirmar antes de enviar]";
+  return [
+    `Olá, ${nome}! Para a InVertex programar e publicar no Instagram` +
+      `${client.handle ? ` @${client.handle}` : " da sua empresa"} sem precisar da sua senha, ` +
+      `é só conceder acesso de parceiro no Meta Business. Leva 2 minutos:`,
+    "",
+    "1. Abra business.facebook.com no computador e entre com a conta que administra sua empresa.",
+    "2. Clique em Configurações da empresa (engrenagem) → Usuários → Parceiros.",
+    "3. Clique em Adicionar → Conceder acesso a um parceiro.",
+    `4. Cole este ID da InVertex Solutions: ${id}`,
+    "5. Selecione sua Página do Facebook e sua conta do Instagram e marque as permissões de conteúdo/publicação.",
+    "6. Confirme e me avise aqui que eu aceito do meu lado.",
+    "",
+    "Você continua dono da conta, não compartilha senha e pode remover o acesso quando quiser no mesmo lugar.",
+  ].join("\n");
 }
