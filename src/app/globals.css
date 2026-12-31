@@ -2227,3 +2227,13 @@ html[data-theme="dark"] .card,html[data-theme="dark"] .compact-card,html[data-th
 .shell:has(.ai-city) .topbar{background:none!important;border-bottom:0!important;box-shadow:none!important}
 .shell:has(.ai-city) .topbar .menu-button{background:transparent!important;box-shadow:none!important;border:0!important}
 .shell:has(.ai-city) .topbar-logo{background:transparent!important;border:0!important;border-radius:0;padding:0;box-shadow:none!important}
+
+/* City IA 31/12 print 16:22: NENHUM véu no topo esquerdo. A topbar do
+   shell não pinta fundo, gradiente, blur nem sombra atrás de menu/logo;
+   só o botão do menu é quadradinho branco e a logo PNG flutua. */
+html:has(.ai-city) body,.shell:has(.ai-city),.shell:has(.ai-city) .shell-main,.shell:has(.ai-city) .content{background:none!important;background-image:none!important}
+.shell:has(.ai-city) .topbar{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.shell:has(.ai-city) .topbar::before,.shell:has(.ai-city) .topbar::after{display:none!important;content:none!important;background:none!important}
+.shell:has(.ai-city) .sidebar-overlay{display:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.shell:has(.ai-city) .topbar .menu-button{background:#fff!important;border:0!important;border-radius:13px;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.shell:has(.ai-city) .topbar-logo,.shell:has(.ai-city) .topbar-logo *{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important}
