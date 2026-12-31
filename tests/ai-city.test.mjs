@@ -204,3 +204,14 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 47 * k"));
   assert.ok(predios.includes("parede branca sólida baixa") || predios.includes("const h = 1.45"));
 });
+
+test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior", () => {
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  assert.ok(css.includes(".marca,.selo,.agora,#andar{display:none!important}"));
+  assert.ok(css.includes("grid-template-columns:1.25fr .85fr 1fr"));
+  assert.ok(css.includes("#barra button{font-size:9.5px}"));
+  assert.ok(telas.includes("a.innerHTML = ''"));
+  assert.ok(principal.includes("a >= 1.4 ? .70"));
+});

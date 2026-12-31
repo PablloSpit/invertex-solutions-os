@@ -117,3 +117,29 @@ img.foto{object-fit:cover;object-position:center}
 @media(max-height:460px){#barra{display:flex;flex-direction:row;width:auto;top:auto;bottom:8px;left:72px;right:8px}#barra button{height:46px}#topo{top:6px;left:140px}#kpis strong{font-size:15px}#kpis small{font-size:9.5px}#kpis>div{padding:2px 10px}#painel{top:64px;bottom:64px;height:auto}}
 @media(max-width:760px){#topo{left:128px;right:8px}#kpis>div{padding:2px 7px}#kpis strong{font-size:12.5px}#kpis small{font-size:8.5px}}
 #kpis>div{display:flex;align-items:center;gap:9px}#kpis svg{width:24px;height:24px;flex:none}
+
+/* Prints 31/12 11:46: barra cabe ao lado do menu, menu inferior com respiro, sem elementos soltos */
+.marca,.selo,.agora,#andar{display:none!important}
+#topo{left:132px;right:8px;top:8px}
+#kpis{max-width:100%;padding:6px 4px;border-radius:14px}
+#kpis>div{min-width:0;gap:7px;padding:2px 12px}
+#kpis svg{width:20px!important;height:20px!important}
+#kpis strong{font-size:16px}#kpis small{font-size:10px}
+#menu-canto{width:48px;height:48px;left:8px;bottom:8px;border-radius:14px}
+#barra{left:62px;right:6px;bottom:8px;padding:5px;gap:2px}
+#barra button{font-size:10.5px;gap:2px;padding:4px 1px;overflow:hidden;white-space:nowrap}
+#barra svg{width:18px;height:18px}
+@media(max-width:760px){
+  #topo{left:122px;right:6px}
+  #kpis{display:grid;grid-template-columns:1.25fr .85fr 1fr;width:100%}
+  #kpis svg{display:none}
+  #kpis>div{padding:2px 6px;justify-content:center}
+  #kpis strong{font-size:12px}#kpis small{font-size:8px;letter-spacing:-.02em}
+  #barra button{font-size:9.5px}
+}
+@media(max-height:460px){
+  #topo{left:132px;right:8px;top:6px}
+  #kpis strong{font-size:14px}#kpis small{font-size:9px}#kpis>div{padding:2px 10px}
+  #barra{left:62px;right:6px;bottom:6px}#barra button{height:44px;font-size:10.5px}
+  #menu-canto{bottom:6px}
+}

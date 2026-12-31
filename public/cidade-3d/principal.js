@@ -45,7 +45,7 @@ const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), ()
 const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .085, minDistance: 2.2, maxDistance: 165, maxPolarAngle: 1.53, zoomToCursor: false, screenSpacePanning: false, zoomSpeed: 1.15, rotateSpeed: .85, panSpeed: .95 }); ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; ctl.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 /* ---------- câmera ---------- */
 let voo = null;
-function vista() { const a = innerWidth / innerHeight, k = a >= 1.4 ? .92 : a >= 1 ? 1.08 : Math.max(1.25, 1.5 / a); return [new THREE.Vector3(CX[meu], 47 * k, 54 * k), new THREE.Vector3(CX[meu], 0, .4)]; }
+function vista() { const a = innerWidth / innerHeight, k = a >= 1.4 ? .70 : a >= 1 ? .88 : Math.max(1.05, 1.30 / a); return [new THREE.Vector3(CX[meu], 47 * k, 54 * k), new THREE.Vector3(CX[meu], 0, .4)]; }
 function voar(p, q, ms = 900) { voo = { p0: cam.position.clone(), q0: ctl.target.clone(), p, q, t: 0, d: calmo ? .001 : ms / 1000 }; }
 function cortar(b, f) { est.corte = b === null ? null : { b: meu, f: 0 }; predios.andares[meu][0].visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
 const vista0 = () => { est.foco = null; cortar(meu, 0); voar(...vista()); tela.pintar(); };
