@@ -123,7 +123,7 @@ test("escritório ampliado, sala por equipe, principal do dono e parede da frent
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
   assert.match(predios, /ESC = 1.75/);
-  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "Sala principal ·"])
+  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "INVERTEX SOLUTIONS"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
   assert.ok(principal.includes("malhasFrente"));
@@ -187,8 +187,8 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   const route = readFileSync("src/app/api/ai-city/route.ts", "utf8");
   for (const q of ["Faturamento do mês", "Clientes ativos", "Performance do mês", 'id="menu-canto"', 'id="barra" aria-label="Cidade" hidden'])
     assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
-  assert.ok(css.includes("#kpis") && css.includes("#topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important"));
-  for (const q of ["Faturamento do dia", "Clientes no dia", "Performance do dia", "INVERTEX"])
+  assert.ok(css.includes("#kpis") && !css.includes("backdrop-filter"));
+  for (const q of ["Faturamento do Dia", "Clientes Ativos", "Performance", "INVERTEX"])
     assert.ok(predios.includes(q), `falta no telão: ${q}`);
   // salas na ordem da referência
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
@@ -240,6 +240,6 @@ test("prints 12:33: logo no telão, parede branca alta sem vidro, verde fora, se
   assert.ok(predios.includes("paredes brancas altas do perímetro") && !predios.includes("gl.cx(0, 0, -HZ, W, h - t"));
   assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F) (4 x 5 m)"));
   assert.ok(cidade.includes("if (q.i === 1) continue;"));
-  assert.ok(css.includes("#painel,.et .n{backdrop-filter:none!important"));
+  assert.ok(!css.includes("backdrop-filter"));
   assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));
 });

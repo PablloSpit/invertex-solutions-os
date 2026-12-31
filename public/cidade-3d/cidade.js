@@ -53,8 +53,8 @@ export class Cidade {
     for (const q of QUADRAS) {
       const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, w = q.x1 - q.x0, d = q.z1 - q.z0, meio = q.i === 1 && q.j === 1;
       o.cx(cx, 0, cz, w, .15, d, meio ? '#cfd3d8' : '#b9b6af'); if (!meio) o.cx(cx, .15, cz, w - 7, .04, d - 7, '#6f9459');
-      for (let x = q.x0 + 6; x < q.x1 - 3; x += 9.4) for (const z of [q.z0 + 1.1, q.z1 - 1.1]) this.rua(o, lit, x, z, z < cz ? Math.PI : 0, meio && z > cz && Math.abs(Math.abs(x) - 17) < 5);
-      for (let z = q.z0 + 6; z < q.z1 - 3; z += 9.4) for (const x of [q.x0 + 1.1, q.x1 - 1.1]) this.rua(o, lit, x, z, x < cx ? -Math.PI / 2 : Math.PI / 2);
+      if (!meio) for (let x = q.x0 + 6; x < q.x1 - 3; x += 9.4) for (const z of [q.z0 + 1.1, q.z1 - 1.1]) this.rua(o, lit, x, z, z < cz ? Math.PI : 0);
+      if (!meio) for (let z = q.z0 + 6; z < q.z1 - 3; z += 9.4) for (const x of [q.x0 + 1.1, q.x1 - 1.1]) this.rua(o, lit, x, z, x < cx ? -Math.PI / 2 : Math.PI / 2);
     }
     const P = this.predio;
     P(-98, -66, 24, 18, 11, 1, { ala: 2, topo: 2 }); P(-126, -88, 18, 18, 8, 0); P(-74, -92, 18, 16, 9, 4, { topo: 1 }); P(-128, -58, 16, 14, 6, 3); P(-72, -58, 16, 13, 6, 0, { topo: 1 });
