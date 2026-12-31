@@ -5,7 +5,7 @@ import { THREE, Obra, pintado, unit, tela } from './base.js';
 // que viviam em 5 andares agora ficam lado a lado, em volta da sala principal.
 // Contrato preservado p/ principal/simul/gente: CX, Y[0], PLANTAS[b][0][zona]=[tipo,nome],
 // postos {b,f:0,zona,tipo,x,z,r,via,dep,livre,socio}, andares[b]=[andar,cobertura], ponte, mats.
-export const CX = [-17, 17], Y = [0.2], TOPO = 6.4, W = 26, D = 18;
+export const CX = [-17, 17], Y = [0.2], TOPO = 6.4, W = 26, D = 18, ESC = 1.32; // escritório ampliado, salas folgadas por equipe
 export const ALT = () => 6.2; // pé-direito do andar único
 export const PONTE = { x0: -4, x1: 4, z0: -3.2, z1: 0 }; // passagem térrea entre as áreas
 export const ACENTO = ["#0A1628", "#0057FF"]; // cor de destaque: Pablo, Matheus
@@ -62,7 +62,7 @@ function sofa(o, x, z, r, larg, cor) { const s = Math.sin(r), c = Math.cos(r); o
 export const verdes = []; // [prédio, grupo, x, y, z, tamanho, árvore]
 export const postos = []; // cadeira, sofá, balcão: onde alguém pode ficar
 let nPosto = 0;
-function posto(b, zona, tipo, x, z, r, via, extra = {}) { postos.push({ id: nPosto++, b, f: 0, zona, tipo, x: CX[b] + x, z, r, via: via.map(([a, c]) => [CX[b] + a, c]), dep: PLANTAS[b][0][zona][1], livre: true, ...extra }); }
+function posto(b, zona, tipo, x, z, r, via, extra = {}) { postos.push({ id: nPosto++, b, f: 0, zona, tipo, x: CX[b] + x * ESC, z: z * ESC, r, via: via.map(([a, c]) => [CX[b] + a * ESC, c * ESC]), dep: PLANTAS[b][0][zona][1], livre: true, ...extra }); }
 // caminho da sala principal até um posto de sala lateral, sempre pela porta da sala
 function viaSala(sala, x, z) {
   const l = sala.lado, atras = Math.max(-8.55, z - .85);
@@ -101,6 +101,13 @@ function desenharTelao(t, dados) {
 export function atualizarFaturamento(dados, b) { for (const t of teloes) if (b === undefined || t.b === b) desenharTelao(t, dados); }
 if (typeof window !== 'undefined') window.aicityFaturamento = atualizarFaturamento;
 
+
+const EQUIPES_SALA = { coordenacao: ['Coordenação', 'Automação e IA'], prospeccao: ['Prospecção', 'Diagnóstico e Radar'], criacao: ['Vídeos e Edição', 'Carrossel e Sites'], comercial: ['Vendas', 'Orçamentos e Contratos'], atendimento: ['WhatsApp', 'Atendimento e Solicitações'], financeiro: ['Financeiro e Cobranças', 'Estoque e NFC'], suporte: ['Manutenção e Otimização', 'Portal e Pós-venda'], diretoria: ['Sala do dono'] };
+function placaTexto(g, texto, x, y, z, ry = 0, larg = 3.4) {
+  const tex = tela(640, 112, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 640, 112); c.fillStyle = '#0057FF'; c.fillRect(0, 98, 640, 14); c.fillStyle = '#fff'; c.font = '600 40px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(texto, 320, 50); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(larg, larg * .175), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m;
+}
 function placaSala(g, b, sala) {
   const nome = PLANTAS[b][0][sala.zona][1];
   const tex = tela(512, 128, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 512, 128); c.fillStyle = b ? '#0057FF' : '#c9a678'; c.fillRect(0, 112, 512, 16); c.fillStyle = '#fff'; c.font = '600 52px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nome, 256, 58); });
@@ -109,7 +116,7 @@ function placaSala(g, b, sala) {
 }
 
 // sala de trabalho: mesas em fileira, estante, planta, pendentes, carpete
-function salaTrabalho(o, lit, b, sala) {
+function salaTrabalho(o, lit, g, b, sala) {
   const l = sala.lado, cor = b ? '#2f63c4' : '#1c2c47', zc = (sala.z0 + sala.z1) / 2;
   o.chao(l * 8.7, .012, zc, 8.1, sala.z1 - sala.z0, sala.zona === 'diretoria' ? '#8a6a4a' : K.carpete);
   o.chao(l * 8.7, .02, sala.mesaZ + .35, 7.4, 2.5, b ? '#c5ccd6' : '#5b6b82');
@@ -120,6 +127,7 @@ function salaTrabalho(o, lit, b, sala) {
     posto(b, sala.zona, 'mesa', x, mz, 0, viaSala(sala, x, mz), socio ? { socio: true } : {});
     pendente(o, lit, x, mz + .7, 0); if (!sala.larg) lixeira(o, x + 1.15, mz + .1);
   }
+  (EQUIPES_SALA[sala.zona] ?? []).forEach((eq, i) => placaTexto(g, eq, l * 8.7, 2.85, sala.filas ? sala.filas[i] + .95 : zc + (i - .5) * 1.35, 0, 3.1));
   estante(o, l * 12.68, zc, -l * Math.PI / 2, Math.min(2.8, sala.z1 - sala.z0 - .6), 1.7);
   planta(o, l * 12.4, sala.z1 - .55, 1.5); planta(o, l * 5.15, sala.z0 + .5, 1.3);
   arte(o, l * 12.82, 1.5, sala.z0 + 1.1, 1.2, .9, -l * Math.PI / 2, b + sala.porta);
@@ -220,10 +228,10 @@ export function montarPredios(cena, ceu, meu = 0) {
   const andares = [[], []], logo = new THREE.TextureLoader().load('img/icon.png'), nome = new THREE.TextureLoader().load('img/wordmark.png');
   logo.colorSpace = nome.colorSpace = THREE.SRGBColorSpace; logo.anisotropy = nome.anisotropy = 8;
   for (const b of [meu]) {
-    const g = new THREE.Group(); g.position.set(CX[b], Y[0], 0); g.userData = { b, f: 0 };
+    const g = new THREE.Group(); g.position.set(CX[b], Y[0], 0); g.scale.set(ESC, 1, ESC); g.userData = { b, f: 0 };
     const o = new Obra(), lit = new Obra(), vid = new Obra(), fo = new Obra(), gl = new Obra(), foF = new Obra(), glF = new Obra(), h = ALT(0), t = .3;
     o.cx(0, -t, 0, W, t, D, '#c9c4ba'); // laje do andar único
-    for (const sala of SALAS) { salaTrabalho(o, lit, b, sala); placaSala(g, b, sala); }
+    for (const sala of SALAS) { salaTrabalho(o, lit, g, b, sala); placaSala(g, b, sala); } placaTexto(g, `Sala principal · ${b ? 'Matheus' : 'Pablo'}`, 0, 5.45, -8.72, 0, 5.2); placaTexto(g, 'Marketing e Publicação', 0, 3.15, 3.62, 0, 3.6);
     divisorias(o, vid, b); salaPrincipal(o, lit, g, b, logo);
     // fachada: pilares, esquadrias finas, aletas — mesma linguagem, pé-direito alto
     const BR = '#f1f1ee', MT = '#1b2632';
@@ -244,11 +252,11 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (const [x, z, w, d] of [[-7.55, 9.42, 11.9, .5], [7.55, 9.42, 11.9, .5], [0, -9.42, W + 1.3, .5], [-13.42, 0, .5, D + 1.3], [13.42, 0, .5, D + 1.3]]) { fo.cx(x, -.2, z, w, .52, d, '#8f969d'); fo.cx(x, .32, z, w + .04, .05, d + .04, '#c3cad1'); }
     for (const [k, l] of [[0, 1.5], [1, .9]]) fo.cx(0, -.2, 9.6 + l / 2, 3.6 + (1 - k) * 1.2, .12 + k * .06, l, '#a9a295'); for (const s of [-1, 1]) { o.cx(s * 2.6, .12, 10.2, .7, .55, .7, '#d8d3ca'); for (let i = 0; i < 4; i++) o.add(unit.ico, s * 2.6 + Math.sin(i * 2) * .12, .95 + i * .22, 10.2 + Math.cos(i * 2) * .12, .62 - i * .08, .5, .62 - i * .08, i % 2 ? K.planta : '#3f7441', i); }
     for (const s of [-1, 1]) { fo.cx(s * 8.1, -.05, 10.35, 8.6, .55, 1, '#ddd8cd'); for (let i = 0; i < 13; i++) verdes.push([b, 0, s * 8.1 - 3.9 + i * .65, .66, 10.35 + (i % 2 - .5) * .2, .3 + (i % 3) * .05]); }
-    const matFrente = mats.fora.clone(); matFrente.transparent = true; const matVidroFrente = mats.vidro.clone(); const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false), foF.malha(matFrente, false), glF.malha(matVidroFrente, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3; m[5].renderOrder = 4; m[6].renderOrder = 5; g.userData.frente = [matFrente, matVidroFrente];
+    const matFrente = mats.fora.clone(); matFrente.transparent = true; const matVidroFrente = mats.vidro.clone(); const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false), foF.malha(matFrente, false), glF.malha(matVidroFrente, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3; m[5].renderOrder = 4; m[6].renderOrder = 5; g.userData.frente = [matFrente, matVidroFrente]; g.userData.malhasFrente = [m[5], m[6]];
     g.add(...m); cena.add(g); andares[b].push(g);
   }
   const g = new THREE.Group(); // sem telhado e sem ligação com o outro escritório
-  return { andares, ponte: g, mats, frente: andares[meu]?.[0]?.userData.frente ?? [], faturamento: atualizarFaturamento };
+  return { andares, ponte: g, mats, frente: andares[meu]?.[0]?.userData.frente ?? [], placaFrente: andares[meu]?.[0]?.userData.placa ?? [], malhasFrente: andares[meu]?.[0]?.userData.malhasFrente ?? [], faturamento: atualizarFaturamento };
 }
 
 // Sem elevador no andar único: classe mantida só p/ principal/gente não quebrarem.

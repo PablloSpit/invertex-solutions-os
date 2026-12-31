@@ -118,3 +118,13 @@ test("som ambiente suave, sem pulso repetitivo irritante", () => {
   assert.match(som, /t \+ 2\.5 \+ Math\.random\(\) \* 7/);
   assert.match(som, /sampleRate \* 14/);
 });
+
+test("escritório ampliado, sala por equipe, principal do dono e parede da frente some", () => {
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  assert.match(predios, /ESC = 1\.32/);
+  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "Sala do dono", "Sala principal ·"])
+    assert.ok(predios.includes(eq), `falta placa: ${eq}`);
+  assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
+  assert.ok(principal.includes("malhasFrente"));
+});
