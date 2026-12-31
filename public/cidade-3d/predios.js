@@ -5,7 +5,7 @@ import { THREE, Obra, pintado, unit, tela } from './base.js';
 // que viviam em 5 andares agora ficam lado a lado, em volta da sala principal.
 // Contrato preservado p/ principal/simul/gente: CX, Y[0], PLANTAS[b][0][zona]=[tipo,nome],
 // postos {b,f:0,zona,tipo,x,z,r,via,dep,livre,socio}, andares[b]=[andar,cobertura], ponte, mats.
-export const CX = [-17, 17], Y = [0.2], TOPO = 6.4, W = 26, D = 18, ESC = 1.5; // escritório ampliado, salas folgadas por equipe
+export const CX = [-17, 17], Y = [0.2], TOPO = 6.4, W = 26, D = 18, ESC = 1.75; // espaço amplo: salas grandes e folgadas por equipe
 export const ALT = () => 6.2; // pé-direito do andar único
 export const PONTE = { x0: -4, x1: 4, z0: -3.2, z1: 0 }; // passagem térrea entre as áreas
 export const ACENTO = ["#0A1628", "#0057FF"]; // cor de destaque: Pablo, Matheus
@@ -19,15 +19,18 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
 // Salas de trabalho em volta da sala principal (coords locais; lado -1 esquerda, +1 direita).
 // 2-3 postos de mesa por área; porta = vão na divisória de vidro com a sala principal.
 // 6 mesas por sala (2 equipes de 3 por sala); salas rasas usam mesas mais estreitas
+// Salas grandes, retângulos largos e fundos (nada de faixa fina): 4 por lado,
+// todas com a mesma profundidade, mesas em duas ilhas com corredor no meio.
+const MESAS = [6.1, 7.8, 9.5, 11.2, 12.35];
 export const SALAS = [
-  { zona: 'coordenacao', lado: -1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [-12.1, -10.2, -8.3, -6.4, -5.0], mesaZ: 6.3, larg: 1.5, filas: [5.35, 7.35] },
-  { zona: 'prospeccao', lado: -1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [-12.1, -10.2, -8.3, -6.4, -5.0], mesaZ: 2.1, larg: 1.5, filas: [1.15, 3.15] },
-  { zona: 'criacao', lado: -1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [-12.1, -10.2, -8.3, -6.4, -5.0], mesaZ: -5.0, filas: [-5.25, -3.95], larg: 1.5 },
-  { zona: 'diretoria', lado: -1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [-8.7], mesaZ: -7.9 },
-  { zona: 'comercial', lado: 1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [5.0, 6.4, 8.3, 10.2, 12.1], mesaZ: 6.3, larg: 1.5, filas: [5.35, 7.35] },
-  { zona: 'atendimento', lado: 1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [5.0, 6.4, 8.3, 10.2, 12.1], mesaZ: 2.1, larg: 1.5, filas: [1.15, 3.15] },
-  { zona: 'financeiro', lado: 1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [5.0, 6.4, 8.3, 10.2, 12.1], mesaZ: -5.0, filas: [-5.25, -3.95], larg: 1.5 },
-  { zona: 'suporte', lado: 1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [5.0, 6.4, 8.3, 10.2, 12.1], mesaZ: -7.9, filas: [-8.05, -6.85], larg: 1.5 },
+  { zona: 'coordenacao', lado: -1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS.map((x) => -x), mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
+  { zona: 'prospeccao', lado: -1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS.map((x) => -x), mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
+  { zona: 'criacao', lado: -1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS.map((x) => -x), mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
+  { zona: 'diretoria', lado: -1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: [-8.7], mesaZ: -6.9 },
+  { zona: 'comercial', lado: 1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS, mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
+  { zona: 'atendimento', lado: 1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS, mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
+  { zona: 'financeiro', lado: 1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS, mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
+  { zona: 'suporte', lado: 1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: MESAS, mesaZ: -6.65, larg: 1.5, filas: [-7.55, -5.65] },
 ];
 
 const K = { piso: '#b9a88f', carpete: '#8d95a1', laje: '#d9dde2', metal: '#3a4149', aco: '#a7b0b9', madeira: '#a87a4f', madeira2: '#6d4a30', branco: '#eef0f2', grafite: '#2a3038', azul: '#0057FF', tecido: '#5b6b82', planta: '#4f8a4c', vaso: '#d8d3ca', quente: '#ffcf8f' };
@@ -134,7 +137,7 @@ function placaSala(g, b, sala) {
 function salaTrabalho(o, lit, g, b, sala) {
   const l = sala.lado, cor = b ? '#2f63c4' : '#1c2c47', zc = (sala.z0 + sala.z1) / 2;
   o.chao(l * 8.7, .012, zc, 8.1, sala.z1 - sala.z0, sala.zona === 'diretoria' ? '#8a6a4a' : K.carpete);
-  o.chao(l * 8.7, .02, sala.mesaZ + .35, 7.4, 2.5, b ? '#c5ccd6' : '#5b6b82');
+  o.chao(l * 8.7, .02, (sala.z0 + sala.z1) / 2, 7.6, sala.z1 - sala.z0 - .7, b ? '#c5ccd6' : '#5b6b82'); for (const px of [l * 7.0, l * 10.4]) planta(o, px, (sala.z0 + sala.z1) / 2, 1.15);
   for (const mz of sala.filas ?? [sala.mesaZ]) for (const x of sala.mesas) {
     const socio = sala.zona === 'diretoria';
     cadeira(o, x, mz, 0, socio ? '#1b1f25' : cor);
@@ -147,10 +150,10 @@ function salaTrabalho(o, lit, g, b, sala) {
   planta(o, l * 12.4, sala.z1 - .55, 1.5); planta(o, l * 5.15, sala.z0 + .5, 1.3);
   arte(o, l * 12.82, 1.5, sala.z0 + 1.1, 1.2, .9, -l * Math.PI / 2, b + sala.porta);
   if (sala.zona === 'diretoria') {
-    sofa(o, -12.0, -7.4, Math.PI / 2, 2, b ? '#3d5a86' : '#23272d');
-    o.cx(-10.7, 0, -7.4, .7, .36, 1.1, b ? '#c9b18c' : '#3b2d24');
-    for (const z of [-7.9, -6.9]) posto(b, 'diretoria', 'sofa', -11.85, z, Math.PI / 2, [...viaSala(sala, -10.8, z).slice(0, -1), [-10.8, z]]);
-    for (const x of [-9.6, -7.8]) cadeira(o, x, -6.35, Math.PI, cor);
+    sofa(o, -12.0, -6.6, Math.PI / 2, 2, b ? '#3d5a86' : '#23272d');
+    o.cx(-10.7, 0, -6.6, .7, .36, 1.1, b ? '#c9b18c' : '#3b2d24');
+    for (const z of [-7.1, -6.1]) posto(b, 'diretoria', 'sofa', -11.85, z, Math.PI / 2, [...viaSala(sala, -10.8, z).slice(0, -1), [-10.8, z]]);
+    for (const x of [-9.6, -7.8]) cadeira(o, x, -5.55, Math.PI, cor);
     if (b) o.bola(-5.6, 1.1, -8.2, .26, '#3f7dff'), o.cil(-5.6, 0, -8.2, .18, .85, K.madeira);
     else o.cx(-5.6, 0, -8.2, .5, .9, 1.4, '#2b2320'), o.cx(-5.6, .9, -8.2, .2, .5, .7, K.aco);
   }
@@ -167,7 +170,7 @@ function divisorias(o, vid, b) {
       for (let z = a + 1.3; z < c - .4; z += 1.3) o.cx(l * 4.6, 0, z, .05, h, .05, K.aco); }
     for (const pz of portas) for (const d of [-.65, .65]) o.cx(l * 4.6, 0, pz + d, .08, h + .06, .08, K.metal);
     // paredes entre salas empilhadas e frentes p/ o corredor
-    for (const pz of [4.8, -5.9, -3.05, 0.45]) { vid.cx(l * 8.7, 0, pz, 8.2, h, .03, '#dfeaf5'); o.cx(l * 8.7, h, pz, 8.2, .06, .08, K.metal); }
+    for (const pz of [4.45, 0.05, -4.4]) { vid.cx(l * 8.7, 0, pz, 8.2, h, .03, '#dfeaf5'); o.cx(l * 8.7, h, pz, 8.2, .06, .08, K.metal); }
   }
 }
 
@@ -222,6 +225,26 @@ function salaPrincipal(o, lit, g, b, logo) {
   for (const mz of [1.05, 2.75]) for (const x of [-2.6, 0, 2.6]) { cadeira(o, x, mz, 0, cor); mesa(o, lit, x, mz, 0, 1.6, K.madeira, g, 'principal'); posto(b, 'principal', 'mesa', x, mz, 0, viaPrincipal(x, mz, -.6)); }
   for (const z of [1.2, 4.6]) pendente(o, lit, 0, z, 0, 2.4);
   arte(o, 4.52, 1.6, 6.9, 1.5, 1.1, -Math.PI / 2, b); arte(o, -4.52, 1.6, 1.2, 1.3, 1, Math.PI / 2, b + 1);
+  // área de pausa e jogos: sinuca, pebolim, bebedouro, banheiro e limpeza
+  const sinuca = (x, z) => { o.cx(x, .62, z, 2.7, .18, 1.45, '#5b3a22'); o.cx(x, .8, z, 2.45, .05, 1.2, '#1e7a4c'); for (const [dx, dz] of [[-1.25,-.62],[1.25,-.62],[-1.25,.62],[1.25,.62]]) o.cx(x+dx, 0, z+dz, .14, .62, .14, '#3b2413');
+    const bolas = ['#fff','#f5c542','#0057FF','#e11d48','#111','#16a34a','#f97316','#7c3aed']; bolas.forEach((cor,i)=>o.bola(x-.8+(i%4)*.42, .9, z-.28+Math.floor(i/4)*.5, .075, cor));
+    o.tubo(x-.4, .92, z+.85, .018, 1.5, '#c9a678'); };
+  const pebolim = (x, z) => { o.cx(x, .55, z, 1.55, .42, .95, '#0A1628'); o.cx(x, .97, z, 1.4, .04, .8, '#2f9e5f'); for (const [dx,dz] of [[-.65,-.38],[.65,-.38],[-.65,.38],[.65,.38]]) o.cx(x+dx, 0, z+dz, .09, .55, .09, K.metal);
+    for (let i=0;i<4;i++){ o.tubo(x-.55+i*.37, 1.06, z, .014, .95, K.aco); for (let j=0;j<3;j++) o.cx(x-.55+i*.37, .98, z-.28+j*.28, .07, .13, .07, i%2?'#0057FF':'#e11d48'); } };
+  sinuca(-2.35, 5.35); pebolim(2.35, 5.35);
+  placaTexto(g, 'Pausa e jogos', 0, 2.6, 4.35, 0, 2.6);
+  for (const [x,z,r] of [[-2.35,4.35,0],[-2.35,6.35,Math.PI],[2.35,4.55,0],[2.35,6.15,Math.PI]]) posto(b, 'principal', 'jogo', x, z, r, viaPrincipal(x, z, 3.9));
+  // bebedouro ao lado do café
+  o.cx(4.15, 0, 1.55, .42, .95, .42, K.branco); o.cil(4.15, .95, 1.55, .17, .42, '#bfe0ff'); o.cx(3.9, .72, 1.55, .08, .06, .12, '#0057FF');
+  posto(b, 'principal', 'bebedouro', 3.65, 1.55, Math.PI/2, viaPrincipal(3.65, 1.55, -.6));
+  // banheiro: porta e placa na divisória esquerda
+  o.cx(-4.55, 0, -1.6, .08, 2.25, 1.05, '#8a6a4a'); o.bola(-4.46, 1.05, -1.25, .045, K.aco);
+  placaTexto(g, 'Banheiro', -4.5, 2.55, -1.6, Math.PI/2, 1.5);
+  posto(b, 'principal', 'banheiro', -4.05, -1.6, -Math.PI/2, viaPrincipal(-4.05, -1.6, -1.5));
+  // carrinho de limpeza perto da recepção
+  o.cx(-4.05, .18, 4.55, .55, .62, .8, '#f5c542'); o.cil(-4.05, .8, 4.4, .17, .22, '#5b6b82'); o.tubo(-3.82, .3, 4.9, .02, 1.15, K.aco);
+  placaTexto(g, 'Limpeza', -4.5, 1.7, 4.55, Math.PI/2, 1.2);
+  posto(b, 'principal', 'limpeza', -3.55, 4.55, -Math.PI/2, viaPrincipal(-3.55, 4.55, 3.9));
   o.chao(0, .015, 7.6, 2.6, 1.7, '#3a4149');
 }
 

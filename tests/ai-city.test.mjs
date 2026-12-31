@@ -107,7 +107,7 @@ test("ficha tem foto, IA responsável, traços sem sobrepor e gesto natural", ()
   assert.ok(telas.includes("cabecalhoFicha") && telas.includes("Foto do funcionário"));
   assert.ok(!telas.includes('<fieldset class="cores"><legend>Características'));
   assert.match(css, /\.tracos \.ck\{[^}]*width:auto/);
-  assert.match(principal, /zoomSpeed: \.9, rotateSpeed: \.62/);
+  assert.match(principal, /zoomSpeed: 1.15, rotateSpeed: \.85/);
   assert.ok(principal.includes("ONE: THREE.TOUCH.ROTATE")); // arrastar gira o escritório
 });
 
@@ -122,7 +122,7 @@ test("som ambiente suave, sem pulso repetitivo irritante", () => {
 test("escritório ampliado, sala por equipe, principal do dono e parede da frente some", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
-  assert.match(predios, /ESC = 1.5/);
+  assert.match(predios, /ESC = 1.75/);
   for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "Sala do dono", "Sala principal ·"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
@@ -136,4 +136,31 @@ test("configuração inicial não trava a abertura (método dono sem sombreament
   assert.doesNotMatch(telas, /this\.dono\s*=/);
   assert.match(telas, /dono\(\) \{ return this\.x\.sim\.func\.find/);
   assert.ok(telas.includes("this.abrir('configdono'); } catch"));
+});
+
+test("foto circular com rosto gerado, permissões sem ponte, salas grandes, trabalhando", () => {
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  assert.ok(telas.includes("img/funcionarios/${slug(f.dono)}-${slug(f.nome)}.svg"));
+  assert.match(css, /\.lista span:not\(\.av,\.st,\.foto\)/);
+  assert.match(css, /\.foto\{[^}]*flex:0 0 48px!important[^}]*width:48px;height:48px/);
+  assert.ok(!telas.includes("Atravessar a ponte"));
+  for (const p of ["Circular pelas outras salas", "Usar a sala de reunião", "Receber clientes"])
+    assert.ok(telas.includes(p), `permissão faltando: ${p}`);
+  assert.ok(!telas.includes("prédio ${") && !telas.includes("º andar, prédio"));
+  assert.ok(predios.includes("z0: 4.45, z1: 8.85") && predios.includes("z0: -4.4, z1: 0.05"));
+  assert.ok(principal.includes("'trabalhando...'"));
+});
+
+test("pausa e jogos: sinuca, pebolim, bebedouro, banheiro, limpeza e permissões", () => {
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const simul = readFileSync("public/cidade-3d/simul.js", "utf8");
+  for (const q of ["sinuca", "pebolim", "bebedouro", "Banheiro", "Limpeza", "'jogo'"])
+    assert.ok(predios.includes(q), `falta na cidade: ${q}`);
+  for (const q of ["perm_jogos", "perm_bebedouro", "perm_banheiro", "perm_limpeza"])
+    assert.ok(telas.includes(q) && simul.includes(q), `permissão sem ligar: ${q}`);
+  assert.ok(simul.includes("podePausa"));
 });
