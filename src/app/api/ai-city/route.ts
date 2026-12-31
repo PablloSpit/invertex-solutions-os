@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  buildCityRevenue, buildCitySetup, buildCityView, CITY_COUNTS, type CityItem, type CityRoom,
+  buildCityPerformance, buildCityRevenue, buildCitySetup, buildCityView, CITY_COUNTS, type CityItem, type CityRoom,
 } from "@/lib/domain/ai-city";
 import { PROJECT_STATUS_LABELS } from "@/lib/domain/modules";
 import {
@@ -188,14 +188,27 @@ export async function GET() {
 
   const start = `${today}T00:00:00-03:00`;
   const end = new Date(Date.parse(start) + 86400000).toISOString();
-  const [paid, wa, hub] = await Promise.all([
-    supabase.from("payments").select("amount,net_amount,currency,contract_id")
-      .eq("status", "pago").gte("paid_at", start).lt("paid_at", end),
+  const monthStart = `${today.slice(0, 8)}01T00:00:00-03:00`;
+  const paidQuery = (from: string, to: string) => supabase.from("payments")
+    .select("amount,net_amount,currency,contract_id")
+    .eq("status", "pago").gte("paid_at", from).lt("paid_at", to);
+  const doneQuery = (from: string, to: string) => total("tasks").is("deleted_at", null)
+    .eq("status", "concluida").gte("completed_at", from).lt("completed_at", to);
+  const overdueQuery = (from: string, to: string) => openTasks()
+    .gte("due_at", from).lt("due_at", to).lt("due_at", now);
+  const [paid, paidMonth, clientsActive, clientsDay, doneDay, overdueDay, doneMonth, overdueMonth, wa, hub] = await Promise.all([
+    paidQuery(start, end),
+    paidQuery(monthStart, end),
+    total("clients").eq("status", "active"),
+    total("clients").gte("created_at", start).lt("created_at", end),
+    doneQuery(start, end), overdueQuery(start, end),
+    doneQuery(monthStart, end), overdueQuery(monthStart, end),
     supabase.from("whatsapp_sessions").select("status")
       .eq("owner_profile_id", profile.id).limit(10),
     supabase.from("settings").select("value").eq("key", "ai_hub").maybeSingle(),
   ]);
-  const contractIds = [...new Set((paid.data ?? []).map((r) => r.contract_id).filter(Boolean))];
+  const allPaid = [...(paid.data ?? []), ...(paidMonth.data ?? [])];
+  const contractIds = [...new Set(allPaid.map((r) => r.contract_id).filter(Boolean))];
   const contracts = contractIds.length
     ? await supabase.from("contracts").select("id,sold_by,created_by").in("id", contractIds)
     : { data: [] };
@@ -208,8 +221,21 @@ export async function GET() {
     c.id, (people.data ?? []).find((personRow) =>
       personRow.id === (c.sold_by ?? c.created_by))?.full_name ?? null,
   ]));
-  const faturamentoDia = paid.error ? null : buildCityRevenue(
-    (paid.data ?? []).map((r) => ({ ...r, seller: r.contract_id ? sellerByContract.get(r.contract_id) ?? null : null })));
+  const revenueOf = (rows: typeof paid.data) => buildCityRevenue(
+    (rows ?? []).map((r) => ({ ...r, seller: r.contract_id ? sellerByContract.get(r.contract_id) ?? null : null })));
+  const faturamentoDia = paid.error ? null : revenueOf(paid.data);
+  const resumoDia = paid.error ? null : {
+    faturamento: faturamentoDia,
+    clientes: clientsDay.error ? null : clientsDay.count,
+    performance: buildCityPerformance(
+      doneDay.error ? null : doneDay.count, overdueDay.error ? null : overdueDay.count),
+  };
+  const resumoMes = paidMonth.error ? null : {
+    faturamento: revenueOf(paidMonth.data),
+    clientes: clientsActive.error ? null : clientsActive.count,
+    performance: buildCityPerformance(
+      doneMonth.error ? null : doneMonth.count, overdueMonth.error ? null : overdueMonth.count),
+  };
   const hubValue = hub.data?.value as { providers?: unknown[] } | null;
   const configuracao = buildCitySetup({
     whatsapp: (wa.data ?? []).some((r) => r.status === "conectado" || r.status === "connected"),
@@ -220,7 +246,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     socio: partnerFromAccount(person.data?.full_name, profile.email),
-    faturamentoDia, configuracao,
+    faturamentoDia, resumoDia, resumoMes, configuracao,
     ...buildCityView(counts, allowed, items),
     lidoEm: now,
   }, { headers: { "Cache-Control": "no-store" } });

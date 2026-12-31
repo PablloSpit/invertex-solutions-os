@@ -12,9 +12,15 @@
 <header id="topo">
   <div class="marca"><img src="img/icon.png" alt="" width="34" height="34"><img class="nome" src="img/wordmark.png" alt="InVertex Solutions" height="24"></div>
   <span class="selo">Teste, dados fictícios</span>
+  <div id="kpis" aria-label="Resumo do mês">
+    <div><strong data-kpi="fat">R$ —</strong><small>Faturamento do mês</small></div>
+    <div><strong data-kpi="cli">—</strong><small>Clientes ativos</small></div>
+    <div><strong data-kpi="perf">—</strong><small>Performance do mês</small></div>
+  </div>
   <button id="agora" class="agora" data-painel="tempo"></button>
 </header>
-<nav id="barra" aria-label="Cidade"></nav>
+<button id="menu-canto" aria-label="Abrir menu da cidade" aria-expanded="false">☰</button>
+<nav id="barra" aria-label="Cidade" hidden></nav>
 <aside id="painel" hidden aria-live="off"></aside>
 <div id="andar" hidden></div>
 <div id="aviso" role="status"></div>
