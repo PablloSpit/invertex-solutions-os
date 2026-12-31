@@ -10,8 +10,8 @@ export class Portas {
   // abre quando alguém chega perto, espera passar e fecha
   passo(dt, gente, corte) {
     for (const b of [this.meu]) {
-      const perto = gente.some((c) => Math.abs(c.x - CX[b]) < 2.2 && Math.abs(c.z - 9) < 2.9 && c.y < 1.5); this.a[b] = Math.max(0, Math.min(1, this.a[b] + (perto ? dt * 2.4 : -dt * 1.1)));
-      const k = this.a[b] * this.a[b] * (3 - 2 * this.a[b]), y = corte?.b === b && corte.f === 0 ? .1 : 1; for (const s of [0, 1]) for (const i of this.l) i.setMatrixAt(s, m.compose(v.set(CX[b] + (s ? 1 : -1) * mix(.77, 2.1, k), .02, 9.06), q, e.set(1, y, 1)));
+      const perto = gente.some((c) => Math.abs(c.x - CX[b]) < 2.2 && Math.abs(c.z - 26.2) < 2.9 && c.y < 1.5); this.a[b] = Math.max(0, Math.min(1, this.a[b] + (perto ? dt * 2.4 : -dt * 1.1)));
+      const k = this.a[b] * this.a[b] * (3 - 2 * this.a[b]), y = corte?.b === b && corte.f === 0 ? .1 : 1; for (const s of [0, 1]) for (const i of this.l) i.setMatrixAt(s, m.compose(v.set(CX[b] + (s ? 1 : -1) * mix(.77, 2.1, k), .02, 26.32), q, e.set(1, y, 1)));
     }
     for (const i of this.l) i.instanceMatrix.needsUpdate = true;
   }

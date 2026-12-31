@@ -74,7 +74,7 @@ export const SOCIOS = {
 };
 
 /* ---------- caminhos ---------- */
-const COR = -1.5; // corredor
+const COR = 0; // lobby central
 export class Andador {
   constructor(a, elev) { this.a = a; this.elev = elev; this.b = 0; this.f = 0; this.volta = []; this.fila = []; this.posto = null; this.chegou = true; this.ap = null; this.lado = (Math.random() - .5) * .8; }
   por(posto) { const a = this.a; this.soltar(); this.posto = posto; posto.livre = false; this.b = posto.b; this.f = posto.f; a.x = posto.x; a.y = Y[posto.f]; a.z = posto.z; a.r = posto.r; a.dentro = true; this.volta = [...posto.via].reverse(); this.chegou = true; this.sentar(); }
@@ -85,7 +85,7 @@ export class Andador {
     const f = [], a = this.a; const anda = (x, z) => f.push({ x, z }); a.sentado = false; a.gesto = ''; a.mao = '';
     if (this.ap) { this.elev[this.ap.b].largar(this.ap.p); this.ap = null; }
     if (this.b >= 0 && a.dentro) { for (const [x, z] of this.volta) anda(x, z); if (!this.volta.length && this.chegou === false) anda(a.x, COR); } else if (this.b >= 0) this.b = -1;
-    this.soltar(); let { b, f: an } = this; const elev = (para) => { if (an === para) return; const l = this.lado; anda(CX[b] + l, COR - .4); f.push({ el: b, de: an, para }); an = para; }, sai = () => { elev(0); anda(CX[b] + .5, COR); anda(CX[b] + .5, 9.6); f.push({ fora: 1 }); anda(CX[b] + .5, 12.6); b = -1; }, entra = (n) => { anda(CX[n] - .5, 12.6); anda(CX[n] - .5, 9.4); f.push({ entra: n }); anda(CX[n] - .5, COR); b = n; an = 0; };
+    this.soltar(); let { b, f: an } = this; const elev = (para) => { if (an === para) return; const l = this.lado; anda(CX[b] + l, COR - .4); f.push({ el: b, de: an, para }); an = para; }, sai = () => { elev(0); anda(CX[b] + .5, COR); anda(CX[b] + .5, 25.4); f.push({ fora: 1 }); anda(CX[b] + .5, 29.5); b = -1; }, entra = (n) => { anda(CX[n] - .5, 29.5); anda(CX[n] - .5, 25.4); f.push({ entra: n }); anda(CX[n] - .5, COR); b = n; an = 0; };
     if (d.fora) { if (b >= 0) sai(); for (const [x, z] of d.via ?? []) anda(x, z); anda(d.fora[0], d.fora[1]); this.volta = []; }
     else { if (b < 0) entra(d.b); else if (b !== d.b) { if (ponteOk) { elev(4); const l = d.b > b ? 1 : -1; anda(CX[b] + l * 10, COR + this.lado * .8); f.push({ ponte: d.b }); anda(CX[d.b] - l * 10, COR + this.lado * .8); b = d.b; } else { sai(); entra(d.b); } } elev(d.f); for (const [x, z] of d.via) anda(x, z); anda(d.x, d.z); this.posto = d; d.livre = false; this.volta = [...d.via].reverse(); }
     this.fila = f; this.dest = d; this.chegou = false;

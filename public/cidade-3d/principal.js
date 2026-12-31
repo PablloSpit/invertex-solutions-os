@@ -1,7 +1,7 @@
 import { THREE, lim, mix } from './base.js';
 import { OrbitControls } from './lib/OrbitControls.js';
 import { Ceu, CLIMAS } from './ceu.js';
-import { verdes, montarPredios, Elevador, CX, Y, TOPO, W, D, ESC, PLANTAS, ALT, PONTE, CENTRO_SALA } from './predios.js';
+import { verdes, montarPredios, Elevador, CX, Y, TOPO, W, D, ESC, PLANTAS, ALT, PONTE, CENTRO_SALA, SALAS } from './predios.js';
 import { Cidade } from './cidade.js';
 import { Elenco, Pedestres, posar, postos } from './gente.js';
 import { Simulacao, onde, atividade } from './simul.js';
@@ -45,11 +45,11 @@ const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), ()
 const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .085, minDistance: 2.2, maxDistance: 165, maxPolarAngle: 1.53, zoomToCursor: false, screenSpacePanning: false, zoomSpeed: 1.15, rotateSpeed: .85, panSpeed: .95 }); ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; ctl.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 /* ---------- câmera ---------- */
 let voo = null;
-function vista() { const a = innerWidth / innerHeight, k = a >= 1.4 ? .70 : a >= 1 ? .88 : Math.max(1.05, 1.30 / a); return [new THREE.Vector3(CX[meu], 47 * k, 54 * k), new THREE.Vector3(CX[meu], 0, .4)]; }
+function vista() { const a = innerWidth / innerHeight, k = a >= 1.4 ? .82 : a >= 1 ? 1.05 : Math.min(2.1, 1.05 / a); return [new THREE.Vector3(CX[meu], 58 * k, 66 * k), new THREE.Vector3(CX[meu], 0, 1.5)]; }
 function voar(p, q, ms = 900) { voo = { p0: cam.position.clone(), q0: ctl.target.clone(), p, q, t: 0, d: calmo ? .001 : ms / 1000 }; }
 function cortar(b, f) { est.corte = b === null ? null : { b: meu, f: 0 }; predios.andares[meu][0].visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
 const vista0 = () => { est.foco = null; cortar(meu, 0); voar(...vista()); tela.pintar(); };
-function verAndar(b0) { const b = meu; est.foco = null; cortar(b, 0); const k = Math.max(1, 1.25 / (innerWidth / innerHeight)) ** .8, dx = innerWidth > 1000 && tela.aberto ? 3 : 0; voar(new THREE.Vector3(CX[b] + dx + 5, Y[0] + 30 * k, 27 * k), new THREE.Vector3(CX[b] + dx, Y[0], .8)); }
+function verAndar(b0) { const b = meu; est.foco = null; cortar(b, 0); const k = Math.max(1, 1.25 / (innerWidth / innerHeight)) ** .8, dx = innerWidth > 1000 && tela.aberto ? 3 : 0; voar(new THREE.Vector3(CX[b] + dx + 5, Y[0] + 44 * k, 40 * k), new THREE.Vector3(CX[b] + dx, Y[0], .8)); }
 function verSala(dep) { est.foco = null; cortar(meu, 0);
   const c = dep.startsWith('Marketing') || dep === 'Criação' && false ? { x: 0, z: 1.9, lado: 0 } : CENTRO_SALA[dep.replace(/ (Pablo|Matheus)$/, '')] ?? { x: 0, z: 0, lado: 0 };
   const wx = CX[meu] + c.x * ESC, wz = c.z * ESC, k = innerWidth < 760 ? 1.25 : 1;
@@ -63,8 +63,8 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' && tela.aberto) tel
 let ini = null; const raio = new THREE.Raycaster(), v = new THREE.Vector3(), caixa = new THREE.Box3();
 cv.addEventListener('pointerdown', (e) => { som.iniciar(); ini = { x: e.clientX, y: e.clientY, m: 0 }; voo = null; });
 cv.addEventListener('pointermove', (e) => { if (!ini) return; ini.m = Math.max(ini.m, Math.hypot(e.clientX - ini.x, e.clientY - ini.y)); if (ini.m > 8 && est.foco) est.seguir = false; });
-cv.addEventListener('pointerup', (e) => { const i = ini; ini = null; if (!i || i.m > 7) return; const f = quem(e.clientX, e.clientY); if (f) { tela.ficha(f); return; } raio.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let m = null, d = 1e9; for (const b of [meu]) for (let k = 0; k < 1; k++) { if (est.corte && est.corte.b === b && k > est.corte.f) continue; caixa.min.set(CX[b] - W / 2, Y[k] - .3, -D / 2); caixa.max.set(CX[b] + W / 2, est.corte?.b === b && est.corte.f === k ? Y[k] + .1 : Y[k] + ALT(k) - .3, D / 2); const p = raio.ray.intersectBox(caixa, v); if (p) { const q = p.distanceTo(cam.position); if (q < d) { d = q; m = [b, k]; } } } if (m) { const pto = raio.ray.intersectBox(caixa, v); const lx = pto ? (pto.x - CX[meu]) / ESC : 0, lz = pto ? pto.z / ESC : 0;
-    const dep = lz > 4.9 && Math.abs(lx) >= 4.6 ? (lx < 0 ? 'Criação' : 'Atendimento') : Math.abs(lx) < 4.6 ? (lz > .15 && lz < 4.9 ? 'Marketing e Publicação' : 'Coordenação') : lx < 0 ? (lz > 0.31 ? 'Suporte' : lz > -4.27 ? 'Prospecção' : 'Coordenação') : (lz > 0.31 ? 'Comercial' : lz > -4.27 ? 'Financeiro' : 'Diretoria');
+cv.addEventListener('pointerup', (e) => { const i = ini; ini = null; if (!i || i.m > 7) return; const f = quem(e.clientX, e.clientY); if (f) { tela.ficha(f); return; } raio.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let m = null, d = 1e9; for (const b of [meu]) for (let k = 0; k < 1; k++) { if (est.corte && est.corte.b === b && k > est.corte.f) continue; caixa.min.set(CX[b] - W * ESC / 2, Y[k] - .3, -D * ESC / 2); caixa.max.set(CX[b] + W * ESC / 2, est.corte?.b === b && est.corte.f === k ? Y[k] + .1 : Y[k] + ALT(k) - .3, D * ESC / 2); const p = raio.ray.intersectBox(caixa, v); if (p) { const q = p.distanceTo(cam.position); if (q < d) { d = q; m = [b, k]; } } } if (m) { const pto = raio.ray.intersectBox(caixa, v); const lx = pto ? (pto.x - CX[meu]) / ESC : 0, lz = pto ? pto.z / ESC : 0;
+    const sala = SALAS.find((q) => lx >= q.x0 && lx <= q.x1 && lz >= q.z0 && lz <= q.z1); const dep = sala ? sala.nome : 'Coordenação';
     verSala(dep); } });
 cv.addEventListener('wheel', () => { voo = null; som.iniciar(); }, { passive: true });
 const visivel = (f) => { const c = f.corpo; if (c.fora) return false; if (!c.dentro || !est.corte) return true; const a = f.anda; const k = a.ap ? elev[a.ap.b].f : a.f; return a.b !== est.corte.b || k <= est.corte.f; };

@@ -65,7 +65,7 @@ export class Cidade {
     P(-110, 86, 22, 16, 6, 1, { topo: 1 }); P(-76, 96, 16, 14, 5, 0); P(112, 86, 22, 16, 6, 4, { topo: 1 }); P(77, 97, 16, 13, 5, 2);
     // jardins e caminhos entre os prédios
     for (const q of QUADRAS) { if (q.i === 1 && q.j > 0) continue; o.chao((q.x0 + q.x1) / 2, .2, (q.z0 + q.z1) / 2, q.x1 - q.x0 - 7, 3.4, '#b7ab9a'); o.chao((q.x0 + q.x1) / 2, .201, (q.z0 + q.z1) / 2, 3.4, q.z1 - q.z0 - 7, '#b7ab9a'); for (let i = 0, k = 0; i < 90 && k < 15; i++) { const x = entre(q.x0 + 6, q.x1 - 6), z = entre(q.z0 + 6, q.z1 - 6); if (this.solidos.some(([a, b, w, d]) => Math.abs(x - a) < w + 2 && Math.abs(z - b) < d + 2.6) || Math.abs(x - (q.x0 + q.x1) / 2) < 3 || Math.abs(z - (q.z0 + q.z1) / 2) < 3 || (q.j === 1 && z > 20)) continue; k++; this.arv.push([x, .19, z, entre(.95, 1.35)]); if (k % 2) this.moita.push([x + 1.3, .3, z + .8, entre(.3, .5)]); } }
-    this.solidos.push([0, 1.6, 4.4, 5.2]);
+    this.solidos.push([0, 0, 43, 27]);
     
 this.contato();
     this.arredores(o, lit, torres);
@@ -127,7 +127,7 @@ this.contato();
   detalhe(n) { const k = [.42, .72, .92, 1][n] ?? 1; this.mMoita.count = Math.round(this.moita.length * k); this.mLonge.count = Math.round(this.nLonge * k); }
   // sombra de contato: nenhum prédio flutua
   contato() {
-    const t = tela(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.filter = 'blur(7px)'; c.fillStyle = '#000'; c.fillRect(20, 20, w - 40, w - 40); }), l = [...this.solidos, [(this.meu ? 17 : -17), 0, 13.7, 9.7]], m = new THREE.InstancedMesh(unit.plano, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), l.length), a = new THREE.Matrix4();
+    const t = tela(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.filter = 'blur(7px)'; c.fillStyle = '#000'; c.fillRect(20, 20, w - 40, w - 40); }), l = [...this.solidos, [[0, 0, 42.5, 26.7]]], m = new THREE.InstancedMesh(unit.plano, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), l.length), a = new THREE.Matrix4();
     l.forEach(([x, z, w, d], i) => m.setMatrixAt(i, a.makeScale(w * 2 * 1.3, 1, d * 2 * 1.36).setPosition(x, .222, z))); m.frustumCulled = false; m.renderOrder = .2; this.cena.add(m);
   }
   poste(o, x, z, r, eixo) { const s = Math.sin(r), c = Math.cos(r); o.tubo(x, .1, z, .09, 5.4, '#2f363e'); o.cx(x - c * 2.6, 5.3, z + s * 2.6, 5.2, .1, .1, '#2f363e', r); for (const k of [2.4, 4.9]) { o.cx(x - c * k, 4.45, z + s * k, .34, 1, .3, '#1b2026', r); this.semaforos.push({ x: x - c * k + s * .17, z: z + s * k + c * .17, y: 4.95, eixo }); } }
@@ -146,20 +146,14 @@ this.contato();
       this.pocas.push([x, z + s * 5.4, 11]); });
   }
   praca(o, lit) {
-    o.cx(0, .15, 3, 84, .03, 58, '#b7ab9a'); for (let i = -9; i <= 9; i++) o.chao(i * 4.4, .19, 21.5, .1, 20, '#aaa59a'); for (let j = 0; j < 5; j++) o.chao(0, .19, 13.4 + j * 4.4, 82, .1, '#aaa59a');
-    // faixas curvas no piso acompanham os canteiros
-    const arco = (cx, cz, r, l, a0, a1, cor) => { const g = new THREE.RingGeometry(r, r + l, 48, 1, a0, a1 - a0).rotateX(-Math.PI / 2); o.add(g, cx, .197, cz, 1, 1, 1, cor); }; for (const s of [-1, 1]) { arco(s * 27.5, 22, 9.4, .7, 0, 6.283, '#8f877d'); arco(s * 27.5, 22, 10.6, .22, 0, 6.283, '#d7d2c7'); } arco(0, 21, 13.2, .6, 0, 6.283, '#8f877d');
-    this.canteiro(o, lit, -7.2, 20.6, 4.2, 5.2, .35, .42, 2, .6); this.canteiro(o, lit, 7.4, 22.4, 4, 4.6, -.3, .42, 2, 2.2); for (const s of [-1, 1]) { this.canteiro(o, lit, s * 27.5, 22, 7.2, 5.6, s * .2, .5, 3, s + 1.4); this.canteiro(o, lit, s * 38.5, 6, 2.9, 7.6, 0, .55, 3, s + 3); this.canteiro(o, lit, s * 34, -7.4, 3.4, 2.6, 0, .5, 1, s); }
-    // espelho d'água em curva entre os canteiros
-    { const cv = new THREE.CatmullRomCurve3([[-1.8, 0, 28.6], [-.6, 0, 25.6], [1.7, 0, 22], [.6, 0, 18.4], [-1.9, 0, 15.4], [-1.2, 0, 13]].map((v) => new THREE.Vector3(...v))), n = 46, q = [], bx = [[], []]; for (let i = 0; i <= n; i++) { const p = cv.getPoint(i / n), t = cv.getTangent(i / n), l = .95 + .35 * Math.sin(i / n * Math.PI); for (const s of [-1, 1]) { q.push(p.x + s * t.z * l, .3, p.z - s * t.x * l); bx[(s + 1) / 2].push([p.x + s * t.z * (l + .16), p.z - s * t.x * (l + .16), Math.atan2(t.x, t.z)]); } } const ix = []; for (let i = 0; i < n; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.setIndex(ix); g.computeVertexNormals(); this.canal = g; for (const l of bx) l.forEach(([x, z, r], i) => { o.cx(x, .18, z, .34, .24, .82, '#ddd8cd', r); if (i % 9 === 4) lit.cx(x, .43, z, .1, .03, .3, '#ffd08a', r); }); }
-    const banco = (x, z, r) => { const c = Math.cos(r), s = Math.sin(r); for (let i = 0; i < 4; i++) { o.cx(x + s * (i * .14 - .21), .6, z + c * (i * .14 - .21), 2.1, .05, .11, '#a87a4f', r); if (i < 3) o.cx(x - s * .3, .76 + i * .16, z - c * .3, 2.1, .11, .04, '#a87a4f', r); } for (const k of [-.85, .85]) { o.cx(x + c * k, .18, z - s * k, .06, .43, .5, '#2f363e', r); o.cx(x + c * k - s * .3, .6, z - s * k - c * .3, .06, .6, .05, '#2f363e', r); } }; for (const [x, z, r] of [[-13.2, 21, -1.57], [13.2, 21, 1.57], [-13.2, 25, -1.57], [13.2, 25, 1.57], [-27.5, 29.4, 0], [27.5, 29.4, 0]]) banco(x, z, r);
-    for (const s of [-1, 1]) for (const [z, c] of [[18, '#efe6d2'], [21.8, '#2f6b52'], [25.6, '#efe6d2']]) { this.mesinhas(o, s * 38.6, z, c); this.pocas.push([s * 38.6, z, 5]); }
-    for (const x of [-20.5, -13.5, 13.5, 20.5]) for (const z of [14, 22, 30]) { o.tubo(x, .18, z, .05, .8, '#39414a'); lit.cil(x, .98, z, .1, .16, '#ffdca8'); this.luzes.push([x, 1.05, z, .45]); this.pocas.push([x, z, 4.4]); }
-    // estacionamento dos fundos
-    o.cx(0, .16, -19, 80, .04, 13, '#50565e'); for (let i = -13; i <= 13; i++) o.chao(i * 2.9, .215, -22, .12, 5, '#e4e6e6'); this.vagas = []; for (let i = -12; i <= 12; i++) if (rnd() > .4) this.vagas.push([i * 2.9 + 1.45, -22]);
-    // ponto de ônibus com cobertura, vidro, banco e placa
-    for (const x of [-3.9, 0, 3.9]) { o.cx(x, .15, 32.5, .12, 2.55, .12, '#2f363e'); o.add(unit.box, x, 2.78, 31.9, .1, .1, 2, '#2f363e', 0, -.07); } o.add(unit.box, 0, 2.86, 31.8, 8.8, .09, 2.3, '#5b7f9c', 0, -.07); lit.cx(0, 2.7, 32.1, 7.4, .04, .12, '#fff1da'); for (let i = 0; i < 4; i++) o.cx(0, .62, 31.85 + i * .13, 4.6, .05, .1, '#a87a4f'); for (const x of [-2, 2]) o.cx(x, .15, 32.05, .08, .48, .4, '#2f363e'); o.tubo(5.2, .15, 32.4, .05, 3, '#2f363e'); o.cx(5.2, 2.5, 32.4, .7, .7, .06, '#0057FF'); lit.cx(4.25, .6, 32.1, .08, 1.7, 1.1, '#dfeaf5');
-    this.vidros = [[0, 1.5, 32.52, 7.7, 1.9, .03], [-3.9, 1.5, 31.8, .03, 1.9, 1.2]]; for (const x of [-36, -18, 18, 36]) { o.cil(x, .15, 32.6, .3, .95, '#39414a'); o.cil(x, 1.1, 32.6, .32, .05, '#5b6b82'); }
+    // escritório ocupa o quarteirão inteiro; sobra só a calçada frontal e o ponto de ônibus
+    o.cx(0, .15, 30.5, 88, .03, 7, '#b7ab9a'); this.vagas = [];
+    const cv = new THREE.CatmullRomCurve3([[-30, 0, 32.8], [-12, 0, 33.4], [12, 0, 33.4], [30, 0, 32.8]].map((v) => new THREE.Vector3(...v))), n = 24, q = [];
+    for (let i = 0; i <= n; i++) { const pt = cv.getPoint(i / n), t = cv.getTangent(i / n); for (const s of [-1, 1]) q.push(pt.x + s * t.z * .7, .3, pt.z - s * t.x * .7); }
+    const ix = []; for (let i = 0; i < n; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.setIndex(ix); g.computeVertexNormals(); this.canal = g;
+    for (const x of [-3.9, 0, 3.9]) { o.cx(x, .15, 32.5, .12, 2.55, .12, '#2f363e'); o.add(unit.box, x, 2.78, 31.9, .1, .1, 2, '#2f363e', 0, -.07); } o.add(unit.box, 0, 2.86, 31.8, 8.8, .09, 2.3, '#5b7f9c', 0, -.07); lit.cx(0, 2.7, 32.1, 7.4, .04, .12, '#fff1da'); for (let i = 0; i < 4; i++) o.cx(0, .62, 31.85 + i * .13, 4.6, .05, .1, '#a87a4f'); for (const x of [-2, 2]) o.cx(x, .15, 32.05, .08, .48, .4, '#2f363e'); o.tubo(5.2, .15, 32.4, .05, 3, '#2f363e'); o.cx(5.2, 2.5, 32.4, .7, .7, .06, '#0057FF');
+    this.vidros = [[0, 1.5, 32.52, 7.7, 1.9, .03], [-3.9, 1.5, 31.8, .03, 1.9, 1.2]];
   }
   parque(o, lit) { for (let i = 0; i < 34; i++) { const x = entre(-39, 39), z = entre(56, 107); if (Math.abs(x) > 4 && Math.abs(z - 80) > 3) this.arv.push([x, .18, z, entre(.8, 1.25)]); } o.chao(0, .2, 81, 5, 54, '#cbbfa8'); o.chao(0, .205, 81, 80, 4, '#cbbfa8'); o.cil(0, .15, 81, 6, .5, '#ddd8cd'); this.lago = [0, .7, 81, 5.4]; for (const x of [-10, 10]) for (const z of [72, 90]) { o.tubo(x, .15, z, .06, 3.6, '#39414a'); lit.bola(x, 3.9, z, .24, '#ffdca8'); this.luzes.push([x, 3.9, z, .8]); this.pocas.push([x, z, 9]); } }
   plantar() {

@@ -143,3 +143,8 @@ img.foto{object-fit:cover;object-position:center}
   #barra{left:62px;right:6px;bottom:6px}#barra button{height:44px;font-size:10.5px}
   #menu-canto{bottom:6px}
 }
+
+/* Sem blur no topo: só botão, logo e KPIs sólidos */
+#topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#kpis{background:#0A1628}
+#menu-canto,#barra{background:#fff}
