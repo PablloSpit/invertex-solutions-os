@@ -57,6 +57,17 @@ test("cada sócio só monta o próprio escritório, sem telhado", () => {
 
 test("qualidade adaptativa chega a Ultra 4K", () => {
   const principal = read("public/cidade-3d/principal.js");
-  assert.match(principal, /Ultra \(4K\).*dpr: 4/);
+  assert.match(principal, /Extrema \(4K\).*dpr: 4/);
   assert.match(principal, /est\.nivel < 3/);
+});
+
+test("etiqueta só nome e função, equipe adiciona e telão sem pilares centrais", () => {
+  const principal = read("public/cidade-3d/principal.js");
+  const telas = read("public/cidade-3d/telas.js");
+  const predios = read("public/cidade-3d/predios.js");
+  assert.doesNotMatch(principal, /q\.textContent = at/);
+  assert.match(telas, /Adicionar funcionário/);
+  assert.match(telas, /formEditar\(f\)/);
+  assert.doesNotMatch(predios, /\[-3, 9\], \[3, 9\], \[-3, -9\], \[3, -9\]/);
+  assert.match(principal, /PCFSoftShadowMap/);
 });
