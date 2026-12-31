@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
-  Button, DateInputBR, Field, FilterBar, PageHeader, SearchInput,
+  Button, DateInputBR, Field, FilterBar, Modal, PageHeader, SearchInput,
   Select, StatCard, StatusBadge, TextInput, Textarea,
 } from "@/components/ui";
 import {
@@ -274,9 +274,7 @@ export function QuoteFlowModule() {
       <PageHeader title="QuoteFlow"
         meta="Orçamentos com link de aprovação, follow-up e conversão"
         actions={(
-          <Button onClick={() => setCreating((v) => !v)}>
-            {creating ? "Fechar criador" : "Novo orçamento"}
-          </Button>
+          <Button onClick={() => setCreating(true)}>Novo orçamento</Button>
         )} />
       {notice && <p className="alert alert-ok" role="status">{notice}</p>}
       {error && data && <p className="alert alert-error" role="alert">{error}</p>}
@@ -400,9 +398,19 @@ export function QuoteFlowModule() {
             </section>
           )}
 
-          {creating && (
-            <section className="card" aria-label="Criar orçamento">
-              <div className="card-head"><h2>Novo orçamento</h2></div>
+          <Modal open={creating} wide title="Novo orçamento"
+            onClose={() => setCreating(false)} busy={busy === "criar"}
+            error={error}
+            footer={(
+              <>
+                <Button variant="ghost" onClick={() => setCreating(false)}>
+                  Cancelar
+                </Button>
+                <Button loading={busy === "criar"} onClick={() => void create()}>
+                  Salvar orçamento
+                </Button>
+              </>
+            )}>
               <div className="grid">
                 <Field label="Para quem">
                   <Select value={partyKind} onChange={(e) => {
@@ -556,11 +564,7 @@ export function QuoteFlowModule() {
               {!preview.ok && items.some((i) => i.name || i.serviceId) && (
                 <p className="note">{preview.errors.join(" ")}</p>
               )}
-              <Button loading={busy === "criar"} onClick={() => void create()}>
-                Salvar orçamento
-              </Button>
-            </section>
-          )}
+          </Modal>
 
           <section aria-label="Orçamentos">
             <h2 className="section-title">

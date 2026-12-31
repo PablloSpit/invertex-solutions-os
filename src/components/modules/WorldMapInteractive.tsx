@@ -142,23 +142,27 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
         onPointerCancel={() => { pointers.current.clear(); setDragging(false); }}
         onMouseLeave={() => setHover(null)}>
         <defs>
-          <linearGradient id="wmap-ocean" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7fb2dd" />
-            <stop offset="45%" stopColor="#3d7ab5" />
-            <stop offset="100%" stopColor="#25639c" />
+          <linearGradient id="wmap-ocean" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#123a6e" />
+            <stop offset="45%" stopColor="#0a2a55" />
+            <stop offset="100%" stopColor="#071c3a" />
           </linearGradient>
           <linearGradient id="wmap-land" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#cfe3c0" />
-            <stop offset="35%" stopColor="#9dbf8a" />
-            <stop offset="70%" stopColor="#c9bd93" />
-            <stop offset="100%" stopColor="#a8b98a" />
+            <stop offset="0%" stopColor="#eef4fc" />
+            <stop offset="55%" stopColor="#c9d9ee" />
+            <stop offset="100%" stopColor="#a9c2e2" />
           </linearGradient>
+          <radialGradient id="wmap-glow" cx="50%" cy="38%" r="65%">
+            <stop offset="0%" stopColor="#2f7bff" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#2f7bff" stopOpacity="0" />
+          </radialGradient>
           <radialGradient id="wmap-vignette" cx="50%" cy="42%" r="75%">
             <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
             <stop offset="100%" stopColor="#0A1628" stopOpacity="0.18" />
           </radialGradient>
         </defs>
         <rect width={W} height={H} fill="url(#wmap-ocean)" />
+        <rect width={W} height={H} fill="url(#wmap-glow)" />
         <g className="wmap-world"
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
@@ -220,6 +224,7 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
             <g key={pin.key} transform={`translate(${pin.x} ${pin.y}) scale(${inv})`}
               className="wmap-pin">
               <title>{pin.detail ?? `${pin.city}${pin.region ? ` / ${pin.region}` : ""} · ${pin.country}: ${pin.total}`}</title>
+              <circle cx={0} cy={0} r={9} className="wmap-pin-pulse" />
               <ellipse cx={0} cy={1} rx={5} ry={1.8} className="wmap-pin-shadow" />
               <path d="M0 0 C-6 -7 -7 -11 -7 -15 A7 7 0 1 1 7 -15 C7 -11 6 -7 0 0Z"
                 className="wmap-pin-body" />
@@ -236,8 +241,7 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
       </svg>
       <p className="wmap-legend">
         <span className="wmap-legend-pin" aria-hidden="true" />
-        Alfinete vermelho = cidade com venda/lead · arraste para navegar ·
-        roda do mouse ou pinça para zoom
+        Cidade com venda/lead · arraste e pinça para zoom
       </p>
     </div>
   );

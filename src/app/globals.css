@@ -2092,41 +2092,44 @@ html[data-theme="dark"] .wa-slot-btn-active{background:#005c4b}
 
 /* === world-map.css (pacote 29/12) === */
 /* Mapa-múndi interativo Dashboard/Hoje — juntar ao globals.css no pacote */
+/* Mapa premium InVertex: azul-marinho, terra clara, pin com pulso. */
 .wmap{position:relative}
-.wmap-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px}
-.wmap-search{position:relative;flex:0 1 220px}
-.wmap-search input{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface,#fff);color:inherit;font:inherit}
-.wmap-results{position:absolute;z-index:5;top:calc(100% + 6px);left:0;right:0;margin:0;padding:6px;list-style:none;background:var(--surface,#fff);border:1px solid var(--border);border-radius:12px;box-shadow:0 16px 40px rgba(10,22,40,.18)}
+.wmap-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.wmap-search{position:relative;flex:0 1 200px}
+.wmap-search input{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:999px;background:var(--surface,#fff);color:inherit;font:inherit}
+.wmap-results{position:absolute;z-index:5;top:calc(100% + 6px);left:0;right:0;margin:0;padding:6px;list-style:none;background:var(--surface,#fff);border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 40px rgba(10,22,40,.18)}
 .wmap-results button{width:100%;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;cursor:pointer}
 .wmap-results button:hover{background:rgba(0,87,255,.08)}
-.wmap-chip{flex:1 1 220px;margin:0;padding:9px 14px;border:1px solid var(--border);border-radius:999px;background:rgba(0,87,255,.06);font-weight:700;color:var(--navy,#0A1628)}
+.wmap-chip{flex:1 1 200px;margin:0;padding:9px 14px;border:1px solid rgba(0,87,255,.18);border-radius:999px;background:rgba(0,87,255,.06);font-weight:700;color:var(--navy,#0A1628);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-theme="dark"] .wmap-chip{color:#fff;background:#13233d}
 .wmap-zoom{display:flex;align-items:center;gap:6px;margin-left:auto}
 .wmap-zoom button{width:38px;height:38px;border:1px solid var(--border);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:18px;font-weight:800;cursor:pointer;transition:transform .15s ease,border-color .15s ease}
 .wmap-zoom button:hover{border-color:#0057FF;transform:translateY(-1px)}
 .wmap-zoom span{min-width:52px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
-.wmap-svg{width:100%;height:auto;display:block;border-radius:18px;border:1px solid rgba(10,22,40,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 18px 44px rgba(10,22,40,.16);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.wmap-svg{width:100%;height:auto;display:block;border-radius:20px;border:1px solid rgba(10,22,40,.35);box-shadow:0 22px 50px rgba(10,22,40,.28),inset 0 1px 0 rgba(255,255,255,.18);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;shape-rendering:geometricPrecision}
 .wmap-svg.is-dragging{cursor:grabbing}
 .wmap-world{transform-origin:0 0;will-change:transform}
-.wmap-graticule{stroke:rgba(255,255,255,.16);stroke-width:1}
-.wmap-land{fill:url(#wmap-land);stroke:rgba(74,96,64,.55);stroke-width:1;stroke-linejoin:round}
-.wmap-border{fill:none;stroke:rgba(74,96,64,.45);stroke-width:.8;stroke-linejoin:round}
-.wmap-state{fill:rgba(255,255,255,.14);stroke:rgba(10,22,40,.55);stroke-width:2.4}
-.wmap-state:hover{fill:rgba(0,87,255,.22)}
-.wmap-state-label{font-size:15px;font-weight:800;fill:#0A1628;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:3px;pointer-events:none}
+.wmap-graticule{stroke:rgba(255,255,255,.07);stroke-width:1}
+.wmap-land{fill:url(#wmap-land);stroke:rgba(255,255,255,.75);stroke-width:1;stroke-linejoin:round;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.wmap-border{fill:none;stroke:rgba(10,42,85,.28);stroke-width:.7;stroke-linejoin:round}
+.wmap-state{fill:rgba(0,87,255,.10);stroke:rgba(10,22,40,.55);stroke-width:2.4}
+.wmap-state:hover{fill:rgba(0,87,255,.28)}
+.wmap-state-label{font-size:15px;font-weight:800;fill:#0A1628;paint-order:stroke;stroke:rgba(255,255,255,.9);stroke-width:3px;pointer-events:none}
 .wmap-hit{fill:transparent;cursor:pointer;outline:none}
-.wmap-hit:hover,.wmap-hit:focus-visible{fill:rgba(0,87,255,.14)}
-.wmap-country-label{font-weight:800;fill:#0A1628;paint-order:stroke;stroke:rgba(255,255,255,.9);stroke-width:3px;pointer-events:none}
+.wmap-hit:hover,.wmap-hit:focus-visible{fill:rgba(0,87,255,.22)}
+.wmap-country-label{font-weight:800;fill:#fff;paint-order:stroke;stroke:rgba(7,28,58,.85);stroke-width:3px;pointer-events:none}
 .wmap-pin{cursor:pointer}
-.wmap-pin-shadow{fill:rgba(10,22,40,.28)}
-.wmap-pin-body{fill:#e11d2e;stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 3px 4px rgba(10,22,40,.35))}
+.wmap-pin-pulse{fill:rgba(225,29,46,.35);animation:wmap-pulse 2.2s ease-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes wmap-pulse{0%{transform:scale(.45);opacity:.9}70%{transform:scale(1.5);opacity:0}100%{opacity:0}}
+.wmap-pin-shadow{fill:rgba(0,0,0,.4)}
+.wmap-pin-body{fill:#e11d2e;stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
 .wmap-pin:hover .wmap-pin-body{fill:#ff2438}
 .wmap-pin-dot{fill:#fff}
 .wmap-pin-total{font-size:7.5px;font-weight:900;fill:#e11d2e;pointer-events:none}
 .wmap-legend{display:flex;align-items:center;gap:8px;margin:8px 2px 0;font-size:13px;color:var(--muted,#5B6B82)}
 .wmap-legend-pin{width:12px;height:12px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e11d2e;border:2px solid #fff;box-shadow:0 2px 6px rgba(10,22,40,.3);flex:none}
-@media (max-width:640px){.wmap-search{flex-basis:100%}.wmap-chip{order:3;flex-basis:100%}.wmap-zoom{margin-left:0}}
-@media (prefers-reduced-motion:reduce){.wmap-world{transition:none!important}}
+@media (max-width:640px){.wmap-search{flex:1 1 55%}.wmap-chip{order:3;flex-basis:100%}.wmap-zoom{margin-left:0}}
+@media (prefers-reduced-motion:reduce){.wmap-world{transition:none!important}.wmap-pin-pulse{animation:none}}
 
 /* === commercial.css (pacote 29/12) === */
 /* Padrão comercial/global 29/12 — anexar ao globals.css na publicação agrupada.
