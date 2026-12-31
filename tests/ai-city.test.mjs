@@ -202,7 +202,7 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   assert.ok(css.includes("#andar{display:none!important}"));
   assert.ok(css.includes("@media(max-height:460px){#barra{display:flex;flex-direction:row"));
   assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 58 * k"));
-  assert.ok(predios.includes("parede branca sólida baixa") || predios.includes("const h = 1.45"));
+  assert.ok(predios.includes("const h = 2.6")); // paredes brancas altas (prints 12:33)
 });
 
 test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior", () => {
@@ -229,4 +229,17 @@ test("organização: painel centro, banheiros, reunião, CEO, portas e quarteir�
   for (const q of ["Painel do dia", "Banheiros", "Sala de Reuniões", "CEO ${dono}", "quarteirão inteiro"])
     assert.ok(predios.includes(q), `falta: ${q}`);
   assert.ok((predios.match(/'banheiro'/g) ?? []).length >= 1);
+});
+
+test("prints 12:33: logo no telão, parede branca alta sem vidro, verde fora, sem blur", () => {
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const cidade = readFileSync("public/cidade-3d/cidade.js", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  assert.ok(predios.includes("drawImage(t.logoImg") && predios.includes("img/icon.png")); // logo no painel do fundo
+  assert.ok(predios.includes("paredes brancas altas do perímetro") && !predios.includes("gl.cx(0, 0, -HZ, W, h - t"));
+  assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F) (4 x 5 m)"));
+  assert.ok(cidade.includes("if (q.i === 1) continue;"));
+  assert.ok(css.includes("#painel,.et .n{backdrop-filter:none!important"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));
 });

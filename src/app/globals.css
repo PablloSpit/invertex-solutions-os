@@ -2189,7 +2189,7 @@ html[data-theme="dark"] .card,html[data-theme="dark"] .compact-card,html[data-th
 /* ------------------------------------------------------------ AI City */
 .shell-main:has(.ai-city){height:100dvh;overflow:hidden}
 /* City IA tela cheia: no topo só menu e logo; o resto some e a cidade sobe */
-.shell:has(.ai-city) .topbar{padding:6px 12px;gap:10px;background:transparent;border-bottom:0;position:absolute;left:0;right:auto;width:fit-content;z-index:30;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;pointer-events:none}
+.shell:has(.ai-city) .topbar{padding:6px 12px;background:none!important;box-shadow:none!important;gap:10px;background:transparent;border-bottom:0;position:absolute;left:0;right:auto;width:fit-content;z-index:30;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;pointer-events:none}
 .shell:has(.ai-city) .topbar .menu-button{pointer-events:auto}
 .shell:has(.ai-city) .topbar>*:not(.menu-button):not(.topbar-logo){display:none!important}
 .shell:has(.ai-city) .topbar-logo{display:inline-flex}
@@ -2215,3 +2215,6 @@ html[data-theme="dark"] .card,html[data-theme="dark"] .compact-card,html[data-th
 
 .lead-list-map-zoom{transition:transform .65s cubic-bezier(.22,1,.36,1)}
 @media (prefers-reduced-motion:reduce){.lead-list-map-zoom{transition:none}}
+
+.shell:has(.ai-city) .topbar-logo{background:#fff;border-radius:14px;padding:3px;box-shadow:0 8px 24px #0a162840}
+.shell:has(.ai-city) .topbar-logo .logo-mark{width:42px;height:42px;display:block}
