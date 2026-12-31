@@ -3,6 +3,7 @@
 // canvas/Image/fetch mínimos, para pegar erro de runtime que trava a tela de
 // carregamento (ex.: trava em 85% de 31/12/2026) antes de ir para produção.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { register } from "node:module";
 
@@ -74,4 +75,14 @@ test("City abre: montarPredios executa sem erro e gera os postos das salas", asy
     assert.ok(Array.isArray(p.via) && p.via.length > 0, `posto ${p.id} tem caminho`);
     for (const [x, z] of p.via) assert.ok(Number.isFinite(x) && Number.isFinite(z), `caminho finito no posto ${p.id}`);
   }
+});
+
+test("planta do zero fiel à imagem, quarteirão inteiro e sem blur no topo", async () => {
+  const predios = await import("../public/cidade-3d/predios.js");
+  const nomes = predios.SALAS.map((s) => s.nome);
+  for (const n of ["Sala de Jogos", "Sala de TI", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico"]) assert.ok(nomes.includes(n), n);
+  assert.ok(predios.W * predios.ESC >= 84 && predios.D * predios.ESC >= 52, "ocupa o quarteirão");
+  for (const p of predios.postos) assert.ok(Math.abs(p.x) <= 42 && Math.abs(p.z) <= 26.3, `posto ${p.id} dentro do quarteirão`);
+  const estilo = readFileSync(new URL("../public/cidade-3d/estilo.css", import.meta.url), "utf8");
+  assert.ok(estilo.includes("#topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important"));
 });

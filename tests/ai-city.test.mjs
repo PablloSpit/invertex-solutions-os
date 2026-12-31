@@ -150,7 +150,7 @@ test("foto circular com rosto gerado, permissões sem ponte, salas grandes, trab
   for (const p of ["Circular pelas outras salas", "Usar a sala de reunião", "Receber clientes"])
     assert.ok(telas.includes(p), `permissão faltando: ${p}`);
   assert.ok(!telas.includes("prédio ${") && !telas.includes("º andar, prédio"));
-  assert.ok(predios.includes("z0: 4.9, z1: 8.85") && predios.includes("z0: -4.27, z1: 0.31"));
+  assert.ok(predios.includes("x0: -24, x1: -15, z0: -15, z1: -7.5") && predios.includes("W = 48, D = 30"));
   assert.ok(principal.includes("'trabalhando...'"));
 });
 
@@ -187,12 +187,12 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   const route = readFileSync("src/app/api/ai-city/route.ts", "utf8");
   for (const q of ["Faturamento do mês", "Clientes ativos", "Performance do mês", 'id="menu-canto"', 'id="barra" aria-label="Cidade" hidden'])
     assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
-  assert.ok(css.includes("#kpis") && css.includes("backdrop-filter:blur(18px)"));
+  assert.ok(css.includes("#kpis") && css.includes("#topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important"));
   for (const q of ["Faturamento do dia", "Clientes no dia", "Performance do dia", "INVERTEX"])
     assert.ok(predios.includes(q), `falta no telão: ${q}`);
   // salas na ordem da referência
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
-  assert.ok(predios.indexOf("zona: 'diretoria', lado: 1") > -1);
+  assert.ok(predios.includes("nome: 'Sala do CEO'"));
   for (const q of ["resumoDia", "resumoMes", "buildCityPerformance"])
     assert.ok(route.includes(q), `API sem resumo real: ${q}`);
   // correção 31/12: KPI sem blur do shell por cima, sem card Área, menu em linha no horizontal
@@ -201,7 +201,7 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   assert.ok(globals.includes(".shell:has(.ai-city) .topbar") && globals.includes("backdrop-filter:none"));
   assert.ok(css.includes("#andar{display:none!important}"));
   assert.ok(css.includes("@media(max-height:460px){#barra{display:flex;flex-direction:row"));
-  assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 47 * k"));
+  assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 58 * k"));
   assert.ok(predios.includes("parede branca sólida baixa") || predios.includes("const h = 1.45"));
 });
 
@@ -213,20 +213,20 @@ test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior"
   assert.ok(css.includes("grid-template-columns:1.25fr .85fr 1fr"));
   assert.ok(css.includes("#barra button{font-size:9.5px}"));
   assert.ok(telas.includes("a.innerHTML = ''"));
-  assert.ok(principal.includes("a >= 1.4 ? .70"));
+  assert.ok(principal.includes("a >= 1.4 ? .82"));
 });
 
 test("planta vista de cima igual à referência: colunas, centro e fileira inferior", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
-  for (const q of ["zona: 'criacao', lado: -1, fundo: true", "zona: 'atendimento', lado: 1, fundo: true", "z0: 4.9, z1: 8.85", "sinuca(-2.35, 3.55)"])
+  for (const q of ["nome: 'Sala de Jogos'", "nome: 'Sala de Atendimento'", "nome: 'Sala Jurídico'", "sinuca(o, sala.cx"])
     assert.ok(predios.includes(q), `planta sem ${q}`);
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
-  assert.ok(predios.indexOf("zona: 'suporte'") < predios.indexOf("zona: 'criacao'"));
+  assert.ok(predios.indexOf("nome: 'Sala de Design'") < predios.indexOf("nome: 'Sala de Suporte'"));
 });
 
 test("organização: painel centro, banheiros, reunião, CEO, portas e quarteirão", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
-  for (const q of ["Painel do dia", "Banheiros", "Sala de Reuniões", "CEO ${dono}", "quarteirão completo de ponta a ponta"])
+  for (const q of ["Painel do dia", "Banheiros", "Sala de Reuniões", "CEO ${dono}", "quarteirão inteiro"])
     assert.ok(predios.includes(q), `falta: ${q}`);
-  assert.ok((predios.match(/'banheiro'/g) ?? []).length >= 2);
+  assert.ok((predios.match(/'banheiro'/g) ?? []).length >= 1);
 });
