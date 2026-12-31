@@ -11,6 +11,9 @@ import {
 } from "@/lib/domain/socialHub";
 
 type Tab = typeof SOCIAL_TABS[number]["id"];
+type EditorKind = "pacote" | "cliente" | "interessado" | "material" | "conta"
+  | "concorrente" | "tendencia" | "conteudo" | "padrao" | "fluxo" | "metrica";
+type Editor = { kind: EditorKind; id: string; title: string; isNew: boolean };
 type AiOption = { ref: string; label: string };
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const statusLabel: Record<string, string> = {
@@ -37,6 +40,7 @@ export function SocialMediaHubModule() {
   const [guideClient, setGuideClient] = useState<SocialClientService | null>(null);
   const [conversations, setConversations] = useState<WhatsappConversationRow[]>([]);
   const [guideConversation, setGuideConversation] = useState("");
+  const [editor, setEditor] = useState<Editor | null>(null);
   const wa = useMemo(() => createWhatsappAutoData(), []);
 
   async function call(body: Record<string, unknown>) {
@@ -78,8 +82,27 @@ export function SocialMediaHubModule() {
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8), [config.metrics]);
 
   const save = async (next = config) => {
-    try { await call({ action: "save", config: next }); }
-    catch (error) { setMsg(error instanceof Error ? error.message : "Erro ao salvar."); }
+    try { await call({ action: "save", config: next }); return true; }
+    catch (error) {
+      setMsg(error instanceof Error ? error.message : "Erro ao salvar.");
+      return false;
+    }
+  };
+  const openEditor = (kind: EditorKind, id: string, title: string, isNew = true) =>
+    setEditor({ kind, id, title, isNew });
+  const editorCollection = (kind: EditorKind) => ({
+    pacote: "packages", cliente: "clients", interessado: "captureLeads",
+    material: "clientAssets", conta: "accounts", concorrente: "competitors",
+    tendencia: "trends", conteudo: "contents", padrao: "patterns",
+    fluxo: "flows", metrica: "metrics",
+  }[kind] as keyof SocialHubConfig);
+  const closeEditor = () => {
+    if (editor?.isNew) {
+      const key = editorCollection(editor.kind);
+      const list = config[key] as { id: string }[];
+      setConfig({ ...config, [key]: list.filter((x) => x.id !== editor.id) });
+    }
+    setEditor(null);
   };
   const patchAccount = (patch: Partial<SocialAccount>) => {
     if (!account) return;
@@ -94,22 +117,23 @@ export function SocialMediaHubModule() {
     };
     setConfig({ ...config, accounts: [...config.accounts, item] });
     setSelectedAccount(item.id);
+    openEditor("conta", item.id, platform === "instagram" ? "Adicionar Instagram" : "Adicionar Threads");
   };
-  const addCompetitor = () => setConfig({ ...config, competitors: [...config.competitors, {
-    id: uid("concorrente"), accountId: account?.id || "", handle: "", niche: "",
+  const addCompetitor = () => { const id = uid("concorrente"); setConfig({ ...config, competitors: [...config.competitors, {
+    id, accountId: account?.id || "", handle: "", niche: "",
     priority: "media", notes: "",
-  }] });
-  const addTrend = () => setConfig({ ...config, trends: [{
-    id: uid("tendencia"), accountId: account?.id || "", competitor: "", url: "",
+  }] }); openEditor("concorrente", id, "Adicionar concorrente"); };
+  const addTrend = () => { const id = uid("tendencia"); setConfig({ ...config, trends: [{
+    id, accountId: account?.id || "", competitor: "", url: "",
     format: "Reel", theme: "", hook: "", publishedAt: "", views: null,
     profileAverageViews: null, likes: null, comments: null, shares: null, saves: null,
     ageHours: null, hookScore: 5, trendScore: 5, fitScore: 5, notes: "",
-  }, ...config.trends] });
-  const addPattern = () => setConfig({ ...config, patterns: [...config.patterns, {
-    id: uid("padrao"), accountId: account?.id || "", kind: "carrossel",
+  }, ...config.trends] }); openEditor("tendencia", id, "Adicionar conteúdo observado"); };
+  const addPattern = () => { const id = uid("padrao"); setConfig({ ...config, patterns: [...config.patterns, {
+    id, accountId: account?.id || "", kind: "carrossel",
     name: "Novo padrão", structure: "", visual: "", editing: "", caption: "",
     hashtags: "5 hashtags reais do nicho", cta: "", active: true,
-  }] });
+  }] }); openEditor("padrao", id, "Adicionar padrão"); };
   const addContent = (trend?: SocialTrend) => {
     const item: SocialContent = {
       id: uid("conteudo"), accountId: trend?.accountId || account?.id || "",
@@ -124,18 +148,18 @@ export function SocialMediaHubModule() {
       updatedAt: new Date().toISOString(),
     };
     setConfig({ ...config, contents: [item, ...config.contents] });
-    setTab("conteudo");
+    openEditor("conteudo", item.id, trend ? "Modelar ideia" : "Adicionar conteúdo");
   };
   const patchContent = (id: string, patch: Partial<SocialContent>) =>
     setConfig({ ...config, contents: config.contents.map((item) => item.id === id
       ? { ...item, ...patch, version: item.version + 1, approvedVersion: null,
         approvedAt: null, updatedAt: new Date().toISOString() } : item) });
-  const addPackage = () => setConfig({ ...config, packages: [...config.packages, {
-    id: uid("pacote"), name: "Novo pacote Makers", deliverables: "",
+  const addPackage = () => { const id = uid("pacote"); setConfig({ ...config, packages: [...config.packages, {
+    id, name: "Novo pacote Makers", deliverables: "",
     carouselsPerMonth: null, videosPerMonth: null, storiesPerMonth: null,
     monthlyPriceCents: null, captureIncluded: false, calendarIncluded: true,
     reportIncluded: true, active: true,
-  }] });
+  }] }); openEditor("pacote", id, "Adicionar pacote"); };
   const patchPackage = (id: string, patch: Partial<SocialPackage>) =>
     setConfig({ ...config, packages: config.packages.map((x) =>
       x.id === id ? { ...x, ...patch } : x) });
@@ -149,6 +173,7 @@ export function SocialMediaHubModule() {
     };
     setConfig({ ...config, clients: [item, ...config.clients] });
     setSelectedClient(item.id);
+    openEditor("cliente", item.id, "Adicionar cliente Makers");
   };
   const patchClient = (id: string, patch: Partial<SocialClientService>) =>
     setConfig({ ...config, clients: config.clients.map((x) =>
@@ -177,20 +202,23 @@ export function SocialMediaHubModule() {
     } catch (error) { setMsg(error instanceof Error ? error.message : "Erro ao enviar."); }
     finally { setBusy(false); }
   };
-  const addCapture = () => setConfig({ ...config, captureLeads: [{
-    id: uid("captacao"), businessName: "", handle: "", source: "Instagram",
+  const addCapture = () => { const id = uid("captacao"); setConfig({ ...config, captureLeads: [{
+    id, businessName: "", handle: "", source: "Instagram",
     interest: "", status: "novo", nextAction: "", notes: "",
-  }, ...config.captureLeads] });
+  }, ...config.captureLeads] }); openEditor("interessado", id, "Adicionar interessado"); };
   const patchCapture = (id: string, patch: Partial<SocialCaptureLead>) =>
     setConfig({ ...config, captureLeads: config.captureLeads.map((x) =>
       x.id === id ? { ...x, ...patch } : x) });
-  const addAsset = (asset?: Partial<SocialClientAsset>) =>
-    setConfig({ ...config, clientAssets: [{
+  const addAsset = (asset?: Partial<SocialClientAsset>) => {
+    const item: SocialClientAsset = {
       id: uid("material"), clientId: selectedClient, kind: "foto",
       title: "Novo material", url: "", storagePath: "", mime: "", tags: "",
       usageConfirmed: false, notes: "", createdAt: new Date().toISOString(),
       ...asset,
-    }, ...config.clientAssets] });
+    };
+    setConfig({ ...config, clientAssets: [item, ...config.clientAssets] });
+    openEditor("material", item.id, "Adicionar material");
+  };
   const patchAsset = (id: string, patch: Partial<SocialClientAsset>) =>
     setConfig({ ...config, clientAssets: config.clientAssets.map((x) =>
       x.id === id ? { ...x, ...patch } : x) });
@@ -206,7 +234,7 @@ export function SocialMediaHubModule() {
       addAsset({ title: json.asset.title, storagePath: json.asset.storagePath,
         mime: json.asset.mime,
         kind: json.asset.mime.startsWith("video/") ? "video" : "foto" });
-      setMsg("Arquivo enviado. Confira o cliente, marque o direito de uso e clique em Salvar tudo.");
+      setMsg("Arquivo enviado. Confira no card, marque o direito de uso e salve.");
     } catch (error) {
       setMsg(error instanceof Error ? error.message : "Erro no envio.");
     } finally { setBusy(false); }
@@ -218,17 +246,17 @@ export function SocialMediaHubModule() {
       window.open(json.url, "_blank", "noopener");
     } catch (error) { setMsg(error instanceof Error ? error.message : "Erro ao abrir."); }
   };
-  const addFlow = () => setConfig({ ...config, flows: [...config.flows, {
-    id: uid("fluxo"), accountId: account?.id || "", name: "Novo fluxo",
+  const addFlow = () => { const id = uid("fluxo"); setConfig({ ...config, flows: [...config.flows, {
+    id, accountId: account?.id || "", name: "Novo fluxo",
     trigger: "palavra_chave", keyword: account?.keyword || "", publicReply: "",
     directMessage: "", destination: "direct", enabled: false, requiresApproval: true,
-  }] });
-  const addMetric = () => setConfig({ ...config, metrics: [{
-    id: uid("metrica"), accountId: account?.id || "",
+  }] }); openEditor("fluxo", id, "Adicionar fluxo"); };
+  const addMetric = () => { const id = uid("metrica"); setConfig({ ...config, metrics: [{
+    id, accountId: account?.id || "",
     date: new Date().toISOString().slice(0, 10), followers: null, reach: null,
     views: null, interactions: null, profileVisits: null, linkClicks: null,
     directs: null, leads: null, sales: null, source: "manual", notes: "",
-  }, ...config.metrics] });
+  }, ...config.metrics] }); openEditor("metrica", id, "Adicionar medição"); };
 
   return (
     <main className="page">
@@ -309,25 +337,7 @@ export function SocialMediaHubModule() {
             {config.packages.map((pack) => (
               <article className="card" key={pack.id}>
                 <h3>{pack.name} <span className="badge">{pack.monthlyPriceCents === null ? "preço a definir" : `R$ ${(pack.monthlyPriceCents / 100).toFixed(2).replace(".", ",")}/mês`}</span></h3>
-                <details><summary>Editar pacote</summary>
-                <div className="form-grid">
-                  <label className="field">Nome<input value={pack.name} onChange={(e) => patchPackage(pack.id, { name: e.target.value })} /></label>
-                  <label className="field">O que entra<textarea value={pack.deliverables} onChange={(e) => patchPackage(pack.id, { deliverables: e.target.value })} /></label>
-                  {(["carouselsPerMonth", "videosPerMonth", "storiesPerMonth"] as const).map((key) => (
-                    <label className="field" key={key}>{{
-                      carouselsPerMonth: "Carrosséis/mês", videosPerMonth: "Vídeos/mês", storiesPerMonth: "Stories/mês",
-                    }[key]}<input type="number" min="0" value={pack[key] ?? ""} placeholder="quantidade/mês"
-                      onChange={(e) => patchPackage(pack.id, { [key]: e.target.value === "" ? null : Number(e.target.value) })} /></label>
-                  ))}
-                  <label className="field">Preço mensal (R$)<input type="number" min="0" step="0.01"
-                    value={pack.monthlyPriceCents === null ? "" : pack.monthlyPriceCents / 100} placeholder="quantidade/mês"
-                    onChange={(e) => patchPackage(pack.id, { monthlyPriceCents: e.target.value === "" ? null : Math.round(Number(e.target.value) * 100) })} /></label>
-                </div>
-                <label><input type="checkbox" checked={pack.captureIncluded} onChange={(e) => patchPackage(pack.id, { captureIncluded: e.target.checked })} /> Captação incluída</label>{" "}
-                <label><input type="checkbox" checked={pack.calendarIncluded} onChange={(e) => patchPackage(pack.id, { calendarIncluded: e.target.checked })} /> Calendário incluído</label>{" "}
-                <label><input type="checkbox" checked={pack.reportIncluded} onChange={(e) => patchPackage(pack.id, { reportIncluded: e.target.checked })} /> Relatório incluído</label>{" "}
-                <label><input type="checkbox" checked={pack.active} onChange={(e) => patchPackage(pack.id, { active: e.target.checked })} /> Pacote ativo</label>
-                </details>
+                <button className="btn btn-secondary" onClick={() => openEditor("pacote", pack.id, "Editar pacote", false)}>Editar pacote</button>
               </article>
             ))}
           </section>
@@ -798,6 +808,154 @@ export function SocialMediaHubModule() {
           </section>
         </>
       )}
+
+      {editor && (() => {
+        const key = editorCollection(editor.kind);
+        const item = (config[key] as { id: string }[])
+          .find((x) => x.id === editor.id) as Record<string, unknown> | undefined;
+        if (!item) return null;
+        const patch = (value: Record<string, unknown>) => {
+          if (editor.kind === "conteudo") {
+            patchContent(editor.id, value as Partial<SocialContent>);
+            return;
+          }
+          const list = config[key] as { id: string }[];
+          setConfig({ ...config, [key]: list.map((x) =>
+            x.id === editor.id ? { ...x, ...value } : x) });
+        };
+        type FieldDef = [string, string, string?, [string, string][]?];
+        const fields: Record<EditorKind, FieldDef[]> = {
+          pacote: [["name", "Nome"], ["deliverables", "O que entra", "textarea"],
+            ["carouselsPerMonth", "Carrosséis/mês", "number"],
+            ["videosPerMonth", "Vídeos/mês", "number"],
+            ["storiesPerMonth", "Stories/mês", "number"],
+            ["monthlyPriceCents", "Preço mensal (R$)", "price"],
+            ["captureIncluded", "Captação incluída", "checkbox"],
+            ["calendarIncluded", "Calendário incluído", "checkbox"],
+            ["reportIncluded", "Relatório incluído", "checkbox"],
+            ["active", "Pacote ativo", "checkbox"]],
+          cliente: [["businessName", "Comércio"], ["contactName", "Contato"],
+            ["handle", "Instagram (sem @)"], ["packageId", "Pacote", "package"],
+            ["status", "Etapa", "select", [["captacao", "Captação"], ["onboarding", "Onboarding"], ["producao", "Produção"], ["aguardando_aprovacao", "Aguardando aprovação"], ["ativo", "Ativo"], ["pausado", "Pausado"], ["encerrado", "Encerrado"]]],
+            ["objective", "Objetivo", "textarea"], ["offer", "Oferta", "textarea"],
+            ["keyword", "Palavra-chave"], ["whatsapp", "WhatsApp do cliente", "tel"],
+            ["tone", "Tom de voz", "textarea"], ["audience", "Público", "textarea"],
+            ["materialNotes", "Material que o cliente tem", "textarea"],
+            ["nextReportOn", "Próximo relatório", "date"], ["notes", "Observações", "textarea"]],
+          interessado: [["businessName", "Comércio"], ["handle", "Instagram (sem @)"],
+            ["source", "Origem"], ["interest", "Interesse", "textarea"],
+            ["status", "Etapa", "select", [["novo", "Novo"], ["qualificando", "Qualificando"], ["whatsapp", "No WhatsApp"], ["proposta", "Proposta"], ["cliente", "Virou cliente"], ["perdido", "Perdido"]]],
+            ["nextAction", "Próxima ação"], ["notes", "Observações", "textarea"]],
+          material: [["clientId", "Cliente", "client"],
+            ["kind", "Tipo", "select", [["foto", "Foto"], ["video", "Vídeo"], ["logo", "Logo"], ["arte", "Arte"], ["texto", "Texto"], ["depoimento", "Depoimento"], ["referencia", "Referência"], ["outro", "Outro"]]],
+            ["title", "Título"], ["url", "Link (se não enviou arquivo)"],
+            ["tags", "Etiquetas"], ["notes", "Observações", "textarea"],
+            ["usageConfirmed", "Cliente confirmou o direito de uso", "checkbox"]],
+          conta: [["label", "Nome interno"], ["handle", "Usuário (sem @)"],
+            ["type", "Tipo", "select", [["pessoal", "Pessoal"], ["empresa", "Empresa"], ["outro", "Outro"]]],
+            ["whatsapp", "WhatsApp de vendas", "tel"], ["tone", "Tom de voz", "textarea"],
+            ["audience", "Público", "textarea"], ["objective", "Objetivo", "textarea"]],
+          concorrente: [["accountId", "Conta", "account"], ["handle", "Usuário (sem @)"],
+            ["niche", "Nicho"],
+            ["priority", "Prioridade", "select", [["alta", "Alta"], ["media", "Média"], ["baixa", "Baixa"]]],
+            ["notes", "Observações", "textarea"]],
+          tendencia: [["accountId", "Conta", "account"], ["competitor", "Concorrente"],
+            ["url", "URL pública"], ["format", "Formato"], ["theme", "Tema"],
+            ["hook", "Gancho", "textarea"], ["views", "Visualizações", "number"],
+            ["profileAverageViews", "Média do perfil", "number"],
+            ["likes", "Curtidas", "number"], ["comments", "Comentários", "number"],
+            ["shares", "Compartilhamentos", "number"], ["saves", "Salvamentos", "number"],
+            ["ageHours", "Idade em horas", "number"],
+            ["hookScore", "Nota do gancho 0–10", "number"],
+            ["trendScore", "Nota da tendência 0–10", "number"],
+            ["fitScore", "Adequação 0–10", "number"], ["notes", "Observações", "textarea"]],
+          conteudo: [["accountId", "Conta", "account"], ["clientId", "Cliente Makers", "client-optional"],
+            ["platform", "Plataforma", "select", [["instagram", "Instagram"], ["threads", "Threads"]]],
+            ["format", "Formato"], ["title", "Título"], ["objective", "Objetivo"],
+            ["hook", "Gancho", "textarea"], ["script", "Roteiro / páginas", "textarea"],
+            ["scenes", "Cenas / edição", "textarea"], ["caption", "Legenda", "textarea"],
+            ["hashtags", "Hashtags"], ["cta", "CTA"], ["mediaUrl", "Mídia https"],
+            ["status", "Status", "select", Object.entries(statusLabel)],
+            ["scheduledAt", "Agendar para", "datetime-local"], ["notes", "Observações", "textarea"]],
+          padrao: [["accountId", "Conta", "account"],
+            ["kind", "Tipo", "select", [["carrossel", "Carrossel"], ["reel_ia", "Reel com IA"], ["video_rosto", "Vídeo com rosto"], ["post", "Post"], ["stories", "Stories"], ["threads", "Threads"]]],
+            ["name", "Nome"], ["structure", "Estrutura", "textarea"],
+            ["visual", "Visual", "textarea"], ["editing", "Edição", "textarea"],
+            ["caption", "Legenda", "textarea"], ["hashtags", "Hashtags"], ["cta", "CTA"],
+            ["active", "Padrão ativo", "checkbox"]],
+          fluxo: [["name", "Nome"],
+            ["trigger", "Gatilho", "select", [["novo_seguidor", "Novo seguidor"], ["palavra_chave", "Palavra-chave"], ["comentario", "Comentário"], ["direct", "Direct"], ["intencao_venda", "Intenção de venda"]]],
+            ["keyword", "Palavra-chave"], ["publicReply", "Resposta pública", "textarea"],
+            ["directMessage", "Direct", "textarea"],
+            ["destination", "Destino", "select", [["direct", "Direct"], ["whatsapp", "WhatsApp"], ["humano", "Humano"]]],
+            ["enabled", "Fluxo ativo quando a conexão oficial permitir", "checkbox"]],
+          metrica: [["accountId", "Conta", "account"], ["date", "Data", "date"],
+            ["followers", "Seguidores", "number"], ["reach", "Alcance", "number"],
+            ["views", "Visualizações", "number"], ["interactions", "Interações", "number"],
+            ["profileVisits", "Visitas ao perfil", "number"],
+            ["linkClicks", "Cliques no link", "number"], ["directs", "Directs", "number"],
+            ["leads", "Leads", "number"], ["sales", "Vendas", "number"],
+            ["notes", "Observações", "textarea"]],
+        };
+        const renderField = ([field, label, type = "text", options]: FieldDef) => {
+          const value = item[field];
+          if (type === "checkbox") return (
+            <label key={field}><input type="checkbox" checked={Boolean(value)}
+              onChange={(e) => patch({ [field]: e.target.checked })} /> {label}</label>
+          );
+          const selectOptions = type === "account"
+            ? config.accounts.map((a) => [a.id, a.label] as [string, string])
+            : type === "package"
+              ? config.packages.map((a) => [a.id, a.name] as [string, string])
+              : type === "client"
+                ? config.clients.map((a) => [a.id, a.businessName] as [string, string])
+                : type === "client-optional"
+                  ? [["", "Conta própria"] as [string, string],
+                    ...config.clients.map((a) => [a.id, a.businessName] as [string, string])]
+                  : options;
+          return (
+            <label className="field" key={field}>{label}
+              {type === "textarea"
+                ? <textarea value={String(value ?? "")}
+                    onChange={(e) => patch({ [field]: e.target.value })} />
+                : selectOptions
+                  ? <select value={String(value ?? "")}
+                      onChange={(e) => patch({ [field]: e.target.value })}>
+                      {selectOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  : <input type={type === "price" || type === "number" ? "number" : type}
+                      inputMode={type === "tel" ? "tel" : undefined}
+                      min={type === "number" || type === "price" ? "0" : undefined}
+                      step={type === "price" ? "0.01" : undefined}
+                      value={type === "price"
+                        ? (value === null || value === undefined ? "" : Number(value) / 100)
+                        : String(value ?? "")}
+                      onChange={(e) => patch({ [field]:
+                        type === "price"
+                          ? (e.target.value === "" ? null : Math.round(Number(e.target.value) * 100))
+                          : type === "number"
+                            ? (e.target.value === "" ? null : Number(e.target.value))
+                            : type === "tel" ? e.target.value.replace(/\D/g, "")
+                            : field === "handle" ? e.target.value.replace(/^@/, "")
+                            : e.target.value })} />}
+            </label>
+          );
+        };
+        return (
+          <Modal open wide title={editor.title} onClose={closeEditor} busy={busy}
+            error={msg && msg !== "Carregando…" ? msg : null}
+            footer={<>
+              <button type="button" className="btn btn-ghost" disabled={busy}
+                onClick={closeEditor}>Cancelar</button>
+              <button type="button" className="btn btn-primary" disabled={busy}
+                onClick={async () => { if (await save()) setEditor(null); }}>
+                {busy ? "Salvando…" : "Salvar"}
+              </button>
+            </>}>
+            <div className="form-grid">{fields[editor.kind].map(renderField)}</div>
+          </Modal>
+        );
+      })()}
       {guideClient && (
         <Modal open title={`Enviar para ${guideClient.businessName}`} onClose={() => setGuideClient(null)}>
           <label className="field">Cliente no WhatsApp Auto

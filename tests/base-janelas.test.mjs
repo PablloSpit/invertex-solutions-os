@@ -29,7 +29,7 @@ test("toda janela com gravação mostra o erro dentro da caixa", () => {
   assert.match(ui, /modal-error" role="alert"/);
   for (const [file, count] of [
     ["AutomationsModule.tsx", 1], ["KnowledgeModule.tsx", 2],
-    ["MarketingModule.tsx", 3], ["DiagnosticoDetalheModule.tsx", 5],
+    ["MarketingModule.tsx", 3], ["DiagnosticoDetalheModule.tsx", 6],
     ["QuoteCreateModal.tsx", 1],
   ]) {
     const source = read(`${modules}${file}`);
@@ -42,6 +42,6 @@ test("toda janela com gravação mostra o erro dentro da caixa", () => {
 
 test("erro ao salvar achado não apaga o que foi digitado", () => {
   const source = read(`${modules}DiagnosticoDetalheModule.tsx`);
-  assert.match(source, /if \(!saved\) return;/);
+  assert.match(source, /if \(!saved\) \{ setError/);
   assert.match(source, /if \(saved\) setEditing\(false\)/);
 });

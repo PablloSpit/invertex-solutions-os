@@ -809,6 +809,7 @@ function AddFindingForm({
   const [priority, setPriority] = useState("media");
   const [visible, setVisible] = useState(true);
   const [validate, setValidate] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!open) {
     return (
@@ -820,7 +821,27 @@ function AddFindingForm({
     );
   }
   return (
-    <div className="card" style={{ margin: "12px 0" }}>
+    <Modal open title="Adicionar achado manual" onClose={() => setOpen(false)} error={error}
+      busy={busy === "finding-add"}
+      footer={<>
+        <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
+        <Button loading={busy === "finding-add"}
+          disabled={busy !== null || !title.trim()}
+          onClick={() => void onAdd({
+            channel,
+            finding_type: type,
+            title: title.trim(),
+            description: description.trim() || undefined,
+            priority,
+            client_visible: visible,
+            needs_validation: validate,
+          }).then((saved) => {
+            if (!saved) { setError("Não salvou. Confira e tente de novo."); return; }
+            setTitle(""); setDescription(""); setOpen(false);
+          })}>
+          Adicionar achado
+        </Button>
+      </>}>
       <Field label="Título do achado *">
         <TextInput value={title}
           onChange={(event) => setTitle(event.target.value)} />
@@ -868,28 +889,7 @@ function AddFindingForm({
           Precisa validar
         </label>
       </div>
-      <div className="actions">
-        <Button size="sm" loading={busy === "finding-add"}
-          disabled={busy !== null || !title.trim()}
-          onClick={() => void onAdd({
-            channel,
-            finding_type: type,
-            title: title.trim(),
-            description: description.trim() || undefined,
-            priority,
-            client_visible: visible,
-            needs_validation: validate,
-          }).then((saved) => {
-            if (!saved) return;
-            setTitle(""); setDescription(""); setOpen(false);
-          })}>
-          Adicionar achado
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-          Cancelar
-        </Button>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
