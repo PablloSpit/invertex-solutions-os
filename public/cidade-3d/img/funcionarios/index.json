@@ -1,0 +1,646 @@
+[
+ {
+  "nome": "Pablo",
+  "dono": "Pablo",
+  "equipe": "Dono da área",
+  "sala": "Diretoria",
+  "imagem": "img/funcionarios/pablo-pablo.svg"
+ },
+ {
+  "nome": "Bruno Sato",
+  "dono": "Pablo",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-bruno-sato.svg"
+ },
+ {
+  "nome": "Marina Melo",
+  "dono": "Pablo",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-marina-melo.svg"
+ },
+ {
+  "nome": "Caio Martins",
+  "dono": "Pablo",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-caio-martins.svg"
+ },
+ {
+  "nome": "Lívia Dias",
+  "dono": "Pablo",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-livia-dias.svg"
+ },
+ {
+  "nome": "Igor Duarte",
+  "dono": "Pablo",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-igor-duarte.svg"
+ },
+ {
+  "nome": "Paula Pires",
+  "dono": "Pablo",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/pablo-paula-pires.svg"
+ },
+ {
+  "nome": "Heitor Mendes",
+  "dono": "Pablo",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-heitor-mendes.svg"
+ },
+ {
+  "nome": "Beatriz Serra",
+  "dono": "Pablo",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-beatriz-serra.svg"
+ },
+ {
+  "nome": "Rafael Prado",
+  "dono": "Pablo",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-rafael-prado.svg"
+ },
+ {
+  "nome": "Camila Rocha",
+  "dono": "Pablo",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-camila-rocha.svg"
+ },
+ {
+  "nome": "Otávio Reis",
+  "dono": "Pablo",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-otavio-reis.svg"
+ },
+ {
+  "nome": "Nina Vaz",
+  "dono": "Pablo",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/pablo-nina-vaz.svg"
+ },
+ {
+  "nome": "Daniel Nunes",
+  "dono": "Pablo",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-daniel-nunes.svg"
+ },
+ {
+  "nome": "Cecília Barros",
+  "dono": "Pablo",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-cecilia-barros.svg"
+ },
+ {
+  "nome": "Hugo Costa",
+  "dono": "Pablo",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-hugo-costa.svg"
+ },
+ {
+  "nome": "Laura Freitas",
+  "dono": "Pablo",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-laura-freitas.svg"
+ },
+ {
+  "nome": "Thiago Couto",
+  "dono": "Pablo",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-thiago-couto.svg"
+ },
+ {
+  "nome": "Renata Moura",
+  "dono": "Pablo",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/pablo-renata-moura.svg"
+ },
+ {
+  "nome": "Felipe Lima",
+  "dono": "Pablo",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-felipe-lima.svg"
+ },
+ {
+  "nome": "Aline Ramos",
+  "dono": "Pablo",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-aline-ramos.svg"
+ },
+ {
+  "nome": "Lucas Sato",
+  "dono": "Pablo",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-lucas-sato.svg"
+ },
+ {
+  "nome": "Mariana Melo",
+  "dono": "Pablo",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-mariana-melo.svg"
+ },
+ {
+  "nome": "Enzo Martins",
+  "dono": "Pablo",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-enzo-martins.svg"
+ },
+ {
+  "nome": "Sofia Dias",
+  "dono": "Pablo",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/pablo-sofia-dias.svg"
+ },
+ {
+  "nome": "Rui Duarte",
+  "dono": "Pablo",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-rui-duarte.svg"
+ },
+ {
+  "nome": "Carla Pires",
+  "dono": "Pablo",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-carla-pires.svg"
+ },
+ {
+  "nome": "Vitor Mendes",
+  "dono": "Pablo",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-vitor-mendes.svg"
+ },
+ {
+  "nome": "Júlia Serra",
+  "dono": "Pablo",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-julia-serra.svg"
+ },
+ {
+  "nome": "Samuel Prado",
+  "dono": "Pablo",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-samuel-prado.svg"
+ },
+ {
+  "nome": "Bianca Rocha",
+  "dono": "Pablo",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-bianca-rocha.svg"
+ },
+ {
+  "nome": "Diego Reis",
+  "dono": "Pablo",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-diego-reis.svg"
+ },
+ {
+  "nome": "Fernanda Vaz",
+  "dono": "Pablo",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-fernanda-vaz.svg"
+ },
+ {
+  "nome": "Tomás Nunes",
+  "dono": "Pablo",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/pablo-tomas-nunes.svg"
+ },
+ {
+  "nome": "Alice Barros",
+  "dono": "Pablo",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-alice-barros.svg"
+ },
+ {
+  "nome": "Pedro Costa",
+  "dono": "Pablo",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-pedro-costa.svg"
+ },
+ {
+  "nome": "Helena Freitas",
+  "dono": "Pablo",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-helena-freitas.svg"
+ },
+ {
+  "nome": "Gabriel Couto",
+  "dono": "Pablo",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-gabriel-couto.svg"
+ },
+ {
+  "nome": "Manuela Moura",
+  "dono": "Pablo",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-manuela-moura.svg"
+ },
+ {
+  "nome": "Arthur Lima",
+  "dono": "Pablo",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/pablo-arthur-lima.svg"
+ },
+ {
+  "nome": "Valentina Ramos",
+  "dono": "Pablo",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-valentina-ramos.svg"
+ },
+ {
+  "nome": "Davi Sato",
+  "dono": "Pablo",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-davi-sato.svg"
+ },
+ {
+  "nome": "Isabella Melo",
+  "dono": "Pablo",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-isabella-melo.svg"
+ },
+ {
+  "nome": "Miguel Martins",
+  "dono": "Pablo",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-miguel-martins.svg"
+ },
+ {
+  "nome": "Lorena Dias",
+  "dono": "Pablo",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-lorena-dias.svg"
+ },
+ {
+  "nome": "Bernardo Duarte",
+  "dono": "Pablo",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/pablo-bernardo-duarte.svg"
+ },
+ {
+  "nome": "Matheus",
+  "dono": "Matheus",
+  "equipe": "Dono da área",
+  "sala": "Diretoria",
+  "imagem": "img/funcionarios/matheus-matheus.svg"
+ },
+ {
+  "nome": "Renata Rocha",
+  "dono": "Matheus",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-renata-rocha.svg"
+ },
+ {
+  "nome": "Felipe Reis",
+  "dono": "Matheus",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-felipe-reis.svg"
+ },
+ {
+  "nome": "Aline Vaz",
+  "dono": "Matheus",
+  "equipe": "Coordenação",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-aline-vaz.svg"
+ },
+ {
+  "nome": "Lucas Nunes",
+  "dono": "Matheus",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-lucas-nunes.svg"
+ },
+ {
+  "nome": "Mariana Barros",
+  "dono": "Matheus",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-mariana-barros.svg"
+ },
+ {
+  "nome": "Enzo Costa",
+  "dono": "Matheus",
+  "equipe": "Automação e IA",
+  "sala": "Coordenação",
+  "imagem": "img/funcionarios/matheus-enzo-costa.svg"
+ },
+ {
+  "nome": "Sofia Freitas",
+  "dono": "Matheus",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-sofia-freitas.svg"
+ },
+ {
+  "nome": "Rui Couto",
+  "dono": "Matheus",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-rui-couto.svg"
+ },
+ {
+  "nome": "Carla Moura",
+  "dono": "Matheus",
+  "equipe": "Prospecção",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-carla-moura.svg"
+ },
+ {
+  "nome": "Vitor Lima",
+  "dono": "Matheus",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-vitor-lima.svg"
+ },
+ {
+  "nome": "Júlia Ramos",
+  "dono": "Matheus",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-julia-ramos.svg"
+ },
+ {
+  "nome": "Samuel Sato",
+  "dono": "Matheus",
+  "equipe": "Diagnóstico e Radar",
+  "sala": "Prospecção",
+  "imagem": "img/funcionarios/matheus-samuel-sato.svg"
+ },
+ {
+  "nome": "Bianca Melo",
+  "dono": "Matheus",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-bianca-melo.svg"
+ },
+ {
+  "nome": "Diego Martins",
+  "dono": "Matheus",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-diego-martins.svg"
+ },
+ {
+  "nome": "Fernanda Dias",
+  "dono": "Matheus",
+  "equipe": "Vendas",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-fernanda-dias.svg"
+ },
+ {
+  "nome": "Tomás Duarte",
+  "dono": "Matheus",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-tomas-duarte.svg"
+ },
+ {
+  "nome": "Alice Pires",
+  "dono": "Matheus",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-alice-pires.svg"
+ },
+ {
+  "nome": "Pedro Mendes",
+  "dono": "Matheus",
+  "equipe": "Orçamentos e Contratos",
+  "sala": "Comercial",
+  "imagem": "img/funcionarios/matheus-pedro-mendes.svg"
+ },
+ {
+  "nome": "Helena Serra",
+  "dono": "Matheus",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-helena-serra.svg"
+ },
+ {
+  "nome": "Gabriel Prado",
+  "dono": "Matheus",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-gabriel-prado.svg"
+ },
+ {
+  "nome": "Manuela Rocha",
+  "dono": "Matheus",
+  "equipe": "WhatsApp",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-manuela-rocha.svg"
+ },
+ {
+  "nome": "Arthur Reis",
+  "dono": "Matheus",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-arthur-reis.svg"
+ },
+ {
+  "nome": "Valentina Vaz",
+  "dono": "Matheus",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-valentina-vaz.svg"
+ },
+ {
+  "nome": "Davi Nunes",
+  "dono": "Matheus",
+  "equipe": "Atendimento e Solicitações",
+  "sala": "Atendimento",
+  "imagem": "img/funcionarios/matheus-davi-nunes.svg"
+ },
+ {
+  "nome": "Isabella Barros",
+  "dono": "Matheus",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-isabella-barros.svg"
+ },
+ {
+  "nome": "Miguel Costa",
+  "dono": "Matheus",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-miguel-costa.svg"
+ },
+ {
+  "nome": "Lorena Freitas",
+  "dono": "Matheus",
+  "equipe": "Vídeos e Edição",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-lorena-freitas.svg"
+ },
+ {
+  "nome": "Bernardo Couto",
+  "dono": "Matheus",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-bernardo-couto.svg"
+ },
+ {
+  "nome": "Bruno Moura",
+  "dono": "Matheus",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-bruno-moura.svg"
+ },
+ {
+  "nome": "Marina Lima",
+  "dono": "Matheus",
+  "equipe": "Carrossel e Sites",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-marina-lima.svg"
+ },
+ {
+  "nome": "Caio Ramos",
+  "dono": "Matheus",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-caio-ramos.svg"
+ },
+ {
+  "nome": "Lívia Sato",
+  "dono": "Matheus",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-livia-sato.svg"
+ },
+ {
+  "nome": "Igor Melo",
+  "dono": "Matheus",
+  "equipe": "Marketing e Publicação",
+  "sala": "Criação",
+  "imagem": "img/funcionarios/matheus-igor-melo.svg"
+ },
+ {
+  "nome": "Paula Martins",
+  "dono": "Matheus",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-paula-martins.svg"
+ },
+ {
+  "nome": "Heitor Dias",
+  "dono": "Matheus",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-heitor-dias.svg"
+ },
+ {
+  "nome": "Beatriz Duarte",
+  "dono": "Matheus",
+  "equipe": "Financeiro e Cobranças",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-beatriz-duarte.svg"
+ },
+ {
+  "nome": "Rafael Pires",
+  "dono": "Matheus",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-rafael-pires.svg"
+ },
+ {
+  "nome": "Camila Mendes",
+  "dono": "Matheus",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-camila-mendes.svg"
+ },
+ {
+  "nome": "Otávio Serra",
+  "dono": "Matheus",
+  "equipe": "Estoque e NFC",
+  "sala": "Financeiro",
+  "imagem": "img/funcionarios/matheus-otavio-serra.svg"
+ },
+ {
+  "nome": "Nina Prado",
+  "dono": "Matheus",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-nina-prado.svg"
+ },
+ {
+  "nome": "Daniel Rocha",
+  "dono": "Matheus",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-daniel-rocha.svg"
+ },
+ {
+  "nome": "Cecília Reis",
+  "dono": "Matheus",
+  "equipe": "Manutenção e Otimização",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-cecilia-reis.svg"
+ },
+ {
+  "nome": "Hugo Vaz",
+  "dono": "Matheus",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-hugo-vaz.svg"
+ },
+ {
+  "nome": "Laura Nunes",
+  "dono": "Matheus",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-laura-nunes.svg"
+ },
+ {
+  "nome": "Thiago Barros",
+  "dono": "Matheus",
+  "equipe": "Portal e Pós-venda",
+  "sala": "Suporte",
+  "imagem": "img/funcionarios/matheus-thiago-barros.svg"
+ }
+]
