@@ -161,3 +161,18 @@ img.foto{object-fit:cover;object-position:center}
   #topo{left:132px;right:8px;top:6px}
   #painel{left:auto;right:8px;top:64px;bottom:64px;width:min(372px,52vw);height:auto;border-radius:16px}
 }
+
+/* Print 31/12 16:06: KPIs ao lado do menu/logo flutuantes, sem cobrir
+   a logo nem cortar o valor/rótulo no celular */
+#topo{left:118px;right:8px;top:8px;justify-content:flex-end}
+#kpis{max-width:100%}
+#kpis>div{min-width:0}
+#kpis strong{white-space:nowrap}
+#kpis small{white-space:nowrap}
+@media(max-width:760px){
+  #topo{left:116px;right:6px;top:6px}
+  #kpis{display:grid!important;grid-template-columns:1.4fr .75fr 1.05fr;width:100%;padding:6px 2px}
+  #kpis>div{padding:2px 5px;justify-content:center;gap:0}
+  #kpis strong{font-size:12px}
+  #kpis small{font-size:7.5px;letter-spacing:-.03em}
+}
