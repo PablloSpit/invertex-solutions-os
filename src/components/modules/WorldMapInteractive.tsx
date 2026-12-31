@@ -7,12 +7,13 @@ import {
 import { BRAZIL_STATE_SHAPES } from "@/lib/domain/brazil-map";
 
 /**
- * Mapa-múndi interativo (Dashboard e Hoje), padrão de referência
- * Mobbin/Dribbble/21st.dev/Awwwards/Behance com identidade InVertex:
- * oceano e relevo em degradê (sem tile/CDN, fluido em celular fraco),
+ * Mapa-múndi interativo (Dashboard e Hoje) — opção 2 aprovada pelo
+ * Pabllo em 31/12/2026: claro profissional, branco e azul InVertex,
+ * simples e detalhado estilo Google Maps (sem tile/CDN, fluido em
+ * celular fraco). Busca sobreposta, zoom vertical, legenda em pílula,
  * hover mostra o país, clique aproxima e revela estados (Brasil com
- * malha real do IBGE já embutida), zoom por botão/roda/pinça, arrastar
- * para navegar e alfinetes vermelhos nas cidades com venda/lead.
+ * malha real do IBGE já embutida), arrastar/pinça para navegar e
+ * alfinetes vermelhos nas cidades com venda/lead.
  */
 export interface WorldMapPin {
   key: string; city: string; region?: string; country: string;
@@ -20,6 +21,19 @@ export interface WorldMapPin {
 }
 
 const W = 720, H = 360, MIN = 1, MAX = 8;
+// Rótulos sempre visíveis na visão-múndi (como no preview aprovado);
+// os demais aparecem ao aproximar ou passar o mouse.
+const MAJOR_LABELS = new Set([
+  "Canadá", "Estados Unidos", "México", "Brasil", "Argentina", "Peru",
+  "Colômbia", "Groenlândia", "Rússia", "China", "Índia", "Austrália",
+  "Argélia", "Egito", "Nigéria", "Etiópia", "Indonésia", "França",
+  "Espanha", "Turquia", "Arábia Saudita", "Paquistão", "Japão",
+]);
+const OCEAN_LABELS = [
+  { name: "OCEANO PACÍFICO", x: 62, y: 232 },
+  { name: "OCEANO ATLÂNTICO", x: 292, y: 196 },
+  { name: "OCEANO ÍNDICO", x: 478, y: 252 },
+];
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function WorldMapInteractive({ pins, ariaLabel }: {
@@ -30,6 +44,7 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [activePin, setActivePin] = useState<WorldMapPin | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const moved = useRef(0);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -68,9 +83,23 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return WORLD_COUNTRY_LABELS.filter((c) =>
-      c.name.toLowerCase().includes(q)).slice(0, 6);
-  }, [query]);
+    const countries = WORLD_COUNTRY_LABELS
+      .filter((c) => c.name.toLowerCase().includes(q))
+      .map((c) => ({ key: `pais-${c.name}`, label: c.name, run: () => focusCountry(c.name, c.lat, c.lng) }));
+    const cities = pins
+      .filter((pin) => `${pin.city} ${pin.region ?? ""} ${pin.country}`.toLowerCase().includes(q))
+      .map((pin) => ({
+        key: `cidade-${pin.key}`,
+        label: `${pin.city}${pin.region ? `/${pin.region}` : ""} · ${pin.country}`,
+        run: () => {
+          setActivePin(pin);
+          const scale = 4.6;
+          setView(clampView({ scale, x: W / 2 - pin.x * scale, y: H / 2 - pin.y * scale }));
+        },
+      }));
+    return [...cities, ...countries].slice(0, 6);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, pins]);
 
   const showStates = selected === "Brasil" && view.scale > 2.2;
   const inv = 1 / view.scale;
@@ -80,22 +109,24 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
       <div className="wmap-toolbar">
         <div className="wmap-search">
           <input value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar país" aria-label="Buscar país no mapa" />
+            placeholder="Buscar país ou cidade" aria-label="Buscar país ou cidade no mapa" />
           {matches.length > 0 && (
             <ul className="wmap-results">
               {matches.map((c) => (
-                <li key={c.name}>
+                <li key={c.key}>
                   <button type="button" onClick={() => {
-                    focusCountry(c.name, c.lat, c.lng); setQuery("");
-                  }}>{c.name}</button>
+                    c.run(); setQuery("");
+                  }}>{c.label}</button>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <p className="wmap-chip" role="status" aria-live="polite">
-          {hover ?? selected ?? "Passe o mouse ou toque num país · clique para aproximar"}
-        </p>
+        {(hover ?? selected) && (
+          <p className="wmap-chip" role="status" aria-live="polite">
+            {hover ?? selected}
+          </p>
+        )}
         <div className="wmap-zoom" aria-label="Zoom do mapa">
           <button type="button" aria-label="Diminuir zoom"
             onClick={() => zoomAt(1 / 1.4)}>−</button>
@@ -142,27 +173,17 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
         onPointerCancel={() => { pointers.current.clear(); setDragging(false); }}
         onMouseLeave={() => setHover(null)}>
         <defs>
-          <linearGradient id="wmap-ocean" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#123a6e" />
-            <stop offset="45%" stopColor="#0a2a55" />
-            <stop offset="100%" stopColor="#071c3a" />
+          <linearGradient id="wmap-ocean" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e3eff9" />
+            <stop offset="55%" stopColor="#d7e9f6" />
+            <stop offset="100%" stopColor="#cfe3f3" />
           </linearGradient>
           <linearGradient id="wmap-land" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#eef4fc" />
-            <stop offset="55%" stopColor="#c9d9ee" />
-            <stop offset="100%" stopColor="#a9c2e2" />
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#f4f8fc" />
           </linearGradient>
-          <radialGradient id="wmap-glow" cx="50%" cy="38%" r="65%">
-            <stop offset="0%" stopColor="#2f7bff" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#2f7bff" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="wmap-vignette" cx="50%" cy="42%" r="75%">
-            <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
-            <stop offset="100%" stopColor="#0A1628" stopOpacity="0.18" />
-          </radialGradient>
         </defs>
         <rect width={W} height={H} fill="url(#wmap-ocean)" />
-        <rect width={W} height={H} fill="url(#wmap-glow)" />
         <g className="wmap-world"
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
@@ -181,6 +202,11 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
           ))}
           {WORLD_BORDER_PATHS.map((d, i) => (
             <path key={`b${i}`} d={d} className="wmap-border" vectorEffect="non-scaling-stroke" />
+          ))}
+
+          {view.scale < 2.2 && OCEAN_LABELS.map((o) => (
+            <text key={o.name} x={o.x} y={o.y} textAnchor="middle"
+              fontSize={8.5 * inv} className="wmap-ocean-label">{o.name}</text>
           ))}
 
           {showStates && (
@@ -210,9 +236,10 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
                   onKeyDown={(e) => { if (e.key === "Enter") focusCountry(c.name, c.lat, c.lng); }}>
                   <title>{c.name}</title>
                 </circle>
-                {(active || view.scale >= 1.7) && (
-                  <text x={p.x} y={p.y - 6 * inv} textAnchor="middle"
-                    fontSize={11 * inv} className="wmap-country-label">
+                {(active || view.scale >= 1.7 || MAJOR_LABELS.has(c.name)) && (
+                  <text x={p.x} y={p.y - 4 * inv} textAnchor="middle"
+                    fontSize={(MAJOR_LABELS.has(c.name) ? 13 : 11) * inv}
+                    className="wmap-country-label">
                     {c.name}
                   </text>
                 )}
@@ -222,7 +249,10 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
 
           {pins.map((pin) => (
             <g key={pin.key} transform={`translate(${pin.x} ${pin.y}) scale(${inv})`}
-              className="wmap-pin">
+              className="wmap-pin" role="button" tabIndex={0}
+              aria-label={`${pin.city}${pin.region ? `/${pin.region}` : ""}`}
+              onClick={() => { if (moved.current < 6) setActivePin(pin); }}
+              onKeyDown={(e) => { if (e.key === "Enter") setActivePin(pin); }}>
               <title>{pin.detail ?? `${pin.city}${pin.region ? ` / ${pin.region}` : ""} · ${pin.country}: ${pin.total}`}</title>
               <circle cx={0} cy={0} r={9} className="wmap-pin-pulse" />
               <ellipse cx={0} cy={1} rx={5} ry={1.8} className="wmap-pin-shadow" />
@@ -237,12 +267,21 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
             </g>
           ))}
         </g>
-        <rect width={W} height={H} fill="url(#wmap-vignette)" pointerEvents="none" />
       </svg>
       <p className="wmap-legend">
         <span className="wmap-legend-pin" aria-hidden="true" />
-        Cidade com venda/lead · arraste e pinça para zoom
+        Cidade com lead ou venda
       </p>
+      {activePin && (
+        <div className="wmap-pin-card" role="status">
+          <div>
+            <strong>{activePin.city}{activePin.region ? `/${activePin.region}` : ""}</strong>
+            <span>{activePin.detail ?? `${activePin.total} ${activePin.total === 1 ? "registro" : "registros"} · ${activePin.country}`}</span>
+          </div>
+          <button type="button" aria-label="Fechar cartão da cidade"
+            onClick={() => setActivePin(null)}>×</button>
+        </div>
+      )}
     </div>
   );
 }
