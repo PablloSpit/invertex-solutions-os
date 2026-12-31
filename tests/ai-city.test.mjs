@@ -110,3 +110,11 @@ test("ficha tem foto, IA responsável, traços sem sobrepor e gesto natural", ()
   assert.match(principal, /zoomSpeed: \.9, rotateSpeed: \.62/);
   assert.ok(principal.includes("ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE"));
 });
+
+test("som ambiente suave, sem pulso repetitivo irritante", () => {
+  const som = readFileSync("public/cidade-3d/som.js", "utf8");
+  assert.ok(!som.includes("'square'"));
+  assert.match(som, /vol \* \.55/);
+  assert.match(som, /t \+ 2\.5 \+ Math\.random\(\) \* 7/);
+  assert.match(som, /sampleRate \* 14/);
+});
