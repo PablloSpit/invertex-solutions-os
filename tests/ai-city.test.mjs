@@ -122,8 +122,8 @@ test("som ambiente suave, sem pulso repetitivo irritante", () => {
 test("escritório ampliado, sala por equipe, principal do dono e parede da frente some", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
-  assert.match(predios, /ESC = 1.75/);
-  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "INVERTEX SOLUTIONS"])
+  assert.match(predios, /ESC = 1;/);
+  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "INVERTEX"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
   assert.ok(principal.includes("malhasFrente"));
@@ -150,7 +150,7 @@ test("foto circular com rosto gerado, permissões sem ponte, salas grandes, trab
   for (const p of ["Circular pelas outras salas", "Usar a sala de reunião", "Receber clientes"])
     assert.ok(telas.includes(p), `permissão faltando: ${p}`);
   assert.ok(!telas.includes("prédio ${") && !telas.includes("º andar, prédio"));
-  assert.ok(predios.includes("x0: -24, x1: -15, z0: -15, z1: -7.5") && predios.includes("W = 48, D = 30"));
+  assert.ok(predios.includes("x0: -42, x1: -26.25, z0: -26.25, z1: -13.125") && predios.includes("W = 84, D = 52.5"));
   assert.ok(principal.includes("'trabalhando...'"));
 });
 
@@ -180,14 +180,14 @@ test("sem caminhar: sem botão, sem joystick e sem controle do personagem", () =
   assert.ok(principal.includes("verSala(dep)"));
 });
 
-test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto", () => {
+test("planta da referência: topo só logo e botão, telão do dia e menu no canto", () => {
   const index = readFileSync("public/cidade-3d/index.html", "utf8");
   const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const route = readFileSync("src/app/api/ai-city/route.ts", "utf8");
-  for (const q of ["Faturamento do mês", "Clientes ativos", "Performance do mês", 'id="menu-canto"', 'id="barra" aria-label="Cidade" hidden'])
+  for (const q of ['id="menu-canto"', 'id="barra" aria-label="Cidade" hidden', 'class="marca"'])
     assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
-  assert.ok(css.includes("#kpis") && !css.includes("backdrop-filter"));
+  assert.ok(css.includes("#kpis,.selo,.agora{display:none!important}") && !css.includes("backdrop-filter"));
   for (const q of ["Faturamento do Dia", "Clientes Ativos", "Performance", "INVERTEX"])
     assert.ok(predios.includes(q), `falta no telão: ${q}`);
   // salas na ordem da referência
@@ -202,15 +202,15 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   assert.ok(css.includes("#andar{display:none!important}"));
   assert.ok(css.includes("@media(max-height:460px){#barra{display:flex;flex-direction:row"));
   assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 58 * k"));
-  assert.ok(predios.includes("const h = 2.6")); // paredes brancas altas (prints 12:33)
+  assert.ok(predios.includes("h = 3.3") && predios.includes("HP = 4.8")); // paredes brancas sólidas altas
 });
 
 test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior", () => {
   const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
   const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
-  assert.ok(css.includes(".marca,.selo,.agora,#andar{display:none!important}"));
-  assert.ok(css.includes("grid-template-columns:1.25fr .85fr 1fr"));
+  assert.ok(css.includes("#kpis,.selo,.agora{display:none!important}"));
+  assert.ok(css.includes(".marca{display:flex!important"));
   assert.ok(css.includes("#barra button{font-size:9.5px}"));
   assert.ok(telas.includes("a.innerHTML = ''"));
   assert.ok(principal.includes("a >= 1.4 ? .82"));
@@ -218,7 +218,7 @@ test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior"
 
 test("planta vista de cima igual à referência: colunas, centro e fileira inferior", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
-  for (const q of ["nome: 'Sala de Jogos'", "nome: 'Sala de Atendimento'", "nome: 'Sala Jurídico'", "sinuca(o, sala.cx"])
+  for (const q of ["nome: 'Sala de Jogos'", "nome: 'Sala de Atendimento'", "nome: 'Sala Jurídico'", "sinuca(o, lit, sala.cx"])
     assert.ok(predios.includes(q), `planta sem ${q}`);
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
   assert.ok(predios.indexOf("nome: 'Sala de Design'") < predios.indexOf("nome: 'Sala de Suporte'"));
@@ -231,14 +231,17 @@ test("organização: painel centro, banheiros, reunião, CEO, portas e quarteir�
   assert.ok((predios.match(/'banheiro'/g) ?? []).length >= 1);
 });
 
-test("prints 12:33: logo no telão, parede branca alta sem vidro, verde fora, sem blur", () => {
+test("reconstrução do zero: 15 salas, logo no telão, parede sólida sem vidro, sem blur", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const cidade = readFileSync("public/cidade-3d/cidade.js", "utf8");
   const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
   const globals = readFileSync("src/app/globals.css", "utf8");
   assert.ok(predios.includes("drawImage(t.logoImg") && predios.includes("img/icon.png")); // logo no painel do fundo
-  assert.ok(predios.includes("paredes brancas altas do perímetro") && !predios.includes("gl.cx(0, 0, -HZ, W, h - t"));
-  assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F) (4 x 5 m)"));
+  assert.ok(predios.includes("perímetro: parede branca alta sólida") && !predios.includes("mats.vidro") && !predios.includes("MeshLambertMaterial({ color: '#cfe0ee'"));
+  assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F)") && predios.includes("(4 x 5 m)"));
+  for (const sala of ["Sala de Jogos", "Sala de TI", "Sala Financeira", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico"])
+    assert.ok(predios.includes(`nome: '${sala}'`), `planta sem ${sala}`);
+  assert.ok(predios.includes("Faturamento do Dia · BRL") && predios.includes("Faturamento do Dia · USD"));
   assert.ok(cidade.includes("if (q.i === 1) continue;"));
   assert.ok(!css.includes("backdrop-filter"));
   assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));

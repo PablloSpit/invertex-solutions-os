@@ -80,8 +80,8 @@ test("City abre: montarPredios executa sem erro e gera os postos das salas", asy
 test("planta do zero fiel à imagem, quarteirão inteiro e sem blur no topo", async () => {
   const predios = await import("../public/cidade-3d/predios.js");
   const nomes = predios.SALAS.map((s) => s.nome);
-  for (const n of ["Sala de Jogos", "Sala de TI", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico"]) assert.ok(nomes.includes(n), n);
-  assert.ok(predios.W * predios.ESC >= 84 && predios.D * predios.ESC >= 52, "ocupa o quarteirão");
+  for (const n of ["Sala de Jogos", "Sala de TI", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico", "Sala Financeira"]) assert.ok(nomes.includes(n), n);
+  assert.equal(predios.SALAS.length, 15, "15 salas da planta"); assert.ok(predios.W * predios.ESC >= 84 && predios.D * predios.ESC >= 52, "ocupa o quarteirão");
   for (const p of predios.postos) assert.ok(Math.abs(p.x) <= 42 && Math.abs(p.z) <= 26.3, `posto ${p.id} dentro do quarteirão`);
   const estilo = readFileSync(new URL("../public/cidade-3d/estilo.css", import.meta.url), "utf8");
   assert.ok(!estilo.includes("backdrop-filter"), "sem blur em nenhum elemento da City");
