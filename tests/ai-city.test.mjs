@@ -79,7 +79,22 @@ test("City cobre todas as funções do sistema e agentes Makers", async () => {
     "Calendário e Publicação", "Captador Social"]) {
     assert.ok(simul.includes(cargo), `falta agente: ${cargo}`);
   }
-  assert.match(simul, /'Produtor de Vídeo', 'Criação', d, 'claude'/);
-  assert.match(simul, /'Designer de Carrossel', 'Criação', d, 'codex'/);
-  assert.match(simul, /'Calendário e Publicação', 'Criação', d, 'muse'/);
+  assert.match(simul, /\['Produtor de Vídeo', 'claude'\]/);
+  assert.match(simul, /\['Designer de Carrossel', 'codex'\]/);
+  assert.match(simul, /\['Calendário e Publicação', 'muse'\]/);
+});
+
+test("City tem equipe de 3 a 5 por função e ficha completa", () => {
+  const simul = readFileSync("public/cidade-3d/simul.js", "utf8");
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const equipes = [...simul.matchAll(/^  \['([^']+)', '([^']+)', \[(.*)\]\],$/gm)];
+  assert.ok(equipes.length >= 14, `equipes: ${equipes.length}`);
+  for (const [, nome, , cargos] of equipes) {
+    const n = (cargos.match(/\['/g) || []).length;
+    assert.ok(n >= 3 && n <= 5, `${nome} tem ${n}`);
+  }
+  for (const funcao of ["Marketing", "Vendas", "WhatsApp", "Manutenção", "Orçamentos", "Roteirista", "Vídeos", "Edição", "Carrossel"])
+    assert.ok(simul.includes(funcao), `falta equipe/função: ${funcao}`);
+  for (const campo of ["Nome", "Idade", "Função", "Equipe", "Forma de trabalho", "Características", "divertido", "espontâneo", "profissional"])
+    assert.ok(telas.includes(campo) || simul.includes(campo), `ficha sem: ${campo}`);
 });

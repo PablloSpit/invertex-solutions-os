@@ -6,17 +6,42 @@ import { CX, PLANTAS } from './predios.js';
 
 export const MODELOS = { regras: ['Regras locais', 0], muse: ['Muse (exemplo)', .3], claude: ['Claude (exemplo)', .42], codex: ['Codex (exemplo)', .35], openai: ['OpenAI (exemplo)', .38] }; // R$ por minuto, fictício
 const E = (nome, cargo, dep, dono, modelo, mulher, o = {}) => ({ nome, cargo, dep, dono, modelo, mulher, ...o });
-const INICIAIS = [
-  ...[['Pablo', ['Bruno Sato', 'Caio Mendes', 'Otávio Reis', 'Igor Nunes', 'Daniel Couto', 'Marina Dias', 'Nina Barros', 'Heitor Lima', 'Lívia Rocha', 'Paula Freitas', 'André Lopes', 'Cecília Ramos', 'Hugo Martins', 'Laura Pires', 'Rafael Duarte', 'Beatriz Melo', 'Thiago Prado', 'Camila Serra']], ['Matheus', ['Renato Vaz', 'Diego Alves', 'Rafael Pinto', 'Tomás Freire', 'Vitor Assis', 'Bianca Teles', 'Júlia Campos', 'Samuel Reis', 'Aline Moura', 'Felipe Costa', 'Carla Nunes', 'Rui Almeida', 'Sofia Prado', 'Enzo Vieira', 'Lucas Prado', 'Mariana Luz', 'Felipe Serra', 'Aline Duarte']]].flatMap(([d, n]) => [
-    E(d, 'Dono da área', `Diretoria ${d}`, d, 'regras', false, { socio: true, ponte: true }), E(n[0], 'Coordenador', 'Coordenação', d, 'claude', false, { ponte: true }),
-    E(n[1], 'Caçador de Leads', 'Prospecção', d, 'openai', false), E(n[2], 'Qualificador', 'Prospecção', d, 'openai', false), E(n[3], 'Vendedor', 'Comercial', d, 'claude', false), E(n[4], 'Fechador', 'Comercial', d, 'claude', false),
-    E(n[5], 'Atendente WhatsApp', 'Atendimento', d, 'claude', true), E(n[6], 'Designer de Sites', 'Criação', d, 'claude', true), E(n[7], 'Cobrador', 'Financeiro', d, 'regras', false), E(n[8], 'Suporte Pós-venda', 'Suporte', d, 'claude', true),
-    E(n[9], 'Organizador', 'Coordenação', d, 'muse', true), E(n[10], 'Atendente WhatsApp', 'Atendimento', d, 'muse', false), E(n[11], 'Designer de Sites', 'Criação', d, 'claude', true), E(n[12], 'Financeiro', 'Financeiro', d, 'regras', false), E(n[13], 'Suporte Pós-venda', 'Suporte', d, 'muse', true),
-    // Social Media / Makers (30/12/2026): Claude no vídeo, Codex no
-    // carrossel, Muse na captação, calendário, publicação e relatório.
-    E(n[14], 'Produtor de Vídeo', 'Criação', d, 'claude', false), E(n[15], 'Designer de Carrossel', 'Criação', d, 'codex', true), E(n[16], 'Calendário e Publicação', 'Criação', d, 'muse', false), E(n[17], 'Captador Social', 'Prospecção', d, 'muse', true)]),
+// Forma de trabalho e características: editáveis na ficha de cada funcionário
+export const FORMAS = ['Profissional e focado', 'Criativo', 'Analítico', 'Ágil', 'Acolhedor', 'Detalhista', 'Estratégico', 'Colaborativo'];
+export const TRACOS = ['divertido', 'espontâneo', 'profissional', 'calmo', 'direto', 'criativo', 'focado', 'acolhedor', 'detalhista', 'rápido', 'paciente', 'curioso'];
+// Todo o sistema em equipes por função: 3 a 5 funcionários por equipe, por sócio.
+// [equipe, sala, [[cargo, conexão], ...]]
+export const EQUIPES = [
+  ['Coordenação', 'Coordenação', [['Coordenador', 'claude'], ['Organizador', 'muse'], ['Analista do Dia', 'muse']]],
+  ['Automação e IA', 'Coordenação', [['Guardião de Automações', 'claude'], ['Curador do AI Hub', 'muse'], ['Testador de Fluxos', 'codex']]],
+  ['Prospecção', 'Prospecção', [['Caçador de Leads', 'openai'], ['Qualificador', 'openai'], ['Captador Social', 'muse']]],
+  ['Diagnóstico e Radar', 'Prospecção', [['Analista Google Maps', 'openai'], ['Analista Instagram', 'muse'], ['Montador de Diagnóstico', 'claude']]],
+  ['Vendas', 'Comercial', [['Vendedor', 'claude'], ['Fechador', 'claude'], ['Consultor de Propostas', 'muse']]],
+  ['Orçamentos e Contratos', 'Comercial', [['Orçamentista QuoteFlow', 'claude'], ['Analista de Contratos', 'claude'], ['Conferente de Assinaturas', 'regras']]],
+  ['WhatsApp', 'Atendimento', [['Atendente WhatsApp', 'claude'], ['Roteirista WhatsApp', 'muse'], ['Supervisor WhatsApp', 'claude']]],
+  ['Atendimento e Solicitações', 'Atendimento', [['Atendente de Solicitações', 'muse'], ['Acompanhador de Clientes', 'claude'], ['Organizador de Agenda', 'regras']]],
+  ['Vídeos e Edição', 'Criação', [['Produtor de Vídeo', 'claude'], ['Editor de Vídeo', 'claude'], ['Roteirista de Vídeos', 'muse']]],
+  ['Carrossel e Sites', 'Criação', [['Designer de Carrossel', 'codex'], ['Roteirista de Carrossel', 'muse'], ['Designer de Sites', 'claude']]],
+  ['Marketing e Publicação', 'Criação', [['Estrategista de Marketing', 'claude'], ['Calendário e Publicação', 'muse'], ['Analista de Métricas', 'openai']]],
+  ['Financeiro e Cobranças', 'Financeiro', [['Cobrador', 'regras'], ['Financeiro', 'regras'], ['Conferente Cakto', 'regras']]],
+  ['Estoque e NFC', 'Financeiro', [['Controlador de Estoque', 'regras'], ['Especialista NFC', 'muse'], ['Conferente de Placas', 'regras']]],
+  ['Manutenção e Otimização', 'Suporte', [['Especialista Otimização Google', 'claude'], ['Manutenção de Sites', 'codex'], ['Guardião Fideliza', 'muse']]],
+  ['Portal e Pós-venda', 'Suporte', [['Suporte Pós-venda', 'claude'], ['Atendente do Portal', 'muse'], ['Analista de Reviews', 'openai']]],
 ];
-export const CARGOS = ['Caçador de Leads', 'Qualificador', 'Captador Social', 'Vendedor', 'Fechador', 'Atendente WhatsApp', 'Designer de Sites', 'Produtor de Vídeo', 'Designer de Carrossel', 'Calendário e Publicação', 'Cobrador', 'Financeiro', 'Suporte Pós-venda', 'Coordenador', 'Organizador'];
+const PRENOMES = [['Bruno', 0], ['Marina', 1], ['Caio', 0], ['Lívia', 1], ['Igor', 0], ['Paula', 1], ['Heitor', 0], ['Beatriz', 1], ['Rafael', 0], ['Camila', 1], ['Otávio', 0], ['Nina', 1], ['Daniel', 0], ['Cecília', 1], ['Hugo', 0], ['Laura', 1], ['Thiago', 0], ['Renata', 1], ['Felipe', 0], ['Aline', 1], ['Lucas', 0], ['Mariana', 1], ['Enzo', 0], ['Sofia', 1], ['Rui', 0], ['Carla', 1], ['Vitor', 0], ['Júlia', 1], ['Samuel', 0], ['Bianca', 1], ['Diego', 0], ['Fernanda', 1], ['Tomás', 0], ['Alice', 1], ['Pedro', 0], ['Helena', 1], ['Gabriel', 0], ['Manuela', 1], ['Arthur', 0], ['Valentina', 1], ['Davi', 0], ['Isabella', 1], ['Miguel', 0], ['Lorena', 1], ['Bernardo', 0]];
+const SOBRENOMES = ['Sato', 'Dias', 'Mendes', 'Rocha', 'Nunes', 'Freitas', 'Lima', 'Melo', 'Duarte', 'Serra', 'Reis', 'Barros', 'Couto', 'Ramos', 'Martins', 'Pires', 'Prado', 'Vaz', 'Costa', 'Moura'];
+const INICIAIS = ['Pablo', 'Matheus'].flatMap((d, di) => [
+  E(d, 'Dono da área', `Diretoria ${d}`, d, 'regras', false, { socio: true, ponte: true, equipe: 'Diretoria', idade: di ? 29 : 26, forma: 'Estratégico', tracos: ['profissional', 'direto'] }),
+  ...EQUIPES.flatMap(([equipe, dep, cargos], ei) => cargos.map(([cargo, modelo], ci) => {
+    const i = ei * 3 + ci, [pre, mulher] = PRENOMES[(i + di * 17) % PRENOMES.length];
+    return E(`${pre} ${SOBRENOMES[(i * 7 + di * 3) % SOBRENOMES.length]}`, cargo, dep, d, modelo, !!mulher, {
+      equipe, idade: 22 + (i * 5 + di * 3) % 27, forma: FORMAS[i % FORMAS.length],
+      tracos: [TRACOS[i % TRACOS.length], TRACOS[(i + 5) % TRACOS.length]],
+      ponte: cargo === 'Coordenador',
+    });
+  })),
+]);
+export const CARGOS = [...new Set(EQUIPES.flatMap(([, , c]) => c.map(([cargo]) => cargo)))];
 // O caminho de um cliente pela cidade. envia = sai mensagem; roteiro = texto já aprovado.
 export const FLUXO = [
   { fase: 'Buscando contato', dep: 'Prospecção', cargo: 'Caçador de Leads', t: 'Buscar contato' }, { fase: 'Qualificando', dep: 'Prospecção', cargo: 'Qualificador', t: 'Qualificar' }, { fase: 'Conversando', dep: 'Atendimento', cargo: 'Atendente WhatsApp', t: 'Responder no WhatsApp', envia: true, roteiro: true }, { fase: 'Proposta', dep: 'Comercial', cargo: 'Vendedor', t: 'Enviar proposta com preço', envia: true, roteiro: true },
@@ -77,7 +102,7 @@ const GUARDA_ANTIGA = REAL ? 'aicity-sistema-1' : 'aicity-teste-2';
 
 export class Simulacao {
   constructor(elev, clima, agora, dono = 'Pablo') { this.elev = elev; this.clima = clima; this.agora = agora; this.dono = dono; this.guarda = `${GUARDA_ANTIGA}-${dono}`; this.clientes = []; this.nC = 1; this.cenas = []; this.nH = 1; this.relCena = 14; this.saida = 0; this.envio = { Pablo: 0, Matheus: 0 }; this.hAnt = null; this.func = []; this.tarefas = []; this.registro = []; this.nT = 1; this.nF = 1; this.auto = true; this.ritmo = 1; this.limite = { Pablo: 0, Matheus: 0 }; this.pausa = { Pablo: false, Matheus: false }; this.compart = { Pablo: false, Matheus: false }; this.relogio = 3; this.ouvintes = new Set(); this.baloes = []; let g = null; try { g = JSON.parse(localStorage.getItem(this.guarda) ?? localStorage.getItem(GUARDA_ANTIGA)); } catch { g = null; } if (g?.func) g = { ...g, func: g.func.filter((f) => f.dono === dono) };
-    if (g?.func?.length) { for (const f of g.func) this.incluir(f, true); for (const f of INICIAIS.filter((x) => x.dono === dono && ['Produtor de Vídeo', 'Designer de Carrossel', 'Calendário e Publicação', 'Captador Social'].includes(x.cargo) && !this.func.some((q) => q.cargo === x.cargo))) this.incluir(f, true); Object.assign(this.limite, g.limite); Object.assign(this.pausa, g.pausa); Object.assign(this.compart, g.compart); this.auto = g.auto ?? true; if (g.hoje === new Date().toDateString()) Object.assign(this.envio, g.envio); } else for (const f of INICIAIS.filter((f) => f.dono === dono)) this.incluir(f, true); if (REAL) this.auto = false;
+    if (g?.func?.length) { for (const f of g.func) this.incluir(f, true); for (const f of INICIAIS.filter((x) => x.dono === dono && !x.socio && !this.func.some((q) => q.cargo === x.cargo && q.equipe === x.equipe))) this.incluir(f, true); for (const f of this.func) { const base = INICIAIS.find((x) => x.dono === dono && x.cargo === f.cargo); if (base) for (const k of ['equipe', 'idade', 'forma', 'tracos']) f[k] ??= base[k]; } Object.assign(this.limite, g.limite); Object.assign(this.pausa, g.pausa); Object.assign(this.compart, g.compart); this.auto = g.auto ?? true; if (g.hoje === new Date().toDateString()) Object.assign(this.envio, g.envio); } else for (const f of INICIAIS.filter((f) => f.dono === dono)) this.incluir(f, true); if (REAL) this.auto = false;
     this.anotar('Teste iniciado com dados fictícios'); if (this.auto) { for (const p of [5, 3, 0]) this.novoCliente(dono, p); }
   }
   /* ---------- clientes fictícios andando pelo fluxo ---------- */
@@ -95,17 +120,17 @@ export class Simulacao {
   passoCenas(dt) { if ((this.relCena -= dt) <= 0) { this.relCena = entre(28, 50); if (!this.cenas.some((c) => c.dono === this.dono)) this.contar(this.dono); }
     for (const c of [...this.cenas]) { c.idade += dt; if (c.idade > (c.pedida ? 240 : 110)) { this.fimCena(c); this.avisar(); continue; } if (!c.gente.every((f, i) => f.anda.chegou && f.anda.posto === c.lug[i])) continue; c.pronta = true; if ((c.t -= dt) > 0) continue; if (c.i >= c.falas.length) { this.fimCena(c); this.avisar(); continue; } const [q, txt] = c.falas[c.i++]; for (const f of c.gente) f.fala = null; this.falar(c.gente[q], txt, REAL && /: \d+\.$/.test(txt) ? 'dado' : 'rotina', 3.7); c.vez = c.gente[q]; c.t = 3.9; } }
   avisar() { for (const f of this.ouvintes) f(); }
-  salvar() { try { localStorage.setItem(this.guarda, JSON.stringify({ func: this.func.filter((f) => f.dono === this.dono).map(({ nome, cargo, dep, dono, modelo, mulher, socio, ponte, suspenso, custo, feitas, instrucoes, persona, visual, sup, social }) => ({ nome, cargo, dep, dono, modelo, mulher, socio, ponte, suspenso, custo, feitas, instrucoes, persona, visual, sup, social })), limite: this.limite, pausa: this.pausa, compart: this.compart, auto: this.auto, envio: this.envio, hoje: new Date().toDateString() })); } catch { /* navegador sem armazenamento: o teste segue só nesta aba */ } }
+  salvar() { try { localStorage.setItem(this.guarda, JSON.stringify({ func: this.func.filter((f) => f.dono === this.dono).map(({ nome, cargo, dep, dono, modelo, mulher, socio, ponte, suspenso, custo, feitas, instrucoes, persona, visual, sup, social, equipe, idade, forma, tracos }) => ({ nome, cargo, dep, dono, modelo, mulher, socio, ponte, suspenso, custo, feitas, instrucoes, persona, visual, sup, social, equipe, idade, forma, tracos })), limite: this.limite, pausa: this.pausa, compart: this.compart, auto: this.auto, envio: this.envio, hoje: new Date().toDateString() })); } catch { /* navegador sem armazenamento: o teste segue só nesta aba */ } }
   static limpar(dono = 'Pablo') { try { localStorage.removeItem(`${GUARDA_ANTIGA}-${dono}`); } catch { /* idem */ } }
   anotar(txt, dono = '') { const d = new Date(); this.registro.unshift({ h: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), txt, dono }); if (this.registro.length > 60) this.registro.pop(); }
-  mesaDe(f) { const b = f.dono === 'Pablo' ? 0 : 1, l = postos.filter((p) => p.b === b && p.tipo === 'mesa' && !p.dono); return l.find((p) => (f.socio ? p.socio : !p.socio) && p.dep === f.dep) ?? l.find((p) => !p.socio && p.f > 0); }
+  mesaDe(f) { const b = f.dono === 'Pablo' ? 0 : 1, l = postos.filter((p) => p.b === b && p.tipo === 'mesa' && !p.dono); if (f.equipe?.startsWith('Marketing')) return l.find((p) => p.zona === 'principal') ?? l.find((p) => !p.socio); return l.find((p) => (f.socio ? p.socio : !p.socio) && p.dep === f.dep) ?? l.find((p) => !p.socio && p.zona === 'principal') ?? l.find((p) => !p.socio); }
   incluir(d, inicio) {
     const f = { custo: 0, feitas: 0, ponte: false, suspenso: false, instrucoes: '', ...d, id: this.nF++, corpo: pessoa({ mulher: d.mulher, fixo: d.socio ? SOCIOS[d.nome] : undefined }), tarefa: null, estado: 'rotina', tempo: entre(25, 110), turno: this.nF, troca: entre(4, 16), hist: [] }; if (f.visual && !f.socio) vestirPessoa(f.corpo, f.visual);
     f.mesa = this.mesaDe(f); if (!f.mesa) return null; f.mesa.dono = f; f.mesa.livre = false; f.anda = new Andador(f.corpo, this.elev); f.anda.lado = ((f.id % 5) - 2) * .26; if (f.suspenso) f.corpo.fora = true;
     if (inicio) { f.anda.por(f.mesa); f.corpo.gesto = 'ler'; } else { Object.assign(f.corpo, { x: CX[f.mesa.b] + entre(-3, 3), z: 31, y: .19, dentro: false }); f.anda.b = -1; f.ordem = f.mesa; } this.func.push(f); return f;
   }
   // ajustes do sócio na própria equipe: ficam guardados neste navegador
-  editar(f, v) { if (v.dep !== f.dep && !this.transferir(f, v.dep, f.dono)) return false; const antes = f.nome; f.nome = v.nome.trim() || f.nome; for (const q of this.func) if (q.sup === antes) q.sup = f.nome; f.cargo = v.cargo.trim() || f.cargo; if (v.modelo) f.modelo = v.modelo; f.sup = v.sup; if (v.persona !== undefined) f.persona = v.persona.trim(); f.ponte = !!v.ponte; f.social = !!v.social; f.visual = visualDe(f.corpo); f.mulher = f.visual.mulher; f.hist.push('Cadastro atualizado'); this.anotar(`${f.nome}: cadastro atualizado`, f.dono); this.salvar(); this.avisar(); return true; }
+  editar(f, v) { if (v.dep !== f.dep && !this.transferir(f, v.dep, f.dono)) return false; const antes = f.nome; f.nome = v.nome.trim() || f.nome; for (const q of this.func) if (q.sup === antes) q.sup = f.nome; f.cargo = v.cargo.trim() || f.cargo; if (v.equipe !== undefined) f.equipe = v.equipe.trim() || f.equipe; if (v.idade !== undefined) f.idade = Math.min(90, Math.max(16, Number(v.idade) || f.idade || 30)); if (v.forma) f.forma = v.forma; if (v.tracos) f.tracos = Array.isArray(v.tracos) ? v.tracos : [v.tracos]; if (v.modelo) f.modelo = v.modelo; f.sup = v.sup; if (v.persona !== undefined) f.persona = v.persona.trim(); f.ponte = !!v.ponte; f.social = !!v.social; f.visual = visualDe(f.corpo); f.mulher = f.visual.mulher; f.hist.push('Cadastro atualizado'); this.anotar(`${f.nome}: cadastro atualizado`, f.dono); this.salvar(); this.avisar(); return true; }
   supervisor(f) { return f.socio ? '' : f.sup ?? (f.dep === 'Coordenação' ? f.dono : this.func.find((q) => q.dono === f.dono && q.dep === 'Coordenação' && q !== f)?.nome ?? f.dono); }
   contratar(d) { const f = this.incluir(d, false); if (!f) return null; f.hist.push('Contratação aprovada'); this.anotar(`${f.nome} entrou em ${f.dep}`, f.dono); this.falar(f, 'Primeiro dia!', 'evento'); this.salvar(); this.avisar(); return f; }
   temMesa(dono) { const b = dono === 'Pablo' ? 0 : 1; return postos.some((p) => p.b === b && p.tipo === 'mesa' && !p.dono && !p.socio && p.f > 0); }
