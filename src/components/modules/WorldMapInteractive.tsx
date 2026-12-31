@@ -10,7 +10,8 @@ import { BRAZIL_STATE_SHAPES } from "@/lib/domain/brazil-map";
  * Mapa-múndi interativo (Dashboard e Hoje) — opção 2 aprovada pelo
  * Pabllo em 31/12/2026: claro profissional, branco e azul InVertex,
  * simples e detalhado estilo Google Maps (sem tile/CDN, fluido em
- * celular fraco). Busca sobreposta, zoom vertical, legenda em pílula,
+ * celular fraco). Busca e zoom ficam ACIMA do mapa (nunca tampando a
+ * geografia, correção 31/12 após print do celular) e a legenda abaixo;
  * hover mostra o país, clique aproxima e revela estados (Brasil com
  * malha real do IBGE já embutida), arrastar/pinça para navegar e
  * alfinetes vermelhos nas cidades com venda/lead.
@@ -21,17 +22,16 @@ export interface WorldMapPin {
 }
 
 const W = 720, H = 360, MIN = 1, MAX = 8;
-// Rótulos sempre visíveis na visão-múndi (como no preview aprovado);
-// os demais aparecem ao aproximar ou passar o mouse.
+// Rótulos sempre visíveis na visão-múndi: só os grandes, legíveis no
+// celular sem sobrepor (como no preview aprovado). Os demais aparecem
+// ao aproximar (zoom >= 1.5) ou passar o mouse/tocar.
 const MAJOR_LABELS = new Set([
-  "Canadá", "Estados Unidos", "México", "Brasil", "Argentina", "Peru",
-  "Colômbia", "Groenlândia", "Rússia", "China", "Índia", "Austrália",
-  "Argélia", "Egito", "Nigéria", "Etiópia", "Indonésia", "França",
-  "Espanha", "Turquia", "Arábia Saudita", "Paquistão", "Japão",
+  "Canadá", "Estados Unidos", "México", "Brasil", "Argentina",
+  "Groenlândia", "Rússia", "China", "Índia", "Austrália", "Argélia",
 ]);
 const OCEAN_LABELS = [
-  { name: "OCEANO PACÍFICO", x: 62, y: 232 },
-  { name: "OCEANO ATLÂNTICO", x: 292, y: 196 },
+  { name: "OCEANO PACÍFICO", x: 98, y: 240 },
+  { name: "OCEANO ATLÂNTICO", x: 302, y: 258 },
   { name: "OCEANO ÍNDICO", x: 478, y: 252 },
 ];
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -71,12 +71,15 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
   };
   const reset = () => { setSelected(null); setView({ scale: 1, x: 0, y: 0 }); };
 
+  // O SVG usa preserveAspectRatio="slice" (mapa maior, corta só oceano
+  // das bordas): converter o toque levando em conta escala e corte.
   const toSvg = (e: React.PointerEvent | React.WheelEvent) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return { x: W / 2, y: H / 2 };
+    const s = Math.max(rect.width / W, rect.height / H);
     return {
-      x: ((e.clientX - rect.left) / rect.width) * W,
-      y: ((e.clientY - rect.top) / rect.height) * H,
+      x: (e.clientX - rect.left - (rect.width - W * s) / 2) / s,
+      y: (e.clientY - rect.top - (rect.height - H * s) / 2) / s,
     };
   };
 
@@ -108,6 +111,7 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
     <div className="wmap">
       <div className="wmap-toolbar">
         <div className="wmap-search">
+          <span className="wmap-search-icon" aria-hidden="true">⌕</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar país ou cidade" aria-label="Buscar país ou cidade no mapa" />
           {matches.length > 0 && (
@@ -122,23 +126,18 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
             </ul>
           )}
         </div>
-        {(hover ?? selected) && (
-          <p className="wmap-chip" role="status" aria-live="polite">
-            {hover ?? selected}
-          </p>
-        )}
         <div className="wmap-zoom" aria-label="Zoom do mapa">
+          <button type="button" aria-label="Aumentar zoom"
+            onClick={() => zoomAt(1.4)}>+</button>
           <button type="button" aria-label="Diminuir zoom"
             onClick={() => zoomAt(1 / 1.4)}>−</button>
           <span>{Math.round(view.scale * 100)}%</span>
-          <button type="button" aria-label="Aumentar zoom"
-            onClick={() => zoomAt(1.4)}>+</button>
           <button type="button" aria-label="Voltar ao mapa-múndi"
             onClick={reset}>◎</button>
         </div>
       </div>
 
-      <svg ref={svgRef} viewBox={WORLD_MAP_VIEWBOX} role="img"
+      <svg ref={svgRef} viewBox={WORLD_MAP_VIEWBOX} preserveAspectRatio="xMidYMid slice" role="img"
         aria-label={ariaLabel}
         className={`wmap-svg${dragging ? " is-dragging" : ""}`}
         onWheel={(e) => { const p = toSvg(e); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, p.x, p.y); }}
@@ -174,9 +173,9 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
         onMouseLeave={() => setHover(null)}>
         <defs>
           <linearGradient id="wmap-ocean" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#e3eff9" />
-            <stop offset="55%" stopColor="#d7e9f6" />
-            <stop offset="100%" stopColor="#cfe3f3" />
+            <stop offset="0%" stopColor="#e8f2fa" />
+            <stop offset="55%" stopColor="#ddebf7" />
+            <stop offset="100%" stopColor="#d4e6f4" />
           </linearGradient>
           <linearGradient id="wmap-land" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#ffffff" />
@@ -189,14 +188,6 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             transition: dragging ? "none" : "transform .65s cubic-bezier(.22,1,.36,1)",
           }}>
-          {Array.from({ length: 11 }, (_, i) => (
-            <line key={`lng${i}`} x1={i * 72} y1={0} x2={i * 72} y2={H}
-              className="wmap-graticule" vectorEffect="non-scaling-stroke" />
-          ))}
-          {Array.from({ length: 5 }, (_, i) => (
-            <line key={`lat${i}`} x1={0} y1={(i + 1) * 60} x2={W} y2={(i + 1) * 60}
-              className="wmap-graticule" vectorEffect="non-scaling-stroke" />
-          ))}
           {WORLD_OUTLINE_PATHS.map((d, i) => (
             <path key={i} d={d} className="wmap-land" vectorEffect="non-scaling-stroke" />
           ))}
@@ -236,9 +227,9 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
                   onKeyDown={(e) => { if (e.key === "Enter") focusCountry(c.name, c.lat, c.lng); }}>
                   <title>{c.name}</title>
                 </circle>
-                {(active || view.scale >= 1.7 || MAJOR_LABELS.has(c.name)) && (
+                {(active || view.scale >= 1.5 || MAJOR_LABELS.has(c.name)) && (
                   <text x={p.x} y={p.y - 4 * inv} textAnchor="middle"
-                    fontSize={(MAJOR_LABELS.has(c.name) ? 13 : 11) * inv}
+                    fontSize={(MAJOR_LABELS.has(c.name) ? 15.5 : 12) * inv}
                     className="wmap-country-label">
                     {c.name}
                   </text>
@@ -268,10 +259,17 @@ export function WorldMapInteractive({ pins, ariaLabel }: {
           ))}
         </g>
       </svg>
-      <p className="wmap-legend">
-        <span className="wmap-legend-pin" aria-hidden="true" />
-        Cidade com lead ou venda
-      </p>
+      <div className="wmap-foot">
+        <p className="wmap-legend">
+          <span className="wmap-legend-pin" aria-hidden="true" />
+          Cidade com lead ou venda
+        </p>
+        {(hover ?? selected) && (
+          <p className="wmap-chip" role="status" aria-live="polite">
+            {hover ?? selected}
+          </p>
+        )}
+      </div>
       {activePin && (
         <div className="wmap-pin-card" role="status">
           <div>

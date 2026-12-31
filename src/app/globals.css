@@ -2095,35 +2095,36 @@ html[data-theme="dark"] .wa-slot-btn-active{background:#005c4b}
 /* Mapa premium InVertex: azul-marinho, terra clara, pin com pulso. */
 /* Mapa-múndi opção 2 aprovada 31/12/2026: claro profissional,
    branco e azul InVertex, simples e detalhado estilo Google Maps. */
+/* Fiel à opção 2 no celular (31/12): busca/zoom ACIMA do mapa e
+   legenda abaixo — nada tampando a geografia; mapa maior (aspect
+   1.8 + slice corta só oceano das bordas, full-bleed no mobile). */
 .wmap{position:relative}
-.wmap-toolbar{position:absolute;z-index:3;top:12px;left:12px;right:12px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
-.wmap-toolbar>*{pointer-events:auto}
-.wmap-search{position:relative;flex:0 1 270px}
-.wmap-search input{width:100%;padding:11px 16px;border:1px solid rgba(157,184,210,.55);border-radius:999px;background:rgba(255,255,255,.96);color:#0A1628;font:inherit;font-size:14px;box-shadow:0 4px 16px rgba(10,22,40,.14);outline:none}
-.wmap-search input:focus{border-color:#0057FF;box-shadow:0 4px 16px rgba(0,87,255,.22)}
+.wmap-toolbar{position:relative;z-index:3;display:flex;align-items:stretch;gap:8px;margin-bottom:10px}
+.wmap-search{position:relative;flex:1 1 auto;min-width:0}
+.wmap-search-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:17px;color:#5B6B82;pointer-events:none}
+.wmap-search input{width:100%;height:44px;padding:0 16px 0 38px;border:1px solid rgba(157,184,210,.55);border-radius:999px;background:#fff;color:#0A1628;font:inherit;font-size:14px;box-shadow:0 4px 16px rgba(10,22,40,.08);outline:none;box-sizing:border-box}
+.wmap-search input:focus{border-color:#0057FF;box-shadow:0 4px 16px rgba(0,87,255,.20)}
 .wmap-search input::placeholder{color:#5B6B82}
 .wmap-results{position:absolute;z-index:5;top:calc(100% + 6px);left:0;right:0;margin:0;padding:6px;list-style:none;background:#fff;border:1px solid rgba(157,184,210,.5);border-radius:14px;box-shadow:0 16px 40px rgba(10,22,40,.18)}
-.wmap-results button{width:100%;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;color:#0A1628;font:inherit;cursor:pointer}
+.wmap-results button{width:100%;text-align:left;padding:9px 10px;border:0;border-radius:8px;background:none;color:#0A1628;font:inherit;cursor:pointer}
 .wmap-results button:hover{background:rgba(0,87,255,.08)}
-.wmap-chip{position:absolute;top:52px;left:0;margin:0;padding:6px 14px;border:1px solid rgba(0,87,255,.18);border-radius:999px;background:rgba(255,255,255,.94);font-size:13px;font-weight:700;color:#0A1628;box-shadow:0 4px 14px rgba(10,22,40,.12);white-space:nowrap}
-.wmap-zoom{display:flex;flex-direction:column;align-items:center;margin-left:auto;background:rgba(255,255,255,.96);border:1px solid rgba(157,184,210,.55);border-radius:14px;box-shadow:0 4px 16px rgba(10,22,40,.14);overflow:hidden}
-.wmap-zoom button{width:40px;height:38px;border:0;background:none;color:#0A1628;font-size:18px;font-weight:700;cursor:pointer;transition:background .15s ease}
+.wmap-zoom{display:flex;align-items:center;flex:none;background:#fff;border:1px solid rgba(157,184,210,.55);border-radius:999px;box-shadow:0 4px 16px rgba(10,22,40,.08);overflow:hidden}
+.wmap-zoom button{width:38px;height:44px;border:0;background:none;color:#0A1628;font-size:18px;font-weight:700;cursor:pointer;transition:background .15s ease}
 .wmap-zoom button:hover{background:rgba(0,87,255,.08)}
-.wmap-zoom button+span,.wmap-zoom span+button{border-top:1px solid rgba(157,184,210,.4)}
-.wmap-zoom span{padding:2px 0;font-size:11px;font-weight:800;color:#5B6B82;font-variant-numeric:tabular-nums}
-.wmap-svg{width:100%;height:auto;display:block;border-radius:18px;border:1px solid rgba(157,184,210,.65);box-shadow:0 10px 30px rgba(10,22,40,.10);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;shape-rendering:geometricPrecision;background:#d7e9f6}
+.wmap-zoom button+button,.wmap-zoom button+span,.wmap-zoom span+button{border-left:1px solid rgba(157,184,210,.4)}
+.wmap-zoom span{padding:0 6px;font-size:11px;font-weight:800;color:#5B6B82;font-variant-numeric:tabular-nums}
+.wmap-svg{width:100%;aspect-ratio:2.05;display:block;border-radius:18px;border:1px solid rgba(157,184,210,.65);box-shadow:0 10px 30px rgba(10,22,40,.10);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;shape-rendering:geometricPrecision;background:#ddebf7}
 .wmap-svg.is-dragging{cursor:grabbing}
 .wmap-world{transform-origin:0 0;will-change:transform}
-.wmap-graticule{stroke:rgba(0,87,255,.05);stroke-width:1}
 .wmap-land{fill:url(#wmap-land);stroke:#9db8d2;stroke-width:1;stroke-linejoin:round}
 .wmap-border{fill:none;stroke:#b8cadd;stroke-width:.7;stroke-linejoin:round}
-.wmap-ocean-label{font-weight:600;letter-spacing:.14em;fill:#7fa3c4;pointer-events:none}
+.wmap-ocean-label{font-weight:600;letter-spacing:.14em;fill:#8fb0cc;pointer-events:none}
 .wmap-state{fill:rgba(0,87,255,.07);stroke:rgba(10,22,40,.45);stroke-width:2.4}
 .wmap-state:hover{fill:rgba(0,87,255,.22)}
 .wmap-state-label{font-size:15px;font-weight:800;fill:#0A1628;paint-order:stroke;stroke:rgba(255,255,255,.95);stroke-width:3px;pointer-events:none}
 .wmap-hit{fill:transparent;cursor:pointer;outline:none}
 .wmap-hit:hover,.wmap-hit:focus-visible{fill:rgba(0,87,255,.16)}
-.wmap-country-label{font-weight:600;fill:#43536b;paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-width:3px;pointer-events:none}
+.wmap-country-label{font-weight:600;fill:#3d4c63;paint-order:stroke;stroke:rgba(255,255,255,.94);stroke-width:3.5px;pointer-events:none}
 .wmap-pin{cursor:pointer;outline:none}
 .wmap-pin-pulse{fill:rgba(225,29,46,.28);animation:wmap-pulse 2.2s ease-out infinite;transform-origin:center;transform-box:fill-box}
 @keyframes wmap-pulse{0%{transform:scale(.45);opacity:.9}70%{transform:scale(1.5);opacity:0}100%{opacity:0}}
@@ -2132,13 +2133,15 @@ html[data-theme="dark"] .wa-slot-btn-active{background:#005c4b}
 .wmap-pin:hover .wmap-pin-body,.wmap-pin:focus-visible .wmap-pin-body{fill:#ff2438}
 .wmap-pin-dot{fill:#fff}
 .wmap-pin-total{font-size:7.5px;font-weight:900;fill:#e11d2e;pointer-events:none}
-.wmap-legend{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:8px;margin:0;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.94);border:1px solid rgba(157,184,210,.5);box-shadow:0 4px 14px rgba(10,22,40,.12);font-size:12.5px;font-weight:600;color:#43536b}
+.wmap-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;min-height:30px}
+.wmap-legend{display:flex;align-items:center;gap:8px;margin:0;padding:6px 13px;border-radius:999px;background:#fff;border:1px solid rgba(157,184,210,.5);box-shadow:0 4px 14px rgba(10,22,40,.08);font-size:12.5px;font-weight:600;color:#43536b;white-space:nowrap}
 .wmap-legend-pin{width:11px;height:11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e11d2e;border:2px solid #fff;box-shadow:0 2px 6px rgba(10,22,40,.3);flex:none}
-.wmap-pin-card{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;align-items:flex-start;gap:10px;max-width:min(320px,calc(100% - 24px));padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.97);border:1px solid rgba(157,184,210,.55);box-shadow:0 14px 36px rgba(10,22,40,.18);color:#0A1628}
+.wmap-chip{margin:0;padding:6px 14px;border:1px solid rgba(0,87,255,.18);border-radius:999px;background:#fff;font-size:13px;font-weight:700;color:#0A1628;box-shadow:0 4px 14px rgba(10,22,40,.08);white-space:nowrap}
+.wmap-pin-card{display:flex;align-items:flex-start;gap:10px;margin-top:10px;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid rgba(157,184,210,.55);box-shadow:0 14px 36px rgba(10,22,40,.12);color:#0A1628}
 .wmap-pin-card strong{display:block;font-size:14.5px}
 .wmap-pin-card span{display:block;margin-top:2px;font-size:12.5px;color:#5B6B82}
-.wmap-pin-card button{border:0;background:none;font-size:18px;line-height:1;color:#5B6B82;cursor:pointer;padding:2px}
-@media (max-width:640px){.wmap-search{flex:1 1 auto}.wmap-legend{font-size:11.5px;padding:6px 11px}.wmap-pin-card{left:12px;right:12px;bottom:52px;max-width:none}}
+.wmap-pin-card button{margin-left:auto;border:0;background:none;font-size:18px;line-height:1;color:#5B6B82;cursor:pointer;padding:2px}
+@media (max-width:640px){.wmap{margin-inline:-16px}.wmap-toolbar,.wmap-foot,.wmap-pin-card{margin-inline:16px}.wmap-svg{aspect-ratio:1.8;border-radius:14px}.wmap-legend{font-size:11.5px;padding:5px 10px}.wmap-zoom button{width:36px}.wmap-zoom span{display:none}}
 @media (prefers-reduced-motion:reduce){.wmap-world{transition:none!important}.wmap-pin-pulse{animation:none}}
 
 /* === commercial.css (pacote 29/12) === */
