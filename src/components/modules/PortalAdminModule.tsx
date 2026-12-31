@@ -1,5 +1,5 @@
 "use client";
-import { useTwoStepConfirm } from "./shared";
+import { CreateBox, useTwoStepConfirm } from "./shared";
 import { displayLabel } from "@/lib/domain/display-text";
 import { useMemo, useState } from "react";
 import {
@@ -74,6 +74,7 @@ export function PortalAdminModule() {
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [provisionalPassword, setProvisionalPassword] = useState<string | null>(null);
   const [accessMessage, setAccessMessage] = useState<string | null>(null);
+  const [sendOpen, setSendOpen] = useState(false);
   const data = state.data;
   const clientName = useMemo(() => {
     const map = new Map(data.clients.map((c) => [String(c.id), String(c.company_name)]));
@@ -122,6 +123,13 @@ export function PortalAdminModule() {
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
         <>
+          <Tabs label="Portal do Cliente" value={tab} onChange={setTab} tabs={[
+            { id: "enviar", label: "Enviar acesso" },
+            { id: "acessos", label: "Acessos e convites" },
+            { id: "liberar", label: "Liberar itens" },
+            { id: "auditoria", label: "Auditoria" },
+          ]} />
+
           <div className="grid stats-grid">
             <StatCard label="Clientes com acesso"
               value={data.users.filter((u) => u.status === "active").length} />
@@ -131,14 +139,53 @@ export function PortalAdminModule() {
               value={data.users.filter((u) => u.status !== "active").length} />
           </div>
 
-          <Tabs label="Portal do Cliente" value={tab} onChange={setTab} tabs={[
-            { id: "enviar", label: "Enviar acesso" },
-            { id: "acessos", label: "Acessos e convites" },
-            { id: "liberar", label: "Liberar itens" },
-            { id: "auditoria", label: "Auditoria" },
-          ]} />
-
           <section className="card">
+            <div className="actions">
+              <Button onClick={() => setSendOpen(true)}>
+                Enviar acesso ao cliente
+              </Button>
+              {state.data.canPreview && (
+                <a className="btn btn-secondary"
+                  href={`/portal?ver=${clientId || "exemplo"}`}>
+                  Ver como cliente
+                </a>
+              )}
+            </div>
+            <div className="form-grid">
+              <Field label="Cliente" hint="Para liberar itens e conferir o portal">
+                <Select value={clientId}
+                  onChange={(e) => {
+                    setClientId(e.target.value);
+                    const selected = data.clients.find(
+                      (c) => String(c.id) === e.target.value);
+                    if (selected?.email) setEmail(String(selected.email));
+                    if (selected?.contact_name) {
+                      setDisplayName(String(selected.contact_name));
+                    }
+                  }}>
+                  <option value="">Selecione…</option>
+                  {data.clients.map((client) => (
+                    <option key={String(client.id)} value={String(client.id)}>
+                      {String(client.company_name)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          </section>
+
+          <CreateBox open={sendOpen} title="Enviar acesso ao cliente"
+            submitLabel="Gerar e enviar acesso"
+            canSubmit={Boolean(clientId && email.trim())}
+            busy={fb.busy} onClose={() => setSendOpen(false)}
+            onSubmit={() => void sendAccess(false)}
+            extraActions={(
+              <button type="button" className="btn btn-secondary"
+                disabled={fb.busy || !clientId || !email.trim()}
+                onClick={() => void sendAccess(true)}>
+                Reenviar acesso (novo link e senha)
+              </button>
+            )}>
             <div className="form-grid">
               <Field label="Cliente" hint="Um acesso externo enxerga somente este cliente">
                 <Select value={clientId}
@@ -159,48 +206,21 @@ export function PortalAdminModule() {
                   ))}
                 </Select>
               </Field>
-              {state.data.canPreview && (
-                <div className="field">
-                  <span>Conferir o portal</span>
-                  <a className="btn btn-secondary" href={`/portal?ver=${clientId || "exemplo"}`}>
-                    Ver como cliente
-                  </a>
-                </div>
-              )}
-              {tab === "enviar" && (
-                <>
-                  <Field label="E-mail do cliente" hint="E-mail da compra; é o login do portal">
-                    <TextInput type="email" value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="cliente@empresa.com.br" />
-                  </Field>
-                  <Field label="Nome (opcional)" hint="Como aparece no portal">
-                    <TextInput value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)} />
-                  </Field>
-                </>
-              )}
+              <Field label="E-mail do cliente" hint="E-mail da compra; é o login do portal">
+                <TextInput type="email" value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="cliente@empresa.com.br" />
+              </Field>
+              <Field label="Nome (opcional)" hint="Como aparece no portal">
+                <TextInput value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)} />
+              </Field>
             </div>
-            {tab === "enviar" && (
-              <>
-                <div className="actions">
-                  <Button loading={fb.busy} disabled={!clientId || !email.trim()}
-                    onClick={() => void sendAccess(false)}>
-                    Gerar e enviar acesso
-                  </Button>
-                  <Button variant="secondary" loading={fb.busy}
-                    disabled={!clientId || !email.trim()}
-                    onClick={() => void sendAccess(true)}>
-                    Reenviar acesso (novo link e senha)
-                  </Button>
-                </div>
-                <p className="note">
-                  Venda Cakto identificada e contrato gerado já criam este
-                  acesso automaticamente com o e-mail da compra. Aqui é o
-                  envio/reenvio manual. {PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE}
-                </p>
-              </>
-            )}
+            <p className="note">
+              Venda Cakto identificada e contrato gerado já criam este acesso
+              automaticamente. Aqui é o envio/reenvio manual.
+              {" "}{PORTAL_PROVISIONAL_PASSWORD_EMAIL_NOTE}
+            </p>
             {inviteUrl && (
               <div className="copy-row">
                 <code>{inviteUrl}</code>
@@ -232,12 +252,11 @@ export function PortalAdminModule() {
               </div>
             )}
             <p className="note">
-              Sem cadastro público: o link é de uso único, expira em 7 dias
-              e vincula o e-mail a um único cliente. No primeiro acesso ele
-              cria a senha definitiva. Portal nunca cria sócio nem acesso
-              interno. A senha provisória aparece só aqui, uma vez.
+              Link de uso único, expira em 7 dias. No primeiro acesso o
+              cliente cria a senha definitiva. A senha provisória aparece
+              só aqui, uma vez.
             </p>
-          </section>
+          </CreateBox>
 
           {tab === "acessos" && (
             <>
@@ -266,6 +285,7 @@ export function PortalAdminModule() {
                               setClientId(String(user.client_id));
                               setEmail(String(user.email));
                               setTab("enviar");
+                              setSendOpen(true);
                             }}>
                             Reenviar acesso
                           </Button>
