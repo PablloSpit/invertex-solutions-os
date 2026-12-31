@@ -490,7 +490,9 @@ export function parseSocialHub(input: unknown, ownerEmail = ""): SocialHubConfig
       return {
         id: id(x.id, `pacote-${i + 1}`), name: text(x.name, 160),
         deliverables: approved && (!savedDeliverables
-          || legacyDeliverables.includes(savedDeliverables))
+          || legacyDeliverables.includes(savedDeliverables)
+          || (savedDeliverables.endsWith("Pagamento mensal pela Cakto.")
+            && !savedDeliverables.includes("Condição de lançamento")))
           ? approved.deliverables : savedDeliverables,
         carouselsPerMonth: numOrNull(x.carouselsPerMonth)
           ?? approved?.carouselsPerMonth ?? null,

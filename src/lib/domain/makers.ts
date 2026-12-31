@@ -13,6 +13,26 @@ export type MakersServiceId =
 
 export const MAKERS_MIN_MONTHS = 3;
 
+/**
+ * Trava de lançamento aprovada por Pabllo em 30/12/2026: primeiros
+ * 5 clientes de cada sócio ou contratos fechados até 31/01/2027.
+ */
+export const MAKERS_LAUNCH = {
+  maxClientsPerPartner: 5,
+  endsOn: "2027-01-31",
+  endsOnLabel: "31/01/2027",
+  priceLockedMonths: 3,
+  revisionsPerPiece: 2,
+  visitHours: 2,
+  visitArea: "São José dos Campos/Jacareí",
+} as const;
+
+export const MAKERS_LAUNCH_TEXT =
+  "Condição de lançamento: primeiros 5 clientes de cada sócio ou contratos "
+  + "fechados até 31/01/2027, o que ocorrer primeiro; preço mantido nas "
+  + "3 primeiras mensalidades, quantidades mensais fechadas, 2 revisões "
+  + "por peça e extras orçados à parte.";
+
 export interface MakersPackageDef {
   id: MakersPackageId;
   /** Código no service_catalog (migration 086). */
@@ -40,7 +60,7 @@ export interface MakersPackageDef {
 
 const COMMON_EXCLUDED = [
   "Anúncios pagos e verba de anúncio, cobrados à parte quando o CONTRATANTE quiser anunciar.",
-  "Conteúdo, revisões e deslocamentos além das quantidades mensais do pacote contratado.",
+  "Conteúdo além das quantidades mensais, revisões além de 2 por peça, visitas extras e deslocamentos fora da área, orçados à parte.",
   "Garantia de alcance, seguidores ou vendas, que dependem das plataformas e do mercado.",
 ];
 
@@ -59,7 +79,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
       "Diagnóstico do perfil, bio e destaques orientados, oferta e palavra-chave de captação, "
       + "4 carrosséis/mês, 8 stories/mês, roteiros de conteúdo e abordagem, calendário mensal "
       + "e relatório. Sem edição de vídeo e sem captação presencial. Mínimo de 3 meses; "
-      + "anúncio à parte. Pagamento mensal pela Cakto.",
+      + "anúncio à parte. Pagamento mensal pela Cakto. " + MAKERS_LAUNCH_TEXT,
     included: [
       "Diagnóstico do perfil e orientação de bio e destaques.",
       "Definição da oferta e da palavra-chave de captação, com direcionamento para o WhatsApp.",
@@ -88,7 +108,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
       "8 carrosséis/mês (Codex), 8 vídeos/mês editados a partir do material enviado pelo "
       + "cliente (Claude), 12 stories/mês, legendas e hashtags, calendário mensal, publicação "
       + "somente após aprovação da versão exata e relatório mensal. Mínimo de 3 meses; "
-      + "anúncio à parte. Pagamento mensal pela Cakto.",
+      + "anúncio à parte. Pagamento mensal pela Cakto. " + MAKERS_LAUNCH_TEXT,
     included: [
       "8 carrosséis por mês.",
       "8 vídeos por mês editados a partir do material enviado pelo CONTRATANTE.",
@@ -119,7 +139,7 @@ export const MAKERS_PACKAGES: MakersPackageDef[] = [
       + "com captação presencial mensal de até 2h em São José dos Campos/Jacareí gerando "
       + "8 Reels/mês e 20 fotos/mês para o banco de conteúdo do cliente, 16 stories/mês, "
       + "reunião mensal e relatório mensal. Mínimo de 3 meses; anúncio à parte. "
-      + "Pagamento mensal pela Cakto.",
+      + "Pagamento mensal pela Cakto. " + MAKERS_LAUNCH_TEXT,
     included: [
       "Tudo o que está no pacote Makers Conteúdo: 8 carrosséis por mês, legendas e hashtags, calendário mensal e publicação somente após aprovação da versão exata.",
       "Captação presencial mensal de até 2 horas em São José dos Campos ou Jacareí.",
@@ -186,7 +206,14 @@ export function makersContractRules(pkg: MakersPackageDef): string[] {
         : pkg.id === "makers-captacao"
           ? ", com diagnóstico, bio/destaques, oferta e palavra-chave de captação e roteiros; sem edição de vídeo e sem captação presencial."
           : ", editados a partir do material enviado pelo CONTRATANTE."),
-    "As quantidades são mensais e não acumulam para o mês seguinte; conteúdo além do pacote é orçado à parte, com aprovação prévia do CONTRATANTE.",
+    "As quantidades são mensais, fechadas e não acumulam para o mês seguinte; conteúdo além do pacote é orçado à parte, com aprovação prévia do CONTRATANTE.",
+    `Condição de lançamento: este preço vale para os primeiros ${MAKERS_LAUNCH.maxClientsPerPartner} clientes de cada sócio ou para contratos fechados até ${MAKERS_LAUNCH.endsOnLabel}, o que ocorrer primeiro, e fica mantido nas ${MAKERS_LAUNCH.priceLockedMonths} primeiras mensalidades. Depois desse período, qualquer reajuste só vale com aviso prévio por escrito e aceite do CONTRATANTE na renovação.`,
+    `Estão inclusas ${MAKERS_LAUNCH.revisionsPerPiece} revisões por peça (carrossel, vídeo/Reel ou story) antes da aprovação final; revisão além disso, peça extra e urgência fora do calendário são orçadas à parte, com aprovação prévia.`,
+    ...(pkg.id === "makers-completo" ? [
+      `Está inclusa 1 visita mensal de captação de até ${MAKERS_LAUNCH.visitHours} horas em ${MAKERS_LAUNCH.visitArea}; visita extra, tempo além de ${MAKERS_LAUNCH.visitHours} horas ou deslocamento fora dessa área são orçados à parte.`,
+    ] : [
+      "Este pacote não inclui visita/captação presencial; se o CONTRATANTE quiser, é orçada à parte ou entra com a troca para o pacote Completo.",
+    ]),
     "Nada é publicado sem aprovação da versão exata pelo CONTRATANTE. Conteúdo aguardando aprovação por mais de 7 dias pode ser reagendado no calendário, sem gerar crédito de quantidade.",
     "O CONTRATANTE envia o material necessário (fotos, vídeos, logo, informações e acessos de publicação sem senha pessoal) no prazo combinado; atraso no material adia a produção e a publicação pelo mesmo tempo.",
     "O CONTRATANTE declara ter direito de uso e de imagem sobre todo o material que enviar e sobre as pessoas que aparecerem nele, e autoriza a CONTRATADA a usar esse material somente para produzir e publicar o conteúdo deste contrato.",

@@ -450,7 +450,7 @@ export function ContractsModule() {
                   <p className="note">
                     Social Media / Makers: Captação R$ 157/mês, Conteúdo
                     R$ 257/mês, Completo R$ 357/mês — mínimo de 3 meses,
-                    anúncio à parte, mensalidade pela Cakto. As cláusulas
+                    anúncio à parte, mensalidade pela Cakto. Lançamento: primeiros 5 clientes de cada sócio ou até 31/01/2027, preço mantido nas 3 primeiras mensalidades, quantidades fechadas, 2 revisões por peça e extras à parte. As cláusulas
                     detalhadas do pacote entram no contrato gerado; cole o
                     link Cakto da assinatura em Pagamento.
                   </p>

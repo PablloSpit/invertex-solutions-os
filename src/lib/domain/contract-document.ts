@@ -415,7 +415,7 @@ export function buildContractMarkdown(facts: ContractFacts): string {
 
   section("Garantia e alterações", makersPkgs.length && !hasSite ? [
     "- Erro da CONTRATADA em conteúdo publicado é corrigido sem custo.",
-    "- Ajustes de texto/arte dentro das quantidades do pacote, antes da aprovação final; depois de aprovado e publicado, alteração conta como conteúdo novo.",
+    "- 2 revisões por peça inclusas antes da aprovação final; revisão além disso ou alteração depois de aprovado e publicado conta como extra, orçado à parte.",
     "- Pedidos fora do escopo ou além das quantidades mensais são orçados à parte, com aprovação prévia.",
   ] : [
     "- Garantia de 15 dias após a entrega, para corrigir defeito do que foi entregue.",

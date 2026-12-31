@@ -273,7 +273,7 @@ export function SocialMediaHubModule() {
         <>
           <section className="card">
             <h2>Pacotes Social Media / Makers</h2>
-            <p className="note">Valores aprovados em 30/12/2026: Captação R$ 157/mês, Conteúdo R$ 257/mês e Completo R$ 357/mês, com mínimo de 3 meses e anúncio à parte. Pagamento mensal pela Cakto (assinatura do cliente liga o pacote aqui pelo webhook). Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse. Você pode editar preço e quantidades; o que você editar não é sobrescrito.</p>
+            <p className="note">Valores aprovados em 30/12/2026: Captação R$ 157/mês, Conteúdo R$ 257/mês e Completo R$ 357/mês, com mínimo de 3 meses e anúncio à parte. Trava de lançamento: primeiros 5 clientes de cada sócio ou contratos até 31/01/2027, preço mantido nas 3 primeiras mensalidades, quantidades fechadas, 2 revisões por peça, 1 visita mensal de até 2h em São José dos Campos/Jacareí no Completo e extras orçados à parte. Pagamento mensal pela Cakto (assinatura do cliente liga o pacote aqui pelo webhook). Vídeo é do Claude, carrossel do Codex, calendário, publicação aprovada e relatório são da Muse. Você pode editar preço e quantidades; o que você editar não é sobrescrito.</p>
             <button className="btn btn-secondary" onClick={addPackage}>Adicionar pacote</button>
             {config.packages.map((pack) => (
               <article className="card" key={pack.id}>

@@ -208,6 +208,6 @@ export function pricingScriptLines(pricing: PricingSettings = DEFAULT_PRICING) {
     otimizacao: `Otimização Google: entrada de ${formatPriceCents(pricing.otimizacaoSetupCents)} para arrumar o perfil e ${formatPriceCents(pricing.otimizacaoMonthlyCents)}/mês para manter.`,
     fideliza: `Fideliza: instalação com a plaquinha NFC por ${formatPriceCents(pricing.fidelizaSetupCents)} e ${formatPriceCents(pricing.fidelizaMonthlyCents)}/mês.`,
     placaNfc: `Placa NFC avulsa: ${formatPriceCents(pricing.placaNfcCents)} uma, ${formatPriceCents(pricing.placaNfcPairCents)} duas.`,
-    makers: `Social Media / Makers: Captação ${formatPriceCents(pricing.makersCaptacaoMonthlyCents)}/mês, Conteúdo ${formatPriceCents(pricing.makersConteudoMonthlyCents)}/mês e Completo ${formatPriceCents(pricing.makersCompletoMonthlyCents)}/mês, mínimo de 3 meses, anúncio à parte, pagamento mensal pela Cakto.`,
+    makers: `Social Media / Makers: Captação ${formatPriceCents(pricing.makersCaptacaoMonthlyCents)}/mês, Conteúdo ${formatPriceCents(pricing.makersConteudoMonthlyCents)}/mês e Completo ${formatPriceCents(pricing.makersCompletoMonthlyCents)}/mês, mínimo de 3 meses, anúncio à parte, pagamento mensal pela Cakto. Lançamento: primeiros 5 clientes de cada sócio ou até 31/01/2027, preço mantido nas 3 primeiras mensalidades, quantidades fechadas, 2 revisões por peça e extras à parte.`,
   };
 }
