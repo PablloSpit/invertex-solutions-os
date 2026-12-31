@@ -217,20 +217,20 @@ export function montarPredios(cena, ceu, meu = 0) {
   logo.colorSpace = nome.colorSpace = THREE.SRGBColorSpace; logo.anisotropy = nome.anisotropy = 8;
   for (const b of [meu]) {
     const g = new THREE.Group(); g.position.set(CX[b], Y[0], 0); g.userData = { b, f: 0 };
-    const o = new Obra(), lit = new Obra(), vid = new Obra(), fo = new Obra(), gl = new Obra(), h = ALT(0), t = .3;
+    const o = new Obra(), lit = new Obra(), vid = new Obra(), fo = new Obra(), gl = new Obra(), foF = new Obra(), glF = new Obra(), h = ALT(0), t = .3;
     o.cx(0, -t, 0, W, t, D, '#c9c4ba'); // laje do andar único
     for (const sala of SALAS) { salaTrabalho(o, lit, b, sala); placaSala(g, b, sala); }
     divisorias(o, vid, b); salaPrincipal(o, lit, g, b, logo);
     // fachada: pilares, esquadrias finas, aletas — mesma linguagem, pé-direito alto
     const BR = '#f1f1ee', MT = '#1b2632';
-    for (const [x, z] of [[-13, -9], [13, -9], [-13, 9], [13, 9], [-3, 9], [3, 9], [-3, -9], [3, -9]]) { fo.cil(x * .985, 0, z * .985, .3, h - t, '#e6e1d8'); fo.cil(x * .985, 0, z * .985, .38, .25, '#c7b8a4'); }
+    for (const [x, z] of [[-13, -9], [13, -9], [-13, 9], [13, 9]]) { fo.cil(x * .985, 0, z * .985, .3, h - t, '#e6e1d8'); fo.cil(x * .985, 0, z * .985, .38, .25, '#c7b8a4'); }
     const ponteLado = b ? -1 : 1, aberto = (x, z) => (z > 8 && Math.abs(x) < 1.6) || (x * ponteLado > 12 && z > -3.1 && z < -.1);
-    for (let i = 0; i <= 20; i++) for (const z of [-9, 9]) { const x = -13 + i * 1.3; if (!aberto(x, z)) fo.cx(x, 0, z, .055, h - t, .12, MT); }
+    for (let i = 0; i <= 20; i++) for (const z of [-9, 9]) { const x = -13 + i * 1.3; if (!aberto(x, z) && Math.abs(x) >= 4.2) (z > 0 ? foF : fo).cx(x, 0, z, .055, h - t, .12, MT); }
     for (let i = 0; i <= 14; i++) for (const x of [-13, 13]) { const z = -9 + i * 18 / 14; if (!aberto(x, z)) fo.cx(x, 0, z, .12, h - t, .055, MT); }
-    for (const z of [-9, 9]) { fo.cx(0, h - .95, z + Math.sign(z) * .42, W + 1.8, .75, 1, BR); fo.cx(0, -.36, z + Math.sign(z) * .42, W + 1.8, .4, 1, BR); for (const y of [2.75, 4.7]) if (!(z > 0 && y < 3)) fo.cx(0, y, z, W, .06, .1, MT); else for (const s of [-1, 1]) fo.cx(s * 7.3, y, z, 11.4, .06, .1, MT); }
+    for (const z of [-9, 9]) { const q = z > 0 ? foF : fo; q.cx(0, h - .95, z + Math.sign(z) * .42, W + 1.8, .75, 1, BR); q.cx(0, -.36, z + Math.sign(z) * .42, W + 1.8, .4, 1, BR); for (const y of [2.75, 4.7]) if (!(z > 0 && y < 3)) q.cx(0, y, z, W, .06, .1, MT); else for (const s of [-1, 1]) q.cx(s * 7.3, y, z, 11.4, .06, .1, MT); }
     for (const x of [-13, 13]) { fo.cx(x + Math.sign(x) * .42, h - .95, 0, 1, .75, D + 1.8, BR); fo.cx(x + Math.sign(x) * .42, -.36, 0, 1, .4, D + 1.8, BR); for (const y of [2.75, 4.7]) fo.cx(x, y, 0, .1, .06, D, MT); if (x * ponteLado < 0) fo.cx(x + Math.sign(x) * .12, -t, -6.6, .34, h, 3.4, '#d9dde2'); }
     const pano = (x, z, w, d, y = 0, alt = h - t) => gl.cx(x, y, z, w, alt, d, '#ffffff');
-    pano(0, -9, W, .02); pano(-7.3, 9, 11.4, .02); pano(7.3, 9, 11.4, .02); pano(0, 9, 3.2, .02, 3, h - t - 3);
+    pano(0, -9, W, .02); glF.cx(-7.3, 0, 9, 11.4, h - t, .02, '#ffffff'); glF.cx(7.3, 0, 9, 11.4, h - t, .02, '#ffffff'); glF.cx(0, 3, 9, 3.2, h - t - 3, .02, '#ffffff');
     for (const x of [-13, 13]) if (x * ponteLado > 0) { pano(x, -6.1, .02, 5.8); pano(x, 4.5, .02, 9); } else pano(x, 0, .02, D);
     // entrada: marquise e logo oficial
     fo.cx(0, 3.25, 10.4, 7.2, .26, 3.2, '#23303f'); fo.cx(0, 3.3, 12.02, 7.24, .12, .05, b ? ACENTO[1] : '#c9a678'); for (const s of [-1, 1]) fo.cx(s * 3.3, -.05, 11.7, .16, 3.3, .16, K.metal); lit.cx(0, 3.2, 10.4, 6.4, .04, 2.4, '#ffdca8');
@@ -240,11 +240,11 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (const [x, z, w, d] of [[-7.55, 9.42, 11.9, .5], [7.55, 9.42, 11.9, .5], [0, -9.42, W + 1.3, .5], [-13.42, 0, .5, D + 1.3], [13.42, 0, .5, D + 1.3]]) { fo.cx(x, -.2, z, w, .52, d, '#8f969d'); fo.cx(x, .32, z, w + .04, .05, d + .04, '#c3cad1'); }
     for (const [k, l] of [[0, 1.5], [1, .9]]) fo.cx(0, -.2, 9.6 + l / 2, 3.6 + (1 - k) * 1.2, .12 + k * .06, l, '#a9a295'); for (const s of [-1, 1]) { o.cx(s * 2.6, .12, 10.2, .7, .55, .7, '#d8d3ca'); for (let i = 0; i < 4; i++) o.add(unit.ico, s * 2.6 + Math.sin(i * 2) * .12, .95 + i * .22, 10.2 + Math.cos(i * 2) * .12, .62 - i * .08, .5, .62 - i * .08, i % 2 ? K.planta : '#3f7441', i); }
     for (const s of [-1, 1]) { fo.cx(s * 8.1, -.05, 10.35, 8.6, .55, 1, '#ddd8cd'); for (let i = 0; i < 13; i++) verdes.push([b, 0, s * 8.1 - 3.9 + i * .65, .66, 10.35 + (i % 2 - .5) * .2, .3 + (i % 3) * .05]); }
-    const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3;
+    const matFrente = mats.fora.clone(); matFrente.transparent = true; const matVidroFrente = mats.vidro.clone(); const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false), foF.malha(matFrente, false), glF.malha(matVidroFrente, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3; m[5].renderOrder = 4; m[6].renderOrder = 5; g.userData.frente = [matFrente, matVidroFrente];
     g.add(...m); cena.add(g); andares[b].push(g);
   }
   const g = new THREE.Group(); // sem telhado e sem ligação com o outro escritório
-  return { andares, ponte: g, mats, faturamento: atualizarFaturamento };
+  return { andares, ponte: g, mats, frente: andares[meu]?.[0]?.userData.frente ?? [], faturamento: atualizarFaturamento };
 }
 
 // Sem elevador no andar único: classe mantida só p/ principal/gente não quebrarem.
