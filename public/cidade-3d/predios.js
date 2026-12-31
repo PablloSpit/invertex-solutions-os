@@ -18,15 +18,16 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
 }]);
 // Salas de trabalho em volta da sala principal (coords locais; lado -1 esquerda, +1 direita).
 // 2-3 postos de mesa por área; porta = vão na divisória de vidro com a sala principal.
+// 6 mesas por sala (2 equipes de 3 por sala); salas rasas usam mesas mais estreitas
 export const SALAS = [
-  { zona: 'coordenacao', lado: -1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [-11.3, -8.7, -6.1], mesaZ: 6.3 },
-  { zona: 'prospeccao', lado: -1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [-11.3, -8.7, -6.1], mesaZ: 2.1 },
-  { zona: 'criacao', lado: -1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [-11.6, -9.5, -7.4, -5.3], mesaZ: -5.0 },
+  { zona: 'coordenacao', lado: -1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [-11.3, -8.7, -6.1], mesaZ: 6.3, filas: [5.35, 7.35] },
+  { zona: 'prospeccao', lado: -1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [-11.3, -8.7, -6.1], mesaZ: 2.1, filas: [1.15, 3.15] },
+  { zona: 'criacao', lado: -1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [-12.2, -10.85, -9.5, -8.15, -6.8, -5.45], mesaZ: -5.0, larg: 1.25 },
   { zona: 'diretoria', lado: -1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [-8.7], mesaZ: -7.9 },
-  { zona: 'comercial', lado: 1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [6.1, 8.7, 11.3], mesaZ: 6.3 },
-  { zona: 'atendimento', lado: 1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [6.1, 8.7, 11.3], mesaZ: 2.1 },
-  { zona: 'financeiro', lado: 1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [7.4, 10.6], mesaZ: -5.0 },
-  { zona: 'suporte', lado: 1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [7.4, 10.6], mesaZ: -7.9 },
+  { zona: 'comercial', lado: 1, z0: 4.9, z1: 8.7, porta: 6.8, mesas: [6.1, 8.7, 11.3], mesaZ: 6.3, filas: [5.35, 7.35] },
+  { zona: 'atendimento', lado: 1, z0: 0.5, z1: 4.7, porta: 2.6, mesas: [6.1, 8.7, 11.3], mesaZ: 2.1, filas: [1.15, 3.15] },
+  { zona: 'financeiro', lado: 1, z0: -5.8, z1: -3.1, porta: -4.4, mesas: [5.45, 6.8, 8.15, 9.5, 10.85, 12.2], mesaZ: -5.0, larg: 1.25 },
+  { zona: 'suporte', lado: 1, z0: -8.7, z1: -6.0, porta: -7.4, mesas: [5.45, 6.8, 8.15, 9.5, 10.85, 12.2], mesaZ: -7.9, larg: 1.25 },
 ];
 
 const K = { piso: '#b9a88f', carpete: '#8d95a1', laje: '#d9dde2', metal: '#3a4149', aco: '#a7b0b9', madeira: '#a87a4f', madeira2: '#6d4a30', branco: '#eef0f2', grafite: '#2a3038', azul: '#0057FF', tecido: '#5b6b82', planta: '#4f8a4c', vaso: '#d8d3ca', quente: '#ffcf8f' };
@@ -112,12 +113,12 @@ function salaTrabalho(o, lit, b, sala) {
   const l = sala.lado, cor = b ? '#2f63c4' : '#1c2c47', zc = (sala.z0 + sala.z1) / 2;
   o.chao(l * 8.7, .012, zc, 8.1, sala.z1 - sala.z0, sala.zona === 'diretoria' ? '#8a6a4a' : K.carpete);
   o.chao(l * 8.7, .02, sala.mesaZ + .35, 7.4, 2.5, b ? '#c5ccd6' : '#5b6b82');
-  for (const x of sala.mesas) {
+  for (const mz of sala.filas ?? [sala.mesaZ]) for (const x of sala.mesas) {
     const socio = sala.zona === 'diretoria';
-    cadeira(o, x, sala.mesaZ, 0, socio ? '#1b1f25' : cor);
-    mesa(o, lit, x, sala.mesaZ, 0, socio ? 2.5 : 1.6, socio ? (b ? '#c9b18c' : '#2b2320') : K.madeira);
-    posto(b, sala.zona, 'mesa', x, sala.mesaZ, 0, viaSala(sala, x, sala.mesaZ), socio ? { socio: true } : {});
-    pendente(o, lit, x, sala.mesaZ + .7, 0); lixeira(o, x + 1.15, sala.mesaZ + .1);
+    cadeira(o, x, mz, 0, socio ? '#1b1f25' : cor);
+    mesa(o, lit, x, mz, 0, socio ? 2.5 : sala.larg ?? 1.6, socio ? (b ? '#c9b18c' : '#2b2320') : K.madeira);
+    posto(b, sala.zona, 'mesa', x, mz, 0, viaSala(sala, x, mz), socio ? { socio: true } : {});
+    pendente(o, lit, x, mz + .7, 0); if (!sala.larg) lixeira(o, x + 1.15, mz + .1);
   }
   estante(o, l * 12.68, zc, -l * Math.PI / 2, Math.min(2.8, sala.z1 - sala.z0 - .6), 1.7);
   planta(o, l * 12.4, sala.z1 - .55, 1.5); planta(o, l * 5.15, sala.z0 + .5, 1.3);
@@ -192,6 +193,9 @@ function salaPrincipal(o, lit, g, b, logo) {
     o.cil(l * 3.4 + .16, .75, 7.6, .045, .09, K.branco);
     for (const d of [-1, 1]) { const x = l * 3.4 + d * .82; cadeira(o, x, 7.7, -d * Math.PI / 2, '#8a5a36'); posto(b, 'principal', 'cafe', x, 7.7, -d * Math.PI / 2, viaPrincipal(x, 7.7, 6.85)); }
   }
+  // ilha de trabalho da equipe de Marketing e Publicação, no meio da sala principal
+  o.chao(0, .018, 1.9, 7.6, 3.4, b ? '#c5ccd6' : '#5b6b82');
+  for (const mz of [1.05, 2.75]) for (const x of [-2.6, 0, 2.6]) { cadeira(o, x, mz, 0, cor); mesa(o, lit, x, mz, 0, 1.6, K.madeira); posto(b, 'principal', 'mesa', x, mz, 0, viaPrincipal(x, mz, -.6)); }
   for (const z of [1.2, 4.6]) pendente(o, lit, 0, z, 0, 2.4);
   arte(o, 4.52, 1.6, 6.9, 1.5, 1.1, -Math.PI / 2, b); arte(o, -4.52, 1.6, 1.2, 1.3, 1, Math.PI / 2, b + 1);
   o.chao(0, .015, 7.6, 2.6, 1.7, '#3a4149');
