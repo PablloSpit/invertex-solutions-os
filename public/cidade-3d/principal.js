@@ -45,7 +45,7 @@ const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), ()
 const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .085, minDistance: 2.2, maxDistance: 165, maxPolarAngle: 1.53, zoomToCursor: false, screenSpacePanning: false, zoomSpeed: 1.15, rotateSpeed: .85, panSpeed: .95 }); ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; ctl.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 /* ---------- câmera ---------- */
 let voo = null;
-function vista() { const a = innerWidth / innerHeight, k = Math.max(1, 1.35 / a) ** (a < .8 ? .9 : .72); return [new THREE.Vector3(CX[meu] + 7 * k, 50 * k, 56 * k), new THREE.Vector3(CX[meu], 0, 1)]; }
+function vista() { const a = innerWidth / innerHeight, k = a >= 1.4 ? .92 : a >= 1 ? 1.08 : Math.max(1.25, 1.5 / a); return [new THREE.Vector3(CX[meu], 47 * k, 54 * k), new THREE.Vector3(CX[meu], 0, .4)]; }
 function voar(p, q, ms = 900) { voo = { p0: cam.position.clone(), q0: ctl.target.clone(), p, q, t: 0, d: calmo ? .001 : ms / 1000 }; }
 function cortar(b, f) { est.corte = b === null ? null : { b: meu, f: 0 }; predios.andares[meu][0].visible = true; ceu.sol.shadow.needsUpdate = true; tela.andar(); }
 const vista0 = () => { est.foco = null; cortar(meu, 0); voar(...vista()); tela.pintar(); };
@@ -82,7 +82,7 @@ function etiquetas() {
 /* ---------- qualidade ---------- */
 function qualidade(n, modo) { if (modo !== undefined) { est.modo = modo; localStorage.setItem('aicity-qualidade', modo); est.escala = 1; } est.nivel = n; const q = NIVEL[n]; ceu.sol.castShadow = q.sombra > 0; render.shadowMap.enabled = q.sombra > 0; if (q.sombra && ceu.sol.shadow.mapSize.x !== q.sombra) { ceu.sol.shadow.mapSize.set(q.sombra, q.sombra); ceu.sol.shadow.map?.dispose(); ceu.sol.shadow.map = null; } ceu.sol.shadow.needsUpdate = true; cidade.nCarros = q.carros; cidade.detalhe(n); cidade.perto = [1000, 2500, 8000, 16000][n]; relevo.value = [0, .035, .05, .06][n]; tamanho(); }
 function tamanho() { render.setPixelRatio(Math.min(4, devicePixelRatio * (NIVEL[est.nivel].ss ?? 1), NIVEL[est.nivel].dpr) * est.escala); render.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
-addEventListener('resize', tamanho);
+addEventListener('resize', tamanho); addEventListener('orientationchange', () => setTimeout(() => { tamanho(); if (!est.foco) vista0(); }, 250));
 let soma = 0, qtd = 0, espera = 0; function medir(dt) { if (document.hidden || dt > .5) return; soma += dt; if (++qtd < 45 && soma < 4) return; const m = soma / qtd; soma = qtd = 0; est.fps = Math.round(1 / m); if (est.modo !== 'auto') return; espera = Math.max(0, espera - 1); if (m > (est.nivel ? .042 : .05)) { if (est.nivel > 0 && !espera) { espera = 3; qualidade(est.nivel - 1); } else if (est.escala > .8) { est.escala -= .12; tamanho(); } } else if (m < .0165 && est.nivel < 3 && !espera) { espera = 4; qualidade(est.nivel + 1); } }
 
 /* ---------- tempo e clima ---------- */

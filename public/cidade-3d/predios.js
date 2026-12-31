@@ -133,7 +133,7 @@ function placaSala(g, b, sala) {
   const nome = PLANTAS[b][0][sala.zona][1];
   const tex = tela(512, 128, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 512, 128); c.fillStyle = b ? '#0057FF' : '#c9a678'; c.fillRect(0, 112, 512, 16); c.fillStyle = '#fff'; c.font = '600 52px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nome, 256, 58); });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .575), new THREE.MeshBasicMaterial({ map: tex }));
-  m.position.set(sala.lado * 4.52, 3.5, sala.porta); m.rotation.y = sala.lado < 0 ? Math.PI / 2 : -Math.PI / 2; g.add(m);
+  m.position.set(sala.lado * 8.7, 2.35, sala.z1 - .35); m.rotation.y = 0; m.scale.set(1.35, 1.35, 1); g.add(m);
 }
 
 // sala de trabalho: mesas em fileira, estante, planta, pendentes, carpete
@@ -164,17 +164,17 @@ function salaTrabalho(o, lit, g, b, sala) {
 
 // divisórias de vidro: salas laterais x sala principal, com porta por sala
 function divisorias(o, vid, b) {
-  const h = 3.2;
+  const h = 1.45, BR = '#f4f5f7', CAP = '#0A1628';
   for (const l of [-1, 1]) {
     const portas = SALAS.filter((s) => s.lado === l).map((s) => s.porta).sort((a, c) => a - c);
     let z = -8.85; const trechos = [];
     for (const pz of portas) { trechos.push([z, pz - .65]); z = pz + .65; } trechos.push([z, 8.85]);
-    for (const [a, c] of trechos) if (c - a > .05) { vid.cx(l * 4.6, 0, (a + c) / 2, .03, h, c - a, '#dfeaf5'); o.cx(l * 4.6, h, (a + c) / 2, .08, .06, c - a, K.metal); o.cx(l * 4.6, 1.05, (a + c) / 2, .05, .045, c - a, K.aco); o.cx(l * 4.6, .02, (a + c) / 2, .07, .05, c - a, K.metal);
-      for (let z = a + 1.3; z < c - .4; z += 1.3) o.cx(l * 4.6, 0, z, .05, h, .05, K.aco); }
-    for (const pz of portas) for (const d of [-.65, .65]) o.cx(l * 4.6, 0, pz + d, .08, h + .06, .08, K.metal);
-    // paredes entre salas empilhadas e frentes p/ o corredor
-    for (const pz of [4.45, 0.05, -4.4]) { vid.cx(l * 8.7, 0, pz, 8.2, h, .03, '#dfeaf5'); o.cx(l * 8.7, h, pz, 8.2, .06, .08, K.metal); }
+    for (const [a, c] of trechos) if (c - a > .05) { o.cx(l * 4.6, 0, (a + c) / 2, .16, h, c - a, BR); o.cx(l * 4.6, h, (a + c) / 2, .2, .07, c - a, CAP); }
+    for (const pz of portas) for (const d of [-.65, .65]) o.cx(l * 4.6, 0, pz + d, .18, h + .25, .18, BR);
+    for (const pz of [4.45, 0.05, -4.4]) { o.cx(l * 8.7, 0, pz, 8.2, h, .16, BR); o.cx(l * 8.7, h, pz, 8.2, .07, .2, CAP); }
   }
+  // paredes do centro: reunião e jogos separados como na referência
+  for (const pz of [-4.35, .15]) { o.cx(0, 0, pz, 9.2, h, .16, BR); o.cx(0, h, pz, 9.2, .07, .2, CAP); }
 }
 
 // sala principal: entrada, recepção, café, lounge, mesa de reunião e o telão
