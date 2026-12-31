@@ -128,3 +128,12 @@ test("escritório ampliado, sala por equipe, principal do dono e parede da frent
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
   assert.ok(principal.includes("malhasFrente"));
 });
+
+test("configuração inicial não trava a abertura (método dono sem sombreamento)", () => {
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  // this.dono = 'Pablo' no construtor sombreava o método dono() e a cidade
+  // morria em 90% ao abrir a configuração inicial (31/12/2026).
+  assert.doesNotMatch(telas, /this\.dono\s*=/);
+  assert.match(telas, /dono\(\) \{ return this\.x\.sim\.func\.find/);
+  assert.ok(telas.includes("this.abrir('configdono'); } catch"));
+});
