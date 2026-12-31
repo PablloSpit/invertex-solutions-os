@@ -151,3 +151,10 @@ img.foto{object-fit:cover;object-position:center}
 
 #painel,.et .n{-webkit-}
 .et .n{background:#fff}
+
+/* Reconstrução 31/12: topo sem blur, só logo (marca) e botão do menu */
+#topo{left:10px;right:auto;top:10px;justify-content:flex-start}
+#kpis,.selo,.agora{display:none!important}
+.marca{display:flex!important;background:#fff;border-radius:14px;box-shadow:0 8px 24px #0a162840}
+.dentro .marca{display:flex!important}
+@media(max-width:760px){.marca{width:auto;padding:0 12px 0 7px}.marca .nome{display:block;height:20px}}
