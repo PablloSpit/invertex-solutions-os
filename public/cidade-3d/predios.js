@@ -86,7 +86,8 @@ function posto(b, zona, tipo, x, z, r, via, extra = {}) { postos.push({ id: nPos
 // caminho da sala principal até um posto de sala lateral, sempre pela porta da sala
 function viaSala(sala, x, z) {
   const l = sala.lado;
-  if (sala.fundo) return [[l * 1.4, -1.5], [l * 1.4, 4.15], [l * 8.7, 4.15], [l * 8.7, 5.65], [x, Math.max(5.65, z - .85)]]; atras = Math.max(-8.55, z - .85);
+  if (sala.fundo) return [[l * 1.4, -1.5], [l * 1.4, 4.15], [l * 8.7, 4.15], [l * 8.7, 5.65], [x, Math.max(5.65, z - .85)]];
+  const atras = Math.max(-8.55, z - .85);
   const meio = sala.porta > 0 ? [[l * 1.4, -1.5], [l * 1.4, sala.porta]] : [[l * 1.4, -1.5], [l * 1.4, -4.9], [l * 3.9, -4.9], [l * 3.9, sala.porta]];
   return [...meio, [l * 3.9, sala.porta], [l * 5.3, sala.porta], [l * 5.3, atras], [x, atras]];
 }
