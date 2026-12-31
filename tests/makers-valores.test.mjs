@@ -70,7 +70,7 @@ test("Makers: produto oficial, pricing e links de pagamento", () => {
   assert.equal(parsePricingSettings({}).makersCompletoMonthlyCents, 35700);
   assert.match(pricingScriptLines().makers, /157\/mês/);
   const links = buildPaymentLinks().filter((i) => i.key.startsWith("makers-"));
-  assert.deepEqual(links.map((i) => i.priceCents), [15700, 25700, 35700]);
+  assert.deepEqual(links.map((i) => i.priceCents), [15700,69700,89700,119700,25700,149700,179700,209700,35700,249700,299700,349700]);
   assert.ok(links.every((i) => i.url === null));
 });
 

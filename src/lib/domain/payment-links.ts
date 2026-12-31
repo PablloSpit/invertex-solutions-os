@@ -12,6 +12,7 @@ import {
   DEFAULT_PRICING, formatPriceCents, officialProduct,
   type PricingSettings,
 } from "./pricing.ts";
+import { MAKERS_PACKAGES } from "./makers.ts";
 
 export const PAYMENT_LINK_CATEGORIES = [
   { id: "todos", label: "Todos" },
@@ -201,22 +202,18 @@ function catalog(
       priceLabel: `${formatPriceCents(pricing.fidelizaMonthlyCents)}/mês`,
       categories: ["fideliza", "assinaturas"],
     },
-    ...([
-      ["makers-captacao-assinatura", "Social Media / Makers — Captação",
-        "Assinatura mensal; lançamento até 31/01/2027 ou 5 clientes/sócio, preço mantido por 3 mensalidades, mínimo de 3 meses, anúncio à parte",
-        pricing.makersCaptacaoMonthlyCents],
-      ["makers-conteudo-assinatura", "Social Media / Makers — Conteúdo",
-        "Assinatura mensal; lançamento até 31/01/2027 ou 5 clientes/sócio, preço mantido por 3 mensalidades, mínimo de 3 meses, anúncio à parte",
-        pricing.makersConteudoMonthlyCents],
-      ["makers-completo-assinatura", "Social Media / Makers — Completo",
-        "Assinatura mensal; lançamento até 31/01/2027 ou 5 clientes/sócio, preço mantido por 3 mensalidades, mínimo de 3 meses, anúncio à parte",
-        pricing.makersCompletoMonthlyCents],
-    ] as const).map(([key, label, detail, priceCents]) => ({
-      key, label, detail, priceCents, currency: "BRL" as const,
+    ...MAKERS_PACKAGES.flatMap((pkg) => [
+      pkg.monthlyPriceCents, ...pkg.offerPricesCents,
+    ].map((priceCents, i) => ({
+      key: i === 0 ? `${pkg.id}-assinatura` : `${pkg.id}-oferta-${priceCents / 100}`,
+      label: i === 0 ? pkg.contractName : `${pkg.contractName} — oferta ${formatPriceCents(priceCents)}/mês`,
+      detail: i === 0
+        ? "Assinatura mensal; lançamento até 31/01/2027 ou 5 clientes/sócio, preço mantido por 3 mensalidades, mínimo de 3 meses, anúncio à parte"
+        : "Oferta adicional no mesmo produto Cakto, link próprio; mínimo de 3 meses, anúncio à parte",
+      priceCents, currency: "BRL" as const,
       priceLabel: `${formatPriceCents(priceCents)}/mês`,
-      categories: ["makers", "assinaturas"] as
-        Exclude<PaymentLinkCategory, "todos">[],
-    })),
+      categories: ["makers", "assinaturas"] as Exclude<PaymentLinkCategory, "todos">[],
+    }))),
     {
       key: "placa-nfc-1",
       label: "Placa NFC — 1 unidade",
