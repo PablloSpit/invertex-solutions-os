@@ -164,3 +164,18 @@ test("pausa e jogos: sinuca, pebolim, bebedouro, banheiro, limpeza e permissões
     assert.ok(telas.includes(q) && simul.includes(q), `permissão sem ligar: ${q}`);
   assert.ok(simul.includes("podePausa"));
 });
+
+test("sem caminhar: sem botão, sem joystick e sem controle do personagem", () => {
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  const index = readFileSync("public/cidade-3d/index.html", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  for (const q of ["Caminhar", "data-painel=\"andar\"", "passeio"])
+    assert.ok(!telas.includes(q), `telas ainda tem: ${q}`);
+  for (const q of ["manche", "passoPasseio", "est.andando", "KeyW"])
+    assert.ok(!principal.includes(q), `principal ainda tem: ${q}`);
+  assert.ok(!index.includes('id="manche"') && !index.includes('id="passeio"'));
+  assert.ok(!css.includes("#manche") && !css.includes("#passeio"));
+  // câmera livre continua: girar/zoom e clicar na sala aproxima
+  assert.ok(principal.includes("verSala(dep)"));
+});

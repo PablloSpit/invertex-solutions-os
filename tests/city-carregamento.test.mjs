@@ -21,9 +21,10 @@ test("textura ou carro que não responde não trava a abertura", () => {
   assert.match(texturas, /catch \{ const g = new THREE\.BoxGeometry/);
 });
 
-test("principal define vista0/verAndar/focar/passeio/eu usados na abertura", () => {
+test("principal define vista0/verAndar/focar usados na abertura, sem passeio", () => {
   const js = read("public/cidade-3d/principal.js");
-  for (const nome of ["const vista0", "function verAndar", "function focar", "function ajustarCorte", "const eu =", "const alvoChao", "function passeio"]) assert.ok(js.includes(nome), nome);
+  for (const nome of ["const vista0", "function verAndar", "function verSala", "function focar", "function ajustarCorte"]) assert.ok(js.includes(nome), nome);
+  assert.ok(!js.includes("function passeio") && !js.includes("const eu ="));
 });
 
 test("animação é os arcos da logo girando em torno do IN, sem círculo externo", () => {
