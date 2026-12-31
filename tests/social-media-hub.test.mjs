@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  contentApprovalIssue, defaultSocialHub, evaluateSocialAutomation,
+  contentApprovalIssue, defaultSocialHub, evaluateSocialAutomation, metaPartnerGuideMessage,
   parseSocialHub, viralScore,
 } from "../src/lib/domain/socialHub.ts";
 import { NAV_ITEMS } from "../src/lib/navigation.ts";
@@ -113,4 +113,18 @@ test("Makers: cliente, captação e banco do cliente sobrevivem ao parse", () =>
   assert.match(migration, /service_prices/);
   assert.match(migration, /where not exists/);
   assert.match(migration, /makers_completo/);
+});
+
+
+test("passo a passo Meta parceiro leva ID, link e sem senha", () => {
+  const msg = metaPartnerGuideMessage(
+    { businessName: "Padaria", contactName: "Ana", handle: "padaria" }, "123456789");
+  assert.match(msg, /business\.facebook\.com/);
+  assert.match(msg, /Parceiros/);
+  assert.match(msg, /123456789/);
+  assert.match(msg, /sem precisar da sua senha/);
+  const parsed = parseSocialHub({ settings: { metaBusinessId: "12a34" },
+    clients: [{ businessName: "X", metaPartnerStatus: "conectado" }] });
+  assert.equal(parsed.settings.metaBusinessId, "1234");
+  assert.equal(parsed.clients[0].metaPartnerStatus, "conectado");
 });
