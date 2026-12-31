@@ -33,6 +33,8 @@ export function ClientReferencesModule() {
   const [clientName, setClientName] = useState("");
   const [niche, setNiche] = useState("");
   const [wish, setWish] = useState("");
+  const [links, setLinks] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [boxError, setBoxError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,20 +42,69 @@ export function ClientReferencesModule() {
   async function add(): Promise<boolean> {
     if (!db) return false;
     setBoxError(null);
-    const items = buildReferenceSearches(niche.trim(), wish.trim())
-      .map((item) => ({
-        source: item.source, title: item.title, url: item.url,
-        query: item.query, client_name: clientName.trim(), status: "pendente",
-      }));
-    const { data, error: failure } = await db.from("client_references")
-      .insert(items).select("*");
-    if (failure) {
-      setBoxError(failure.message);
+    try {
+      const items: Record<string, string>[] = [];
+      if (niche.trim()) {
+        items.push(...buildReferenceSearches(niche.trim(), wish.trim())
+          .map((item) => ({
+            source: item.source, title: item.title, url: item.url,
+            query: item.query, client_name: clientName.trim(), status: "pendente",
+          })));
+      }
+      for (const raw of links.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean)) {
+        const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        items.push({
+          source: "link", title: `Link: ${url}`, url,
+          query: wish.trim(), client_name: clientName.trim(), status: "pendente",
+        });
+      }
+      for (const file of files) {
+        const form = new FormData();
+        form.set("file", file);
+        const response = await fetch("/api/referencias-cliente",
+          { method: "POST", body: form });
+        const json = await response.json();
+        if (!json.ok) throw new Error(json.error || `Falha ao enviar ${file.name}.`);
+        const kind = json.asset.mime.startsWith("video/") ? "Vídeo"
+          : json.asset.mime.startsWith("image/") ? "Imagem" : "Arquivo";
+        items.push({
+          source: `upload-${kind.toLowerCase()}`,
+          title: `${kind}: ${json.asset.title}`,
+          url: `storage:${json.asset.storagePath}`,
+          query: wish.trim(), client_name: clientName.trim(), status: "pendente",
+        });
+      }
+      if (!items.length) throw new Error("Informe nicho, link ou arquivo.");
+      const { data, error: failure } = await db.from("client_references")
+        .insert(items).select("*");
+      if (failure) throw new Error(failure.message);
+      state.setData((current) => [...(data as ClientReference[]), ...current]);
+      setClientName(""); setNiche(""); setWish(""); setLinks(""); setFiles([]);
+      return true;
+    } catch (failure) {
+      setBoxError(failure instanceof Error ? failure.message : "Erro ao salvar.");
       return false;
     }
-    state.setData((current) => [...(data as ClientReference[]), ...current]);
-    setClientName(""); setNiche(""); setWish("");
-    return true;
+  }
+
+  async function openReference(item: ClientReference) {
+    if (!item.url.startsWith("storage:")) {
+      window.open(item.url, "_blank", "noopener");
+      return;
+    }
+    try {
+      const response = await fetch("/api/referencias-cliente", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "signed", storagePath: item.url.slice("storage:".length),
+        }),
+      });
+      const json = await response.json();
+      if (!json.ok) throw new Error(json.error || "Não foi possível abrir.");
+      window.open(json.url, "_blank", "noopener");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Erro ao abrir.");
+    }
   }
 
   async function setStatus(ids: string[], status: ReferenceStatus) {
@@ -92,7 +143,8 @@ export function ClientReferencesModule() {
         <h1>Referências de cliente</h1>
         <AddBox label="Adicionar referências" submitLabel="Salvar referências"
           onSubmit={add} error={boxError ? friendlyError(boxError) : null}
-          canSubmit={Boolean(clientName.trim() && niche.trim())}
+          canSubmit={Boolean(clientName.trim()
+            && (niche.trim() || links.trim() || files.length))}
           onToggle={() => setBoxError(null)}>
           <p className="card-sub">{REFERENCE_QUESTION}</p>
           <div className="form-grid">
@@ -105,6 +157,28 @@ export function ClientReferencesModule() {
             <label className="field">O que ele quer
               <input value={wish} placeholder="Ex.: escuro, animação 3D"
                 onChange={(e) => setWish(e.target.value)} /></label>
+            <label className="field">Links de referência
+              <textarea value={links} rows={3}
+                placeholder={"Um link por linha\nEx.: instagram.com/perfil"}
+                onChange={(e) => setLinks(e.target.value)} /></label>
+            <label className="field">Imagens, vídeos ou PDF
+              <input type="file" multiple accept="image/*,video/*,application/pdf"
+                onChange={(e) => setFiles(
+                  [...files, ...Array.from(e.target.files ?? [])])} /></label>
+            {files.length > 0 && (
+              <ul className="ref-list">
+                {files.map((file, index) => (
+                  <li key={`${file.name}-${index}`}>
+                    <span>{file.type.startsWith("video/") ? "Vídeo"
+                      : file.type.startsWith("image/") ? "Imagem" : "Arquivo"}
+                      {": "}{file.name}</span>
+                    <button type="button" className="btn btn-ghost btn-sm"
+                      onClick={() => setFiles(
+                        files.filter((_, i) => i !== index))}>Remover</button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </AddBox>
       </header>
@@ -140,8 +214,10 @@ export function ClientReferencesModule() {
                   <ul className="ref-list">
                     {items.map((item) => (
                       <li key={item.id}>
-                        <a href={item.url} target="_blank" rel="noreferrer"
-                          title={item.title}>{item.title}</a>
+                        <button type="button" className="btn btn-ghost btn-sm"
+                          title={item.title}
+                          onClick={() => void openReference(item)}>
+                          {item.title}</button>
                         <select aria-label={`Situação de ${item.title}`}
                           value={item.status} disabled={busy}
                           onChange={(event) => void setStatus(
