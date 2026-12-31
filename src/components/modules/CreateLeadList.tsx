@@ -53,6 +53,22 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
   const [cityOpen, setCityOpen] = useState(false);
   const [countryCode, setCountryCode] = useState("BR");
   const [region, setRegion] = useState("");
+  const [mapZoomUf, setMapZoomUf] = useState<string | null>(null);
+  // Selecionar estado (mapa ou lista): fica azul e o zoom aproxima nele.
+  const selectState = (uf: string) => { setState(uf); setMapZoomUf(uf); };
+  const zoomShape = BRAZIL_STATE_SHAPES.find((x) => x.uf === mapZoomUf);
+  const zoomTransform = (() => {
+    if (!zoomShape) return undefined;
+    const nums = zoomShape.path.match(/-?\d+\.?\d*/g)?.map(Number) ?? [];
+    let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      minX = Math.min(minX, nums[i]); maxX = Math.max(maxX, nums[i]);
+      minY = Math.min(minY, nums[i + 1]); maxY = Math.max(maxY, nums[i + 1]);
+    }
+    const scale = Math.min(420 / Math.max(maxX - minX, 12), 392 / Math.max(maxY - minY, 12)) * 0.78;
+    const k = Math.max(1, Math.min(scale, 6));
+    return `translate(${210 - ((minX + maxX) / 2) * k} ${196 - ((minY + maxY) / 2) * k}) scale(${k})`;
+  })();
   const country = countryByCode(countryCode);
   const brazil = isBrazil(country);
   const regions = regionsFor(country);
@@ -139,7 +155,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                           aria-selected={city === option.city && state === option.uf}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
-                            setCity(option.city); setState(option.uf); setCityOpen(false);
+                            setCity(option.city); selectState(option.uf); setCityOpen(false);
                           }}
                         >
                           <span aria-hidden="true">◎</span> {option.city}
@@ -152,7 +168,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
               </label>
               {brazil ? (
               <label className="field lead-list-uf-field">Estado
-                <select value={state} onChange={(e) => setState(e.target.value)}>
+                <select value={state} onChange={(e) => selectState(e.target.value)}>
                   {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
                 </select>
               </label>
@@ -255,6 +271,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
           <figure className="lead-list-map" aria-label="Mapa do Brasil por estados">
             <svg viewBox={BRAZIL_MAP_VIEWBOX} role="group"
               aria-label={`Mapa do Brasil por estados. ${state} selecionado.`}>
+              <g className="lead-list-map-zoom" transform={zoomTransform}>
               {BRAZIL_STATE_SHAPES.map((shape) => (
                 <g key={shape.uf}>
                   <path
@@ -263,10 +280,10 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                     role="button" tabIndex={0}
                     aria-label={`Selecionar ${shape.name} (${shape.uf})`}
                     aria-pressed={state === shape.uf}
-                    onClick={() => setState(shape.uf)}
+                    onClick={() => selectState(shape.uf)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault(); setState(shape.uf);
+                        e.preventDefault(); selectState(shape.uf);
                       }
                     }}
                   >
@@ -294,7 +311,7 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                     cx={shape.leaderX ?? shape.labelX}
                     cy={shape.leaderY ?? shape.labelY} r="16"
                     className="lead-list-state-hit" aria-hidden="true"
-                    onClick={() => setState(shape.uf)}>
+                    onClick={() => selectState(shape.uf)}>
                     <title>{shape.name} ({shape.uf})</title>
                   </circle>
                 ))}
@@ -307,7 +324,14 @@ export function CreateLeadList({ pendingLeads, history = [], configured, busy, o
                   </text>
                 </g>
               )}
+              </g>
             </svg>
+            {mapZoomUf && (
+              <button type="button" className="btn btn-ghost btn-small"
+                onClick={() => setMapZoomUf(null)}>
+                Ver Brasil inteiro
+              </button>
+            )}
             <figcaption>
               Toque num estado para selecionar. Agora: <strong>{state}</strong>
               {place ? ` · ${place.city}/${place.uf} marcado.` : "."}
