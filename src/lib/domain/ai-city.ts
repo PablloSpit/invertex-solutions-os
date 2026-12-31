@@ -98,3 +98,11 @@ export function buildCitySetup(setup: CitySetup) {
   ];
   return { completa: faltas.length === 0, faltas };
 }
+
+export type CitySummary = { faturamento: ReturnType<typeof buildCityRevenue>; clientes: number | null; performance: number | null };
+/** Performance real: tarefas concluídas no período ÷ (concluídas + abertas vencidas no período). Sem base, null. */
+export function buildCityPerformance(concluidas: number | null, abertasVencidas: number | null) {
+  if (concluidas === null || abertasVencidas === null) return null;
+  const base = concluidas + abertasVencidas;
+  return base ? Math.round((concluidas / base) * 100) : null;
+}

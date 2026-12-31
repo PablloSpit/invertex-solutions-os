@@ -179,3 +179,20 @@ test("sem caminhar: sem botão, sem joystick e sem controle do personagem", () =
   // câmera livre continua: girar/zoom e clicar na sala aproxima
   assert.ok(principal.includes("verSala(dep)"));
 });
+
+test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto", () => {
+  const index = readFileSync("public/cidade-3d/index.html", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const route = readFileSync("src/app/api/ai-city/route.ts", "utf8");
+  for (const q of ["Faturamento do mês", "Clientes ativos", "Performance do mês", 'id="menu-canto"', 'id="barra" aria-label="Cidade" hidden'])
+    assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
+  assert.ok(css.includes("#kpis") && css.includes("backdrop-filter:blur(18px)"));
+  for (const q of ["Faturamento do dia", "Clientes no dia", "Performance do dia", "INVERTEX"])
+    assert.ok(predios.includes(q), `falta no telão: ${q}`);
+  // salas na ordem da referência
+  assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
+  assert.ok(predios.indexOf("zona: 'diretoria', lado: 1") > -1);
+  for (const q of ["resumoDia", "resumoMes", "buildCityPerformance"])
+    assert.ok(route.includes(q), `API sem resumo real: ${q}`);
+});

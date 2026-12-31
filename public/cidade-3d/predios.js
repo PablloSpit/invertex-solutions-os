@@ -23,14 +23,14 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
 // todas com a mesma profundidade, mesas em duas ilhas com corredor no meio.
 const MESAS = [6.1, 7.8, 9.5, 11.2, 12.35];
 export const SALAS = [
-  { zona: 'coordenacao', lado: -1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS.map((x) => -x), mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
-  { zona: 'prospeccao', lado: -1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS.map((x) => -x), mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
-  { zona: 'criacao', lado: -1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS.map((x) => -x), mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
-  { zona: 'diretoria', lado: -1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: [-8.7], mesaZ: -6.9 },
-  { zona: 'comercial', lado: 1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS, mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
-  { zona: 'atendimento', lado: 1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS, mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
+  { zona: 'coordenacao', lado: -1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: MESAS.map((x) => -x), mesaZ: -6.65, larg: 1.5, filas: [-7.55, -5.65] },
+  { zona: 'prospeccao', lado: -1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS.map((x) => -x), mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
+  { zona: 'criacao', lado: -1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS.map((x) => -x), mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
+  { zona: 'suporte', lado: -1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS.map((x) => -x), mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
+  { zona: 'diretoria', lado: 1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: [8.7], mesaZ: -6.9 },
   { zona: 'financeiro', lado: 1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS, mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
-  { zona: 'suporte', lado: 1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: MESAS, mesaZ: -6.65, larg: 1.5, filas: [-7.55, -5.65] },
+  { zona: 'atendimento', lado: 1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS, mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
+  { zona: 'comercial', lado: 1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS, mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
 ];
 
 const K = { piso: '#b9a88f', carpete: '#8d95a1', laje: '#d9dde2', metal: '#3a4149', aco: '#a7b0b9', madeira: '#a87a4f', madeira2: '#6d4a30', branco: '#eef0f2', grafite: '#2a3038', azul: '#0057FF', tecido: '#5b6b82', planta: '#4f8a4c', vaso: '#d8d3ca', quente: '#ffcf8f' };
@@ -97,23 +97,26 @@ const teloes = [];
 function desenharTelao(t, dados) {
   const c = t.ctx, W2 = 1024, H2 = 384, dono = t.b ? 'Matheus' : 'Pablo';
   c.fillStyle = '#0A1628'; c.fillRect(0, 0, W2, H2);
-  c.fillStyle = t.b ? '#0057FF' : '#c9a678'; c.fillRect(0, 0, W2, 10);
+  c.fillStyle = '#0057FF'; c.fillRect(0, 0, W2, 10);
   c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-  c.fillStyle = '#8fa3b5'; c.font = '600 34px Segoe UI, sans-serif';
-  c.fillText(`FATURAMENTO DO DIA · ÁREA DE ${dono.toUpperCase()}`, 56, 84);
-  const moedas = dados?.faturamentoDia?.moedas ?? dados?.moedas;
+  c.fillStyle = '#ffffff'; c.font = '800 54px Segoe UI, sans-serif'; c.fillText('INVERTEX', 48, 92);
+  c.fillStyle = '#8fa3b5'; c.font = '600 26px Segoe UI, sans-serif'; c.fillText('S O L U T I O N S', 50, 130);
+  c.fillStyle = '#8fa3b5'; c.font = '600 27px Segoe UI, sans-serif';
+  c.fillText(`DIA · ÁREA DE ${dono.toUpperCase()}`, 420, 72);
+  const r = dados?.resumoDia, moedas = r?.faturamento?.moedas ?? dados?.faturamentoDia?.moedas ?? dados?.moedas;
   const brl = (v, m) => v.toLocaleString('pt-BR', { style: 'currency', currency: m });
-  let grande = 'R$ —', linhas = ['Aguardando dados do sistema'];
-  if (moedas && Object.keys(moedas).length) {
-    const [m, v] = Object.entries(moedas)[0];
-    grande = brl(v.empresa ?? 0, m);
-    linhas = [`Pablo ${brl(v.pablo ?? 0, m)}   ·   Matheus ${brl(v.matheus ?? 0, m)}`];
-    for (const [m2, v2] of Object.entries(moedas).slice(1)) linhas.push(`${m2} ${brl(v2.empresa ?? 0, m2)}`);
-  } else if (typeof dados?.total === 'number') { grande = brl(dados.total, dados.moeda ?? 'BRL'); linhas = [dados.rotulo ?? 'Pagamentos recebidos hoje']; }
-  c.fillStyle = '#ffffff'; c.font = '700 118px Segoe UI, sans-serif'; c.fillText(grande, 52, 222);
-  c.fillStyle = '#c5ccd6'; c.font = '400 38px Segoe UI, sans-serif';
-  linhas.slice(0, 2).forEach((l, i) => c.fillText(l, 56, 292 + i * 52));
-  for (let i = 0; i < 7; i++) { const h = 34 + ((i * 37) % 5) * 22; c.fillStyle = i === 6 ? (t.b ? '#0057FF' : '#c9a678') : '#22344d'; c.fillRect(796 + i * 28, 330 - h, 18, h); }
+  let grande = 'R$ —';
+  if (moedas && Object.keys(moedas).length) { const [m, v] = Object.entries(moedas)[0]; grande = brl(v.empresa ?? 0, m); }
+  else if (typeof dados?.total === 'number') grande = brl(dados.total, dados.moeda ?? 'BRL');
+  c.fillStyle = '#ffffff'; c.font = '700 92px Segoe UI, sans-serif'; c.fillText(grande, 416, 176);
+  c.fillStyle = '#8fa3b5'; c.font = '500 27px Segoe UI, sans-serif'; c.fillText('Faturamento do dia', 420, 216);
+  const cli = r?.clientes, perf = r?.performance;
+  c.fillStyle = '#ffffff'; c.font = '700 64px Segoe UI, sans-serif';
+  c.fillText(cli == null ? '—' : String(cli), 420, 316);
+  c.fillStyle = '#4ade80'; c.fillText(perf == null ? '—' : `${perf}%`, 700, 316);
+  c.fillStyle = '#8fa3b5'; c.font = '500 25px Segoe UI, sans-serif';
+  c.fillText('Clientes no dia', 420, 352); c.fillText('Performance do dia', 700, 352);
+  for (let i = 0; i < 7; i++) { const h = 30 + ((i * 37) % 5) * 20; c.fillStyle = i === 6 ? '#0057FF' : '#22344d'; c.fillRect(56 + i * 34, 348 - h, 22, h); }
   t.tex.needsUpdate = true;
 }
 export function atualizarFaturamento(dados, b) { for (const t of teloes) if (b === undefined || t.b === b) desenharTelao(t, dados); }
@@ -150,12 +153,12 @@ function salaTrabalho(o, lit, g, b, sala) {
   planta(o, l * 12.4, sala.z1 - .55, 1.5); planta(o, l * 5.15, sala.z0 + .5, 1.3);
   arte(o, l * 12.82, 1.5, sala.z0 + 1.1, 1.2, .9, -l * Math.PI / 2, b + sala.porta);
   if (sala.zona === 'diretoria') {
-    sofa(o, -12.0, -6.6, Math.PI / 2, 2, b ? '#3d5a86' : '#23272d');
-    o.cx(-10.7, 0, -6.6, .7, .36, 1.1, b ? '#c9b18c' : '#3b2d24');
-    for (const z of [-7.1, -6.1]) posto(b, 'diretoria', 'sofa', -11.85, z, Math.PI / 2, [...viaSala(sala, -10.8, z).slice(0, -1), [-10.8, z]]);
-    for (const x of [-9.6, -7.8]) cadeira(o, x, -5.55, Math.PI, cor);
-    if (b) o.bola(-5.6, 1.1, -8.2, .26, '#3f7dff'), o.cil(-5.6, 0, -8.2, .18, .85, K.madeira);
-    else o.cx(-5.6, 0, -8.2, .5, .9, 1.4, '#2b2320'), o.cx(-5.6, .9, -8.2, .2, .5, .7, K.aco);
+    sofa(o, 12.0, -6.6, -Math.PI / 2, 2, b ? '#3d5a86' : '#23272d');
+    o.cx(10.7, 0, -6.6, .7, .36, 1.1, b ? '#c9b18c' : '#3b2d24');
+    for (const z of [-7.1, -6.1]) posto(b, 'diretoria', 'sofa', 11.85, z, -Math.PI / 2, [...viaSala(sala, 10.8, z).slice(0, -1), [10.8, z]]);
+    for (const x of [7.8, 9.6]) cadeira(o, x, -5.55, Math.PI, cor);
+    if (b) o.bola(5.6, 1.1, -8.2, .26, '#3f7dff'), o.cil(5.6, 0, -8.2, .18, .85, K.madeira);
+    else o.cx(5.6, 0, -8.2, .5, .9, 1.4, '#2b2320'), o.cx(5.6, .9, -8.2, .2, .5, .7, K.aco);
   }
 }
 
@@ -280,11 +283,12 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (let i = 0; i <= 14; i++) for (const x of [-13, 13]) { const z = -9 + i * 18 / 14; if (!aberto(x, z)) fo.cx(x, 0, z, .12, h - t, .055, MT); }
     for (const z of [-9, 9]) { const q = z > 0 ? foF : fo; q.cx(0, h - .95, z + Math.sign(z) * .42, W + 1.8, .75, 1, BR); q.cx(0, -.36, z + Math.sign(z) * .42, W + 1.8, .4, 1, BR); for (const y of [2.75, 4.7]) if (!(z > 0 && y < 3)) q.cx(0, y, z, W, .06, .1, MT); else for (const s of [-1, 1]) q.cx(s * 7.3, y, z, 11.4, .06, .1, MT); }
     for (const x of [-13, 13]) { fo.cx(x + Math.sign(x) * .42, h - .95, 0, 1, .75, D + 1.8, BR); fo.cx(x + Math.sign(x) * .42, -.36, 0, 1, .4, D + 1.8, BR); for (const y of [2.75, 4.7]) fo.cx(x, y, 0, .1, .06, D, MT); if (x * ponteLado < 0) fo.cx(x + Math.sign(x) * .12, -t, -6.6, .34, h, 3.4, '#d9dde2'); }
+    for (const [x, z, w, d] of [[0, -9.05, W, .28], [-8.2, 9.05, 9.6, .28], [8.2, 9.05, 9.6, .28], [-13.05, 0, .28, D], [13.05, 0, .28, D]]) fo.cx(x, 0, z, w, 1.25, d, '#f4f5f7');
     const pano = (x, z, w, d, y = 0, alt = h - t) => gl.cx(x, y, z, w, alt, d, '#ffffff');
     pano(0, -9, W, .02); glF.cx(-7.3, 0, 9, 11.4, h - t, .02, '#ffffff'); glF.cx(7.3, 0, 9, 11.4, h - t, .02, '#ffffff'); glF.cx(0, 3, 9, 3.2, h - t - 3, .02, '#ffffff');
     for (const x of [-13, 13]) if (x * ponteLado > 0) { pano(x, -6.1, .02, 5.8); pano(x, 4.5, .02, 9); } else pano(x, 0, .02, D);
     // entrada: marquise e logo oficial
-    fo.cx(0, 3.25, 10.4, 7.2, .26, 3.2, '#23303f'); fo.cx(0, 3.3, 12.02, 7.24, .12, .05, b ? ACENTO[1] : '#c9a678'); for (const s of [-1, 1]) fo.cx(s * 3.3, -.05, 11.7, .16, 3.3, .16, K.metal); lit.cx(0, 3.2, 10.4, 6.4, .04, 2.4, '#ffdca8');
+    fo.cx(0, 0, 9.55, 5.6, 3.6, .5, '#0A1628'); lit.cx(-1.65, 0, 9.86, .09, 3.1, .06, '#2f7dff'); lit.cx(1.65, 0, 9.86, .09, 3.1, .06, '#2f7dff'); lit.cx(0, 3.08, 9.86, 3.4, .09, .06, '#2f7dff'); fo.cx(0, 3.25, 10.4, 7.2, .26, 3.2, '#23303f'); fo.cx(0, 3.3, 12.02, 7.24, .12, .05, b ? ACENTO[1] : '#c9a678'); for (const s of [-1, 1]) fo.cx(s * 3.3, -.05, 11.7, .16, 3.3, .16, K.metal); lit.cx(0, 3.2, 10.4, 6.4, .04, 2.4, '#ffdca8');
     lit.cx(0, 3.82, 11.9, 9.6, 1.65, .1, '#f7f9fb');
     const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65), new THREE.MeshBasicMaterial({ map: logo, transparent: true })); p1.position.set(-3.55, 4.65, 11.97);
     const p2 = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 6.2 * .28), new THREE.MeshBasicMaterial({ map: nome, transparent: true })); p2.position.set(.85, 4.65, 11.97); g.add(p1, p2); g.userData.placa = [p1, p2];
