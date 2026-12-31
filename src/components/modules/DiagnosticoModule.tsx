@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
-  PageHeader, SearchInput, Select, StatCard, TextInput,
+  PageHeader, SearchInput, Select, Tabs, TextInput,
 } from "@/components/ui";
 import {
   ApiError, CHANNEL_LABELS, STATUS_LABELS, STATUS_ORDER, StatusPill,
@@ -97,27 +97,14 @@ export function DiagnosticoModule() {
 
       {!forbidden && (
         <>
-          <div className="stats-grid">
-            <StatCard label="Total" value={total} />
-            {STATUS_ORDER.filter((key) => (counts[key] ?? 0) > 0).map((key) => (
-              <StatCard key={key} label={STATUS_LABELS[key]}
-                value={counts[key] ?? 0}
-                hint={status === key ? "Filtro ativo" : "Toque para filtrar"} />
-            ))}
-          </div>
-          <div className="actions" role="group" aria-label="Filtrar por status">
-            <Button size="sm" variant={status === "" ? "primary" : "ghost"}
-              onClick={() => setStatus("")}>
-              Todos
-            </Button>
-            {STATUS_ORDER.map((key) => (
-              <Button key={key} size="sm"
-                variant={status === key ? "primary" : "ghost"}
-                onClick={() => setStatus(status === key ? "" : key)}>
-                {STATUS_LABELS[key]} ({counts[key] ?? 0})
-              </Button>
-            ))}
-          </div>
+          <Tabs label="Filtrar por status" value={status || "todos"}
+            onChange={(value) => setStatus(value === "todos" ? "" : value)}
+            tabs={[
+              { id: "todos", label: "Todos", count: total },
+              ...STATUS_ORDER.map((key) => ({
+                id: key, label: STATUS_LABELS[key], count: counts[key] ?? 0,
+              })),
+            ]} />
 
           <section className="card">
             <div className="form-grid">
@@ -125,6 +112,12 @@ export function DiagnosticoModule() {
                 <SearchInput value={q} placeholder="Nome da empresa…"
                   onChange={(event) => setQ(event.target.value)} />
               </Field>
+            </div>
+            <details>
+              <summary className="acc-summary" style={{ cursor: "pointer", fontWeight: 700 }}>
+                Mais filtros{hasFilters ? " (ativos)" : ""}
+              </summary>
+              <div className="form-grid">
               <Field label="Canal">
                 <Select value={scope} onChange={(event) => setScope(event.target.value)}>
                   <option value="">Todos os canais</option>
@@ -153,7 +146,8 @@ export function DiagnosticoModule() {
                 <TextInput type="date" value={to}
                   onChange={(event) => setTo(event.target.value)} />
               </Field>
-            </div>
+              </div>
+            </details>
             {hasFilters && (
               <div className="actions">
                 <Button size="sm" variant="ghost" onClick={() => {
@@ -173,11 +167,6 @@ export function DiagnosticoModule() {
               text={hasFilters
                 ? "Ajuste a busca ou limpe os filtros para ver o histórico completo."
                 : "Crie o primeiro diagnóstico para analisar Google, site e Instagram de uma empresa."}
-              action={!hasFilters && (
-                <Link className="btn btn-primary" href="/diagnosticos/novo">
-                  Novo diagnóstico
-                </Link>
-              )}
             />
           )}
           {!loading && items.length > 0 && (

@@ -12,7 +12,7 @@ import {
 } from "@/lib/domain/reports";
 import {
   Button, DataTable, DateInputBR, EmptyState, ErrorState, Field, LoadingState,
-  PageHeader, Select, StatusBadge, TextInput,
+  PageHeader, Select, StatusBadge, Tabs, TextInput,
 } from "@/components/ui";
 
 /**
@@ -49,6 +49,7 @@ export function IntelligenceModule() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [tab, setTab] = useState<"consultar" | "historico">("consultar");
 
   const loadHistory = useCallback(async () => {
     try {
@@ -112,30 +113,29 @@ export function IntelligenceModule() {
     <div className="page">
       <PageHeader title="InVertex Intelligence" />
 
-      <section className="card compact-card" aria-label="Configuração da IA">
-        <h2>IA generativa: {AI_PROVIDER_STATUS}</h2>
-        <p className="note">
-          Hoje a tela responde às perguntas prontas abaixo, calculadas sobre
-          os registros do sistema, sem IA. O que falta para IA generativa: os
-          sócios escolherem um provedor em{" "}
-          <Link href="/usuarios">Usuários · Conexões IA</Link>.
-        </p>
-      </section>
+      <p className="note">
+        Respostas calculadas dos registros reais do sistema.
+        IA generativa: {AI_PROVIDER_STATUS} — configurar no{" "}
+        <Link href="/invertex-ai-hub">InVertex AI Hub</Link>.
+      </p>
+      <Tabs label="Intelligence" value={tab} onChange={setTab} tabs={[
+        { id: "consultar", label: "Consultar" },
+        { id: "historico", label: "Suas consultas", count: history.length },
+      ]} />
 
+      {tab === "consultar" && (<>
       <section className="card" aria-label="Perguntas">
         <div className="card-head">
           <h2>Escolha a pergunta</h2>
         </div>
-        <div className="actions" role="group" aria-label="Perguntas disponíveis">
-          {INTELLIGENCE_QUESTIONS.map((item) => (
-            <Button key={item.key} size="sm"
-              variant={item.key === questionKey ? "primary" : "secondary"}
-              aria-pressed={item.key === questionKey}
-              onClick={() => selectQuestion(item.key)}>
-              {item.label}
-            </Button>
-          ))}
-        </div>
+        <Field label="Pergunta">
+          <Select value={questionKey}
+            onChange={(event) => selectQuestion(event.target.value as IntelligenceQuestionKey)}>
+            {INTELLIGENCE_QUESTIONS.map((item) => (
+              <option key={item.key} value={item.key}>{item.label}</option>
+            ))}
+          </Select>
+        </Field>
         <p>{question.description}</p>
         <div className="filters">
           {question.filters.includes("days") && (
@@ -250,6 +250,8 @@ export function IntelligenceModule() {
         </section>
       )}
 
+      </>)}
+      {tab === "historico" && (
       <section className="card" aria-label="Histórico">
         <div className="card-head">
           <h2>Suas consultas</h2>
@@ -275,6 +277,7 @@ export function IntelligenceModule() {
           </DataTable>
         )}
       </section>
+      )}
     </div>
   );
 }

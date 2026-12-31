@@ -41,7 +41,7 @@ function PurposePicker({
 
   return (
     <article className="card">
-      <h3>{label}</h3>
+      <h3>{label} <span className="badge">{selected.length || "automático"}</span></h3>
       <p className="note">
         Selecione vários. A ordem é a ordem de tentativa do fallback.
       </p>
@@ -115,6 +115,8 @@ export function AiHubModule() {
   const [prompt, setPrompt] = useState("Responda: conectado");
   const [purpose, setPurpose] = useState("whatsapp");
   const [answer, setAnswer] = useState("");
+  const [tab, setTab] = useState("resumo");
+  const [modelSearch, setModelSearch] = useState("");
 
   async function call(body: Record<string, unknown>) {
     const r = await fetch("/api/ai-hub", {
@@ -161,14 +163,18 @@ export function AiHubModule() {
 
   return (
     <main className="page">
-      <p className="badge">Novo</p>
-      <h1>InVertex AI Hub</h1>
-      <p>
-        Central de provedores gratuitos, modelos grátis, agentes e roteamento com fallback.
-        Modelo pago ou sem preço zero comprovado não aparece aqui.
-      </p>
+      <header className="page-head">
+        <h1>InVertex AI Hub</h1>
+        <p>Só modelos grátis, com fallback por finalidade.</p>
+      </header>
       {msg && <p className="alert">{msg}</p>}
+      <div className="tabs" role="tablist" aria-label="InVertex AI Hub">
+        {[["resumo","Resumo"],["provedores","Provedores"],["roteamento","Roteamento"],["modelos",`Modelos (${cfg.models.length})`],["testar","Testar"],["historico","Histórico"]].map(([id,label])=>(
+          <button key={id} type="button" role="tab" aria-selected={tab===id} className={tab===id?"tab active":"tab"} onClick={()=>setTab(id)}>{label}</button>
+        ))}
+      </div>
 
+      {tab === "resumo" && (<>
       <section className="card">
         <h2>Monitoramento</h2>
         <p>
@@ -177,7 +183,16 @@ export function AiHubModule() {
         </p>
         <p className="note">Sem dado do provedor, mostra —. Nada é inventado.</p>
       </section>
+      <section className="card">
+        <h2>Provedores</h2>
+        <ul>
+          {cfg.providers.map((p)=>{const meta=AI_HUB_PROVIDERS.find((x)=>x.id===p.id);return <li key={p.id}><strong>{meta?.name}</strong> <span className="badge">{p.hasKey?p.status:"não conectado"}</span></li>;})}
+        </ul>
+        <p className="note">{cfg.models.filter((m)=>m.enabled).length} modelos grátis ativos de {cfg.models.length}. Configure nas abas acima.</p>
+      </section>
 
+      </>)}
+      {tab === "provedores" && (
       <section className="card">
         <h2>Provedores gratuitos</h2>
         <p className="note">
@@ -191,6 +206,8 @@ export function AiHubModule() {
               <article className="card" key={p.id}>
                 <h3>{meta?.name}</h3>
                 <span className="badge">{p.hasKey ? p.status : "não conectado"}</span>
+                <details>
+                <summary>Configurar provedor</summary>
                 <label className="field">
                   Base URL
                   <input
@@ -245,6 +262,7 @@ export function AiHubModule() {
                     placeholder={p.hasKey ? "já cadastrada — cole para trocar" : "cole a chave"}
                   />
                 </label>
+                </details>
                 <span className="actions">
                   <button
                     className="btn btn-secondary"
@@ -281,6 +299,8 @@ export function AiHubModule() {
         </div>
       </section>
 
+      )}
+      {tab === "roteamento" && (
       <section className="card">
         <h2>Roteamento e fallback por finalidade</h2>
         <p className="note">
@@ -352,14 +372,19 @@ export function AiHubModule() {
         </div>
       </section>
 
+      )}
+      {tab === "modelos" && (
       <section className="card">
         <h2>Modelos grátis ({cfg.models.length})</h2>
         <p className="note">
           Só preço zero ou cota do plano gratuito. Desmarcar tira o modelo do fallback.
         </p>
+        <label className="field">Buscar modelo
+          <input value={modelSearch} onChange={(e)=>setModelSearch(e.target.value)} placeholder="Nome ou provedor" />
+        </label>
         {cfg.models.length ? (
-          <ul>
-            {sortedModels.concat(cfg.models.filter((m) => !m.enabled)).map((m) => (
+          <ul style={{maxHeight:420,overflowY:"auto"}}>
+            {sortedModels.concat(cfg.models.filter((m) => !m.enabled)).filter((m)=>`${m.provider} ${m.name}`.toLowerCase().includes(modelSearch.toLowerCase())).map((m) => (
               <li key={modelRef(m)}>
                 <label>
                   <input
@@ -404,6 +429,8 @@ export function AiHubModule() {
         </span>
       </section>
 
+      )}
+      {tab === "testar" && (
       <section className="card">
         <h2>Testar roteamento</h2>
         <div className="form-grid">
@@ -439,6 +466,8 @@ export function AiHubModule() {
         {answer && <p className="alert alert-ok">{answer}</p>}
       </section>
 
+      )}
+      {tab === "historico" && (<>
       <section className="card">
         <h2>Muse, Claude Code e Codex (preservados)</h2>
         <p className="note">
@@ -464,6 +493,7 @@ export function AiHubModule() {
           ))}
         </ul>
       </section>
+      </>)}
     </main>
   );
 }

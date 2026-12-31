@@ -262,10 +262,8 @@ export function SocialMediaHubModule() {
     <main className="page">
       <header className="page-head">
         <h1>Social Media Hub</h1>
-        <p>Contas próprias e Makers, separados por sócio.</p>
       </header>
       {msg && <p className="alert alert-warn" role="status">{msg}</p>}
-      {connectionNote && <p className="alert"><strong>Conexão:</strong> {connectionNote}</p>}
 
       <div className="tabs" role="tablist" aria-label="Social Media Hub">
         {SOCIAL_TABS.map((item) => (
@@ -275,6 +273,7 @@ export function SocialMediaHubModule() {
         ))}
       </div>
 
+      {["contas", "radar", "conteudo", "calendario", "threads", "padroes", "mensagens", "metricas"].includes(tab) && (
       <section className="card">
         <div className="form-grid">
           <label className="field">Conta em edição
@@ -290,14 +289,14 @@ export function SocialMediaHubModule() {
             Salvar tudo
           </button>
         </div>
-        
       </section>
+      )}
 
       {tab === "visao" && (
         <>
           <section className="card">
             <h2>Resumo da sua operação</h2>
-            <div className="form-grid">
+            <div className="grid stats-grid">
               <article className="card"><h3>{config.accounts.length}</h3><p>Contas cadastradas</p></article>
               <article className="card"><h3>{config.competitors.length}</h3><p>Concorrentes no radar</p></article>
               <article className="card"><h3>{pending}</h3><p>Aguardando aprovação</p></article>
@@ -306,7 +305,7 @@ export function SocialMediaHubModule() {
               <article className="card"><h3>{config.captureLeads.filter((x) => x.status === "novo").length}</h3><p>Captação nova</p></article>
               <article className="card"><h3>{config.clientAssets.length}</h3><p>Materiais no banco dos clientes</p></article>
             </div>
-            <p className="note">Seguidores, alcance e vendas só aparecem quando forem registrados manualmente ou vierem da API oficial. Nada é inventado.</p>
+            <p className="note">Métricas só manuais ou da API oficial.</p>
           </section>
           <section className="card">
             <h2>Contas</h2>
@@ -333,6 +332,7 @@ export function SocialMediaHubModule() {
               <input value={config.settings.metaBusinessId} inputMode="numeric" placeholder="ID que o cliente cola ao conceder acesso"
                 onChange={(e) => setConfig({ ...config, settings: { ...config.settings, metaBusinessId: e.target.value.replace(/\D/g, "") } })} />
             </label>
+            <button className="btn btn-secondary" disabled={busy} onClick={() => void save()}>Salvar ID Meta</button>{" "}
             <button className="btn btn-secondary" onClick={addPackage}>Adicionar pacote</button>
             {config.packages.map((pack) => (
               <article className="card" key={pack.id}>
@@ -454,6 +454,7 @@ export function SocialMediaHubModule() {
 
       {tab === "contas" && account && (
         <section className="card">
+          {connectionNote && <p className="note">{connectionNote}</p>}
           <h2>Contas e conexão</h2>
           <div className="actions">
             <button className="btn btn-secondary" onClick={() => addAccount("instagram")}>Adicionar Instagram</button>
@@ -805,6 +806,7 @@ export function SocialMediaHubModule() {
                 ...config.settings, alertOwner: e.target.checked,
               } })} /> Avisar o dono da conta em conversa de venda</label>
             <p className="note">Publicação automática: desligada. Aprovação da versão exata continua obrigatória.</p>
+            <button className="btn btn-primary" disabled={busy} onClick={() => void save()}>Salvar configurações</button>
           </section>
         </>
       )}

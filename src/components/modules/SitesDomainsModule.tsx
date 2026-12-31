@@ -1,5 +1,5 @@
 "use client";
-import { useTwoStepConfirm } from "./shared";
+import { AddBox, useTwoStepConfirm } from "./shared";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, DateInputBR, EmptyState, Field, PageHeader, Select,
@@ -67,7 +67,7 @@ export function SitesDomainsModule() {
   }, [data.sites]);
 
   async function act(body: Record<string, unknown>, success: string) {
-    await fb.run(async () => {
+    return fb.run(async () => {
       await apiPost("/api/sites-dominios", body);
       await state.reload();
       return success;
@@ -81,6 +81,11 @@ export function SitesDomainsModule() {
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
         <>
+          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
+            { id: "dominios", label: "Domínios", count: data.domains.length },
+            { id: "sites", label: "Sites", count: data.sites.length },
+            { id: "historico", label: "Histórico" },
+          ]} />
           <div className="grid stats-grid">
             <StatCard label="Domínios" value={data.domains.length} />
             <StatCard label="Vencendo/vencidos"
@@ -94,16 +99,31 @@ export function SitesDomainsModule() {
             <StatCard label="Sites com falha"
               value={data.sites.filter((s) => s.last_status === "falha").length} />
           </div>
-          <Tabs label="Sites e domínios" value={tab} onChange={setTab} tabs={[
-            { id: "dominios", label: "Domínios", count: data.domains.length },
-            { id: "sites", label: "Sites", count: data.sites.length },
-            { id: "historico", label: "Histórico" },
-          ]} />
+
 
           {tab === "dominios" && (
             <>
               <section className="card">
-                <h2>Cadastrar domínio</h2>
+                <div className="card-head">
+                  <h2>Domínios</h2>
+                  <AddBox label="Adicionar domínio" title="Cadastrar domínio"
+                    submitLabel="Cadastrar domínio" canSubmit={Boolean(domain.trim())}
+                    error={fb.error}
+                    onSubmit={async () => {
+                      const ok = await act({
+                        action: "create_domain", domain,
+                        clientId: domainClient || undefined,
+                        projectId: domainProject || undefined,
+                        contractId: domainContract || undefined,
+                        registrar, provider, ownerName,
+                        responsiblePersonId: responsible || undefined,
+                        expiresAt: expiresAt || undefined, autoRenew,
+                        renewalAlertDays: Number(alertDays), dnsRecords,
+                        portalVisible: domainPortal, status: "ativo",
+                      }, "Domínio cadastrado com alerta de vencimento.");
+                      if (ok) setDomain("");
+                      return ok;
+                    }}>
                 <div className="form-grid">
                   <Field label="Domínio" hint="Ex.: empresa.com.br">
                     <TextInput value={domain} inputMode="url"
@@ -195,22 +215,7 @@ export function SitesDomainsModule() {
                     onChange={(e) => setDomainPortal(e.target.checked)} />
                   Mostrar no Portal do Cliente
                 </label>
-                <div className="actions">
-                  <Button loading={fb.busy} disabled={!domain.trim()}
-                    onClick={() => void act({
-                      action: "create_domain", domain,
-                      clientId: domainClient || undefined,
-                      projectId: domainProject || undefined,
-                      contractId: domainContract || undefined,
-                      registrar, provider, ownerName,
-                      responsiblePersonId: responsible || undefined,
-                      expiresAt: expiresAt || undefined, autoRenew,
-                      renewalAlertDays: Number(alertDays), dnsRecords,
-                      portalVisible: domainPortal, status: "ativo",
-                    }, "Domínio cadastrado com alerta de vencimento.")
-                      .then(() => setDomain(""))}>
-                    Cadastrar domínio
-                  </Button>
+                  </AddBox>
                 </div>
               </section>
 
@@ -265,7 +270,25 @@ export function SitesDomainsModule() {
           {tab === "sites" && (
             <>
               <section className="card">
-                <h2>Cadastrar site monitorado</h2>
+                <div className="card-head">
+                  <h2>Sites monitorados</h2>
+                  <AddBox label="Adicionar site" title="Cadastrar site monitorado"
+                    submitLabel="Cadastrar site"
+                    canSubmit={Boolean(siteName.trim() && siteUrl.trim())}
+                    error={fb.error}
+                    onSubmit={async () => {
+                      const ok = await act({
+                        action: "create_site", name: siteName, url: siteUrl,
+                        clientId: siteClient || undefined,
+                        projectId: siteProject || undefined,
+                        domainId: siteDomain || undefined, platform,
+                        hostingProvider: hosting, builderTemplate: template,
+                        publicationStatus: publication,
+                        portalVisible: sitePortal, active: true,
+                      }, "Site cadastrado e ligado ao monitoramento.");
+                      if (ok) { setSiteName(""); setSiteUrl(""); }
+                      return ok;
+                    }}>
                 <div className="form-grid">
                   <Field label="Nome" hint="Ex.: Site institucional">
                     <TextInput value={siteName}
@@ -339,26 +362,12 @@ export function SitesDomainsModule() {
                     onChange={(e) => setSitePortal(e.target.checked)} />
                   Mostrar no Portal do Cliente
                 </label>
-                <div className="actions">
-                  <Button loading={fb.busy}
-                    disabled={!siteName.trim() || !siteUrl.trim()}
-                    onClick={() => void act({
-                      action: "create_site", name: siteName, url: siteUrl,
-                      clientId: siteClient || undefined,
-                      projectId: siteProject || undefined,
-                      domainId: siteDomain || undefined, platform,
-                      hostingProvider: hosting, builderTemplate: template,
-                      publicationStatus: publication,
-                      portalVisible: sitePortal, active: true,
-                    }, "Site cadastrado e ligado ao monitoramento.")
-                      .then(() => { setSiteName(""); setSiteUrl(""); })}>
-                    Cadastrar site
-                  </Button>
-                </div>
                 <p className="note">
                   Website Builder não é simulado: esta tela cadastra o site,
                   o estado de publicação e o monitoramento real.
                 </p>
+                  </AddBox>
+                </div>
               </section>
 
               <section className="card">

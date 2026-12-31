@@ -7,7 +7,7 @@ import type {
 } from "@/lib/domain/radar";
 import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
-  PageHeader, Select, StatusBadge, TextInput,
+  PageHeader, Select, StatCard, StatusBadge, Tabs, TextInput,
 } from "@/components/ui";
 import { Accordion } from "./shared";
 
@@ -61,6 +61,7 @@ export function RadarModule() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [shown, setShown] = useState(20);
+  const [tab, setTab] = useState<"leads" | "regras" | "fontes">("leads");
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -128,11 +129,35 @@ export function RadarModule() {
       {error && <ErrorState text={error} onRetry={() => void load()} />}
       {saved && <p className="alert alert-ok" role="status">Regras salvas e classificação recalculada.</p>}
 
+      <div className="grid">
+        <StatCard label="Leads classificados" value={String(leads.length)} />
+        <StatCard label="Prioridade alta"
+          value={String(leads.filter((l) => l.classification.band === "alta").length)} />
+        <StatCard label="Prioridade média"
+          value={String(leads.filter((l) => l.classification.band === "media").length)} />
+        <StatCard label="Fontes" value={String(sources.length)} />
+      </div>
+      <Tabs label="Seções do Radar" value={tab} onChange={setTab}
+        tabs={[
+          { id: "leads", label: "Leads", count: leads.length },
+          { id: "regras", label: "Regras de pontuação" },
+          { id: "fontes", label: "Fontes e ofertas" },
+        ]} />
+
+      {tab === "leads" && (<>
       <section className="card compact-card" aria-label="Filtros">
         <div className="form-grid radar-filters">
           <Field label="Status">
-            <TextInput value={status} onChange={(e) => setStatus(e.target.value)}
-              placeholder="ex.: frio" />
+            <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Todos</option>
+              {["frio", "morno", "quente", "enviado", "respondeu",
+                "interessado", "em_negociacao", "fechado", "sem_interesse"]
+                .map((option) => (
+                  <option key={option} value={option}>
+                    {displayLabel(option)}
+                  </option>
+                ))}
+            </Select>
           </Field>
           <Field label="Cidade">
             <TextInput value={cidade} onChange={(e) => setCidade(e.target.value)} />
@@ -216,6 +241,8 @@ export function RadarModule() {
             )}
       </section>
 
+      </>)}
+      {tab === "regras" && (
       <Accordion title="Regras de pontuação">
         {loading && rules.length === 0
           ? <LoadingState text="Carregando regras do Radar…" />
@@ -250,7 +277,8 @@ export function RadarModule() {
             </>
           )}
       </Accordion>
-
+      )}
+      {tab === "fontes" && (
       <div className="grid">
         <section className="card">
           <h2 className="section-title">Fontes dos leads</h2>
@@ -299,6 +327,7 @@ export function RadarModule() {
             )}
         </section>
       </div>
+      )}
     </div>
   );
 }

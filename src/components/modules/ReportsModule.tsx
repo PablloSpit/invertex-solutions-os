@@ -194,6 +194,28 @@ downloadBlob(`relatorio-${from}-a-${to}.${format}`, blob);
           </>
         )} />
 
+      {report && report.sections.length > 0 && (
+        <Tabs label="Seções do relatório" value={current!.key}
+          onChange={setSectionKey}
+          tabs={report.sections.map((s) => ({ id: s.key, label: s.title }))} />
+      )}
+      {exportError && (
+        <p className="alert alert-error" role="alert">{exportError}</p>
+      )}
+
+      {loading && <LoadingState text="Carregando relatórios…" />}
+      {!loading && error && (
+        <ErrorState text={error} onRetry={() => void load()} />
+      )}
+      {!loading && !error && report && report.sections.length === 0 && (
+        <EmptyState title="Nenhuma seção disponível"
+          text="Seu papel não tem acesso de leitura a nenhuma fonte de relatório neste recorte." />
+      )}
+      {!loading && !error && report && report.sections.length > 0 && (
+        <SectionCard key={current!.key} section={current!} />
+      )}
+      <section className="card" aria-label="Filtros do relatório">
+        <h2 className="section-title">Filtros</h2>
       <div className="reports-filters"><FilterBar>
         <Field label="Período">
           <Select value={preset} aria-label="Período"
@@ -245,31 +267,10 @@ downloadBlob(`relatorio-${from}-a-${to}.${format}`, blob);
 
       <p className="note">
         Período de {formatDateBR(from)} a {formatDateBR(to)}
-        {report && ` · gerado em ${formatDateTimeBR(report.generatedAt)}`} (America/Sao_Paulo).
-        Valor real vem de registro; estimativa e dado manual vão rotulados na
-        seção. Saldo do período não é lucro — percentuais seguem [DEFINIR].
-        Seção de fonte que seu papel não pode ver não aparece aqui nem na exportação.
+        {report && ` · gerado em ${formatDateTimeBR(report.generatedAt)}`}.
+        Valor real vem de registro; saldo do período não é lucro.
       </p>
-      {exportError && (
-        <p className="alert alert-error" role="alert">{exportError}</p>
-      )}
-
-      {loading && <LoadingState text="Carregando relatórios…" />}
-      {!loading && error && (
-        <ErrorState text={error} onRetry={() => void load()} />
-      )}
-      {!loading && !error && report && report.sections.length === 0 && (
-        <EmptyState title="Nenhuma seção disponível"
-          text="Seu papel não tem acesso de leitura a nenhuma fonte de relatório neste recorte." />
-      )}
-      {!loading && !error && report && report.sections.length > 0 && (
-        <>
-          <Tabs label="Seções do relatório" value={current!.key}
-            onChange={setSectionKey}
-            tabs={report.sections.map((s) => ({ id: s.key, label: s.title }))} />
-          <SectionCard key={current!.key} section={current!} />
-        </>
-      )}
+      </section>
     </div>
   );
 }

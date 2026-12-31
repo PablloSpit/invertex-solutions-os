@@ -35,7 +35,6 @@ export function InventoryModule() {
   }, { products: [], units: [], movements: [] });
 
   const [productId, setProductId] = useState("");
-  const [kind, setKind] = useState("entrada");
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
   const [newName, setNewName] = useState("");
@@ -44,6 +43,7 @@ export function InventoryModule() {
   const [unitSerial, setUnitSerial] = useState("");
   const [unitBatch, setUnitBatch] = useState("");
   const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [entryFor, setEntryFor] = useState<ProductRow | null>(null);
   const [draft, setDraft] = useState({ name: "", sku: "", minStock: 0 });
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -113,16 +113,19 @@ export function InventoryModule() {
   }
 
   async function addMovement() {
-    if (!product) { setError("Cadastre um produto antes de movimentar."); return false; }
+    const target = entryFor ?? product;
+    if (!target) { setError("Cadastre um produto antes de adicionar entrada."); return false; }
+    if (!(quantity > 0)) { setError("Informe uma quantidade maior que zero."); return false; }
     setBusy(true); setError(null); setMessage(null);
     const result = await db.createMovement({
-      product, movementType: kind, quantity, note: note || undefined,
+      product: target, movementType: "entrada", quantity, note: note || undefined,
       idempotencyKey: `movement:${movementKey.current}`,
     });
     setBusy(false);
     if (result.error) { setError(result.error); return false; }
     movementKey.current = crypto.randomUUID();
-    setMessage(`${KIND_LABELS[kind]} de ${quantity} gravada em ${product.name}.`);
+    setMessage(`Entrada de ${quantity} gravada em ${target.name}.`);
+    setEntryFor(null);
     setNote("");
     state.reload();
     return true;
@@ -156,39 +159,6 @@ export function InventoryModule() {
       <header className="page-head page-head-row">
         <h1>Estoque</h1>
         {state.configured && !state.error && (<div className="actions">
-{products.length > 0 && (
-              <AddBox label="Adicionar movimento" submitLabel="Salvar movimento"
-                variant="secondary" onSubmit={addMovement} error={error}
-                onToggle={() => { setError(null); setMessage(null); }}>
-                <div className="form-grid">
-                  <label className="field">Produto
-                    <select value={product?.id ?? ""}
-                      onChange={(e) => setProductId(e.target.value)}>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Tipo
-                    <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                      {Object.entries(KIND_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
-                      ))}
-                    </select></label>
-                  <label className="field">Quantidade
-                    <input type="number" value={quantity}
-                      onChange={(e) => setQuantity(Number(e.target.value))} /></label>
-                  <label className="field">Observação
-                    <input value={note} onChange={(e) => setNote(e.target.value)} /></label>
-                </div>
-                {summary && (
-                  <p className="note">
-                    Saldo físico {summary.balance} · disponível {summary.available}
-                    {summary.shortfall > 0
-                      ? ` · faltam ${summary.shortfall} para repor (venda via contrato)` : ""}.
-                  </p>
-                )}
-              </AddBox>
-)}
           <AddBox label="Adicionar produto" submitLabel="Salvar produto"
             onSubmit={createProduct} error={error}
             onToggle={() => { setError(null); setMessage(null); }}>
@@ -205,6 +175,24 @@ export function InventoryModule() {
           </AddBox>
         </div>)}
       </header>
+
+      <Modal open={entryFor !== null} title={`Adicionar entrada${entryFor ? ` — ${entryFor.name}` : ""}`}
+        busy={busy} error={entryFor && error ? friendlyError(error) : null}
+        onClose={() => { setEntryFor(null); setError(null); }}
+        footer={(<>
+          <Button variant="ghost" disabled={busy} onClick={() => { setEntryFor(null); setError(null); }}>Cancelar</Button>
+          <Button loading={busy} onClick={() => void addMovement()}>Salvar entrada</Button>
+        </>)}>
+        <div className="form-grid">
+          <label className="field">Quantidade que chegou
+            <input type="number" min={1} value={quantity}
+              onChange={(e) => setQuantity(Number(e.target.value))} /></label>
+          <label className="field">Observação (opcional)
+            <input value={note} onChange={(e) => setNote(e.target.value)}
+              placeholder="Ex.: compra do fornecedor" /></label>
+        </div>
+        {entryFor && <p className="note">Saldo atual: {summarizeStock(entryFor, state.data.movements, state.data.units).balance}. Depois da entrada: {summarizeStock(entryFor, state.data.movements, state.data.units).balance + Math.max(0, quantity || 0)}.</p>}
+      </Modal>
 
       <Modal open={editing !== null} title="Editar produto" busy={busy}
         error={editing && error ? friendlyError(error) : null}
@@ -260,6 +248,9 @@ export function InventoryModule() {
                           </span>
                         : s.lowStock && <span className="badge badge-warn">Estoque baixo</span>}
                       <div className="actions-inline">
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy}
+                          aria-label={`Adicionar entrada em ${p.name}`}
+                          onClick={() => { setError(null); setMessage(null); setQuantity(1); setNote(""); setEntryFor(p); }}>Adicionar entrada</button>
                         <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
                           aria-label={`Editar ${p.name}`}
                           onClick={() => openEdit(p)}>Editar</button>
@@ -272,7 +263,8 @@ export function InventoryModule() {
                 })}
               </section>
 
-              <Accordion title={`Unidades de ${product?.name ?? ""} (${productUnits.length})`}>
+              <Accordion title={`Unidades cadastradas uma a uma — ${product?.name ?? ""} (${productUnits.length})`}>
+              <p className="note">Opcional: cadastre cada placa pelo número de série/QR para saber exatamente qual foi vendida ou instalada. O saldo de quantidade não depende disso — ele vem das entradas e das vendas.</p>
               <AddBox label="Adicionar unidade" submitLabel="Salvar unidade"
                 onSubmit={addUnit} error={error}
                 onToggle={() => { setError(null); setMessage(null); }}

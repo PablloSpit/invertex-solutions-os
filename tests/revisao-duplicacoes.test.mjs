@@ -70,15 +70,15 @@ test("Radar e Check-up: regras/metodologia recolhidas, foco no resultado", () =>
 
 test("Inteligência organizada: pendência acionável, sem simular", () => {
   const intelligence = read("src/components/modules/IntelligenceModule.tsx");
-  assert.match(intelligence, /O que falta para IA generativa/);
-  assert.match(intelligence, /href="\/usuarios"/);
+  assert.match(intelligence, /IA generativa: \{AI_PROVIDER_STATUS\}/);
+  assert.match(intelligence, /href="\/invertex-ai-hub"/);
   assert.doesNotMatch(intelligence, /type="date"/);
   const extras = read("src/components/modules/DiagnosticoExtrasModule.tsx");
-  assert.match(extras, /Checklist \(\{checklist\.length\} itens\)/);
+  assert.match(extras, /\{checklist\.length\} itens no checklist/);
   assert.match(extras, />\s*Integrações\s*</);
   assert.match(extras, /integration\.missing/);
   const marketing = read("src/components/modules/MarketingModule.tsx");
-  assert.match(marketing, /Ads e Creative AI: pendente de configuração/);
+  assert.match(marketing, /Conexões de Ads e Creative AI/);
   assert.match(marketing, /<CreateBox open=\{box === "campanha"\}/);
   assert.match(marketing, /<CreateBox open=\{box === "criativo"\}/);
   const knowledge = read("src/components/modules/KnowledgeModule.tsx");

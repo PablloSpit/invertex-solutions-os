@@ -290,8 +290,11 @@ export function MarketingModule() {
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
       <ModuleState {...state} />
 
-      <section className="card compact-card">
-        <h2>Ads e Creative AI: pendente de configuração</h2>
+      <details className="card compact-card">
+        <summary className="acc-summary" style={{ cursor: "pointer" }}>
+          <strong>Conexões de Ads e Creative AI</strong>
+          <br /><small>Google Ads, Meta Ads e Creative AI aguardando conexão. Toque para ver.</small>
+        </summary>
         <ul className="rows compact-rows">
           {[
             ["Google Ads", "Falta conectar a conta para importar campanhas e métricas."],
@@ -304,7 +307,8 @@ export function MarketingModule() {
             </li>
           ))}
         </ul>
-      </section>
+        <p className="note">Quando a conta for conectada, campanhas e métricas entram aqui e este aviso sai.</p>
+      </details>
 
       <div className="filter-bar" role="search">
         <SearchInput label="Buscar campanha ou criativo" placeholder="Buscar…"

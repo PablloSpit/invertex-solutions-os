@@ -9,7 +9,7 @@ import {
   Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatCard, StatusBadge, TextInput,
 } from "@/components/ui";
-import { Accordion, downloadUrl } from "./shared";
+import { Accordion, AddBox, downloadUrl } from "./shared";
 
 interface CheckupRun {
   id: string;
@@ -61,6 +61,7 @@ export function CheckupModule() {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const loadHistory = useCallback(async (domain?: string) => {
     const query = domain ? `?domain=${encodeURIComponent(domain)}&limit=20` : "?limit=20";
@@ -95,9 +96,9 @@ export function CheckupModule() {
     return () => { cancelled = true; };
   }, [loadHistory]);
 
-  async function submit() {
+  async function submit(): Promise<boolean> {
     setRunning(true);
-    setError(null);
+    setFormError(null);
     try {
       const response = await fetch("/api/checkup", {
         method: "POST",
@@ -109,13 +110,15 @@ export function CheckupModule() {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.ok) {
-        setError(payload?.error ?? "Não foi possível executar o check-up.");
-        return;
+        setFormError(payload?.error ?? "Não foi possível executar o check-up.");
+        return false;
       }
       setRun(payload.run as CheckupRun);
       await loadHistory((payload.run as CheckupRun).domain);
+      return true;
     } catch {
-      setError("Falha de conexão ao executar o check-up.");
+      setFormError("Falha de conexão ao executar o check-up.");
+      return false;
     } finally {
       setRunning(false);
     }
@@ -135,7 +138,10 @@ export function CheckupModule() {
         title="Check-up"
       />
 
-      <section className="card">
+      <AddBox label="Novo check-up" title="Novo check-up"
+        submitLabel={running ? "Executando…" : "Executar check-up"}
+        canSubmit={Boolean(url.trim()) && !running}
+        error={formError} onSubmit={submit}>
         <div className="form-grid checkup-form">
           <Field label="Site ou domínio" hint="Ex.: empresa.com.br (sem https também funciona)">
             <TextInput value={url} onChange={(e) => setUrl(e.target.value)}
@@ -162,15 +168,10 @@ export function CheckupModule() {
             </Select>
           </Field>
         </div>
-        <div className="actions">
-          <Button onClick={submit} loading={running} disabled={!url.trim()}>
-            Executar check-up
-          </Button>
-        </div>
         <p className="note">
           Dados do Google sobre velocidade e busca ainda não estão conectados.
         </p>
-      </section>
+      </AddBox>
 
       {error && <ErrorState text={error} />}
       {loading && <LoadingState text="Carregando histórico do Check-up…" />}
@@ -252,7 +253,7 @@ export function CheckupModule() {
         <h2 className="section-title">Histórico de check-ups</h2>
         {!loading && history.length === 0 && (
           <EmptyState title="Nenhum check-up ainda"
-            text="Execute o primeiro acima. Cada execução fica guardada para comparar." />
+            text="Toque em Novo check-up. Cada execução fica guardada para comparar." />
         )}
         {history.length > 0 && (
           <DataTable caption="Histórico de check-ups"
