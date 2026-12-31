@@ -148,3 +148,6 @@ img.foto{object-fit:cover;object-position:center}
 #topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #kpis{background:#0A1628}
 #menu-canto,#barra{background:#fff}
+
+#painel,.et .n{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.et .n{background:#fff}

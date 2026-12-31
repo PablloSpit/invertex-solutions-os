@@ -52,7 +52,7 @@ export class Cidade {
     this.predio = (x, z, w, d, n, e, op = {}) => this.casa(o, lit, torres, x, z, w, d, n, e, op);
     for (const q of QUADRAS) {
       const cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, w = q.x1 - q.x0, d = q.z1 - q.z0, meio = q.i === 1 && q.j === 1;
-      o.cx(cx, 0, cz, w, .15, d, '#b9b6af'); if (!meio) o.cx(cx, .15, cz, w - 7, .04, d - 7, '#6f9459');
+      o.cx(cx, 0, cz, w, .15, d, meio ? '#cfd3d8' : '#b9b6af'); if (!meio) o.cx(cx, .15, cz, w - 7, .04, d - 7, '#6f9459');
       for (let x = q.x0 + 6; x < q.x1 - 3; x += 9.4) for (const z of [q.z0 + 1.1, q.z1 - 1.1]) this.rua(o, lit, x, z, z < cz ? Math.PI : 0, meio && z > cz && Math.abs(Math.abs(x) - 17) < 5);
       for (let z = q.z0 + 6; z < q.z1 - 3; z += 9.4) for (const x of [q.x0 + 1.1, q.x1 - 1.1]) this.rua(o, lit, x, z, x < cx ? -Math.PI / 2 : Math.PI / 2);
     }
@@ -64,7 +64,7 @@ export class Cidade {
     P(80, -14, 18, 15, 7, 3, { topo: 2 }); P(110, -12, 20, 17, 9, 0, { ala: 1, topo: 1 }); P(136, 14, 15, 17, 6, 1, { topo: 1 }); P(102, 13, 14, 11, 5, 4);
     P(-110, 86, 22, 16, 6, 1, { topo: 1 }); P(-76, 96, 16, 14, 5, 0); P(112, 86, 22, 16, 6, 4, { topo: 1 }); P(77, 97, 16, 13, 5, 2);
     // jardins e caminhos entre os prédios
-    for (const q of QUADRAS) { if (q.i === 1 && q.j > 0) continue; o.chao((q.x0 + q.x1) / 2, .2, (q.z0 + q.z1) / 2, q.x1 - q.x0 - 7, 3.4, '#b7ab9a'); o.chao((q.x0 + q.x1) / 2, .201, (q.z0 + q.z1) / 2, 3.4, q.z1 - q.z0 - 7, '#b7ab9a'); for (let i = 0, k = 0; i < 90 && k < 15; i++) { const x = entre(q.x0 + 6, q.x1 - 6), z = entre(q.z0 + 6, q.z1 - 6); if (this.solidos.some(([a, b, w, d]) => Math.abs(x - a) < w + 2 && Math.abs(z - b) < d + 2.6) || Math.abs(x - (q.x0 + q.x1) / 2) < 3 || Math.abs(z - (q.z0 + q.z1) / 2) < 3 || (q.j === 1 && z > 20)) continue; k++; this.arv.push([x, .19, z, entre(.95, 1.35)]); if (k % 2) this.moita.push([x + 1.3, .3, z + .8, entre(.3, .5)]); } }
+    for (const q of QUADRAS) { if (q.i === 1) continue; o.chao((q.x0 + q.x1) / 2, .2, (q.z0 + q.z1) / 2, q.x1 - q.x0 - 7, 3.4, '#b7ab9a'); o.chao((q.x0 + q.x1) / 2, .201, (q.z0 + q.z1) / 2, 3.4, q.z1 - q.z0 - 7, '#b7ab9a'); for (let i = 0, k = 0; i < 90 && k < 15; i++) { const x = entre(q.x0 + 6, q.x1 - 6), z = entre(q.z0 + 6, q.z1 - 6); if (this.solidos.some(([a, b, w, d]) => Math.abs(x - a) < w + 2 && Math.abs(z - b) < d + 2.6) || Math.abs(x - (q.x0 + q.x1) / 2) < 3 || Math.abs(z - (q.z0 + q.z1) / 2) < 3 || (q.j === 1 && z > 20)) continue; k++; this.arv.push([x, .19, z, entre(.95, 1.35)]); if (k % 2) this.moita.push([x + 1.3, .3, z + .8, entre(.3, .5)]); } }
     this.solidos.push([0, 0, 43, 27]);
     
 this.contato();
