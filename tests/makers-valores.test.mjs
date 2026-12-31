@@ -198,8 +198,8 @@ test("Migration 086: catálogo, preços sem sobrescrever e constraints", () => {
   assert.doesNotMatch(sql, /delete from|drop table|truncate/i);
   const hub = readFileSync(
     "src/components/modules/SocialMediaHubModule.tsx", "utf8");
-  assert.match(hub, /Captação R\$ 157\/mês/);
-  assert.match(hub, /Pagamento mensal pela Cakto/);
-  assert.match(hub, /primeiros 5 clientes de cada sócio/);
+  assert.match(hub, /157 \/ 257 \/ 357 por mês/);
+  assert.match(hub, /lançamento: 5 primeiros clientes/);
+  assert.match(hub, /5 primeiros clientes ou até 31\/01\/2027/);
   assert.match(hub, /31\/01\/2027/);
 });

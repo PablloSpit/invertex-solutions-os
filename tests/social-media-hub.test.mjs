@@ -128,3 +128,17 @@ test("passo a passo Meta parceiro leva ID, link e sem senha", () => {
   assert.equal(parsed.settings.metaBusinessId, "1234");
   assert.equal(parsed.clients[0].metaPartnerStatus, "conectado");
 });
+
+test("Adicionar abre card rolável e salvar fica dentro do card", () => {
+  const hub = readFileSync("src/components/modules/SocialMediaHubModule.tsx", "utf8");
+  for (const kind of ["pacote", "cliente", "interessado", "material", "conta",
+    "concorrente", "tendencia", "conteudo", "padrao", "fluxo", "metrica"]) {
+    assert.match(hub, new RegExp(`openEditor\\("${kind}"`));
+  }
+  assert.match(hub, /<Modal open wide title=\{editor\.title\}/);
+  assert.match(hub, /if \(await save\(\)\) setEditor\(null\)/);
+  assert.doesNotMatch(hub, /<details><summary>Editar pacote/);
+  const diag = readFileSync(
+    "src/components/modules/DiagnosticoDetalheModule.tsx", "utf8");
+  assert.match(diag, /<Modal open title="Adicionar achado manual"/);
+});
