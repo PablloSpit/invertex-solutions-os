@@ -42,7 +42,7 @@ const elev = [new Elevador(0, cena, predios.mats), new Elevador(1, cena, predios
 const portas = new Portas(cena, predios.mats, meu), fumaca = new Fumaca(cena); let elenco = null; const povo = new Povo(cena), rua = new Rua(), pedes = new Pedestres(cidade, 52);
 const sim = new Simulacao(elev, () => ({ chuva: ceu.chuva, temp: est.temp }), () => ({ h: hora() }), est.vendo); const som = new Som(); await abre(.9);
 
-const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .055, minDistance: 2.2, maxDistance: 165, maxPolarAngle: 1.53, zoomToCursor: false, screenSpacePanning: false, zoomSpeed: -.72, rotateSpeed: -.52, panSpeed: .58 }); ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+const ctl = new OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: true, dampingFactor: .055, minDistance: 2.2, maxDistance: 165, maxPolarAngle: 1.53, zoomToCursor: false, screenSpacePanning: false, zoomSpeed: .9, rotateSpeed: .62, panSpeed: .85 }); ctl.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }; ctl.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
 /* ---------- câmera ---------- */
 let voo = null;
 function vista() { const a = innerWidth / innerHeight, k = Math.max(1, 1.35 / a) ** (a < .8 ? .9 : .72); return [new THREE.Vector3(CX[meu] + 5 * k, 34 * k, 38 * k), new THREE.Vector3(CX[meu], 0, 1)]; }

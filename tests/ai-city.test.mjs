@@ -98,3 +98,15 @@ test("City tem equipe de 3 a 5 por função e ficha completa", () => {
   for (const campo of ["Nome", "Idade", "Função", "Equipe", "Forma de trabalho", "Características", "divertido", "espontâneo", "profissional"])
     assert.ok(telas.includes(campo) || simul.includes(campo), `ficha sem: ${campo}`);
 });
+
+test("ficha tem foto, IA responsável, traços sem sobrepor e gesto natural", () => {
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  assert.ok(telas.includes("IA que cuida") && telas.includes("Qual IA cuida dele"));
+  assert.ok(telas.includes("cabecalhoFicha") && telas.includes("Foto do funcionário"));
+  assert.ok(!telas.includes('<fieldset class="cores"><legend>Características'));
+  assert.match(css, /\.tracos \.ck\{[^}]*width:auto/);
+  assert.match(principal, /zoomSpeed: \.9, rotateSpeed: \.62/);
+  assert.ok(principal.includes("ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE"));
+});
