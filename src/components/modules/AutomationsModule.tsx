@@ -7,7 +7,7 @@ import {
 } from "@/lib/domain/automations";
 import {
   Button, ConfirmDialog, DataTable, EmptyState, ErrorState, Field,
-  LoadingState, PageHeader, StatusBadge, Tabs, TextInput, Toast,
+  LoadingState, PageHeader, StatCard, StatusBadge, Tabs, TextInput, Toast,
   useToast,
 } from "@/components/ui";
 
@@ -202,11 +202,8 @@ export function AutomationsModule() {
         )}
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
-      <p className="alert alert-warn" role="note">
-        As automações só criam tarefa interna, notificação interna ou
-        oportunidade para revisão humana. Nunca enviam mensagem, cobrança
-        ou publicação. Regra desligada não executa; simulação não executa
-        ação nenhuma.
+      <p className="note" role="note">
+        Só tarefa e aviso internos. Nunca mensagem, cobrança ou publicação.
       </p>
 
       {loading && <LoadingState />}
@@ -246,6 +243,11 @@ export function AutomationsModule() {
             </section>
           )}
 
+          <div className="grid" aria-label="Resumo das automações">
+            <StatCard label="Regras" value={String(RULE_META.length)} />
+            <StatCard label="Ligadas" value={String(data.rules.filter((rule) => rule.enabled).length)} />
+            <StatCard label="Desligadas" value={String(RULE_META.length - data.rules.filter((rule) => rule.enabled).length)} />
+          </div>
           <Tabs label="Automações" value={part} onChange={setPart} tabs={[
             { id: "regras", label: "Regras", count: RULE_META.length },
             { id: "historico", label: "Histórico", count: data.runs.length },
@@ -256,13 +258,13 @@ export function AutomationsModule() {
             {RULE_META.map((meta) => {
               const rule = rulesByKey.get(meta.key);
               return (
-                <section className="card" key={meta.key}>
-                  <div className="card-head">
-                    <h3>{meta.letter} · {rule?.name.replace(/^[A-I] · /, "") ?? meta.name}</h3>
+                <details className="card" key={meta.key}>
+                  <summary className="acc-summary" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", cursor: "pointer" }}>
+                    <strong>{meta.letter} · {rule?.name.replace(/^[A-I] · /, "") ?? meta.name}</strong>
                     <StatusBadge tone={rule?.enabled ? "ok" : "neutral"}>
                       {rule ? (rule.enabled ? "Ligada" : "Desligada") : "Não cadastrada"}
                     </StatusBadge>
-                  </div>
+                  </summary>
                   <p className="note">{rule?.description ?? meta.description}</p>
                   {!rule && (
                     <p className="alert alert-warn">
@@ -313,7 +315,7 @@ export function AutomationsModule() {
                       </Button>
                     )}
                   </div>
-                </section>
+                </details>
               );
             })}
           </div>
@@ -323,16 +325,10 @@ export function AutomationsModule() {
             </p>
           )}
 
-          <section className="card">
-            <h2 className="section-title">Monitoramento de sites</h2>
-            <p className="note">
-              Sites monitorados, verificações e incidentes ficam
-              na tela própria:{" "}
-              <Link href="/monitor">abrir InVertex Monitor</Link>. Regras
-              por evento interno ficam em{" "}
-              <Link href="/regras-automacao">Regras de automação</Link>.
-            </p>
-          </section>
+          <p className="note">
+            <Link href="/monitor">InVertex Monitor</Link> ·{" "}
+            <Link href="/regras-automacao">Regras por evento</Link>
+          </p>
           </>
           )}
 

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { SearchGroup } from "@/lib/domain/global-search";
 import {
-  Button, ErrorState, Field, PageHeader, SearchInput, Select, Tabs,
+  Button, ErrorState, Field, Modal, PageHeader, SearchInput, Select, Tabs,
   TextInput, Textarea, Toast, useToast,
 } from "@/components/ui";
 import {
@@ -57,6 +57,8 @@ export function DiagnosticoNovoModule() {
   const [mode, setMode] = useState<"existente" | "novo">("existente");
   const [selected, setSelected] = useState<SelectedCompany | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [companyCard, setCompanyCard] = useState<"existente" | "novo" | null>(null);
+  const [cardError, setCardError] = useState<string | null>(null);
   const [term, setTerm] = useState("");
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   const [searching, setSearching] = useState(false);
@@ -305,32 +307,58 @@ export function DiagnosticoNovoModule() {
         </p>
       )}
 
-      <Tabs label="Etapas do novo diagnóstico" value={step} onChange={goTo}
+      <Tabs label="Etapas do novo diagnóstico" value={step} onChange={(target) => { setStep(target); setError(null); }}
         tabs={STEPS.map((item) => ({ id: item.id, label: item.label }))} />
 
       {step === "empresa" && (
         <section className="card">
-          <div className="check-grid" role="radiogroup" aria-label="Origem da empresa">
-            <label className="check-card">
-              <input type="radio" name="origem" checked={mode === "existente"}
-                onChange={() => setMode("existente")} />
-              <span>
-                <strong>Lead ou cliente existente</strong>
-                <small>Vincula o diagnóstico ao cadastro que já existe.</small>
-              </span>
-            </label>
-            <label className="check-card">
-              <input type="radio" name="origem" checked={mode === "novo"}
-                onChange={() => setMode("novo")} />
-              <span>
-                <strong>Cadastrar empresa nova</strong>
-                <small>Cria um lead novo, só com a sua confirmação.</small>
-              </span>
-            </label>
+          <p className="note">Escolha como a empresa entra neste diagnóstico.</p>
+          <div className="actions">
+            <Button onClick={() => { setMode("existente"); setCardError(null); setCompanyCard("existente"); }}>
+              Lead ou cliente existente
+            </Button>
+            <Button variant="secondary" onClick={() => { setMode("novo"); setCardError(null); setCompanyCard("novo"); }}>
+              Cadastrar empresa nova
+            </Button>
           </div>
+          {mode === "existente" && selected && (
+            <p className="alert alert-ok" role="status">
+              Vinculado a {selected.entity === "lead" ? "lead" : "cliente"}:{" "}
+              <strong>{selected.title}</strong>
+              {selected.detail ? ` — ${selected.detail}` : ""}.{" "}
+              <Button size="sm" variant="ghost"
+                onClick={() => { setSelected(null); setTerm(""); setSearched(false); }}>
+                Trocar
+              </Button>
+            </p>
+          )}
+          {mode === "novo" && form.company_name.trim() && (
+            <p className="alert alert-ok" role="status">
+              Empresa nova: <strong>{form.company_name}</strong>
+              {confirmNew ? " · cadastro confirmado" : " · falta confirmar no card"}.
+            </p>
+          )}
+          {(selected || form.company_name.trim()) && (
+            <div className="actions">
+              <Button size="sm" variant="ghost" onClick={() => { setCardError(null); setCompanyCard(mode); }}>
+                Editar dados da empresa
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
-          {mode === "existente" && !selected && (
-            <div style={{ marginTop: 16 }}>
+      <Modal open={companyCard === "existente"} title="Lead ou cliente existente"
+        onClose={() => setCompanyCard(null)} error={cardError}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCompanyCard(null)}>Cancelar</Button>
+            <Button onClick={() => {
+              if (!selected) { setCardError("Selecione um lead ou cliente da lista."); return; }
+              setCardError(null); setCompanyCard(null);
+            }}>Usar selecionado</Button>
+          </>
+        )}>
               <Field label="Buscar lead ou cliente">
                 <SearchInput value={term} placeholder="Nome da empresa…"
                   onChange={(event) => setTerm(event.target.value)} />
@@ -363,30 +391,16 @@ export function DiagnosticoNovoModule() {
                   </ul>
                 </div>
               ))}
-            </div>
-          )}
-          {mode === "existente" && selected && (
-            <p className="alert alert-ok" role="status">
-              Vinculado a {selected.entity === "lead" ? "lead" : "cliente"}:{" "}
-              <strong>{selected.title}</strong>
-              {selected.detail ? ` — ${selected.detail}` : ""}.{" "}
-              <Button size="sm" variant="ghost"
-                onClick={() => { setSelected(null); setTerm(""); setSearched(false); }}>
-                Trocar
-              </Button>
-            </p>
-          )}
-          {mode === "novo" && (
-            <label className="check-card" style={{ marginTop: 16 }}>
-              <input type="checkbox" checked={confirmNew}
-                onChange={(event) => setConfirmNew(event.target.checked)} />
-              <span>
-                <strong>Confirmo cadastrar esta empresa como novo lead</strong>
-                <small>Sem esta confirmação, nenhum cadastro é criado.</small>
-              </span>
-            </label>
-          )}
-
+        {selected && (
+          <p className="alert alert-ok" role="status">
+            Selecionado: <strong>{selected.title}</strong>
+            {selected.detail ? ` — ${selected.detail}` : ""}
+          </p>
+        )}
+        <details>
+          <summary className="acc-summary" style={{ cursor: "pointer", fontWeight: 700 }}>
+            Completar dados da empresa
+          </summary>
           <div className="form-grid" style={{ marginTop: 16 }}>
             <Field label="Nome da empresa *">
               <TextInput value={form.company_name} onChange={set("company_name")} />
@@ -434,8 +448,77 @@ export function DiagnosticoNovoModule() {
               </Select>
             </Field>
           </div>
-        </section>
-      )}
+        </details>
+      </Modal>
+
+      <Modal open={companyCard === "novo"} title="Cadastrar empresa nova"
+        onClose={() => setCompanyCard(null)} error={cardError}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCompanyCard(null)}>Cancelar</Button>
+            <Button onClick={() => {
+              if (!form.company_name.trim()) { setCardError("Informe o nome da empresa."); return; }
+              if (!confirmNew) { setCardError("Confirme o cadastro da nova empresa."); return; }
+              setCardError(null); setCompanyCard(null);
+            }}>Usar esta empresa</Button>
+          </>
+        )}>
+        <label className="check-card">
+          <input type="checkbox" checked={confirmNew}
+            onChange={(event) => setConfirmNew(event.target.checked)} />
+          <span>
+            <strong>Confirmo cadastrar esta empresa como novo lead</strong>
+            <small>Sem esta confirmação, nenhum cadastro é criado.</small>
+          </span>
+        </label>
+          <div className="form-grid" style={{ marginTop: 16 }}>
+            <Field label="Nome da empresa *">
+              <TextInput value={form.company_name} onChange={set("company_name")} />
+            </Field>
+            <Field label="Nome fantasia">
+              <TextInput value={form.trade_name} onChange={set("trade_name")} />
+            </Field>
+            <Field label="Segmento">
+              <TextInput value={form.segment} onChange={set("segment")}
+                placeholder="Ex.: assistência técnica" />
+            </Field>
+            <Field label="Cidade">
+              <TextInput value={form.city} onChange={set("city")} />
+            </Field>
+            <Field label="UF">
+              <TextInput value={form.state} onChange={set("state")}
+                maxLength={2} placeholder="SP" />
+            </Field>
+            <Field label="Região de atendimento">
+              <TextInput value={form.service_area} onChange={set("service_area")} />
+            </Field>
+            <Field label="Contato principal">
+              <TextInput value={form.contact_name} onChange={set("contact_name")} />
+            </Field>
+            <Field label="Telefone do contato">
+              <TextInput value={form.contact_phone} onChange={set("contact_phone")}
+                inputMode="tel" />
+            </Field>
+            <Field label="E-mail do contato">
+              <TextInput value={form.contact_email} onChange={set("contact_email")}
+                inputMode="email" />
+            </Field>
+            <Field label="Origem do lead">
+              <TextInput value={form.lead_source} onChange={set("lead_source")}
+                placeholder="Ex.: indicação, Maps, Instagram" />
+            </Field>
+            <Field label="Responsável interno">
+              <Select value={form.assigned_to} onChange={set("assigned_to")}>
+                <option value="">Quem criar</option>
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.full_name || profile.email || "Sem nome"}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+      </Modal>
 
       {step === "canais" && (
         <section className="card">

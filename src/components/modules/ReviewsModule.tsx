@@ -146,18 +146,6 @@ export function ReviewsModule() {
                 <strong>Pendente de configuração.</strong>
                 <span>Faltam as chaves de acesso do Google no servidor. Nenhuma avaliação é simulada.</span>
               </p>
-              <h2>Como conectar</h2>
-              <ol>
-                {data.setupSteps.map((step) => <li key={step}>{step}</li>)}
-              </ol>
-              <div className="copy-row">
-                <code>{data.redirectUri}</code>
-                <Button variant="secondary"
-                  onClick={() => void copyText(data.redirectUri)
-                    .then(() => fb.setMessage("Endereço de retorno copiado."))}>
-                  Copiar endereço de retorno
-                </Button>
-              </div>
             </section>
           )}
 
@@ -171,71 +159,10 @@ export function ReviewsModule() {
           </div>
 
           <section className="card">
-            <h2>Nova conexão</h2>
-            <div className="form-grid">
-              <Field label="Nome do perfil" hint="Como a equipe reconhece">
-                <TextInput value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)} />
-              </Field>
-              <Field label="Cliente" hint="Dono do perfil no Google">
-                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                  <option value="">Sem cliente</option>
-                  {data.clients.map((c) => (
-                    <option key={String(c.id)} value={String(c.id)}>
-                      {String(c.company_name)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Projeto Otimização Google" hint="Vínculo opcional">
-                <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                  <option value="">Sem projeto</option>
-                  {data.projects.map((p) => (
-                    <option key={String(p.id)} value={String(p.id)}>
-                      {String(p.business_name)} · {String(p.status)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="location_id" hint="Somente o número do local verificado">
-                <TextInput value={locationId} inputMode="numeric"
-                  onChange={(e) => setLocationId(e.target.value)} />
-              </Field>
-              <Field label="Nome do local" hint="Como aparece no Google">
-                <TextInput value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)} />
-              </Field>
-              <Field label="Link para avaliar" hint="Link oficial https do Google">
-                <TextInput value={reviewLink} inputMode="url"
-                  placeholder="https://g.page/r/…"
-                  onChange={(e) => setReviewLink(e.target.value)} />
-              </Field>
-            </div>
-            <div className="actions">
-              <Button loading={fb.busy} disabled={!displayName.trim()}
-                onClick={() => void act("/api/reviews", {
-                  action: "create_connection", displayName,
-                  clientId: clientId || undefined,
-                  projectId: projectId || undefined,
-                  locationId, locationName, reviewLink,
-                }, data.configured
-                  ? "Conexão criada. Autorize com a conta do dono/gerente do perfil."
-                  : "Conexão registrada como pendente de configuração.")
-                  .then(() => setDisplayName(""))}>
-                Criar conexão
-              </Button>
-            </div>
-            <p className="note">
-              Nunca peça a senha Google do cliente. A autorização é OAuth
-              oficial, revogável pelo cliente na conta dele.
-            </p>
-          </section>
-
-          <section className="card">
             <h2>Conexões</h2>
             {data.connections.length === 0 ? (
               <EmptyState title="Nenhuma conexão ainda"
-                text="Crie a conexão e siga o passo a passo de configuração." />
+                text="Toque em Adicionar conexão." />
             ) : (
               <ul className="rows">
                 {data.connections.map((connection) => (
@@ -301,7 +228,7 @@ export function ReviewsModule() {
                 <EmptyState title="Nenhuma avaliação sincronizada"
                   text={data.configured
                     ? "Autorize com Google, confira o location_id verificado e sincronize."
-                    : "Pendente de configuração: siga o passo a passo acima. Nada é simulado."} />
+                    : "Pendente de configuração. Nada é simulado."} />
               ) : reviews.map((review) => {
                 const id = String(review.id);
                 const draft = drafts[id] ?? String(review.reply_draft ?? "");

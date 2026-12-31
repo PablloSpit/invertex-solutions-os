@@ -1,5 +1,5 @@
 "use client";
-import { useTwoStepConfirm } from "./shared";
+import { AddBox, useTwoStepConfirm } from "./shared";
 import { useMemo, useState } from "react";
 import {
   Button, DataTable, EmptyState, Field, PageHeader, Select, StatCard,
@@ -65,8 +65,8 @@ export function NfcQrModule() {
   const previewCode = normalizeDynamicCode(code || "exemplo-placa");
   const previewUrl = `${data.baseUrl || "https://invertex-solutions-os.vercel.app"}/r/${previewCode}`;
 
-  async function create() {
-    await fb.run(async () => {
+  async function create(): Promise<boolean> {
+    return fb.run(async () => {
       const result = await apiPost("/api/nfc-qr", {
         action: "create", code, kind, label, destinationUrl: destination,
         clientId: clientId || undefined, merchantId: merchantId || undefined,
@@ -97,6 +97,10 @@ export function NfcQrModule() {
       <Feedback fb={fb} />
       {!state.loading && !state.error && (
         <>
+          <Tabs label="NFC e QR" value={tab} onChange={setTab} tabs={[
+            { id: "placas", label: "Placas e QR", count: data.links.length },
+            { id: "historico", label: "Histórico" },
+          ]} />
           <div className="grid stats-grid">
             <StatCard label="Ativos"
               value={data.links.filter((l) => l.status === "active").length} />
@@ -106,15 +110,14 @@ export function NfcQrModule() {
               value={data.links.reduce(
                 (sum, l) => sum + Number(l.access_count ?? 0), 0)} />
           </div>
-          <Tabs label="NFC e QR" value={tab} onChange={setTab} tabs={[
-            { id: "placas", label: "Placas e QR", count: data.links.length },
-            { id: "historico", label: "Histórico" },
-          ]} />
 
           {tab === "placas" && (
             <>
-              <section className="card">
-                <h2>Nova placa / QR</h2>
+              <div className="actions">
+                <AddBox label="Adicionar placa / QR Code" title="Nova placa / QR Code"
+                  submitLabel="Criar placa/QR" error={fb.error}
+                  canSubmit={Boolean(code.trim() && label.trim() && destination.trim())}
+                  onSubmit={create}>
                 <div className="form-grid">
                   <Field label="Código curto" hint="Letras minúsculas, números e hífen">
                     <TextInput value={code} placeholder="padaria-centro"
@@ -179,24 +182,18 @@ export function NfcQrModule() {
                   <code>{previewUrl}</code>
                   <span className="note">Grave esta URL na placa NFC ou imprima o QR dela.</span>
                 </div>
-                <div className="actions">
-                  <Button loading={fb.busy}
-                    disabled={!code.trim() || !label.trim() || !destination.trim()}
-                    onClick={() => void create()}>
-                    Criar placa/QR
-                  </Button>
-                </div>
                 <p className="note">
                   Limite real: NFC passivo já gravado com a URL final antiga
                   não muda daqui; ele precisa ter sido gravado com a URL curta.
                 </p>
-              </section>
+                </AddBox>
+              </div>
 
               <section className="card">
                 <h2>Cadastrados</h2>
                 {data.links.length === 0 ? (
                   <EmptyState title="Nenhuma placa/QR ainda"
-                    text="Crie o primeiro código curto acima." />
+                    text="Toque em Adicionar placa / QR Code." />
                 ) : (
                   <DataTable caption="Placas e QR Codes dinâmicos"
                     columns={["Nome", "Código", "Destino", "Acessos", "Status", "Ações"]}>

@@ -4,8 +4,8 @@ import { displayLabel } from "@/lib/domain/display-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
-  Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
-  PageHeader, SearchInput, StatusBadge, TextInput, Toast, useToast,
+  Button, DataTable, EmptyState, ErrorState, Field, LoadingState, Modal,
+  PageHeader, SearchInput, StatusBadge, Tabs, TextInput, Toast, useToast,
 } from "@/components/ui";
 import {
   ApiError, CHANNEL_LABELS, apiFetch, formatDate, jsonInit,
@@ -43,6 +43,7 @@ export function DiagnosticoModelosModule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [channelFilter, setChannelFilter] = useState("todos");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,32 +101,50 @@ export function DiagnosticoModelosModule() {
         <EmptyState title="Nenhum modelo cadastrado"
           text="Quando os modelos de análise forem cadastrados, os checklists de Google, site e Instagram aparecem aqui." />
       )}
+      {!loading && !error && !forbidden && models.length > 0 && (
+        <>
+          <p className="note">
+            É o roteiro do que será conferido em cada diagnóstico. Toque num modelo para ver o checklist.
+          </p>
+          <Tabs label="Canal do modelo" value={channelFilter}
+            onChange={setChannelFilter}
+            tabs={[
+              { id: "todos", label: "Todos", count: models.length },
+              ...Array.from(new Set(models.map((m) => m.channel ?? m.scope ?? "").filter(Boolean)))
+                .map((channel) => ({
+                  id: channel,
+                  label: CHANNEL_LABELS[channel] ?? displayLabel(channel),
+                  count: models.filter((m) => (m.channel ?? m.scope) === channel).length,
+                })),
+            ]} />
+        </>
+      )}
       <div className="grid">
-        {models.map((model) => {
+        {models
+          .filter((model) => channelFilter === "todos"
+            || (model.channel ?? model.scope) === channelFilter)
+          .map((model) => {
           const checklist = checklistLabels(model.checklist ?? model.items);
           const channel = model.channel ?? model.scope ?? "";
           return (
-            <section className="card compact-card" key={model.id}>
-              <h2 className="section-title" style={{ marginTop: 0 }}>
-                {model.name || model.title || "Modelo de análise"}
-              </h2>
-              {channel && (
-                <p><StatusBadge tone="info">
-                  {CHANNEL_LABELS[channel] ?? displayLabel(channel)}
-                </StatusBadge></p>
-              )}
+            <details className="card compact-card" key={model.id}>
+              <summary className="acc-summary" style={{ cursor: "pointer" }}>
+                <strong>{model.name || model.title || "Modelo de análise"}</strong>
+                <br />
+                <small>
+                  {channel ? `${CHANNEL_LABELS[channel] ?? displayLabel(channel)} · ` : ""}
+                  {checklist.length} itens no checklist
+                </small>
+              </summary>
               {model.description && <p className="note">{model.description}</p>}
               {checklist.length > 0 ? (
-                <details>
-                  <summary>Checklist ({checklist.length} itens)</summary>
-                  <ul className="scope-list">
-                    {checklist.map((label) => <li key={label}>{label}</li>)}
-                  </ul>
-                </details>
+                <ul className="scope-list">
+                  {checklist.map((label) => <li key={label}>{label}</li>)}
+                </ul>
               ) : (
                 <p className="note">Checklist ainda não detalhado neste modelo.</p>
               )}
-            </section>
+            </details>
           );
         })}
       </div>
@@ -230,14 +249,11 @@ export function DiagnosticoRelatoriosModule() {
 
   return (
     <div className="page">
-      <PageHeader
-        title="Biblioteca de relatórios"
-        actions={(
-          <Link className="btn btn-ghost" href="/diagnosticos">
-            Diagnósticos salvos
-          </Link>
-        )}
-      />
+      <PageHeader title="Biblioteca de relatórios" />
+      <p className="note">
+        Aqui ficam só os PDFs prontos para baixar e apresentar. Rascunhos e
+        análises em andamento ficam em Diagnósticos salvos.
+      </p>
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
       {forbidden && (
         <EmptyState title="Sem permissão"
@@ -246,6 +262,11 @@ export function DiagnosticoRelatoriosModule() {
       {error && <ErrorState text={error} onRetry={() => void load()} />}
       {!forbidden && (
         <section className="card">
+          <p className="note" style={{ marginTop: 0 }}>
+            {reports.length} PDF{reports.length === 1 ? "" : "s"} gerado{reports.length === 1 ? "" : "s"}
+            {" · "}
+            <Link href="/diagnosticos">Ver diagnósticos salvos</Link>
+          </p>
           <Field label="Buscar empresa">
             <SearchInput value={q} placeholder="Nome da empresa…"
               onChange={(event) => setQ(event.target.value)} />
@@ -314,24 +335,28 @@ interface DiagnosticoSettings {
 
 const INTEGRATIONS: {
   key: string; label: string; hint: string; missing: string;
+  href: string; action: string;
 }[] = [
   {
     key: "ai",
     label: "IA generativa (análise assistida)",
     hint: "Sem credencial configurada, a análise usa só verificações e materiais enviados — nada é simulado.",
-    missing: "Falta: sócios escolherem o provedor de IA e conectarem a credencial dele no servidor. Registro em Usuários · Conexões IA.",
+    missing: "Falta: escolher um provedor gratuito e conectar a chave dele.",
+    href: "/invertex-ai-hub", action: "Abrir AI Hub",
   },
   {
     key: "google",
     label: "APIs do Google (Perfil da Empresa/Maps)",
     hint: "Sem credencial, o Google é avaliado pelos links e prints fornecidos.",
-    missing: "Falta: credencial do Google Cloud (OAuth) conectada em Google Connect.",
+    missing: "Falta: conectar a conta Google autorizada.",
+    href: "/google-connect", action: "Abrir Google Connect",
   },
   {
     key: "instagram",
     label: "API do Instagram (Meta)",
     hint: "Sem credencial, o Instagram é avaliado pelos links e prints fornecidos.",
-    missing: "Falta: aplicativo Meta aprovado e token da conta conectados pelos sócios.",
+    missing: "Falta: autorizar a conta no Meta Business.",
+    href: "/social-media-hub", action: "Abrir Social Media Hub",
   },
 ];
 
@@ -350,6 +375,8 @@ export function DiagnosticoConfigModule() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const applySettings = useCallback((loaded: DiagnosticoSettings) => {
     setSettings(loaded);
@@ -401,10 +428,11 @@ export function DiagnosticoConfigModule() {
   async function save() {
     if (form.contact_email.trim()
       && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contact_email.trim())) {
-      showToast("O e-mail oficial não parece válido.", "error");
+      setSaveError("O e-mail oficial não parece válido.");
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
       const payload = await apiFetch<{ settings?: DiagnosticoSettings }>(
         "/api/diagnosticos/configuracoes",
@@ -417,9 +445,10 @@ export function DiagnosticoConfigModule() {
           show_score_default: form.show_score_default,
         }));
       if (payload.settings) setSettings(payload.settings);
+      setConfigOpen(false);
       showToast("Configurações salvas.");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Não foi possível salvar.", "error");
+      setSaveError(err instanceof Error ? err.message : "Não foi possível salvar.");
     } finally {
       setSaving(false);
     }
@@ -454,6 +483,26 @@ export function DiagnosticoConfigModule() {
             <h2 className="section-title" style={{ marginTop: 0 }}>
               Contatos oficiais no PDF
             </h2>
+            <p className="note">
+              {form.contact_name || form.contact_phone || form.contact_email
+                ? [form.contact_name, form.contact_phone, form.contact_email]
+                  .filter(Boolean).join(" · ")
+                : "Nenhum contato preenchido ainda."}
+              {" · "}Score no PDF: {form.show_score_default ? "mostrar" : "ocultar"}.
+            </p>
+            <Button onClick={() => setConfigOpen(true)}>Configurar contatos do PDF</Button>
+          </section>
+
+          <Modal open={configOpen} title="Configurar contatos do PDF"
+            onClose={() => setConfigOpen(false)} busy={saving} error={saveError}
+            footer={(
+              <>
+                <Button variant="ghost" disabled={saving}
+                  onClick={() => setConfigOpen(false)}>Cancelar</Button>
+                <Button loading={saving} disabled={saving}
+                  onClick={() => void save()}>Salvar configurações</Button>
+              </>
+            )}>
             <p className="note">
               São os contatos da página final do relatório do cliente.
             </p>
@@ -495,21 +544,15 @@ export function DiagnosticoConfigModule() {
               O score é avaliação própria da InVertex, nunca nota oficial do
               Google ou da Meta, e pode ser ocultado em cada diagnóstico.
             </p>
-            <div className="actions">
-              <Button loading={saving} disabled={saving}
-                onClick={() => void save()}>
-                Salvar configurações
-              </Button>
-            </div>
-          </section>
+          </Modal>
 
           <section className="card">
             <h2 className="section-title" style={{ marginTop: 0 }}>
               Integrações
             </h2>
             <p className="note">
-              Pendente não quebra o diagnóstico: ele usa links e prints
-              fornecidos. Nada é simulado enquanto a credencial não entra.
+              Comece por uma integração abaixo. Sem ela, o diagnóstico usa
+              links e prints fornecidos — nada é simulado.
             </p>
             <ul className="rows">
               {INTEGRATIONS.map((integration) => {
@@ -520,7 +563,8 @@ export function DiagnosticoConfigModule() {
                       <strong>{integration.label}</strong>
                       <br /><small>{integration.hint}</small>
                       {!configured && (
-                        <><br /><small>{integration.missing}</small></>
+                        <><br /><small>{integration.missing}</small>
+                        <br /><Link href={integration.href}>{integration.action}</Link></>
                       )}
                     </span>
                     <StatusBadge tone={configured ? "ok" : "warn"}>

@@ -178,6 +178,9 @@ export function ExpansionModule({ section = "pendencias" }: {
   const [busySite, setBusySite] = useState<string | null>(null);
   const [googleBusy, setGoogleBusy] = useState<string | null>(null);
   const [googleSetup, setGoogleSetup] = useState<Row | null>(null);
+  const [regraBusy, setRegraBusy] = useState<string | null>(null);
+  const [regraResult, setRegraResult] = useState<string | null>(null);
+  const [paradaConfirm, setParadaConfirm] = useState(false);
 
   // Retorno do OAuth Google (?resultado= / ?erro=) vira aviso na tela
   // e sai da URL; nunca volta em silêncio.
@@ -997,10 +1000,23 @@ export function ExpansionModule({ section = "pendencias" }: {
 
       {!loading && tab === "monitor" && (
         <>
+          <div className="grid stats-grid">
+            <StatCard label="Ativos monitorados"
+              value={extra.filter((r) => !r.deleted_at).length} />
+            <StatCard label="No ar"
+              value={extra.filter((r) => !r.deleted_at && r.active !== false && r.last_status === "ok").length} />
+            <StatCard label="Com falha"
+              value={extra.filter((r) => !r.deleted_at && r.active !== false && r.last_status === "falha").length} />
+            <StatCard label="Incidentes abertos"
+              value={rows.filter((r) => r.state === "aberto").length} />
+          </div>
           <section className="card">
             <div className="card-head">
-              <h2 className="section-title">Monitor</h2>
-              <AddBox label="Adicionar ativo" title="Novo ativo monitorado"
+              <div>
+                <h2 className="section-title">Ativos</h2>
+                <p className="note">Verificação real de disponibilidade e SSL.</p>
+              </div>
+              <AddBox label="Adicionar ativo monitorado" title="Novo ativo monitorado"
                 submitLabel="Cadastrar ativo"
                 onSubmit={async () => Boolean(await run({
                   action: "criar_ativo_monitor", name: form.asset_name,
@@ -1068,7 +1084,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Ativos monitorados ({extra.filter((r) => !r.deleted_at).length})</h2>
             {extra.filter((r) => !r.deleted_at).length === 0
               ? <EmptyState title="Nenhum ativo monitorado"
-                  text="Cadastre o primeiro ativo acima; a verificação é real (HTTP/SSL)." />
+                  text="Use Adicionar ativo monitorado para começar a verificação real (HTTP/SSL)." />
               : (
                 <ul className="rows">
                   {extra.filter((r) => !r.deleted_at).map((row) => (
@@ -1231,34 +1247,85 @@ export function ExpansionModule({ section = "pendencias" }: {
         </>
       )}
 
-      {!loading && tab === "regras" && (
+      {!loading && tab === "regras" && (() => {
+        const engineFlag = flags.find((f) => f.module === "automation_engine");
+        const paradaAtiva = Boolean(
+          (engineFlag?.config as Row | undefined)?.parada_geral);
+        const ativas = rows.filter((r) => r.state === "ativa").length;
+        return (
         <>
+          <div className="grid">
+            <StatCard label="Regras" value={String(rows.length)} />
+            <StatCard label="Ativas" value={String(ativas)} />
+            <StatCard label="Execuções recentes" value={String(extra.length)} />
+            <StatCard label="Parada geral"
+              value={paradaAtiva ? "Ativa" : "Desligada"} />
+          </div>
           <section className="card">
             <h2 className="section-title">Regras de automação</h2>
             <p className="note">
-              Regras iniciais nascem desativadas. Simulação não produz
-              efeito. Ação externa exige autorização de sócio; automação
-              nunca aprova orçamento, confirma pagamento, dá desconto ou assina.
+              Regras nascem desativadas. Simulação não produz efeito.
+              Automação nunca aprova orçamento, confirma pagamento, dá
+              desconto ou assina.
             </p>
-            <Button variant="ghost" onClick={async () => {
-              const result = await run({
-                action: "simular_regra", trigger_event: "solicitacao.criada",
-                context: { titulo: "Simulação" },
-              }, "Simulação concluída sem efeitos.");
-              if (result) {
-                setNotice(`Simulação: ${JSON.stringify(result.planos ?? [])}`);
-              }
-            }}>Simular nova solicitação</Button>
-            <Button variant="danger" onClick={() => {
-              if (confirmTwice("Ativar a parada geral das automações?")) {
-                void run({
-                  action: "parada_geral_automacoes", parada_geral: true,
-                }, "Parada geral ativa.");
-              }
-            }}>Parada geral</Button>
+            <div className="actions">
+              <Button variant="primary" loading={regraBusy === "simular"}
+                onClick={async () => {
+                  setRegraBusy("simular"); setRegraResult(null);
+                  const result = await run({
+                    action: "simular_regra",
+                    trigger_event: "solicitacao.criada",
+                    context: { titulo: "Simulação" },
+                  }, "Simulação concluída sem efeitos.");
+                  setRegraBusy(null);
+                  if (result) {
+                    const planos = Array.isArray(result.planos)
+                      ? result.planos.length : 0;
+                    setRegraResult(planos === 0
+                      ? "Simulação concluída: nenhuma regra ativa seria "
+                        + "disparada por uma nova solicitação. Nada foi "
+                        + "gravado nem enviado."
+                      : `Simulação concluída: ${planos} regra(s) seria(m) `
+                        + "disparada(s). Nada foi gravado nem enviado.");
+                  }
+                }}>Simular nova solicitação</Button>
+              <Button variant={paradaAtiva ? "secondary" : "danger"}
+                loading={regraBusy === "parada"}
+                onClick={async () => {
+                  if (!paradaConfirm) {
+                    setParadaConfirm(true);
+                    setRegraResult(paradaAtiva
+                      ? "Toque de novo em “Retomar automações” para confirmar."
+                      : "Toque de novo em “Parada geral” para confirmar: "
+                        + "todas as automações param.");
+                    window.setTimeout(() => setParadaConfirm(false), 8000);
+                    return;
+                  }
+                  setParadaConfirm(false);
+                  setRegraBusy("parada"); setRegraResult(null);
+                  const result = await run({
+                    action: "parada_geral_automacoes",
+                    parada_geral: !paradaAtiva,
+                  }, paradaAtiva
+                    ? "Automações retomadas." : "Parada geral ativa.");
+                  setRegraBusy(null);
+                  if (result) {
+                    setRegraResult(paradaAtiva
+                      ? "Automações retomadas."
+                      : "Parada geral ativa: nenhuma automação roda até "
+                        + "você retomar aqui.");
+                  }
+                }}>
+                {paradaConfirm
+                  ? "Toque de novo para confirmar"
+                  : paradaAtiva ? "Retomar automações" : "Parada geral"}
+              </Button>
+            </div>
+            {regraResult && (
+              <p className="note" role="status">{regraResult}</p>)}
             {rows.length === 0
-              ? <EmptyState title="Nenhuma regra"
-                  text="As regras sugeridas são criadas pela migration 040, desativadas." />
+              ? <EmptyState title="Nenhuma regra ainda"
+                  text="As regras sugeridas nascem desativadas e aparecem aqui para ativar uma a uma." />
               : (
                 <DataTable caption="Regras"
                   columns={["Regra", "Gatilho", "Estado", "Versão", "Ação"]}>
@@ -1270,10 +1337,16 @@ export function ExpansionModule({ section = "pendencias" }: {
                         {text(row, "state")}</StatusBadge></td>
                       <td>{text(row, "version")}</td>
                       <td>
-                        <Button size="sm" variant="ghost" onClick={() => void run({
-                          action: "estado_regra", rule_id: row.id,
-                          state: row.state === "ativa" ? "pausada" : "ativa",
-                        }, "Regra atualizada.")}>
+                        <Button size="sm" variant="ghost"
+                          loading={regraBusy === String(row.id)}
+                          onClick={async () => {
+                            setRegraBusy(String(row.id));
+                            await run({
+                              action: "estado_regra", rule_id: row.id,
+                              state: row.state === "ativa" ? "pausada" : "ativa",
+                            }, "Regra atualizada.");
+                            setRegraBusy(null);
+                          }}>
                           {row.state === "ativa" ? "Pausar" : "Ativar"}
                         </Button>
                       </td>
@@ -1284,17 +1357,23 @@ export function ExpansionModule({ section = "pendencias" }: {
           </section>
           <section className="card">
             <h2 className="section-title">Execuções recentes</h2>
-            <ul className="rows">
-              {extra.map((row) => (
-                <li className="row" key={String(row.id)}>
-                  {text(row, "state")} · {text(row, "result")} ·{" "}
-                  {dateBr(row.created_at)}
-                </li>
-              ))}
-            </ul>
+            {extra.length === 0
+              ? <EmptyState title="Nenhuma execução ainda"
+                  text="Quando uma regra rodar, o resultado aparece aqui." />
+              : (
+                <ul className="rows">
+                  {extra.map((row) => (
+                    <li className="row" key={String(row.id)}>
+                      {text(row, "state")} · {text(row, "result")} ·{" "}
+                      {dateBr(row.created_at)}
+                    </li>
+                  ))}
+                </ul>
+              )}
           </section>
         </>
-      )}
+        );
+      })()}
     </div>
   );
 }
