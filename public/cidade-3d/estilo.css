@@ -107,3 +107,13 @@ img.foto{object-fit:cover;object-position:center}
   #barra{left:72px;right:8px;bottom:8px}#menu-canto{left:8px;bottom:8px}
   #painel{bottom:calc(72px + env(safe-area-inset-bottom))}
 }
+
+/* Correção referência: KPIs visíveis, sem card Área, menu inferior sempre em linha */
+.dentro .marca,.dentro .selo,.dentro .agora{display:none!important}
+#topo{left:150px;right:12px;top:10px;justify-content:flex-end}
+#kpis{margin-left:0;flex:none}
+#andar{display:none!important}
+#barra{left:76px;right:12px;top:auto;bottom:12px;width:auto;display:flex;flex-direction:row}
+@media(max-height:460px){#barra{display:flex;flex-direction:row;width:auto;top:auto;bottom:8px;left:72px;right:8px}#barra button{height:46px}#topo{top:6px;left:140px}#kpis strong{font-size:15px}#kpis small{font-size:9.5px}#kpis>div{padding:2px 10px}#painel{top:64px;bottom:64px;height:auto}}
+@media(max-width:760px){#topo{left:128px;right:8px}#kpis>div{padding:2px 7px}#kpis strong{font-size:12.5px}#kpis small{font-size:8.5px}}
+#kpis>div{display:flex;align-items:center;gap:9px}#kpis svg{width:24px;height:24px;flex:none}

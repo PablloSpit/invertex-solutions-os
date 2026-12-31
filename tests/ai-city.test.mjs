@@ -195,4 +195,12 @@ test("planta da referência: KPIs do mês no topo, telão do dia e menu no canto
   assert.ok(predios.indexOf("zona: 'diretoria', lado: 1") > -1);
   for (const q of ["resumoDia", "resumoMes", "buildCityPerformance"])
     assert.ok(route.includes(q), `API sem resumo real: ${q}`);
+  // correção 31/12: KPI sem blur do shell por cima, sem card Área, menu em linha no horizontal
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar") && globals.includes("backdrop-filter:none"));
+  assert.ok(css.includes("#andar{display:none!important}"));
+  assert.ok(css.includes("@media(max-height:460px){#barra{display:flex;flex-direction:row"));
+  assert.ok(principal.includes("orientationchange") && principal.includes("new THREE.Vector3(CX[meu], 47 * k"));
+  assert.ok(predios.includes("parede branca sólida baixa") || predios.includes("const h = 1.45"));
 });
