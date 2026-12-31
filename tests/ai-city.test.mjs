@@ -123,7 +123,7 @@ test("escritório ampliado, sala por equipe, principal do dono e parede da frent
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
   assert.match(predios, /ESC = 1;/);
-  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "logo-texto.png"])
+  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "img/wordmark.png"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
   assert.ok(principal.includes("malhasFrente"));
@@ -188,7 +188,7 @@ test("planta da referência: topo só logo e botão, telão do dia e menu no can
   for (const q of ['id="menu-canto"', 'id="barra" aria-label="Cidade" hidden', 'class="marca"'])
     assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
   assert.ok(css.includes("#kpis{display:flex!important}") && css.includes(".marca,.selo,.agora{display:none!important}") && !css.includes("backdrop-filter") && !css.includes("-webkit-"));
-  for (const q of ["Faturamento do Dia · Real (BRL)", "Faturamento do Dia · Dólar (USD)", "logo-texto-branco.png"])
+  for (const q of ["Faturamento do Dia · Real (BRL)", "Faturamento do Dia · Dólar (USD)", "branca(t.textoImg)"])
     assert.ok(predios.includes(q), `falta no telão: ${q}`);
   // salas na ordem da referência
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
@@ -236,7 +236,7 @@ test("reconstrução do zero: 15 salas, logo no telão, parede sólida sem vidro
   const cidade = readFileSync("public/cidade-3d/cidade.js", "utf8");
   const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
   const globals = readFileSync("src/app/globals.css", "utf8");
-  assert.ok(predios.includes("drawImage(t.logoImg") && predios.includes("img/logo-simbolo-branco.png") && predios.includes("img/logo-texto-branco.png") && predios.includes("img/logo-simbolo.png") && predios.includes("img/logo-texto.png")); // logo no painel do fundo
+  assert.ok(predios.includes("drawImage(branca(t.logoImg)") && predios.includes("branca(t.logoImg)") && predios.includes("branca(t.textoImg)") && predios.includes("img/icon.png") && predios.includes("img/wordmark.png")); // logo no painel do fundo
   assert.ok(predios.includes("perímetro: parede branca alta sólida") && !predios.includes("mats.vidro") && !predios.includes("MeshLambertMaterial({ color: '#cfe0ee'"));
   assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F)") && predios.includes("(4 x 5 m)"));
   for (const sala of ["Sala de Jogos", "Sala de TI", "Sala Financeira", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico"])
@@ -266,7 +266,7 @@ test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem p
   assert.ok(predios.includes("c.font = '800 104px"));
   // sem anel de pontinhos na recepção/lounge; recepção com wordmark claro
   assert.ok(!predios.includes("anelLuz(o, lit, 0, -6.2") && !predios.includes("anelLuz(o, lit, 0, 3.4"));
-  assert.ok(predios.includes("logo-texto-branco.png"));
+  assert.ok(predios.includes("branca(t.textoImg)"));
   // entrada com placa branca e logo
   assert.ok(predios.includes("foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff')"));
   assert.ok(page.includes("city17"));

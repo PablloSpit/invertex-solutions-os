@@ -380,13 +380,32 @@ const EQUIPES_SALA = {
 /* ---- painel grande do fundo norte: logo + faturamento do dia BRL e USD
    separados (sem converter), clientes e performance. Sem pilares na frente. ---- */
 const teloes = [];
+// logo exata em branco com detalhe azul (escuro/cinza viram branco, azul fica)
+function branca(img) {
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const c = cv.getContext('2d'); c.drawImage(img, 0, 0);
+  const d = c.getImageData(0, 0, cv.width, cv.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) {
+    const r = a[i], g = a[i + 1], b = a[i + 2];
+    if (b > 120 && b > r + 40) { a[i] = 0; a[i + 1] = 87; a[i + 2] = 255; }
+    else { a[i] = a[i + 1] = a[i + 2] = 255; }
+    a[i + 3] = Math.min(a[i + 3], Math.max(0, (255 - Math.min(r, g, b)) * 3));
+  }
+  c.putImageData(d, 0, 0); return cv;
+}
+function texturaBranca(src) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 4;
+  const tex = new THREE.CanvasTexture(cv);
+  const img = new Image(); img.onload = () => { const b = branca(img); cv.width = b.width; cv.height = b.height; cv.getContext('2d').drawImage(b, 0, 0); tex.needsUpdate = true; };
+  img.src = src; return tex;
+}
 function desenharTelao(t, dados) {
   const c = t.ctx, W2 = 1536, H2 = 512, dono = t.b ? 'Matheus' : 'Pablo';
   c.fillStyle = '#0A1628'; c.fillRect(0, 0, W2, H2);
   c.fillStyle = '#0057FF'; c.fillRect(0, 0, W2, 12); c.fillRect(0, 0, 18, H2); c.fillRect(W2 - 18, 0, 18, H2);
   // as duas logos exatas, símbolo e escrita em branco com detalhe azul
-  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 48, 28, 196, 194);
-  if (t.textoImg?.complete && t.textoImg.naturalWidth) c.drawImage(t.textoImg, 268, 52, 720, 146);
+  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(branca(t.logoImg), 48, 28, 196, 194);
+  if (t.textoImg?.complete && t.textoImg.naturalWidth) c.drawImage(branca(t.textoImg), 268, 52, 720, 146);
   c.textAlign = 'right'; c.font = '600 30px Segoe UI,sans-serif';
   c.fillText(`FATURAMENTO DO DIA · ÁREA DE ${dono.toUpperCase()}`, W2 - 48, 84);
   const r = dados?.resumoDia, moedas = r?.faturamento?.moedas ?? dados?.faturamentoDia?.moedas ?? dados?.moedas ?? {};
@@ -541,7 +560,7 @@ function lobby(o, lit, g, b, logo, nome, nomeClaro) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const telao = { b, ctx: cv.getContext('2d'), tex, logoImg: new Image(), textoImg: new Image() }; teloes.push(telao);
   telao.logoImg.onload = telao.textoImg.onload = () => desenharTelao(telao, telao.dados ?? null);
-  telao.logoImg.src = 'img/logo-simbolo-branco.png'; telao.textoImg.src = 'img/logo-texto-branco.png'; desenharTelao(telao, null);
+  telao.logoImg.src = 'img/icon.png'; telao.textoImg.src = 'img/wordmark.png'; desenharTelao(telao, null);
   const tm = new THREE.Mesh(new THREE.PlaneGeometry(23.6, 4.55), new THREE.MeshBasicMaterial({ map: tex }));
   tm.position.set(0, 2.55, -25.66); g.add(tm);
 
@@ -678,10 +697,10 @@ export function montarPredios(cena, ceu, meu = 0) {
     fora: pintado(.02),
   };
   const andares = [[], []];
-  const logo = new THREE.TextureLoader().load('img/logo-simbolo.png');
-  const nome = new THREE.TextureLoader().load('img/logo-texto.png');
-  const logoClaro = new THREE.TextureLoader().load('img/logo-simbolo-branco.png');
-  const nomeClaro = new THREE.TextureLoader().load('img/logo-texto-branco.png');
+  const logo = new THREE.TextureLoader().load('img/icon.png');
+  const nome = new THREE.TextureLoader().load('img/wordmark.png');
+  const logoClaro = texturaBranca('img/icon.png');
+  const nomeClaro = texturaBranca('img/wordmark.png');
   logo.colorSpace = nome.colorSpace = logoClaro.colorSpace = nomeClaro.colorSpace = THREE.SRGBColorSpace;
   logo.anisotropy = nome.anisotropy = logoClaro.anisotropy = nomeClaro.anisotropy = 8;
   for (const b of [meu]) {
