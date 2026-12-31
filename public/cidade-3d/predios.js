@@ -100,26 +100,20 @@ function desenharTelao(t, dados) {
   const c = t.ctx, W2 = 1024, H2 = 384, dono = t.b ? 'Matheus' : 'Pablo';
   c.fillStyle = '#0A1628'; c.fillRect(0, 0, W2, H2);
   c.fillStyle = '#0057FF'; c.fillRect(0, 0, W2, 10);
-  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 40, 26, 96, 96);
-  c.fillStyle = '#ffffff'; c.font = '800 54px Segoe UI, sans-serif'; c.fillText('INVERTEX', 152, 92);
-  c.fillStyle = '#8fa3b5'; c.font = '600 26px Segoe UI, sans-serif'; c.fillText('S O L U T I O N S', 154, 130);
-  c.fillStyle = '#8fa3b5'; c.font = '600 27px Segoe UI, sans-serif';
-  c.fillText(`DIA · ÁREA DE ${dono.toUpperCase()}`, 420, 72);
+  c.textAlign = 'center';
+  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 452, 18, 120, 120);
+  c.fillStyle = '#ffffff'; c.font = '800 58px Segoe UI, sans-serif'; c.fillText('INVERTEX', 512, 178);
+  c.fillStyle = '#8fa3b5'; c.font = '600 28px Segoe UI, sans-serif'; 
   const r = dados?.resumoDia, moedas = r?.faturamento?.moedas ?? dados?.faturamentoDia?.moedas ?? dados?.moedas;
   const brl = (v, m) => v.toLocaleString('pt-BR', { style: 'currency', currency: m });
-  let grande = 'R$ —';
+  let grande = 'R$ 0,00';
   if (moedas && Object.keys(moedas).length) { const [m, v] = Object.entries(moedas)[0]; grande = brl(v.empresa ?? 0, m); }
   else if (typeof dados?.total === 'number') grande = brl(dados.total, dados.moeda ?? 'BRL');
-  c.fillStyle = '#ffffff'; c.font = '700 92px Segoe UI, sans-serif'; c.fillText(grande, 416, 176);
-  c.fillStyle = '#8fa3b5'; c.font = '500 27px Segoe UI, sans-serif'; c.fillText('Faturamento do dia', 420, 216);
   const cli = r?.clientes, perf = r?.performance;
-  c.fillStyle = '#ffffff'; c.font = '700 64px Segoe UI, sans-serif';
-  c.fillText(cli == null ? '—' : String(cli), 420, 316);
-  c.fillStyle = '#4ade80'; c.fillText(perf == null ? '—' : `${perf}%`, 700, 316);
-  c.fillStyle = '#8fa3b5'; c.font = '500 25px Segoe UI, sans-serif';
-  c.fillText('Clientes no dia', 420, 352); c.fillText('Performance do dia', 700, 352);
-  for (let i = 0; i < 7; i++) { const h = 30 + ((i * 37) % 5) * 20; c.fillStyle = i === 6 ? '#0057FF' : '#22344d'; c.fillRect(56 + i * 34, 348 - h, 22, h); }
+  const caixa = (x, rot, val, cor='#fff') => { c.strokeStyle='#2b4a73'; c.lineWidth=2; c.strokeRect(x, 196, 300, 150); c.fillStyle='#8fa3b5'; c.font='600 26px Segoe UI, sans-serif'; c.fillText(rot, x+150, 240); c.fillStyle=cor; c.font='800 54px Segoe UI, sans-serif'; c.fillText(val, x+150, 312); };
+  c.fillStyle = '#8fa3b5'; c.font = '600 27px Segoe UI, sans-serif'; c.textAlign='left'; c.fillText(`DIA · ÁREA DE ${dono.toUpperCase()}`, 36, 62); c.textAlign='center';
+  caixa(28, 'Faturamento do Dia', grande); caixa(362, 'Clientes Ativos', cli == null ? '0' : String(cli)); caixa(696, 'Performance', perf == null ? '—' : `${perf}%`, '#4ade80');
+  c.fillStyle = '#8fa3b5'; c.font = '500 24px Segoe UI, sans-serif'; c.fillText('Juntos construímos o futuro', 512, 372);
   t.tex.needsUpdate = true;
 }
 export function atualizarFaturamento(dados, b) { for (const t of teloes) if (b === undefined || t.b === b) { t.dados = dados; desenharTelao(t, dados); } }
@@ -191,7 +185,7 @@ function parede(o, x0, z0, x1, z1, porta) {
     segs.push([a, c - .75], [c + .75, b2]);
     for (const d of [-.78, .78]) o.cx(horiz ? c + d : x0, 0, horiz ? z0 : c + d, .22, h, .22, '#0A1628');
     o.cx(horiz ? c : x0, 2.32, horiz ? z0 : c, horiz ? 1.78 : .22, .28, horiz ? .22 : 1.78, '#0A1628'); // verga da porta
-    o.cx(horiz ? c - .72 : x0 + .5, 0, horiz ? z0 + .5 : c - .72, horiz ? 1.35 : .07, 2.3, horiz ? .07 : 1.35, '#7a5a3c', horiz ? .55 : -.55);
+    o.cx(horiz ? c - .72 : x0 + .38, 0, horiz ? z0 + .38 : c - .72, horiz ? 1.35 : .07, 2.3, horiz ? .07 : 1.35, '#7a5a3c', horiz ? .55 : -.55);
     o.cx(horiz ? c - .72 : x0 + .55, .35, horiz ? z0 + .55 : c - .72, horiz ? 1.1 : .03, 1.5, horiz ? .03 : 1.1, '#8a6a4a', horiz ? .55 : -.55);
     o.bola(horiz ? c - 1.25 : x0 + .95, 1.08, horiz ? z0 + .85 : c - 1.25, .06, '#c9a678');
   } else segs.push([horiz ? x0 : z0, horiz ? x1 : z1]);
@@ -216,7 +210,7 @@ function divisorias(o) {
 function salaPrincipal(o, lit, g, b, logo) {
   const cor = b ? '#2f63c4' : '#1c2c47';
   o.chao(0, .01, 0, W, D, '#dcd8cf'); // piso claro do quarteirão inteiro
-  o.chao(0, .016, 0, 30, 15, '#e6e1d5'); // lobby central
+  o.chao(0, .016, 0, 30, 15, '#efe9dc'); o.chao(0, .017, -1, 13, 11, '#e2d9c8'); // lobby central
   o.chao(0, .018, 11.2, 2.4, 7.6, '#3a4149'); // corredor da entrada
   // painel grande ao fundo (faturamento do dia), entre TI e Marketing
   o.cx(0, 1.2, -14.8, 13.6, 4.6, .18, '#0A1628'); lit.cx(0, 5.82, -14.68, 13.6, .06, .06, K.azul);
@@ -228,8 +222,8 @@ function salaPrincipal(o, lit, g, b, logo) {
   tm.position.set(0, 3.55, -14.68); g.add(tm);
   // recepção curva com parede da logo, no centro
   o.cx(0, 1.5, -5.6, 7.6, 3.1, .16, '#0A1628');
-  const q = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
-  q.position.set(-2.4, 3.1, -5.48); g.add(q); placaTexto(g, `Sala principal · ${b ? 'Matheus' : 'Pablo'}`, 0, 5.1, -14.66, 0, 5); placaTexto(g, 'Painel do dia', 0, 1.05, -14.66, 0, 2.6); placaTexto(g, 'INVERTEX SOLUTIONS', .9, 3.1, -5.48, 0, 5.6);
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.9), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
+  q.position.set(-2.4, 3.1, -5.48); g.add(q); placaTexto(g, 'INVERTEX SOLUTIONS', .9, 3.1, -5.48, 0, 5.6);
   for (let i = -3; i <= 3; i++) { const a = i * .24; o.cx(Math.sin(a) * 3.4, 0, -3.4 + (1 - Math.cos(a)) * 1.6, 1.15, 1.08, .55, K.branco, -a); lit.cx(Math.sin(a) * 3.72, .12, -3.4 + (1 - Math.cos(a)) * 1.6 + .3, 1.05, .06, .04, K.azul, -a); }
   for (const l of [-1, 1]) { planta(o, l * 4.6, -4.6, 1.9); planta(o, l * 4.6, -1.6, 1.6); }
   posto(b, 'principal', 'balcao', 0, -4.15, 0, viaPrincipal(0, -4.15));
@@ -249,7 +243,7 @@ function salaPrincipal(o, lit, g, b, logo) {
   for (const l of [-1, 1]) {
     const cx = l * 10.25;
     o.chao(cx, .02, .75, 4.5, 7.5, '#9fb4c8'); o.chao(cx, .026, .75, 3.9, 6.9, '#dbe7f2');
-    for (let i = 0; i < 3; i++) { o.cx(cx - 1.2 + i * 1.2, 0, -2.2, .95, 2.05, 1.3, '#eef0f2'); o.cx(cx - 1.2 + i * 1.2, 0, -1.52, .8, 1.95, .06, '#1c2c47'); o.bola(cx - .92 + i * 1.2, 1.02, -1.44, .045, '#c9a678'); o.cil(cx - 1.2 + i * 1.2, 0, .9, .26, .8, K.branco); o.cil(cx - 1.2 + i * 1.2, .8, .9, .3, .06, '#dbeafe'); }
+    for (let i = 0; i < 3; i++) { o.cx(cx - 1.2 + i * 1.2, 0, -2.2, .95, 2.25, 1.3, '#ffffff'); o.cx(cx - 1.2 + i * 1.2, 2.25, -2.2, 1.0, .08, 1.35, '#0A1628'); o.cx(cx - 1.2 + i * 1.2, 0, -1.52, .8, 1.95, .06, '#1c2c47'); o.bola(cx - .92 + i * 1.2, 1.02, -1.44, .045, '#c9a678'); o.cil(cx - 1.2 + i * 1.2, 0, .9, .26, .8, K.branco); o.cil(cx - 1.2 + i * 1.2, .8, .9, .3, .06, '#dbeafe'); }
     o.cx(cx, .85, 3.9, 3.6, .08, .7, K.branco); for (const dx of [-1.2, 0, 1.2]) { o.cil(cx + dx, .93, 3.9, .3, .12, '#dbeafe'); lit.cx(cx + dx, 1.85, 4.32, .72, .85, .03, '#bfe0ff'); o.cx(cx + dx, 2.78, 4.34, .8, .07, .05, '#0A1628'); }
     planta(o, cx + 1.75, 3.6, 1.1); lit.cx(cx, 3.1, .75, 3.4, .05, .18, '#fff1da');
     placaTexto(g, 'Banheiros (M/F) (4 x 5 m)', cx, 3.05, .75, 0, 3.4);
@@ -292,12 +286,10 @@ export function montarPredios(cena, ceu, meu = 0) {
     // fachada do quarteirão inteiro: parede branca baixa, vidro e friso navy (imagem)
     const BR = '#f1f1ee', MT = '#1b2632', HX = W / 2, HZ = D / 2;
     for (const [x, z] of [[-HX, -HZ], [HX, -HZ], [-HX, HZ], [HX, HZ]]) { fo.cil(x, 0, z, .34, h - t, '#e6e1d8'); fo.cil(x, 0, z, .44, .25, '#c7b8a4'); }
-    for (let x = -HX; x <= HX; x += 2.4) for (const z of [-HZ, HZ]) { if (z > 0 && Math.abs(x) < 2.4) continue; (z > 0 ? foF : fo).cx(x, 0, z, .07, h - t, .14, MT); }
-    for (let z = -HZ; z <= HZ; z += 2.4) for (const x of [-HX, HX]) fo.cx(x, 0, z, .14, h - t, .07, MT);
-    for (const z of [-HZ, HZ]) { const q = z > 0 ? foF : fo; q.cx(0, h - .8, z, W + .6, .65, .5, BR); q.cx(0, h - .12, z, W + .7, .12, .56, MT); for (const y of [2.9, 4.8]) { if (z > 0 && y < 3.4) { for (const s of [-1, 1]) q.cx(s * 13.2, y, z, 21.6, .07, .12, MT); } else q.cx(0, y, z, W, .07, .12, MT); } }
-    for (const x of [-HX, HX]) { fo.cx(x, h - .8, 0, .5, .65, D + .6, BR); fo.cx(x, h - .12, 0, .56, .12, D + .7, MT); for (const y of [2.9, 4.8]) fo.cx(x, y, 0, .12, .07, D, MT); }
+    for (const z of [-HZ, HZ]) { const q = z > 0 ? foF : fo; q.cx(0, h - .8, z, W + .6, .65, .5, BR); q.cx(0, h - .12, z, W + .7, .12, .56, MT);  }
+    for (const x of [-HX, HX]) { fo.cx(x, h - .8, 0, .5, .65, D + .6, BR); fo.cx(x, h - .12, 0, .56, .12, D + .7, MT);  }
     // paredes brancas altas do perímetro (imagem), faixa de janela escura, sem vidro inteiro
-    const HP = 3.6;
+    const HP = 4.4;
     fo.cx(0, 0, -HZ, W, HP, .32, '#f7f8fa'); fo.cx(0, HP, -HZ, W + .3, .14, .44, MT);
     for (const x of [-HX, HX]) { fo.cx(x, 0, 0, .32, HP, D, '#f7f8fa'); fo.cx(x, HP, 0, .44, .14, D + .3, MT); }
     for (let x = -HX + 2.4; x < HX - 1; x += 4.8) lit.cx(x, 2.05, -HZ - .18, 3.4, 1.05, .05, '#16283f');

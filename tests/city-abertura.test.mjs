@@ -84,5 +84,5 @@ test("planta do zero fiel à imagem, quarteirão inteiro e sem blur no topo", as
   assert.ok(predios.W * predios.ESC >= 84 && predios.D * predios.ESC >= 52, "ocupa o quarteirão");
   for (const p of predios.postos) assert.ok(Math.abs(p.x) <= 42 && Math.abs(p.z) <= 26.3, `posto ${p.id} dentro do quarteirão`);
   const estilo = readFileSync(new URL("../public/cidade-3d/estilo.css", import.meta.url), "utf8");
-  assert.ok(estilo.includes("#topo,#kpis,#menu-canto,#barra{backdrop-filter:none!important"));
+  assert.ok(!estilo.includes("backdrop-filter"), "sem blur em nenhum elemento da City");
 });
