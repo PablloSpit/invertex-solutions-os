@@ -12,7 +12,7 @@ import {
 } from "@/lib/domain/billing-reminders";
 import { caktoSellerLabel, type CaktoSellerKey } from "@/lib/domain/cakto";
 import { DEFAULT_PRICING, formatPriceCents } from "@/lib/domain/pricing";
-import { ModuleState, useModuleLoad } from "./shared";
+import { AddBox, ModuleState, useModuleLoad } from "./shared";
 import { CurrencySelector, PeriodFilter, useDisplayCurrency, useListPeriod } from "./SalesOverview";
 
 const FILTERS = [
@@ -65,7 +65,8 @@ export function BillingRemindersModule() {
   const [filter, setFilter] = useState<Filter>("abertos");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false); const [confirmId,setConfirmId]=useState(""); const [notice,setNotice]=useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmId,setConfirmId]=useState(""); const [notice,setNotice]=useState("");
   const [form, setForm] = useState({
     service: "otimizacao_google" as BillingService,
     clientId: "", customerName: "", customerPhone: "",
@@ -124,10 +125,9 @@ export function BillingRemindersModule() {
     else state.setData({...state.data,caktoChargesAfter30Days:!state.data.caktoChargesAfter30Days});
   }
 
-  async function submitManual(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitManual(): Promise<boolean> {
     setBusyId("manual");
-    setActionError(null);
+    setFormError(null);
     const result = await db.createBillingReminder({
       service: form.service,
       clientId: form.clientId || null,
@@ -139,11 +139,12 @@ export function BillingRemindersModule() {
     });
     setBusyId(null);
     if (result.error) {
-      setActionError(result.error);
-    } else {
-      setShowForm(false);
-      state.reload();
+      setFormError(result.error);
+      return false;
     }
+    setNotice("Mensalidade manual criada. Lembrete para daqui a 30 dias.");
+    state.reload();
+    return true;
   }
 
   return (
@@ -202,20 +203,17 @@ export function BillingRemindersModule() {
                 {f.label}
               </button>
             ))}
-            <button type="button" className="btn btn-primary"
-              onClick={() => setShowForm((v) => !v)}>
-              {showForm ? "Fechar cadastro" : "Cadastrar venda manual"}
-            </button>
-          </div>
-
-          {showForm && (
-            <form className="card compact-card" onSubmit={submitManual}>
-              <h2>Nova mensalidade manual</h2>
+            <AddBox label="Adicionar mensalidade manual"
+              title="Nova mensalidade manual"
+              submitLabel="Criar lembrete (+30 dias)"
+              error={formError}
+              canSubmit={!!form.customerName.trim() && !!form.customerPhone.trim() && !!form.soldOn}
+              onSubmit={submitManual}>
               <p className="note">
                 O lembrete nasce para 30 dias depois da data da venda e
                 repete todo mês.
               </p>
-              <label className="field">Serviço
+<label className="field">Serviço
                 <select value={form.service}
                   onChange={(e) => setForm({
                     ...form, service: e.target.value as BillingService,
@@ -265,14 +263,8 @@ export function BillingRemindersModule() {
                   onChange={(e) => setForm(
                     { ...form, soldOn: e.target.value })} />
               </label>
-              <span className="actions">
-                <button type="submit" className="btn btn-primary"
-                  disabled={busyId === "manual"}>
-                  Criar lembrete (+30 dias)
-                </button>
-              </span>
-            </form>
-          )}
+                          </AddBox>
+          </div>
 
           <div className="paylink-grid">
             {visible.map((reminder) => {
