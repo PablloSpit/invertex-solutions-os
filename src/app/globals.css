@@ -2217,5 +2217,6 @@ html[data-theme="dark"] .card,html[data-theme="dark"] .compact-card,html[data-th
 .lead-list-map-zoom{transition:transform .65s cubic-bezier(.22,1,.36,1)}
 @media (prefers-reduced-motion:reduce){.lead-list-map-zoom{transition:none}}
 
-.shell:has(.ai-city) .topbar-logo{background:#fff;border-radius:14px;padding:3px;box-shadow:0 8px 24px #0a162840}
+.shell:has(.ai-city) .topbar-logo{background:transparent;border-radius:0;padding:0;box-shadow:none}
+.shell:has(.ai-city) .topbar::before,.shell:has(.ai-city) .topbar::after{display:none!important;content:none!important}
 .shell:has(.ai-city) .topbar-logo .logo-mark{width:42px;height:42px;display:block}

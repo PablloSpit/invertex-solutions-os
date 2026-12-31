@@ -384,26 +384,25 @@ function desenharTelao(t, dados) {
   const c = t.ctx, W2 = 1536, H2 = 512, dono = t.b ? 'Matheus' : 'Pablo';
   c.fillStyle = '#0A1628'; c.fillRect(0, 0, W2, H2);
   c.fillStyle = '#0057FF'; c.fillRect(0, 0, W2, 12); c.fillRect(0, 0, 18, H2); c.fillRect(W2 - 18, 0, 18, H2);
-  c.textAlign = 'center';
-  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 693, 18, 150, 150);
-  c.fillStyle = '#ffffff'; c.font = '800 64px Segoe UI,sans-serif'; c.fillText('INVERTEX', 768, 238);
-  c.fillStyle = '#8fa3b5'; c.font = '600 30px Segoe UI,sans-serif'; c.fillText('S O L U T I O N S', 768, 280);
-  c.textAlign = 'left'; c.font = '600 27px Segoe UI,sans-serif';
-  c.fillText(`DIA · ÁREA DE ${dono.toUpperCase()}`, 44, 66);
+  // logo no canto, com o nome ao lado
+  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 48, 36, 190, 190);
+  c.textAlign = 'left'; c.fillStyle = '#ffffff'; c.font = '800 96px Segoe UI,sans-serif';
+  c.fillText('INVERTEX', 268, 140);
+  c.fillStyle = '#8fa3b5'; c.font = '600 44px Segoe UI,sans-serif';
+  c.fillText('S O L U T I O N S', 272, 205);
+  c.textAlign = 'right'; c.font = '600 30px Segoe UI,sans-serif';
+  c.fillText(`FATURAMENTO DO DIA · ÁREA DE ${dono.toUpperCase()}`, W2 - 48, 84);
   const r = dados?.resumoDia, moedas = r?.faturamento?.moedas ?? dados?.faturamentoDia?.moedas ?? dados?.moedas ?? {};
   const fmt = (v, m) => (v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: m });
-  const caixa = (x, rot, val, cor = '#fff') => {
-    c.strokeStyle = '#2b4a73'; c.lineWidth = 2; c.strokeRect(x, 312, 336, 150);
-    c.fillStyle = '#8fa3b5'; c.font = '600 25px Segoe UI,sans-serif'; c.textAlign = 'center';
-    c.fillText(rot, x + 168, 356);
-    c.fillStyle = cor; c.font = '800 50px Segoe UI,sans-serif'; c.fillText(val, x + 168, 428);
+  // só o faturamento do dia, bem grande: BRL e USD separados, sem converter
+  const caixa = (x, rot, val) => {
+    c.strokeStyle = '#2b4a73'; c.lineWidth = 3; c.strokeRect(x, 268, 700, 200);
+    c.fillStyle = '#8fa3b5'; c.font = '600 34px Segoe UI,sans-serif'; c.textAlign = 'center';
+    c.fillText(rot, x + 350, 330);
+    c.fillStyle = '#ffffff'; c.font = '800 104px Segoe UI,sans-serif'; c.fillText(val, x + 350, 442);
   };
-  caixa(44, 'Faturamento do Dia · BRL', fmt(moedas.BRL?.empresa, 'BRL'));
-  caixa(404, 'Faturamento do Dia · USD', fmt(moedas.USD?.empresa, 'USD'));
-  caixa(764, 'Clientes Ativos', r?.clientes == null ? '0' : String(r.clientes));
-  caixa(1124, 'Performance', r?.performance == null ? '—' : `${r.performance}%`, '#4ade80');
-  // mini gráfico de barras sob o logo (visual do catálogo, sem número inventado)
-  for (let i = 0; i < 9; i++) { const h = 18 + (i * 29) % 44; c.fillStyle = i === 8 ? '#0057FF' : '#2b4a73'; c.fillRect(600 + i * 38, 300 - h, 24, h); }
+  caixa(48, 'Faturamento do Dia · Real (BRL)', fmt(moedas.BRL?.empresa, 'BRL'));
+  caixa(788, 'Faturamento do Dia · Dólar (USD)', fmt(moedas.USD?.empresa, 'USD'));
   t.tex.needsUpdate = true;
 }
 export function atualizarFaturamento(dados, b) {
@@ -524,7 +523,7 @@ function banheiro(o, lit, g, b, ban) {
 }
 
 /* ---- centro da planta: painel ao fundo, recepção curva, lounge, café ---- */
-function lobby(o, lit, g, b, logo, nome) {
+function lobby(o, lit, g, b, logo, nome, nomeClaro) {
   // 09 piso: porcelanato claro quadriculado do quarteirão inteiro
   const pisoTex = tela(256, 256, (c) => {
     c.fillStyle = '#e9e3d3'; c.fillRect(0, 0, 256, 256);
@@ -550,11 +549,13 @@ function lobby(o, lit, g, b, logo, nome) {
   tm.position.set(0, 2.55, -25.66); g.add(tm);
 
   // recepção curva branca/azul com logo original, no centro (catálogo)
-  o.cx(0, 0, -10.6, 13.5, 2.75, .3, K.cap);
-  const q = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
-  q.position.set(-4.4, 1.72, -10.42); g.add(q);
-  const qn = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.4 * .194), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
-  qn.position.set(1.4, 1.72, -10.42); g.add(qn);
+  o.cx(0, 0, -10.6, 13.5, 2.75, .3, '#10294d');
+  lit.cx(0, 2.78, -10.42, 13.5, .07, .06, K.azulClaro);
+  lit.cx(0, .06, -10.42, 13.5, .07, .06, K.azulClaro);
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
+  q.position.set(-4.7, 1.45, -10.42); g.add(q);
+  const qn = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 8.6 * 300 / 1400), new THREE.MeshBasicMaterial({ map: nomeClaro, transparent: true }));
+  qn.position.set(1.5, 1.45, -10.42); g.add(qn);
   placa(g, 'Recepção', null, 0, 3.08, -10.4, 0, 3.4);
   for (let i = -4; i <= 4; i++) {
     const a = i * .21, x = Math.sin(a) * 5.6, z = -6.4 + (1 - Math.cos(a)) * 2.4;
@@ -570,7 +571,6 @@ function lobby(o, lit, g, b, logo, nome) {
     posto(b, 'principal', 'balcao', dx, -8.1, 0, viaLobby(dx, -8.1));
   }
   for (const l of [-1, 1]) { planta(o, l * 7.6, -9.4, 1.9); planta(o, l * 7.6, -4.6, 1.6); planta(o, l * 11.5, -11.5, 1.7); }
-  anelLuz(o, lit, 0, -6.2, 1.5);
 
   // lounge central sobre tapete cinza (catálogo: sofás pretos + mesa redonda)
   tapete(o, 0, 3.4, 13.5, 8.6, K.carpete2);
@@ -584,7 +584,7 @@ function lobby(o, lit, g, b, logo, nome) {
   for (const l of [-1, 1]) for (const dz of [-.9, .9])
     posto(b, 'principal', 'sofa', l * 5.1, 3.2 + dz, l < 0 ? Math.PI / 2 : -Math.PI / 2, viaLobby(l * 5.1, 3.2 + dz));
   for (const l of [-1, 1]) { planta(o, l * 7.4, 7.6, 1.75); luminariaChao(o, lit, l * 7.2, -.6); }
-  anelLuz(o, lit, 0, 3.4, 1.7);
+  pendente(o, lit, 0, 3.4, 5.2);
 
   // café: mesinhas redondas, cadeiras, pendentes, bebedouro, limpeza
   for (const l of [-1, 1]) for (const z of [10.6, 12.2]) {
@@ -649,10 +649,11 @@ function perimetro(o, lit, fo, foF, g, logo, nome) {
   lit.cx(-2.35, 0, HZ + .42, .1, 4.05, .07, K.azulClaro);
   lit.cx(2.35, 0, HZ + .42, .1, 4.05, .07, K.azulClaro);
   lit.cx(0, 4.0, HZ + .42, 4.8, .1, .07, K.azulClaro);
-  const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
-  p1.position.set(-2.55, 4.42, HZ + .44);
-  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 4.9 * .194), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
-  p2.position.set(.85, 4.42, HZ + .44);
+  foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff');
+  const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
+  p1.position.set(-2.9, 4.42, HZ + .46);
+  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * .194), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
+  p2.position.set(.55, 4.42, HZ + .46);
   g.add(p1, p2);
   placa(g, 'SAÍDA', null, 0, 3.15, HZ - .5, Math.PI, 1.7, '#13794a');
   placa(g, '♿', null, 3.4, 1.7, HZ - .42, Math.PI, .8, '#0057FF');
@@ -682,8 +683,13 @@ export function montarPredios(cena, ceu, meu = 0) {
   const andares = [[], []];
   const logo = new THREE.TextureLoader().load('img/icon.png');
   const nome = new THREE.TextureLoader().load('img/wordmark.png');
-  logo.colorSpace = nome.colorSpace = THREE.SRGBColorSpace;
-  logo.anisotropy = nome.anisotropy = 8;
+  const cvNome = document.createElement('canvas'); cvNome.width = 1400; cvNome.height = 300;
+  const cn = cvNome.getContext('2d'); cn.textAlign = 'center';
+  cn.fillStyle = '#ffffff'; cn.font = '800 150px Segoe UI,sans-serif'; cn.fillText('INVERTEX', 700, 150);
+  cn.fillStyle = '#7dd3fc'; cn.font = '600 72px Segoe UI,sans-serif'; cn.fillText('S O L U T I O N S', 700, 255);
+  const nomeClaro = new THREE.CanvasTexture(cvNome);
+  logo.colorSpace = nome.colorSpace = nomeClaro.colorSpace = THREE.SRGBColorSpace;
+  logo.anisotropy = nome.anisotropy = nomeClaro.anisotropy = 8;
   for (const b of [meu]) {
     const g = new THREE.Group();
     g.position.set(CX[b], Y[0], 0);
@@ -693,7 +699,7 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (const sala of SALAS) salaTrabalho(o, lit, g, b, sala);
     for (const ban of BANHEIROS) banheiro(o, lit, g, b, ban);
     divisorias(o);
-    lobby(o, lit, g, b, logo, nome);
+    lobby(o, lit, g, b, logo, nome, nomeClaro);
     const placaFrente = perimetro(o, lit, fo, foF, g, logo, nome);
     const matFrente = mats.fora.clone(); matFrente.transparent = true;
     const malhas = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), foF.malha(matFrente, false)];

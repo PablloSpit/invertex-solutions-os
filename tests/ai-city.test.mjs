@@ -187,8 +187,8 @@ test("planta da referência: topo só logo e botão, telão do dia e menu no can
   const route = readFileSync("src/app/api/ai-city/route.ts", "utf8");
   for (const q of ['id="menu-canto"', 'id="barra" aria-label="Cidade" hidden', 'class="marca"'])
     assert.ok(index.includes(q), `falta no topo/menu: ${q}`);
-  assert.ok(css.includes("#kpis,.selo,.agora{display:none!important}") && !css.includes("backdrop-filter"));
-  for (const q of ["Faturamento do Dia", "Clientes Ativos", "Performance", "INVERTEX"])
+  assert.ok(css.includes("#kpis{display:flex!important}") && css.includes(".marca,.selo,.agora{display:none!important}") && !css.includes("backdrop-filter") && !css.includes("-webkit-"));
+  for (const q of ["Faturamento do Dia · Real (BRL)", "Faturamento do Dia · Dólar (USD)", "INVERTEX"])
     assert.ok(predios.includes(q), `falta no telão: ${q}`);
   // salas na ordem da referência
   assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
@@ -209,8 +209,8 @@ test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior"
   const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
   const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
-  assert.ok(css.includes("#kpis,.selo,.agora{display:none!important}"));
-  assert.ok(css.includes(".marca{display:flex!important"));
+  assert.ok(css.includes("#kpis{display:flex!important}"));
+  assert.ok(css.includes(".marca,.selo,.agora{display:none!important}"));
   assert.ok(css.includes("#barra button{font-size:9.5px}"));
   assert.ok(telas.includes("a.innerHTML = ''"));
   assert.ok(principal.includes("a >= 1.4 ? .82"));
@@ -241,8 +241,36 @@ test("reconstrução do zero: 15 salas, logo no telão, parede sólida sem vidro
   assert.ok(predios.includes("verga da porta") && predios.includes("Banheiros (M/F)") && predios.includes("(4 x 5 m)"));
   for (const sala of ["Sala de Jogos", "Sala de TI", "Sala Financeira", "Sala de Marketing", "Sala do CEO", "Sala de Projetos", "Sala de Design", "Sala de Suporte", "Sala de Reuniões", "Sala de Inovação", "Sala de Atendimento", "Sala de Vendas", "Sala de Operações", "Sala de Estratégia", "Sala Jurídico"])
     assert.ok(predios.includes(`nome: '${sala}'`), `planta sem ${sala}`);
-  assert.ok(predios.includes("Faturamento do Dia · BRL") && predios.includes("Faturamento do Dia · USD"));
+  assert.ok(predios.includes("Faturamento do Dia · Real (BRL)") && predios.includes("Faturamento do Dia · Dólar (USD)"));
   assert.ok(cidade.includes("if (q.i === 1) continue;"));
   assert.ok(!css.includes("backdrop-filter"));
-  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent"));
+});
+
+test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem pontinhos", () => {
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  const page = readFileSync("src/app/(app)/ai-city/page.tsx", "utf8");
+  // painel fixo de verdade (propriedade corrompida derrubava Equipe/Área)
+  assert.ok(css.includes("#painel{position:fixed") && !css.includes("-webkit-"));
+  assert.ok(css.includes("#painel{left:10px;right:10px;top:74px")); // card padrão no celular
+  // topo: sem escrita cortada, KPIs do mês visíveis e ligados aos dados reais
+  assert.ok(css.includes(".marca,.selo,.agora{display:none!important}"));
+  assert.ok(css.includes("#kpis{display:flex!important}"));
+  assert.ok(telas.includes("dados.resumoMes") && telas.includes("set('fat'") && telas.includes("set('cli'") && telas.includes("set('perf'"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent"));
+  // telão do fundo: só logo no canto + faturamento do dia BRL/USD grande
+  assert.ok(!predios.includes("Clientes Ativos") && !predios.includes("'Performance'"));
+  assert.ok(predios.includes("c.font = '800 104px"));
+  // sem anel de pontinhos na recepção/lounge; recepção com wordmark claro
+  assert.ok(!predios.includes("anelLuz(o, lit, 0, -6.2") && !predios.includes("anelLuz(o, lit, 0, 3.4"));
+  assert.ok(predios.includes("cn.fillText('INVERTEX'"));
+  // entrada com placa branca e logo
+  assert.ok(predios.includes("foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff')"));
+  assert.ok(page.includes("city16"));
+  // barra: todos os botões têm tela própria
+  for (const q of ["v_inicio", "v_predios", "v_equipe", "v_tarefas", "v_tempo", "v_ajustes", "v_ficha"])
+    assert.ok(telas.includes(q), `botão sem tela: ${q}`);
 });
