@@ -4,7 +4,7 @@ import { Ceu, CLIMAS } from './ceu.js';
 import { verdes, montarPredios, Elevador, CX, Y, TOPO, W, D, ESC, PLANTAS, ALT, PONTE, CENTRO_SALA, SALAS } from './predios.js';
 import { Cidade } from './cidade.js';
 import { Elenco, Pedestres, posar, postos } from './gente.js';
-import { Simulacao, onde, atividade } from './simul.js';
+import { Simulacao, onde, atividade, trabalhandoDeVerdade } from './simul.js';
 import { Som } from './som.js';
 import { relevo } from './texturas.js';
 import { Portas, Fumaca } from './vida.js';
@@ -75,7 +75,7 @@ const caixaEt = $('#etiquetas'), ets = new Map();
 function etiquetas() {
   const l = []; for (const f of sim.func) { if (!visivel(f)) continue; const c = f.corpo; v.set(c.x, c.y + (c.sentado ? 1.62 : 2.02) * c.esc, c.z); const d = v.distanceTo(cam.position), foco = est.foco === f, lim1 = est.corte ? 46 : 24; const nome = foco || (d < lim1 && (!est.corte || !c.dentro || (f.anda.b === est.corte.b && f.anda.f === est.corte.f))), fala = false; if (!nome) continue; v.project(cam); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue; l.push({ f, d: foco ? 0 : d, x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, nome, fala, foco }); }
   l.sort((a, b) => a.d - b.d); const vivos = new Set(); let falas = 0; const max = innerWidth < 760 ? 5 : 10, oc = [];
-  for (const e of l) { if (vivos.size >= max) break; if (e.fala && !e.nome && ++falas > 3) continue; const w = 78, h = e.fala ? 92 : 52; if (!e.foco && oc.some((o) => Math.abs(o.x - e.x) < w + 34 && Math.abs(o.y - e.y) < h)) continue; oc.push(e); vivos.add(e.f); let n = ets.get(e.f); const ch = `${e.foco}|${e.f.nome}|${e.f.cargo}|${e.f.corpo.dentro}`; if (!n) { n = document.createElement('div'); n.className = 'et'; caixaEt.append(n); ets.set(e.f, n); } if (n.dataset.ch !== ch) { n.dataset.ch = ch; n.classList.toggle('foco', e.foco); n.textContent = ''; if (e.nome) { const s = document.createElement('span'); s.className = 'n'; s.textContent = e.f.nome; const k = document.createElement('small'); k.textContent = e.f.cargo; s.append(k); if (!e.f.socio && e.f.corpo.dentro && !e.f.suspenso) { const w = document.createElement('em'); w.textContent = 'trabalhando...'; s.append(w); } n.append(s); } } n.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px) translate(-50%,-100%)`; n.style.zIndex = e.foco ? 999 : Math.round(500 - e.d); }
+  for (const e of l) { if (vivos.size >= max) break; if (e.fala && !e.nome && ++falas > 3) continue; const w = 78, h = e.fala ? 92 : 52; if (!e.foco && oc.some((o) => Math.abs(o.x - e.x) < w + 34 && Math.abs(o.y - e.y) < h)) continue; oc.push(e); vivos.add(e.f); let n = ets.get(e.f); const ch = `${e.foco}|${e.f.nome}|${e.f.cargo}|${trabalhandoDeVerdade(e.f)}`; if (!n) { n = document.createElement('div'); n.className = 'et'; caixaEt.append(n); ets.set(e.f, n); } if (n.dataset.ch !== ch) { n.dataset.ch = ch; n.classList.toggle('foco', e.foco); n.textContent = ''; if (e.nome) { const s = document.createElement('span'); s.className = 'n'; s.textContent = e.f.nome; const k = document.createElement('small'); k.textContent = e.f.cargo; s.append(k); if (!e.f.socio && trabalhandoDeVerdade(e.f)) { const w = document.createElement('em'); w.textContent = 'trabalhando...'; s.append(w); } n.append(s); } } n.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px) translate(-50%,-100%)`; n.style.zIndex = e.foco ? 999 : Math.round(500 - e.d); }
   for (const [f, n] of ets) if (!vivos.has(f)) { n.remove(); ets.delete(f); }
 }
 

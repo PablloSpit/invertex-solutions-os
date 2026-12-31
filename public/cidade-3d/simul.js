@@ -86,6 +86,12 @@ const DA_AREA = { Prospecção: 'Caçador de Leads', Atendimento: 'Atendente Wha
 // número verdadeiro da sala, quando a cidade está ligada ao sistema
 export function numeroDaSala(f) { if (!REAL || !dados.salas || (dados.socio && f.dono !== dados.socio)) return null; const l = f.socio ? dados.decidir : (dados.salas.find((s) => s.sala === f.dep)?.numeros ?? []).filter((n) => n.valor > 0); return l.length ? l[(f.turno + f.id) % l.length] : null; }
 const dizer = (n) => `${n.rotulo}: ${n.valor}`;
+// "trabalhando..." só quando está realmente trabalhando: na mesa, com
+// tarefa executando ou número real da sala no sistema. Parado/pausa/conversa: nada.
+export function trabalhandoDeVerdade(f) {
+  return !f.suspenso && !f.cena && !f.reuniao && f.anda?.chegou && f.anda.posto === f.mesa
+    && (f.tarefa?.etapa === 'executando' || !!numeroDaSala(f));
+}
 export function atividade(f) {
   if (f.controle) return 'Com você no controle'; if (f.suspenso) return 'Fora da equipe por enquanto';
   if (f.cena) return f.cena.pronta ? f.cena.nome : 'Indo conversar com a equipe'; if (f.reuniao) return f.anda.chegou ? `Aprovação: ${f.reuniao.titulo}` : 'Indo para a reunião';
