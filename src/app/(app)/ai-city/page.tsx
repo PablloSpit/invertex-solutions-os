@@ -11,7 +11,7 @@ export default function Page() {
   }, []);
   return (
     <div className="ai-city">
-      <iframe src="/cidade-3d/index.html?v=equipes1" title="AI City, a cidade da InVertex Solutions" allow="fullscreen" />
+      <iframe src="/cidade-3d/index.html?v=ficha2" title="AI City, a cidade da InVertex Solutions" allow="fullscreen" />
     </div>
   );
 }

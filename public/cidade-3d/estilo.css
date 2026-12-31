@@ -70,3 +70,22 @@ a.bt{display:inline-flex;align-items:center;text-decoration:none}
 
 /* celular deitado: o menu inteiro cabe na tela */
 @media(max-height:460px) and (min-width:701px){#barra{display:grid;grid-template-columns:1fr 1fr;width:252px;top:66px}#barra button{height:44px}}
+
+/* Ficha do funcionário: foto, IA responsável e características sem sobreposição */
+.ficha-topo{display:flex;align-items:center;gap:14px;padding:14px;margin:0 0 14px;border-radius:16px;background:linear-gradient(135deg,#0a1628,#0057ff);color:#fff;box-shadow:0 10px 28px #0a162833}
+.ficha-topo strong{display:block;font-size:19px;line-height:1.15}
+.ficha-topo small{display:block;margin:3px 0 8px;color:#dbeafe;font-size:13px}
+.foto{position:relative;flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;overflow:hidden;background:#dbeafe;box-shadow:0 0 0 2px #fff,0 4px 14px #0a162840}
+.foto.g{width:84px;height:84px}
+.retrato i{position:absolute;display:block}
+.retrato .corpo{left:12%;right:12%;bottom:-8%;height:46%;border-radius:50% 50% 0 0;background:var(--terno)}
+.retrato .corpo::after{content:"";position:absolute;left:38%;right:38%;top:0;height:70%;background:var(--camisa);clip-path:polygon(0 0,100% 0,50% 100%)}
+.retrato .rosto{left:27%;top:22%;width:46%;height:48%;border-radius:50%;background:var(--pele)}
+.retrato .cabelo{left:24%;top:12%;width:52%;height:34%;border-radius:50% 50% 38% 38%;background:var(--cabelo)}
+.retrato b{position:absolute;right:2px;bottom:2px;z-index:2;padding:1px 5px;border-radius:99px;background:#0057ff;color:#fff;font-size:9px;line-height:1.5}
+.foto.g b{font-size:11px;padding:2px 7px}
+.tracos{border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.tracos legend{font-size:13.5px;font-weight:600;padding:0;margin-bottom:8px}
+.tracos .ck{display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;margin:0;padding:8px 12px;border:1px solid var(--borda,#d7dee9);border-radius:99px;background:var(--leve,#f1f5fb);font-size:13.5px;line-height:1;cursor:pointer}
+.tracos .ck input{position:static;width:16px;height:16px;opacity:1}
+.tracos .ck:has(input:checked){background:#0057ff;border-color:#0057ff;color:#fff}
