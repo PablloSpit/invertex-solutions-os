@@ -47,7 +47,7 @@ export class Povo {
     if (!p) { if (!M.ok || this.novos >= 2) return true; this.novos++; const b = new Boneco(M); b.mesh.castShadow = false; b.mesh.matrixAutoUpdate = false; b.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.5); b.mesh.skeleton.update = function () { if (p.suja) { atualiza.call(this); p.suja = false; } }; p = a._p = { n, b, t: a.fasePose ?? Math.random() * 20, tg: 0, g: '', k: 0, suja: true, vez: this.vivos.size }; this.vivos.add(p); this.g.add(b.mesh); }
     const b = p.b, e = b.mesh, passo = a.andando ? Math.min(2.4, Math.max(.4, a.vel / (b.passo || a.vel || 1))) : 1; p.t += dt * passo; if (p.g !== a.gesto) { p.g = a.gesto; p.tg = 0; } p.tg += dt;
     esfera.center.set(a.x, a.y + .9, a.z); esfera.radius = 1.5; if (!this.tela.intersectsSphere(esfera)) return true;
-    this.desenhados++; e.visible = true; e.position.set(a.x, a.y, a.z); e.rotation.y = a.r; e.updateMatrix(); this.vestir(a, p);
+    this.desenhados++; e.visible = true; e.position.set(a.x, a.y + (a.pulo ?? 0), a.z); e.rotation.y = a.r; e.updateMatrix(); this.vestir(a, p);
     const perto = d2 < 420; b.perto(nivel === 0 ? (d2 < 16 ? 0 : d2 < 200 ? 1 : d2 < 1400 ? 2 : 3) : d2 < (nivel === 2 ? 130 : 60) ? 0 : d2 < (nivel === 2 ? 1300 : 700) ? 1 : d2 < (nivel === 2 ? 7000 : 3200) ? 2 : 3); if (b._oc) b._oc.visible = perto && !!a.oculos; if (b.rel) b.rel.visible = perto;
     b.u.luzD.value = a.dentro ? this.luz : .06; const cada = d2 < 500 ? 1 : d2 < 2200 ? 2 : d2 < 7000 ? (nivel ? 4 : 6) : nivel ? 8 : 12;
     // de longe o corpo desliza entre uma pose e outra sem refazer o esqueleto

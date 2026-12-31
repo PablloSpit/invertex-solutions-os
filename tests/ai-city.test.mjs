@@ -108,7 +108,7 @@ test("ficha tem foto, IA responsável, traços sem sobrepor e gesto natural", ()
   assert.ok(!telas.includes('<fieldset class="cores"><legend>Características'));
   assert.match(css, /\.tracos \.ck\{[^}]*width:auto/);
   assert.match(principal, /zoomSpeed: \.9, rotateSpeed: \.62/);
-  assert.ok(principal.includes("ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE"));
+  assert.ok(principal.includes("ONE: THREE.TOUCH.ROTATE")); // arrastar gira o escritório
 });
 
 test("som ambiente suave, sem pulso repetitivo irritante", () => {
@@ -122,7 +122,7 @@ test("som ambiente suave, sem pulso repetitivo irritante", () => {
 test("escritório ampliado, sala por equipe, principal do dono e parede da frente some", () => {
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
-  assert.match(predios, /ESC = 1\.32/);
+  assert.match(predios, /ESC = 1.5/);
   for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "Sala do dono", "Sala principal ·"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);

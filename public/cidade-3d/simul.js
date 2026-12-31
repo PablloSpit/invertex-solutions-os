@@ -126,13 +126,30 @@ export class Simulacao {
   anotar(txt, dono = '') { const d = new Date(); this.registro.unshift({ h: d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), txt, dono }); if (this.registro.length > 60) this.registro.pop(); }
   mesaDe(f) { const b = f.dono === 'Pablo' ? 0 : 1, l = postos.filter((p) => p.b === b && p.tipo === 'mesa' && !p.dono); if (f.equipe?.startsWith('Marketing')) return l.find((p) => p.zona === 'principal') ?? l.find((p) => !p.socio); return l.find((p) => (f.socio ? p.socio : !p.socio) && p.dep === f.dep) ?? l.find((p) => !p.socio && p.zona === 'principal') ?? l.find((p) => !p.socio); }
   incluir(d, inicio) {
-    const f = { custo: 0, feitas: 0, ponte: false, suspenso: false, instrucoes: '', ...d, id: this.nF++, corpo: pessoa({ mulher: d.mulher, fixo: d.socio ? SOCIOS[d.nome] : undefined }), tarefa: null, estado: 'rotina', tempo: entre(25, 110), turno: this.nF, troca: entre(4, 16), hist: [] }; if (f.visual && !f.socio) vestirPessoa(f.corpo, f.visual);
+    const f = { custo: 0, feitas: 0, ponte: false, suspenso: false, instrucoes: '', ...d, id: this.nF++, corpo: pessoa({ mulher: d.mulher, fixo: d.socio ? SOCIOS[d.nome] : undefined }), tarefa: null, estado: 'rotina', tempo: entre(25, 110), turno: this.nF, troca: entre(4, 16), hist: [] }; if (!f.socio && !f.visual) { const i = f.id * 7 + (f.dono === 'Matheus' ? 3 : 0); f.visual = { mulher: f.mulher, cabelo: f.mulher ? ['cab3', 'cab4', 'cab5'][i % 3] : ['cab2', 'cab0', 'cabMatheus', 'cabPablo'][i % 4], barba: f.mulher ? '' : ['', 'barbaPablo', 'barbaMatheus'][i % 3], oculos: i % 4 === 0, gravata: !f.mulher && i % 2 === 0, pele: ['#f0c6a4', '#e2ad86', '#c98d63', '#a56b45', '#7d4c30', '#f3d0b3'][i % 6], corCabelo: ['#1c1411', '#2e1e15', '#4b3020', '#7a5230'][i % 4], paleto: ['#26324a', '#3a4048', '#1d2430', '#41536e', '#6a5a4c'][i % 5], camisa: ['#ffffff', '#dce7f5', '#f3eee4', '#c9d6e6'][i % 4] }; }
+    if (f.visual && !f.socio) vestirPessoa(f.corpo, f.visual);
     f.mesa = this.mesaDe(f); if (!f.mesa) return null; f.mesa.dono = f; f.mesa.livre = false; f.anda = new Andador(f.corpo, this.elev); f.anda.lado = ((f.id % 5) - 2) * .26; if (f.suspenso) f.corpo.fora = true;
     if (inicio) { f.anda.por(f.mesa); f.corpo.gesto = 'ler'; } else { Object.assign(f.corpo, { x: CX[f.mesa.b] + entre(-3, 3), z: 31, y: .19, dentro: false }); f.anda.b = -1; f.ordem = f.mesa; } this.func.push(f); return f;
   }
   // ajustes do sócio na própria equipe: ficam guardados neste navegador
   editar(f, v) { if (v.dep !== f.dep && !this.transferir(f, v.dep, f.dono)) return false; const antes = f.nome; f.nome = v.nome.trim() || f.nome; for (const q of this.func) if (q.sup === antes) q.sup = f.nome; f.cargo = v.cargo.trim() || f.cargo; if (v.equipe !== undefined) f.equipe = v.equipe.trim() || f.equipe; if (v.idade !== undefined) f.idade = Math.min(90, Math.max(16, Number(v.idade) || f.idade || 30)); if (v.forma) f.forma = v.forma; if (v.tracos) f.tracos = Array.isArray(v.tracos) ? v.tracos : [v.tracos]; if (v.modelo && MODELOS[v.modelo]) f.modelo = v.modelo; if (v.foto !== undefined) f.foto = v.foto || undefined; f.sup = v.sup; if (v.persona !== undefined) f.persona = v.persona.trim(); f.ponte = !!v.ponte; f.social = !!v.social; f.visual = visualDe(f.corpo); f.mulher = f.visual.mulher; f.hist.push('Cadastro atualizado'); this.anotar(`${f.nome}: cadastro atualizado`, f.dono); this.salvar(); this.avisar(); return true; }
   supervisor(f) { return f.socio ? '' : f.sup ?? (f.dep === 'Coordenação' ? f.dono : this.func.find((q) => q.dono === f.dono && q.dep === 'Coordenação' && q !== f)?.nome ?? f.dono); }
+  // cria funcionários já configurados p/ função real da equipe (3 a 5 por equipe)
+  criarEquipes(dono, quantidades) { let criados = 0; const extras = ['Especialista', 'Analista', 'Assistente'];
+    for (const [equipe, dep, cargos] of EQUIPES) { const alvo = Math.min(5, Math.max(3, quantidades[equipe] ?? 3));
+      let n = this.func.filter((f) => f.dono === dono && f.equipe === equipe && !f.suspenso).length;
+      while (n < alvo) { const usados = new Set(this.func.map((f) => f.nome)); let nome = null, mulher = false;
+        for (let i = 0; i < PRENOMES.length && !nome; i++) { const [pre, m] = PRENOMES[(this.nF * 7 + i * 11) % PRENOMES.length], cand = `${pre} ${SOBRENOMES[(this.nF * 3 + i * 7) % SOBRENOMES.length]}`; if (!usados.has(cand)) { nome = cand; mulher = !!m; } }
+        const [cargoBase, modelo] = cargos[n % cargos.length];
+        const f = this.contratar({ nome: nome ?? `Funcionário ${this.nF}`, cargo: n < cargos.length ? cargoBase : `${extras[n - cargos.length] ?? 'Especialista'} de ${equipe}`, dep, dono, modelo, mulher, equipe, idade: 23 + (this.nF * 5) % 24, forma: FORMAS[this.nF % FORMAS.length], tracos: [TRACOS[this.nF % TRACOS.length], 'profissional'], instrucoes: `Cuida de ${equipe} (${dep}) no sistema real.`, persona: '' });
+        if (!f) break; criados++; n++; } }
+    this.salvar(); this.avisar(); return criados; }
+  promover(f) { const escada = ['Assistente', 'Analista', 'Especialista', 'Supervisor', 'Coordenador'];
+    const atual = escada.findIndex((q) => f.cargo.startsWith(q));
+    const base = f.cargo.replace(/^(Assistente|Analista|Especialista|Supervisor|Coordenador)( de)? /, '');
+    const prox = atual >= 0 ? escada[atual + 1] : 'Especialista'; if (!prox) return null;
+    f.cargo = atual >= 0 || /^(Assistente|Analista)/.test(f.cargo) ? `${prox} de ${base}` : `${prox} · ${f.cargo}`;
+    f.hist.push(`Promoção: ${f.cargo}`); this.anotar(`${f.nome} promovido(a) a ${f.cargo}`, f.dono); this.salvar(); this.avisar(); return f.cargo; }
   contratar(d) { const f = this.incluir(d, false); if (!f) return null; f.hist.push('Contratação aprovada'); this.anotar(`${f.nome} entrou em ${f.dep}`, f.dono); this.falar(f, 'Primeiro dia!', 'evento'); this.salvar(); this.avisar(); return f; }
   temMesa(dono) { const b = dono === 'Pablo' ? 0 : 1; return postos.some((p) => p.b === b && p.tipo === 'mesa' && !p.dono && !p.socio && p.f > 0); }
   liberar(f, motivo) { if (f.cena) this.fimCena(f.cena); const t = f.tarefa; if (!t) return; t.quem = null; t.etapa = 'fila'; t.prog = 0; f.tarefa = null; f.estado = 'rotina'; this.anotar(`"${t.titulo}" voltou para a fila: ${motivo}`, t.dono); }
