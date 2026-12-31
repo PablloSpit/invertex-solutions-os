@@ -244,7 +244,7 @@ test("reconstrução do zero: 15 salas, logo no telão, parede sólida sem vidro
   assert.ok(predios.includes("Faturamento do Dia · Real (BRL)") && predios.includes("Faturamento do Dia · Dólar (USD)"));
   assert.ok(cidade.includes("if (q.i === 1) continue;"));
   assert.ok(!css.includes("backdrop-filter"));
-  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff!important"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent!important"));
 });
 
 test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem pontinhos", () => {
@@ -260,7 +260,7 @@ test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem p
   assert.ok(css.includes(".marca,.selo,.agora{display:none!important}"));
   assert.ok(css.includes("#kpis{display:flex!important}"));
   assert.ok(telas.includes("dados.resumoMes") && telas.includes("set('fat'") && telas.includes("set('cli'") && telas.includes("set('perf'"));
-  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff!important"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent!important"));
   // telão do fundo: só logo no canto + faturamento do dia BRL/USD grande
   assert.ok(!predios.includes("Clientes Ativos") && !predios.includes("'Performance'"));
   assert.ok(predios.includes("c.font = '800 104px"));
@@ -268,9 +268,29 @@ test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem p
   assert.ok(!predios.includes("anelLuz(o, lit, 0, -6.2") && !predios.includes("anelLuz(o, lit, 0, 3.4"));
   assert.ok(predios.includes("branca(t.textoImg)"));
   // entrada com placa branca e logo
-  assert.ok(predios.includes("foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff')"));
-  assert.ok(page.includes("city17"));
+  assert.ok(predios.includes("foF.cx(0, 3.55, HZ + .38, 11.4, 1.85, .1, '#ffffff')")); // placa grande da entrada
+  assert.ok(page.includes("city18"));
   // barra: todos os botões têm tela própria
   for (const q of ["v_inicio", "v_predios", "v_equipe", "v_tarefas", "v_tempo", "v_ajustes", "v_ficha"])
     assert.ok(telas.includes(q), `botão sem tela: ${q}`);
+});
+
+test("print 16:06: topo flutuante, logo grande na entrada, pendências reais", () => {
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  // menu e logo flutuantes: sem caixa/fundo/blur/sombra
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar .menu-button{background:transparent!important;box-shadow:none!important;border:0!important}"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent!important;border:0!important"));
+  assert.ok(!globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));
+  // KPIs ao lado, sem cobrir logo/valor
+  assert.ok(css.includes("#topo{left:116px;right:6px;top:6px}"));
+  // entrada: placa branca grande com símbolo + wordmark oficiais
+  assert.ok(predios.includes("11.4, 1.85") && predios.includes("PlaneGeometry(1.55, 1.55)") && predios.includes("PlaneGeometry(7.6,"));
+  // pendências: badge e lista da mesma fonte real; relê ao abrir; vazio honesto
+  assert.ok(telas.includes("(dados.decidir ?? []).reduce("));
+  assert.ok(telas.includes("if (REAL && d.painel === 'tarefas') x.lerSistema()"));
+  assert.ok(telas.includes("Nada esperando você agora."));
+  assert.ok(telas.includes("const pend = dados.decidir ?? [];"));
 });

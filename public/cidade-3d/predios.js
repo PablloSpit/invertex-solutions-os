@@ -665,11 +665,13 @@ function perimetro(o, lit, fo, foF, g, logo, nome) {
   lit.cx(-2.35, 0, HZ + .42, .1, 4.05, .07, K.azulClaro);
   lit.cx(2.35, 0, HZ + .42, .1, 4.05, .07, K.azulClaro);
   lit.cx(0, 4.0, HZ + .42, 4.8, .1, .07, K.azulClaro);
-  foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff');
-  const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
-  p1.position.set(-2.9, 4.42, HZ + .46);
-  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * 381 / 1885), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
-  p2.position.set(.55, 4.42, HZ + .46);
+  // placa grande da entrada: logo oficial legível de longe, fundo branco
+  foF.cx(0, 3.45, HZ + .34, 11.8, 2.05, .1, K.cap);
+  foF.cx(0, 3.55, HZ + .38, 11.4, 1.85, .1, '#ffffff');
+  const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
+  p1.position.set(-4.35, 4.48, HZ + .46);
+  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 7.6 * 362 / 1869), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
+  p2.position.set(.75, 4.48, HZ + .46);
   g.add(p1, p2);
   placa(g, 'SAÍDA', null, 0, 3.15, HZ - .5, Math.PI, 1.7, '#13794a');
   placa(g, '♿', null, 3.4, 1.7, HZ - .42, Math.PI, .8, '#0057FF');
