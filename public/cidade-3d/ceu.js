@@ -81,7 +81,7 @@ export class Ceu {
     this.sol.color.copy(u.uCorSol.value); this.sol.intensity = mix(a[5], b[5], f) * (1 - v.cinza * .82);
     pinta(this.amb.color, 6, .55); this.amb.groundColor.copy(a[7]).lerp(b[7], f); this.amb.intensity = mix(a[8], b[8], f) * (1 + v.cinza * .35);
     g.copy(u.uHor.value).lerp(u.uMeio.value, .35); this.cena.fog.color.copy(g);
-    this.cena.fog.near = mix(12, 170, v.nev * v.nev); this.cena.fog.far = mix(110, 640, v.nev);
+    this.cena.fog.near = mix(12, 300, v.nev * v.nev); this.cena.fog.far = mix(110, 980, v.nev); // tempo limpo: sem véu branco lavando os prédios atrás do topo
     // relâmpago só na tempestade
     if (v.chuva > .92 && Math.random() < dt * .12) this.raio = 1; this.raio = Math.max(0, this.raio - dt * 3.2); u.uRaio.value = this.raio * (Math.sin(t * 60) > 0 ? 1 : .3); this.amb.intensity += u.uRaio.value * 1.5;
     this.riscos.visible = v.chuva > .04; this.uC.uA.value = v.chuva * .55; this.uC.uT.value = t % 1000; this.uC.uCam.value.copy(cam.position);

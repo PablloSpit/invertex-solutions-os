@@ -269,7 +269,7 @@ test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem p
   assert.ok(predios.includes("branca(t.textoImg)"));
   // entrada com placa branca e logo
   assert.ok(predios.includes("foF.cx(0, 3.55, HZ + .38, 11.4, 1.85, .1, '#ffffff')")); // placa grande da entrada
-  assert.ok(page.includes("city18"));
+  assert.ok(page.includes("city19"));
   // barra: todos os botões têm tela própria
   for (const q of ["v_inicio", "v_predios", "v_equipe", "v_tarefas", "v_tempo", "v_ajustes", "v_ficha"])
     assert.ok(telas.includes(q), `botão sem tela: ${q}`);
@@ -281,7 +281,7 @@ test("print 16:06: topo flutuante, logo grande na entrada, pendências reais", (
   const telas = readFileSync("public/cidade-3d/telas.js", "utf8");
   const globals = readFileSync("src/app/globals.css", "utf8");
   // menu e logo flutuantes: sem caixa/fundo/blur/sombra
-  assert.ok(globals.includes(".shell:has(.ai-city) .topbar .menu-button{background:transparent!important;box-shadow:none!important;border:0!important}"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar .menu-button{background:#fff!important")); // só o botão quadradinho branco
   assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo{background:transparent!important;border:0!important"));
   assert.ok(!globals.includes(".shell:has(.ai-city) .topbar-logo{background:#fff"));
   // KPIs ao lado, sem cobrir logo/valor
@@ -293,4 +293,20 @@ test("print 16:06: topo flutuante, logo grande na entrada, pendências reais", (
   assert.ok(telas.includes("if (REAL && d.painel === 'tarefas') x.lerSistema()"));
   assert.ok(telas.includes("Nada esperando você agora."));
   assert.ok(telas.includes("const pend = dados.decidir ?? [];"));
+});
+
+test("print 16:22: nenhum véu/blur/gradiente atrás de menu e logo no topo", () => {
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  const ceu = readFileSync("public/cidade-3d/ceu.js", "utf8");
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  // topbar do shell não pinta nada atrás de menu/logo na City
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important"));
+  assert.ok(globals.includes("html:has(.ai-city) body,.shell:has(.ai-city),.shell:has(.ai-city) .shell-main,.shell:has(.ai-city) .content{background:none!important;background-image:none!important}"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .sidebar-overlay{display:none!important"));
+  // só o botão do menu é branco; a logo flutua sem fundo
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar .menu-button{background:#fff!important"));
+  assert.ok(globals.includes(".shell:has(.ai-city) .topbar-logo,.shell:has(.ai-city) .topbar-logo *{background:transparent!important"));
+  // cena sem blur de CSS e sem véu de neblina no tempo limpo
+  assert.ok(!css.includes("backdrop-filter") && !css.includes("blur("));
+  assert.ok(ceu.includes("mix(12, 300, v.nev * v.nev)") && ceu.includes("mix(110, 980, v.nev)"));
 });
