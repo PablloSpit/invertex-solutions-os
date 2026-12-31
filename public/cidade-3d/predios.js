@@ -384,12 +384,9 @@ function desenharTelao(t, dados) {
   const c = t.ctx, W2 = 1536, H2 = 512, dono = t.b ? 'Matheus' : 'Pablo';
   c.fillStyle = '#0A1628'; c.fillRect(0, 0, W2, H2);
   c.fillStyle = '#0057FF'; c.fillRect(0, 0, W2, 12); c.fillRect(0, 0, 18, H2); c.fillRect(W2 - 18, 0, 18, H2);
-  // logo no canto, com o nome ao lado
-  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 48, 36, 190, 190);
-  c.textAlign = 'left'; c.fillStyle = '#ffffff'; c.font = '800 96px Segoe UI,sans-serif';
-  c.fillText('INVERTEX', 268, 140);
-  c.fillStyle = '#8fa3b5'; c.font = '600 44px Segoe UI,sans-serif';
-  c.fillText('S O L U T I O N S', 272, 205);
+  // as duas logos exatas, símbolo e escrita em branco com detalhe azul
+  if (t.logoImg?.complete && t.logoImg.naturalWidth) c.drawImage(t.logoImg, 48, 28, 196, 194);
+  if (t.textoImg?.complete && t.textoImg.naturalWidth) c.drawImage(t.textoImg, 268, 52, 720, 146);
   c.textAlign = 'right'; c.font = '600 30px Segoe UI,sans-serif';
   c.fillText(`FATURAMENTO DO DIA · ÁREA DE ${dono.toUpperCase()}`, W2 - 48, 84);
   const r = dados?.resumoDia, moedas = r?.faturamento?.moedas ?? dados?.faturamentoDia?.moedas ?? dados?.moedas ?? {};
@@ -542,9 +539,9 @@ function lobby(o, lit, g, b, logo, nome, nomeClaro) {
   lit.cx(0, 4.92, -25.66, 24.5, .09, .06, K.azul);
   const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 512;
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const telao = { b, ctx: cv.getContext('2d'), tex, logoImg: new Image() }; teloes.push(telao);
-  telao.logoImg.onload = () => desenharTelao(telao, telao.dados ?? null);
-  telao.logoImg.src = 'img/icon.png'; desenharTelao(telao, null);
+  const telao = { b, ctx: cv.getContext('2d'), tex, logoImg: new Image(), textoImg: new Image() }; teloes.push(telao);
+  telao.logoImg.onload = telao.textoImg.onload = () => desenharTelao(telao, telao.dados ?? null);
+  telao.logoImg.src = 'img/logo-simbolo-branco.png'; telao.textoImg.src = 'img/logo-texto-branco.png'; desenharTelao(telao, null);
   const tm = new THREE.Mesh(new THREE.PlaneGeometry(23.6, 4.55), new THREE.MeshBasicMaterial({ map: tex }));
   tm.position.set(0, 2.55, -25.66); g.add(tm);
 
@@ -554,7 +551,7 @@ function lobby(o, lit, g, b, logo, nome, nomeClaro) {
   lit.cx(0, .06, -10.42, 13.5, .07, .06, K.azulClaro);
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
   q.position.set(-4.7, 1.45, -10.42); g.add(q);
-  const qn = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 8.6 * 300 / 1400), new THREE.MeshBasicMaterial({ map: nomeClaro, transparent: true }));
+  const qn = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 8.6 * 381 / 1885), new THREE.MeshBasicMaterial({ map: nomeClaro, transparent: true }));
   qn.position.set(1.5, 1.45, -10.42); g.add(qn);
   placa(g, 'Recepção', null, 0, 3.08, -10.4, 0, 3.4);
   for (let i = -4; i <= 4; i++) {
@@ -652,7 +649,7 @@ function perimetro(o, lit, fo, foF, g, logo, nome) {
   foF.cx(0, 3.82, HZ + .38, 7.6, 1.2, .1, '#ffffff');
   const p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
   p1.position.set(-2.9, 4.42, HZ + .46);
-  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * .194), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
+  const p2 = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4 * 381 / 1885), new THREE.MeshBasicMaterial({ map: nome, transparent: true }));
   p2.position.set(.55, 4.42, HZ + .46);
   g.add(p1, p2);
   placa(g, 'SAÍDA', null, 0, 3.15, HZ - .5, Math.PI, 1.7, '#13794a');
@@ -681,15 +678,12 @@ export function montarPredios(cena, ceu, meu = 0) {
     fora: pintado(.02),
   };
   const andares = [[], []];
-  const logo = new THREE.TextureLoader().load('img/icon.png');
-  const nome = new THREE.TextureLoader().load('img/wordmark.png');
-  const cvNome = document.createElement('canvas'); cvNome.width = 1400; cvNome.height = 300;
-  const cn = cvNome.getContext('2d'); cn.textAlign = 'center';
-  cn.fillStyle = '#ffffff'; cn.font = '800 150px Segoe UI,sans-serif'; cn.fillText('INVERTEX', 700, 150);
-  cn.fillStyle = '#7dd3fc'; cn.font = '600 72px Segoe UI,sans-serif'; cn.fillText('S O L U T I O N S', 700, 255);
-  const nomeClaro = new THREE.CanvasTexture(cvNome);
-  logo.colorSpace = nome.colorSpace = nomeClaro.colorSpace = THREE.SRGBColorSpace;
-  logo.anisotropy = nome.anisotropy = nomeClaro.anisotropy = 8;
+  const logo = new THREE.TextureLoader().load('img/logo-simbolo.png');
+  const nome = new THREE.TextureLoader().load('img/logo-texto.png');
+  const logoClaro = new THREE.TextureLoader().load('img/logo-simbolo-branco.png');
+  const nomeClaro = new THREE.TextureLoader().load('img/logo-texto-branco.png');
+  logo.colorSpace = nome.colorSpace = logoClaro.colorSpace = nomeClaro.colorSpace = THREE.SRGBColorSpace;
+  logo.anisotropy = nome.anisotropy = logoClaro.anisotropy = nomeClaro.anisotropy = 8;
   for (const b of [meu]) {
     const g = new THREE.Group();
     g.position.set(CX[b], Y[0], 0);
@@ -699,7 +693,7 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (const sala of SALAS) salaTrabalho(o, lit, g, b, sala);
     for (const ban of BANHEIROS) banheiro(o, lit, g, b, ban);
     divisorias(o);
-    lobby(o, lit, g, b, logo, nome, nomeClaro);
+    lobby(o, lit, g, b, logoClaro, nome, nomeClaro);
     const placaFrente = perimetro(o, lit, fo, foF, g, logo, nome);
     const matFrente = mats.fora.clone(); matFrente.transparent = true;
     const malhas = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), foF.malha(matFrente, false)];
