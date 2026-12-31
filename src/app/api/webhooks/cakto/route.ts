@@ -23,7 +23,7 @@ import {
 import { syncBillingReminderFromCakto } from "@/lib/server/billingReminders";
 import { provisionPortalAccess } from "@/lib/server/portalAccess";
 import { buildReferenceSearches } from "@/lib/domain/client-references";
-import { makersByServiceId } from "@/lib/domain/makers";
+import { makersByServiceId, makersPackage } from "@/lib/domain/makers";
 import { syncMakersClientFromCakto } from "@/lib/server/socialHub";
 
 export const runtime = "nodejs";
@@ -57,12 +57,20 @@ function productIdsForSeller(seller: CaktoSellerKey) {
     placa_nfc: process.env[`CAKTO_PRODUCT_PLACA_NFC${suffix}_ID`],
     // Makers: CAKTO_PRODUCT_MAKERS_CAPTACAO_ID / _CONTEUDO_ID /
     // _COMPLETO_ID; Matheus aceita _MATHEUS antes ou depois do _ID.
+    // Sem variável, vale o ID real já gravado (conta do Pabllo);
+    // variável na Vercel, quando existir, vence.
     makers_captacao: process.env[`CAKTO_PRODUCT_MAKERS_CAPTACAO${suffix}_ID`]
-      ?? process.env[`CAKTO_PRODUCT_MAKERS_CAPTACAO_ID${suffix}`],
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_CAPTACAO_ID${suffix}`]
+      ?? (seller === "pabllo"
+        ? makersPackage("makers-captacao").caktoProductId : undefined),
     makers_conteudo: process.env[`CAKTO_PRODUCT_MAKERS_CONTEUDO${suffix}_ID`]
-      ?? process.env[`CAKTO_PRODUCT_MAKERS_CONTEUDO_ID${suffix}`],
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_CONTEUDO_ID${suffix}`]
+      ?? (seller === "pabllo"
+        ? makersPackage("makers-conteudo").caktoProductId : undefined),
     makers_completo: process.env[`CAKTO_PRODUCT_MAKERS_COMPLETO${suffix}_ID`]
-      ?? process.env[`CAKTO_PRODUCT_MAKERS_COMPLETO_ID${suffix}`],
+      ?? process.env[`CAKTO_PRODUCT_MAKERS_COMPLETO_ID${suffix}`]
+      ?? (seller === "pabllo"
+        ? makersPackage("makers-completo").caktoProductId : undefined),
   };
 }
 

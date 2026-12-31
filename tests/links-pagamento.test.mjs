@@ -28,12 +28,21 @@ test("catálogo: sites BRL/USD, entradas, assinaturas e placas 1 ou 2", () => {
   assert.equal(new Set(PAYMENT_LINK_KEYS).size, PAYMENT_LINK_KEYS.length);
 });
 
-test("só o link conhecido existe, e só para o dono dele; nenhuma URL inventada", () => {
+test("só links conhecidos existem, e só para o dono; nenhuma URL inventada", () => {
   const items = buildPaymentLinks(undefined, {}, "pabllo");
   const withUrl = items.filter((i) => i.url);
-  assert.deepEqual(withUrl.map((i) => i.key), ["otimizacao-assinatura"]);
+  // Otimização + 12 checkouts Makers reais (30/12/2026).
+  assert.equal(withUrl.length, 13);
+  assert.equal(withUrl[0].key, "otimizacao-assinatura");
   assert.equal(withUrl[0].url, "https://pay.cakto.com.br/arhixa5_1556037");
-  assert.deepEqual(Object.keys(KNOWN_PAYMENT_LINKS), ["otimizacao-assinatura"]);
+  assert.equal(Object.keys(KNOWN_PAYMENT_LINKS).length, 13);
+  const byKey = Object.fromEntries(items.map((i) => [i.key, i.url]));
+  assert.equal(byKey["makers-captacao-assinatura"], "https://pay.cakto.com.br/qzq7u5a");
+  assert.equal(byKey["makers-captacao-oferta-1197"], "https://pay.cakto.com.br/ku7s6md");
+  assert.equal(byKey["makers-conteudo-assinatura"], "https://pay.cakto.com.br/idjewjp");
+  assert.equal(byKey["makers-conteudo-oferta-2097"], "https://pay.cakto.com.br/3872k55");
+  assert.equal(byKey["makers-completo-assinatura"], "https://pay.cakto.com.br/35oisyj");
+  assert.equal(byKey["makers-completo-oferta-3497"], "https://pay.cakto.com.br/6zic3ss");
   // Outro sócio (ou dono desconhecido) nunca vê o link do Pabllo.
   assert.equal(buildPaymentLinks(undefined, {}, "matheus")
     .filter((i) => i.url).length, 0);

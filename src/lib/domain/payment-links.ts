@@ -36,6 +36,13 @@ export type PaymentLinkCategory =
  */
 export const KNOWN_PAYMENT_LINKS: Record<string, string> = {
   "otimizacao-assinatura": "https://pay.cakto.com.br/arhixa5_1556037",
+  // Makers (30/12/2026): lançamento + 3 ofertas por pacote, conta do
+  // Pabllo. Chaves iguais às do catálogo abaixo.
+  ...Object.fromEntries(MAKERS_PACKAGES.flatMap((pkg) =>
+    pkg.checkoutOffers.map((offer, i) => [
+      i === 0 ? `${pkg.id}-assinatura` : `${pkg.id}-oferta-${offer.priceCents / 100}`,
+      `https://pay.cakto.com.br/${offer.checkoutSlug}`,
+    ]))),
 };
 export const KNOWN_PAYMENT_LINKS_OWNER = "pabllo";
 

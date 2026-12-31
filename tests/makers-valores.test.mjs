@@ -7,7 +7,7 @@ import {
 import { defaultSocialHub, parseSocialHub } from "../src/lib/domain/socialHub.ts";
 import { caktoServiceForProduct } from "../src/lib/domain/cakto.ts";
 import {
-  DEFAULT_PRICING, OFFICIAL_PRODUCTS, officialProductForCakto,
+  DEFAULT_PRICING, KNOWN_CAKTO_PRODUCT_IDS, OFFICIAL_PRODUCTS, officialProductForCakto,
   parsePricingSettings, pricingScriptLines,
 } from "../src/lib/domain/pricing.ts";
 import { buildPaymentLinks } from "../src/lib/domain/payment-links.ts";
@@ -71,7 +71,24 @@ test("Makers: produto oficial, pricing e links de pagamento", () => {
   assert.match(pricingScriptLines().makers, /157\/mês/);
   const links = buildPaymentLinks().filter((i) => i.key.startsWith("makers-"));
   assert.deepEqual(links.map((i) => i.priceCents), [15700,69700,89700,119700,25700,149700,179700,209700,35700,249700,299700,349700]);
+  // Sem dono, link do Pabllo não vaza; para o Pabllo, os 12 reais.
   assert.ok(links.every((i) => i.url === null));
+  const pablloLinks = buildPaymentLinks(undefined, {}, "pabllo")
+    .filter((i) => i.key.startsWith("makers-"));
+  assert.ok(pablloLinks.every((i) => i.url?.startsWith("https://pay.cakto.com.br/")));
+  assert.deepEqual(MAKERS_PACKAGES.map((p) => p.caktoProductId), [
+    "e91ec73f-21e9-41df-b0fc-f9e64f9b992a",
+    "333db317-d9d4-4be6-b243-23c603a65ad5",
+    "5b5335e8-2252-40e6-bc33-b8fe1870322e",
+  ]);
+  for (const pkg of MAKERS_PACKAGES) {
+    assert.equal(KNOWN_CAKTO_PRODUCT_IDS[pkg.serviceId], pkg.caktoProductId);
+    assert.deepEqual(pkg.checkoutOffers.map((o) => o.priceCents),
+      [pkg.monthlyPriceCents, ...pkg.offerPricesCents]);
+    assert.equal(officialProductForCakto({
+      productExternalId: pkg.caktoProductId, productName: null,
+    })?.id, pkg.serviceId);
+  }
 });
 
 test("Webhook Cakto: Makers por ID, por nome+nível e por nome+valor", () => {
