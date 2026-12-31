@@ -14,7 +14,7 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
   coordenacao: ["aberto", "Coordenação"], prospeccao: ["aberto", "Prospecção"],
   atendimento: ["aberto", "Atendimento"], comercial: ["aberto", "Comercial"],
   criacao: ["aberto", "Criação"], financeiro: ["aberto", "Financeiro"], suporte: ["aberto", "Suporte"],
-  diretoria: ["diretoria", `Diretoria ${dono}`], reuniao: ["reuniao", "Sala de reunião"],
+  diretoria: ["diretoria", `CEO ${dono}`], reuniao: ["reuniao", "Sala de reunião"],
 }]);
 // Salas de trabalho em volta da sala principal (coords locais; lado -1 esquerda, +1 direita).
 // 2-3 postos de mesa por área; porta = vão na divisória de vidro com a sala principal.
@@ -23,14 +23,16 @@ export const PLANTAS = ["Pablo", "Matheus"].map((dono) => [{
 // todas com a mesma profundidade, mesas em duas ilhas com corredor no meio.
 const MESAS = [6.1, 7.8, 9.5, 11.2, 12.35];
 export const SALAS = [
-  { zona: 'coordenacao', lado: -1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: MESAS.map((x) => -x), mesaZ: -6.65, larg: 1.5, filas: [-7.55, -5.65] },
-  { zona: 'prospeccao', lado: -1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS.map((x) => -x), mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
-  { zona: 'criacao', lado: -1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS.map((x) => -x), mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
-  { zona: 'suporte', lado: -1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS.map((x) => -x), mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
-  { zona: 'diretoria', lado: 1, z0: -8.85, z1: -4.4, porta: -6.6, mesas: [8.7], mesaZ: -6.9 },
-  { zona: 'financeiro', lado: 1, z0: -4.4, z1: 0.05, porta: -2.2, mesas: MESAS, mesaZ: -2.2, larg: 1.5, filas: [-3.3, -1.4] },
-  { zona: 'atendimento', lado: 1, z0: 0.05, z1: 4.45, porta: 2.25, mesas: MESAS, mesaZ: 2.25, larg: 1.5, filas: [1.15, 3.05] },
-  { zona: 'comercial', lado: 1, z0: 4.45, z1: 8.85, porta: 6.65, mesas: MESAS, mesaZ: 6.65, larg: 1.5, filas: [5.55, 7.45] },
+  // planta da referência (vista de cima): 3 salas por coluna lateral,
+  // centro dono/reunião/jogos e fileira inferior com entrada no meio
+  { zona: 'coordenacao', lado: -1, z0: -8.85, z1: -4.27, porta: -6.55, mesas: MESAS.map((x) => -x), mesaZ: -6.55, larg: 1.5, filas: [-7.5, -5.6] },
+  { zona: 'prospeccao', lado: -1, z0: -4.27, z1: 0.31, porta: -2.0, mesas: MESAS.map((x) => -x), mesaZ: -2.0, larg: 1.5, filas: [-2.95, -1.05] },
+  { zona: 'suporte', lado: -1, z0: 0.31, z1: 4.9, porta: 2.6, mesas: MESAS.map((x) => -x), mesaZ: 2.6, larg: 1.5, filas: [1.65, 3.55] },
+  { zona: 'diretoria', lado: 1, z0: -8.85, z1: -4.27, porta: -6.55, mesas: [8.7], mesaZ: -6.9 },
+  { zona: 'financeiro', lado: 1, z0: -4.27, z1: 0.31, porta: -2.0, mesas: MESAS, mesaZ: -2.0, larg: 1.5, filas: [-2.95, -1.05] },
+  { zona: 'comercial', lado: 1, z0: 0.31, z1: 4.9, porta: 2.6, mesas: MESAS, mesaZ: 2.6, larg: 1.5, filas: [1.65, 3.55] },
+  { zona: 'criacao', lado: -1, fundo: true, cx: -8.7, z0: 4.9, z1: 8.85, porta: 4.9, mesas: MESAS.map((x) => -x), mesaZ: 6.9, larg: 1.5, filas: [6.05, 7.95] },
+  { zona: 'atendimento', lado: 1, fundo: true, cx: 8.7, z0: 4.9, z1: 8.85, porta: 4.9, mesas: MESAS, mesaZ: 6.9, larg: 1.5, filas: [6.05, 7.95] },
 ];
 
 const K = { piso: '#b9a88f', carpete: '#8d95a1', laje: '#d9dde2', metal: '#3a4149', aco: '#a7b0b9', madeira: '#a87a4f', madeira2: '#6d4a30', branco: '#eef0f2', grafite: '#2a3038', azul: '#0057FF', tecido: '#5b6b82', planta: '#4f8a4c', vaso: '#d8d3ca', quente: '#ffcf8f' };
@@ -83,7 +85,8 @@ let nPosto = 0;
 function posto(b, zona, tipo, x, z, r, via, extra = {}) { postos.push({ id: nPosto++, b, f: 0, zona, tipo, x: CX[b] + x * ESC, z: z * ESC, r, via: via.map(([a, c]) => [CX[b] + a * ESC, c * ESC]), dep: PLANTAS[b][0][zona][1], livre: true, ...extra }); }
 // caminho da sala principal até um posto de sala lateral, sempre pela porta da sala
 function viaSala(sala, x, z) {
-  const l = sala.lado, atras = Math.max(-8.55, z - .85);
+  const l = sala.lado;
+  if (sala.fundo) return [[l * 1.4, -1.5], [l * 1.4, 4.15], [l * 8.7, 4.15], [l * 8.7, 5.65], [x, Math.max(5.65, z - .85)]]; atras = Math.max(-8.55, z - .85);
   const meio = sala.porta > 0 ? [[l * 1.4, -1.5], [l * 1.4, sala.porta]] : [[l * 1.4, -1.5], [l * 1.4, -4.9], [l * 3.9, -4.9], [l * 3.9, sala.porta]];
   return [...meio, [l * 3.9, sala.porta], [l * 5.3, sala.porta], [l * 5.3, atras], [x, atras]];
 }
@@ -123,7 +126,7 @@ export function atualizarFaturamento(dados, b) { for (const t of teloes) if (b =
 if (typeof window !== 'undefined') window.aicityFaturamento = atualizarFaturamento;
 
 
-const EQUIPES_SALA = { coordenacao: ['Coordenação', 'Automação e IA'], prospeccao: ['Prospecção', 'Diagnóstico e Radar'], criacao: ['Vídeos e Edição', 'Carrossel e Sites'], comercial: ['Vendas', 'Orçamentos e Contratos'], atendimento: ['WhatsApp', 'Atendimento e Solicitações'], financeiro: ['Financeiro e Cobranças', 'Estoque e NFC'], suporte: ['Manutenção e Otimização', 'Portal e Pós-venda'], diretoria: ['Sala do dono'] };
+const EQUIPES_SALA = { coordenacao: ['Coordenação', 'Automação e IA'], prospeccao: ['Prospecção', 'Diagnóstico e Radar'], criacao: ['Vídeos e Edição', 'Carrossel e Sites'], comercial: ['Vendas', 'Orçamentos e Contratos'], atendimento: ['WhatsApp', 'Atendimento e Solicitações'], financeiro: ['Financeiro e Cobranças', 'Estoque e NFC'], suporte: ['Manutenção e Otimização', 'Portal e Pós-venda'], diretoria: ['CEO'] };
 function placaTexto(g, texto, x, y, z, ry = 0, larg = 3.4) {
   const tex = tela(640, 112, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 640, 112); c.fillStyle = '#0057FF'; c.fillRect(0, 98, 640, 14); c.fillStyle = '#fff'; c.font = '600 40px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(texto, 320, 50); });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(larg, larg * .175), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
@@ -133,14 +136,14 @@ function placaSala(g, b, sala) {
   const nome = PLANTAS[b][0][sala.zona][1];
   const tex = tela(512, 128, (c) => { c.fillStyle = '#0A1628'; c.fillRect(0, 0, 512, 128); c.fillStyle = b ? '#0057FF' : '#c9a678'; c.fillRect(0, 112, 512, 16); c.fillStyle = '#fff'; c.font = '600 52px Segoe UI, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nome, 256, 58); });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .575), new THREE.MeshBasicMaterial({ map: tex }));
-  m.position.set(sala.lado * 8.7, 2.35, sala.z1 - .35); m.rotation.y = 0; m.scale.set(1.35, 1.35, 1); g.add(m);
+  m.position.set(sala.cx ?? sala.lado * 8.7, 2.35, sala.z1 - .35); m.rotation.y = 0; m.scale.set(1.35, 1.35, 1); g.add(m);
 }
 
 // sala de trabalho: mesas em fileira, estante, planta, pendentes, carpete
 function salaTrabalho(o, lit, g, b, sala) {
-  const l = sala.lado, cor = b ? '#2f63c4' : '#1c2c47', zc = (sala.z0 + sala.z1) / 2;
-  o.chao(l * 8.7, .012, zc, 8.1, sala.z1 - sala.z0, sala.zona === 'diretoria' ? '#8a6a4a' : K.carpete);
-  o.chao(l * 8.7, .02, (sala.z0 + sala.z1) / 2, 7.6, sala.z1 - sala.z0 - .7, b ? '#c5ccd6' : '#5b6b82'); for (const px of [l * 7.0, l * 10.4]) planta(o, px, (sala.z0 + sala.z1) / 2, 1.15);
+  const l = sala.lado, cor = b ? '#2f63c4' : '#1c2c47', zc = (sala.z0 + sala.z1) / 2, cx = sala.cx ?? l * 8.7;
+  o.chao(cx, .012, zc, 8.1, sala.z1 - sala.z0, sala.zona === 'diretoria' ? '#8a6a4a' : K.carpete);
+  o.chao(cx, .02, (sala.z0 + sala.z1) / 2, 7.6, sala.z1 - sala.z0 - .7, b ? '#c5ccd6' : '#5b6b82'); for (const px of [cx - 1.7, cx + 1.7]) planta(o, px, (sala.z0 + sala.z1) / 2, 1.15);
   for (const mz of sala.filas ?? [sala.mesaZ]) for (const x of sala.mesas) {
     const socio = sala.zona === 'diretoria';
     cadeira(o, x, mz, 0, socio ? '#1b1f25' : cor);
@@ -148,8 +151,8 @@ function salaTrabalho(o, lit, g, b, sala) {
     posto(b, sala.zona, 'mesa', x, mz, 0, viaSala(sala, x, mz), socio ? { socio: true } : {});
     pendente(o, lit, x, mz + .7, 0); if (!sala.larg) lixeira(o, x + 1.15, mz + .1);
   }
-  (EQUIPES_SALA[sala.zona] ?? []).forEach((eq, i) => placaTexto(g, eq, l * 8.7, 2.85, sala.filas ? sala.filas[i] + .95 : zc + (i - .5) * 1.35, 0, 3.1));
-  estante(o, l * 12.68, zc, -l * Math.PI / 2, Math.min(2.8, sala.z1 - sala.z0 - .6), 1.7);
+  (EQUIPES_SALA[sala.zona] ?? []).forEach((eq, i) => placaTexto(g, eq, cx, 2.85, sala.filas ? sala.filas[i] + .95 : zc + (i - .5) * 1.35, 0, 3.1));
+  sala.fundo ? estante(o, cx, 8.6, Math.PI, Math.min(2.8, sala.z1 - sala.z0 - .6), 1.7) : estante(o, l * 12.68, zc, -l * Math.PI / 2, Math.min(2.8, sala.z1 - sala.z0 - .6), 1.7);
   planta(o, l * 12.4, sala.z1 - .55, 1.5); planta(o, l * 5.15, sala.z0 + .5, 1.3);
   arte(o, l * 12.82, 1.5, sala.z0 + 1.1, 1.2, .9, -l * Math.PI / 2, b + sala.porta);
   if (sala.zona === 'diretoria') {
@@ -166,14 +169,16 @@ function salaTrabalho(o, lit, g, b, sala) {
 function divisorias(o, vid, b) {
   const h = 1.45, BR = '#f4f5f7', CAP = '#0A1628';
   for (const l of [-1, 1]) {
-    const portas = SALAS.filter((s) => s.lado === l).map((s) => s.porta).sort((a, c) => a - c);
+    const portas = SALAS.filter((s) => s.lado === l && !s.fundo).map((s) => s.porta).sort((a, c) => a - c);
     let z = -8.85; const trechos = [];
-    for (const pz of portas) { trechos.push([z, pz - .65]); z = pz + .65; } trechos.push([z, 8.85]);
+    for (const pz of portas) { trechos.push([z, pz - .65]); z = pz + .65; } trechos.push([z, 4.9]);
     for (const [a, c] of trechos) if (c - a > .05) { o.cx(l * 4.6, 0, (a + c) / 2, .16, h, c - a, BR); o.cx(l * 4.6, h, (a + c) / 2, .2, .07, c - a, CAP); }
-    for (const pz of portas) for (const d of [-.65, .65]) o.cx(l * 4.6, 0, pz + d, .18, h + .25, .18, BR);
-    for (const pz of [4.45, 0.05, -4.4]) { o.cx(l * 8.7, 0, pz, 8.2, h, .16, BR); o.cx(l * 8.7, h, pz, 8.2, .07, .2, CAP); }
+    for (const pz of portas) { for (const d of [-.65, .65]) o.cx(l * 4.6, 0, pz + d, .18, h + .25, .18, BR); o.cx(l * 4.6 - l * .55, 0, pz - .62, 1.1, 2.15, .06, '#8a6a4a', l * .5); o.bola(l * 4.6 - l * 1.02, 1.05, pz - .35, .045, K.aco); }
+    for (const pz of [-4.27, 0.31]) { o.cx(l * 8.7, 0, pz, 8.2, h, .16, BR); o.cx(l * 8.7, h, pz, 8.2, .07, .2, CAP); }
+    // fileira inferior: parede em z=4.9 com porta da sala do fundo
+    for (const [a, c] of [[l * 1.8, l * 7.9], [l * 9.5, l * 13]]) { const m = (a + c) / 2; o.cx(m, 0, 4.9, Math.abs(c - a), h, .16, BR); o.cx(m, h, 4.9, Math.abs(c - a), .07, .2, CAP); }
+    for (const d of [-.8, .8]) o.cx(l * 8.7 + d, 0, 4.9, .18, h + .25, .18, BR); o.cx(l * 8.7 - .75, 0, 5.45, .06, 2.15, 1.1, '#8a6a4a', .5); o.bola(l * 8.7 - .48, 1.05, 5.9, .045, K.aco);
   }
-  // paredes do centro: reunião e jogos separados como na referência
   for (const pz of [-4.35, .15]) { o.cx(0, 0, pz, 9.2, h, .16, BR); o.cx(0, h, pz, 9.2, .07, .2, CAP); }
 }
 
@@ -224,8 +229,8 @@ function salaPrincipal(o, lit, g, b, logo) {
     for (const d of [-1, 1]) { const x = l * 3.4 + d * .82; cadeira(o, x, 7.7, -d * Math.PI / 2, '#8a5a36'); posto(b, 'principal', 'cafe', x, 7.7, -d * Math.PI / 2, viaPrincipal(x, 7.7, 6.85)); }
   }
   // ilha de trabalho da equipe de Marketing e Publicação, no meio da sala principal
-  o.chao(0, .018, 1.9, 7.6, 3.4, b ? '#c5ccd6' : '#5b6b82');
-  for (const mz of [1.05, 2.75]) for (const x of [-2.6, 0, 2.6]) { cadeira(o, x, mz, 0, cor); mesa(o, lit, x, mz, 0, 1.6, K.madeira, g, 'principal'); posto(b, 'principal', 'mesa', x, mz, 0, viaPrincipal(x, mz, -.6)); }
+  o.chao(0, .018, 1.35, 7.6, 2.4, b ? '#c5ccd6' : '#5b6b82');
+  for (const mz of [.75, 1.95]) for (const x of [-2.6, 0, 2.6]) { cadeira(o, x, mz, 0, cor); mesa(o, lit, x, mz, 0, 1.6, K.madeira, g, 'principal'); posto(b, 'principal', 'mesa', x, mz, 0, viaPrincipal(x, mz, -.6)); }
   for (const z of [1.2, 4.6]) pendente(o, lit, 0, z, 0, 2.4);
   arte(o, 4.52, 1.6, 6.9, 1.5, 1.1, -Math.PI / 2, b); arte(o, -4.52, 1.6, 1.2, 1.3, 1, Math.PI / 2, b + 1);
   // área de pausa e jogos: sinuca, pebolim, bebedouro, banheiro e limpeza
@@ -234,9 +239,9 @@ function salaPrincipal(o, lit, g, b, logo) {
     o.tubo(x-.4, .92, z+.85, .018, 1.5, '#c9a678'); };
   const pebolim = (x, z) => { o.cx(x, .55, z, 1.55, .42, .95, '#0A1628'); o.cx(x, .97, z, 1.4, .04, .8, '#2f9e5f'); for (const [dx,dz] of [[-.65,-.38],[.65,-.38],[-.65,.38],[.65,.38]]) o.cx(x+dx, 0, z+dz, .09, .55, .09, K.metal);
     for (let i=0;i<4;i++){ o.tubo(x-.55+i*.37, 1.06, z, .014, .95, K.aco); for (let j=0;j<3;j++) o.cx(x-.55+i*.37, .98, z-.28+j*.28, .07, .13, .07, i%2?'#0057FF':'#e11d48'); } };
-  sinuca(-2.35, 5.35); pebolim(2.35, 5.35);
-  placaTexto(g, 'Pausa e jogos', 0, 2.6, 4.35, 0, 2.6);
-  for (const [x,z,r] of [[-2.35,4.35,0],[-2.35,6.35,Math.PI],[2.35,4.55,0],[2.35,6.15,Math.PI]]) posto(b, 'principal', 'jogo', x, z, r, viaPrincipal(x, z, 3.9));
+  sinuca(-2.35, 3.55); pebolim(2.35, 3.55);
+  placaTexto(g, 'Pausa e jogos', 0, 2.6, 2.55, 0, 2.6);
+  for (const [x,z,r] of [[-2.35,2.6,0],[-2.35,4.5,Math.PI],[2.35,2.75,0],[2.35,4.35,Math.PI]]) posto(b, 'principal', 'jogo', x, z, r, viaPrincipal(x, z, 2.2));
   // bebedouro ao lado do café
   o.cx(4.15, 0, 1.55, .42, .95, .42, K.branco); o.cil(4.15, .95, 1.55, .17, .42, '#bfe0ff'); o.cx(3.9, .72, 1.55, .08, .06, .12, '#0057FF');
   posto(b, 'principal', 'bebedouro', 3.65, 1.55, Math.PI/2, viaPrincipal(3.65, 1.55, -.6));
@@ -244,6 +249,9 @@ function salaPrincipal(o, lit, g, b, logo) {
   o.cx(-4.55, 0, -1.6, .08, 2.25, 1.05, '#8a6a4a'); o.bola(-4.46, 1.05, -1.25, .045, K.aco);
   placaTexto(g, 'Banheiro', -4.5, 2.55, -1.6, Math.PI/2, 1.5);
   posto(b, 'principal', 'banheiro', -4.05, -1.6, -Math.PI/2, viaPrincipal(-4.05, -1.6, -1.5));
+  o.cx(4.55, 0, -1.6, .08, 2.25, 1.05, '#8a6a4a'); o.bola(4.46, 1.05, -1.25, .045, K.aco);
+  placaTexto(g, 'Banheiros', 4.5, 2.55, -1.6, -Math.PI/2, 1.7);
+  posto(b, 'principal', 'banheiro', 4.05, -1.6, Math.PI/2, viaPrincipal(4.05, -1.6, -1.5));
   // carrinho de limpeza perto da recepção
   o.cx(-4.05, .18, 4.55, .55, .62, .8, '#f5c542'); o.cil(-4.05, .8, 4.4, .17, .22, '#5b6b82'); o.tubo(-3.82, .3, 4.9, .02, 1.15, K.aco);
   placaTexto(g, 'Limpeza', -4.5, 1.7, 4.55, Math.PI/2, 1.2);
@@ -273,7 +281,7 @@ export function montarPredios(cena, ceu, meu = 0) {
     const g = new THREE.Group(); g.position.set(CX[b], Y[0], 0); g.scale.set(ESC, 1, ESC); g.userData = { b, f: 0 };
     const o = new Obra(), lit = new Obra(), vid = new Obra(), fo = new Obra(), gl = new Obra(), foF = new Obra(), glF = new Obra(), h = ALT(0), t = .3;
     o.cx(0, -t, 0, W, t, D, '#c9c4ba'); // laje do andar único
-    for (const sala of SALAS) { salaTrabalho(o, lit, g, b, sala); placaSala(g, b, sala); } placaTexto(g, `Sala principal · ${b ? 'Matheus' : 'Pablo'}`, 0, 5.45, -8.72, 0, 5.2); placaTexto(g, 'Marketing e Publicação', 0, 3.15, 3.62, 0, 3.6);
+    for (const sala of SALAS) { salaTrabalho(o, lit, g, b, sala); placaSala(g, b, sala); } placaTexto(g, `Sala principal · ${b ? 'Matheus' : 'Pablo'}`, 0, 5.45, -8.72, 0, 5.2); placaTexto(g, 'Sala de Reuniões', 0, 2.7, -4.2, 0, 3.4); placaTexto(g, 'Painel do dia', 0, 5.0, -8.7, 0, 2.6); placaTexto(g, 'Marketing e Publicação', 0, 3.15, 3.62, 0, 3.6);
     divisorias(o, vid, b); salaPrincipal(o, lit, g, b, logo);
     // fachada: pilares, esquadrias finas, aletas — mesma linguagem, pé-direito alto
     const BR = '#f1f1ee', MT = '#1b2632';
@@ -295,6 +303,13 @@ export function montarPredios(cena, ceu, meu = 0) {
     for (const [x, z, w, d] of [[-7.55, 9.42, 11.9, .5], [7.55, 9.42, 11.9, .5], [0, -9.42, W + 1.3, .5], [-13.42, 0, .5, D + 1.3], [13.42, 0, .5, D + 1.3]]) { fo.cx(x, -.2, z, w, .52, d, '#8f969d'); fo.cx(x, .32, z, w + .04, .05, d + .04, '#c3cad1'); }
     for (const [k, l] of [[0, 1.5], [1, .9]]) fo.cx(0, -.2, 9.6 + l / 2, 3.6 + (1 - k) * 1.2, .12 + k * .06, l, '#a9a295'); for (const s of [-1, 1]) { o.cx(s * 2.6, .12, 10.2, .7, .55, .7, '#d8d3ca'); for (let i = 0; i < 4; i++) o.add(unit.ico, s * 2.6 + Math.sin(i * 2) * .12, .95 + i * .22, 10.2 + Math.cos(i * 2) * .12, .62 - i * .08, .5, .62 - i * .08, i % 2 ? K.planta : '#3f7441', i); }
     for (const s of [-1, 1]) { fo.cx(s * 8.1, -.05, 10.35, 8.6, .55, 1, '#ddd8cd'); for (let i = 0; i < 13; i++) verdes.push([b, 0, s * 8.1 - 3.9 + i * .65, .66, 10.35 + (i % 2 - .5) * .2, .3 + (i % 3) * .05]); }
+    // quarteirão completo de ponta a ponta ao redor do escritório
+    for (const [x, z, w, d] of [[0, -10.6, 29.5, 2.2], [0, 13.6, 29.5, 2.2], [-14.6, 1.5, 2.2, 26.4], [14.6, 1.5, 2.2, 26.4]]) fo.cx(x, -.18, z, w, .3, d, '#cfd3d8');
+    for (const s of [-1, 1]) { fo.cx(s * 8.3, -.05, 11.55, 10.6, .18, 2.6, '#6f9459'); fo.cx(s * 8.3, .02, 11.55, 9.8, .1, 1.9, '#7fae66');
+      for (const dx of [-3.6, 0, 3.6]) { fo.cil(s * 8.3 + dx, .05, 11.55, .09, .8, K.madeira2); fo.add(unit.ico, s * 8.3 + dx, 1.35, 11.55, 1.15, 1.05, 1.15, '#4f8a4c', dx); }
+      fo.cx(s * 8.3, .12, 13.15, 1.9, .1, .5, K.madeira); fo.cx(s * 8.3, .45, 13.38, 1.9, .5, .08, K.madeira);
+      for (const dx of [-4.8, 4.8]) { fo.tubo(s * 8.3 + dx, 0, 13.2, .05, 3.4, K.metal); lit.bola(s * 8.3 + dx, 3.55, 13.2, .14, K.quente); } }
+    fo.cx(0, -.04, 11.8, 3.4, .16, 3.4, '#ddd8cd');
     const matFrente = mats.fora.clone(); matFrente.transparent = true; const matVidroFrente = mats.vidro.clone(); const m = [o.malha(mats.dentro), fo.malha(mats.fora), lit.malha(mats.lit, false), vid.malha(mats.divisoria, false), gl.malha(mats.vidro, false), foF.malha(matFrente, false), glF.malha(matVidroFrente, false)]; m[3].renderOrder = 2; m[4].renderOrder = 3; m[5].renderOrder = 4; m[6].renderOrder = 5; g.userData.frente = [matFrente, matVidroFrente]; g.userData.malhasFrente = [m[5], m[6]];
     g.add(...m); cena.add(g); andares[b].push(g);
   }
@@ -311,4 +326,4 @@ export class Elevador {
   static vaga(n) { return [[-.75, .75, -.75, .75][n] ?? 0, [-7, -7, -8.1, -8.1][n] ?? -7.5]; }
 }
 
-export const CENTRO_SALA = Object.fromEntries(SALAS.map((s) => [PLANTAS[0][0][s.zona][1].replace(' Pablo',''), { x: s.lado * 8.7, z: (s.z0 + s.z1) / 2, lado: s.lado }]));
+export const CENTRO_SALA = Object.fromEntries(SALAS.map((s) => [PLANTAS[0][0][s.zona][1].replace(' Pablo',''), { x: s.cx ?? s.lado * 8.7, z: (s.z0 + s.z1) / 2, lado: s.lado }]));

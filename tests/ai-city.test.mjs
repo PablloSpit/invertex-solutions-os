@@ -123,7 +123,7 @@ test("escritório ampliado, sala por equipe, principal do dono e parede da frent
   const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
   const principal = readFileSync("public/cidade-3d/principal.js", "utf8");
   assert.match(predios, /ESC = 1.75/);
-  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "Sala do dono", "Sala principal ·"])
+  for (const eq of ["Automação e IA", "Vídeos e Edição", "Carrossel e Sites", "Marketing e Publicação", "CEO", "Sala principal ·"])
     assert.ok(predios.includes(eq), `falta placa: ${eq}`);
   assert.match(principal, /perto = lim\(\(72 - d\) \/ 42/);
   assert.ok(principal.includes("malhasFrente"));
@@ -150,7 +150,7 @@ test("foto circular com rosto gerado, permissões sem ponte, salas grandes, trab
   for (const p of ["Circular pelas outras salas", "Usar a sala de reunião", "Receber clientes"])
     assert.ok(telas.includes(p), `permissão faltando: ${p}`);
   assert.ok(!telas.includes("prédio ${") && !telas.includes("º andar, prédio"));
-  assert.ok(predios.includes("z0: 4.45, z1: 8.85") && predios.includes("z0: -4.4, z1: 0.05"));
+  assert.ok(predios.includes("z0: 4.9, z1: 8.85") && predios.includes("z0: -4.27, z1: 0.31"));
   assert.ok(principal.includes("'trabalhando...'"));
 });
 
@@ -214,4 +214,19 @@ test("prints 11:46: barra cabe, menu com respiro, sem soltos, escritório maior"
   assert.ok(css.includes("#barra button{font-size:9.5px}"));
   assert.ok(telas.includes("a.innerHTML = ''"));
   assert.ok(principal.includes("a >= 1.4 ? .70"));
+});
+
+test("planta vista de cima igual à referência: colunas, centro e fileira inferior", () => {
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  for (const q of ["zona: 'criacao', lado: -1, fundo: true", "zona: 'atendimento', lado: 1, fundo: true", "z0: 4.9, z1: 8.85", "sinuca(-2.35, 3.55)"])
+    assert.ok(predios.includes(q), `planta sem ${q}`);
+  assert.ok(predios.indexOf("zona: 'coordenacao'") < predios.indexOf("zona: 'suporte'"));
+  assert.ok(predios.indexOf("zona: 'suporte'") < predios.indexOf("zona: 'criacao'"));
+});
+
+test("organização: painel centro, banheiros, reunião, CEO, portas e quarteirão", () => {
+  const predios = readFileSync("public/cidade-3d/predios.js", "utf8");
+  for (const q of ["Painel do dia", "Banheiros", "Sala de Reuniões", "CEO ${dono}", "quarteirão completo de ponta a ponta"])
+    assert.ok(predios.includes(q), `falta: ${q}`);
+  assert.ok((predios.match(/'banheiro'/g) ?? []).length >= 2);
 });
