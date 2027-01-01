@@ -269,7 +269,7 @@ test("prints 13:42: painel abre, topo com KPIs do mês, telão só do dia, sem p
   assert.ok(predios.includes("branca(t.textoImg)"));
   // entrada com placa branca e logo
   assert.ok(predios.includes("foF.cx(0, 3.55, HZ + .38, 11.4, 1.85, .1, '#ffffff')")); // placa grande da entrada
-  assert.ok(page.includes("city19"));
+  assert.ok(page.includes("city20"));
   // barra: todos os botões têm tela própria
   for (const q of ["v_inicio", "v_predios", "v_equipe", "v_tarefas", "v_tempo", "v_ajustes", "v_ficha"])
     assert.ok(telas.includes(q), `botão sem tela: ${q}`);
@@ -309,4 +309,22 @@ test("print 16:22: nenhum véu/blur/gradiente atrás de menu e logo no topo", ()
   // cena sem blur de CSS e sem véu de neblina no tempo limpo
   assert.ok(!css.includes("backdrop-filter") && !css.includes("blur("));
   assert.ok(ceu.includes("mix(12, 300, v.nev * v.nev)") && ceu.includes("mix(110, 980, v.nev)"));
+});
+
+test("desktop 01/01: CSS da City balanceado, sem ícones gigantes nem caixas soltas", () => {
+  const css = readFileSync("public/cidade-3d/estilo.css", "utf8");
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  // causa raiz: @media(max-width:760px) sem fechar engolia tudo depois
+  // dele; no desktop (>760px) marca/selo/clima voltavam, o SVG dos KPIs
+  // ficava gigante e a barra inferior sumia. Chaves têm que balancear.
+  let depth = 0;
+  for (const c of css) { if (c === "{") depth++; else if (c === "}") depth--; assert.ok(depth >= 0); }
+  assert.equal(depth, 0);
+  // regras que valem no desktop também: sem marca/selo/clima soltos,
+  // KPI com ícone em tamanho normal e barra inferior em linha
+  assert.ok(css.includes(".marca,.selo,.agora{display:none!important}"));
+  assert.ok(css.includes("#kpis svg{width:20px!important;height:20px!important}"));
+  assert.ok(css.includes("#barra{left:62px;right:6px;bottom:8px"));
+  // bolinha do WhatsApp fora da cena da City, normal nas outras abas
+  assert.ok(globals.includes(".shell:has(.ai-city) .wa-fab,.shell:has(.ai-city) .wa-float{display:none!important}"));
 });

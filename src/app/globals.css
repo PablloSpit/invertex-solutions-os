@@ -2237,3 +2237,7 @@ html:has(.ai-city) body,.shell:has(.ai-city),.shell:has(.ai-city) .shell-main,.s
 .shell:has(.ai-city) .sidebar-overlay{display:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .shell:has(.ai-city) .topbar .menu-button{background:#fff!important;border:0!important;border-radius:13px;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .shell:has(.ai-city) .topbar-logo,.shell:has(.ai-city) .topbar-logo *{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important}
+
+/* City IA desktop 01/01: bolinha do WhatsApp não cobre a cena da City
+   (segue normal nas outras abas do sistema). */
+.shell:has(.ai-city) .wa-fab,.shell:has(.ai-city) .wa-float{display:none!important}
