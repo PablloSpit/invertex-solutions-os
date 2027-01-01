@@ -208,20 +208,40 @@ export function AiHubModule() {
                 <span className="badge">{p.hasKey ? p.status : "não conectado"}</span>
                 <details>
                 <summary>Configurar provedor</summary>
-                <label className="field">
-                  Base URL
-                  <input
-                    value={p.baseUrl}
-                    onChange={(e) =>
-                      setCfg({
-                        ...cfg,
-                        providers: cfg.providers.map((x) =>
-                          x.id === p.id ? { ...x, baseUrl: e.target.value } : x,
-                        ),
-                      })
-                    }
-                  />
-                </label>
+                {p.id === "cloudflare" ? (
+                  <label className="field">
+                    Account ID da Cloudflare
+                    <input
+                      value={p.accountId || ""}
+                      autoComplete="off"
+                      placeholder="cole o Account ID (Workers AI → Use REST API)"
+                      onChange={(e) =>
+                        setCfg({
+                          ...cfg,
+                          providers: cfg.providers.map((x) =>
+                            x.id === p.id ? { ...x, accountId: e.target.value.trim() } : x,
+                          ),
+                        })
+                      }
+                    />
+                    <span className="note">A URL é montada sozinha a partir dele. Salve antes de testar.</span>
+                  </label>
+                ) : (
+                  <label className="field">
+                    Base URL
+                    <input
+                      value={p.baseUrl}
+                      onChange={(e) =>
+                        setCfg({
+                          ...cfg,
+                          providers: cfg.providers.map((x) =>
+                            x.id === p.id ? { ...x, baseUrl: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                )}
                 <label className="field">
                   Prioridade
                   <input
@@ -283,6 +303,12 @@ export function AiHubModule() {
                     className="btn btn-ghost"
                     onClick={async () => {
                       try {
+                        // Salva antes (ex.: Account ID da Cloudflare) para o teste usar o valor da tela.
+                        await call({ action: "save", config: cfg });
+                        if (keys[p.id]) {
+                          await call({ action: "key", provider: p.id, key: keys[p.id] });
+                          setKeys({ ...keys, [p.id]: "" });
+                        }
                         const j = await call({ action: "import", provider: p.id });
                         setMsg(`Conectado. ${j.imported} modelos grátis importados; pagos ficaram fora.`);
                       } catch (e) {

@@ -10,6 +10,8 @@ import {
   isPermanentAiError,
   modelRef,
   normalizeModelId,
+  providerCatalogUrl,
+  resolveProviderBaseUrl,
   type AiHubConfig,
   type AiHubModel,
 } from "@/lib/domain/aiHub";
@@ -55,10 +57,14 @@ export async function getKey(db: HubDb, provider: string) {
 }
 
 export async function providerFetch(base: string, key: string, path: string, init: RequestInit = {}, timeout = 30000) {
+  return providerFetchUrl(base.replace(/\/$/, "") + path, key, init, timeout);
+}
+
+export async function providerFetchUrl(url: string, key: string, init: RequestInit = {}, timeout = 30000) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), timeout);
   try {
-    return await fetch(base.replace(/\/$/, "") + path, {
+    return await fetch(url, {
       ...init,
       signal: c.signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers as Record<string, string> | undefined) },
@@ -66,6 +72,18 @@ export async function providerFetch(base: string, key: string, path: string, ini
   } finally {
     clearTimeout(t);
   }
+}
+
+/** Erro de provedor em português claro, sem vazar chave nem corpo da resposta. */
+export function providerErrorMessage(providerId: string, status: number): string {
+  const nome = providerId === "cloudflare" ? "Cloudflare" : "Provedor";
+  if (status === 401 || status === 403) {
+    return providerId === "cloudflare"
+      ? "Cloudflare recusou o token: confira se o token é o de Workers AI (Read + Edit) e se o Account ID é da mesma conta."
+      : `${nome} recusou a chave (HTTP ${status}): confira se a chave está certa e ativa.`;
+  }
+  if (status === 429) return `${nome} atingiu o limite gratuito por agora (HTTP 429). Tente de novo mais tarde.`;
+  return `${nome} respondeu HTTP ${status} ao testar a conexão.`;
 }
 
 function priceOf(m: RawRecord): { prompt: number | null; completion: number | null } {
@@ -146,8 +164,17 @@ export async function importModels(db: HubDb, cfg: AiHubConfig, providerId: stri
   const key = await getKey(db, providerId);
   if (!key) throw new Error("Cadastre a chave primeiro");
 
-  const r = await providerFetch(p.baseUrl, key, "/models", {}, cfg.timeoutMs);
-  if (!r.ok) throw new Error(`Provedor respondeu ${r.status}`);
+  // Cloudflare não tem GET /ai/v1/models (405): catálogo é /ai/models/search.
+  const catalogUrl = providerCatalogUrl(p);
+  if (!catalogUrl) {
+    throw new Error(
+      providerId === "cloudflare"
+        ? "Falta o Account ID da Cloudflare: cole no campo Account ID do provedor (fica em Workers AI → Use REST API → Get Account ID) e salve antes de testar."
+        : "Falta a Base URL do provedor.",
+    );
+  }
+  const r = await providerFetchUrl(catalogUrl, key, {}, cfg.timeoutMs);
+  if (!r.ok) throw new Error(providerErrorMessage(providerId, r.status));
   const j = await r.json();
   const list = j.data || j.models || j.result || [];
   const models = (Array.isArray(list) ? list : [])
@@ -204,8 +231,13 @@ export async function chatWithFallback(db: HubDb, cfg: AiHubConfig, messages: Ar
     try {
       const key = await getKey(db, p.id);
       if (!key) continue;
+      const baseUrl = resolveProviderBaseUrl(p);
+      if (!baseUrl) {
+        last = p.id === "cloudflare" ? "cloudflare: falta o Account ID no AI Hub" : `${p.id}: falta a Base URL`;
+        continue;
+      }
       const r = await providerFetch(
-        p.baseUrl,
+        baseUrl,
         key,
         "/chat/completions",
         { method: "POST", body: JSON.stringify({ model: model.id, messages }) },

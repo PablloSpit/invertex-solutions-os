@@ -49,10 +49,46 @@ export interface AiHubProviderState {
   id: string;
   enabled: boolean;
   baseUrl: string;
+  /** Só Cloudflare: Account ID da conta (não é segredo, vai na URL). */
+  accountId?: string;
   hasKey: boolean;
   status: string;
   lastTest: string | null;
   priority: number;
+}
+
+const CLOUDFLARE_ACCOUNT_RE = /\/accounts\/([^/]+)\/ai(?:\/v1)?\/?$/;
+
+/** Account ID real salvo na URL antiga, ou "" se ainda for o modelo SEU_ACCOUNT_ID. */
+export function cloudflareAccountIdFromBaseUrl(baseUrl: string): string {
+  const found = String(baseUrl || "").match(CLOUDFLARE_ACCOUNT_RE)?.[1] || "";
+  return found && found !== "SEU_ACCOUNT_ID" ? found : "";
+}
+
+export function cloudflareBaseUrl(accountId: string): string {
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId.trim()}/ai/v1`;
+}
+
+/**
+ * URL de chat do provedor pronta para uso. Na Cloudflare ela é montada do
+ * Account ID (campo próprio na tela), sem Pabllo editar URL na mão; config
+ * antiga com o ID já na URL continua valendo.
+ */
+export function resolveProviderBaseUrl(p: Pick<AiHubProviderState, "id" | "baseUrl" | "accountId">): string {
+  if (p.id !== "cloudflare") return String(p.baseUrl || "").replace(/\/$/, "");
+  const accountId = String(p.accountId || "").trim() || cloudflareAccountIdFromBaseUrl(p.baseUrl);
+  return accountId ? cloudflareBaseUrl(accountId) : "";
+}
+
+/**
+ * Rota de catálogo/teste de conexão. A Cloudflare não tem GET /ai/v1/models
+ * (responde 405); o catálogo real é GET /accounts/{id}/ai/models/search,
+ * com a lista em `result` e o id do modelo no campo `name`.
+ */
+export function providerCatalogUrl(p: Pick<AiHubProviderState, "id" | "baseUrl" | "accountId">): string {
+  const base = resolveProviderBaseUrl(p);
+  if (!base) return "";
+  return p.id === "cloudflare" ? base.replace(/\/v1$/, "/models/search") : `${base}/models`;
 }
 
 export interface AiHubUsage {
@@ -178,7 +214,14 @@ export function parseAiHub(input: unknown): AiHubConfig {
 
   const providers = d.providers.map((p) => {
     const saved = (Array.isArray(v.providers) ? v.providers : []).find((x) => x.id === p.id);
-    return { ...p, ...saved, id: p.id, hasKey: !!saved?.hasKey };
+    const merged = { ...p, ...saved, id: p.id, hasKey: !!saved?.hasKey };
+    if (p.id === "cloudflare") {
+      // Migra quem já tinha colado o Account ID na URL; modelo SEU_ACCOUNT_ID vira vazio.
+      merged.accountId =
+        String(saved?.accountId || "").trim() || cloudflareAccountIdFromBaseUrl(merged.baseUrl);
+      merged.baseUrl = merged.accountId ? cloudflareBaseUrl(merged.accountId) : p.baseUrl;
+    }
+    return merged;
   });
 
   // Só modelos grátis sobrevivem: pagos e sem preço comprovado somem da
