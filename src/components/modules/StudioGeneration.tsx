@@ -3,6 +3,7 @@ import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  CRAFT_ANYTHING, CRAFT_ANYTHING_STANDARD_LINES,
   GENERATION_EXECUTOR_LABELS, GENERATION_MODE_LABELS,
   GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH, executorForMode,
   type GenerationExecutor, type GenerationMode, type GenerationStatus,
@@ -273,6 +274,31 @@ export function StudioGeneration() {
             disabled={busy === "search"} onClick={() => void search()}>
             {busy === "search" ? "Enfileirando…" : "Buscar até 10 sem site"}
           </button>
+        </Accordion>
+      )}
+
+      {mode === "final" && (
+        <Accordion title="Craft Anything — padrão de toda criação de site"
+          hint="Primeira vez instala; depois sempre ativo com as referências e a economia de tokens.">
+          <p className="note">
+            Programa aberto {CRAFT_ANYTHING.repo} ({CRAFT_ANYTHING.license},{" "}
+            {CRAFT_ANYTHING.status}), não é skill: estuda a referência em
+            3 larguras, o Claude Code constrói e ele pontua a semelhança
+            em loop até ~90%, usando o limite da conta Claude. O padrão
+            abaixo já vai dentro do comando oficial de cada site final.
+          </p>
+          <ul>
+            {CRAFT_ANYTHING_STANDARD_LINES.map((line) => (
+              <li key={line.slice(0, 32)} className="note">{line}</li>
+            ))}
+          </ul>
+          <p className="note">
+            Instalação oficial:{" "}
+            <a href={CRAFT_ANYTHING.url} target="_blank" rel="noreferrer">
+              {CRAFT_ANYTHING.url}
+            </a>{" "}
+            (releases oficiais). Nada é instalado na sua máquina sem você.
+          </p>
         </Accordion>
       )}
 

@@ -273,6 +273,31 @@ export function mergeClientSiteSpecs(
   };
 }
 
+/**
+ * Craft Anything padronizado (02/01/2027, ordem de Pabllo): programa
+ * aberto storytold/craft-anything (MIT/Apache-2.0, alfa) — não é
+ * skill. Estuda a referência em 3 larguras, o Claude Code constrói e
+ * ele pontua a semelhança em loop até ~90%, usando o limite da conta
+ * Claude. Primeira criação de site: instalar primeiro. Depois: sempre
+ * ativo junto das referências aprovadas, antes de gerar, e junto da
+ * skill de economia de tokens. Só recriar o que é do dono/cliente ou
+ * com permissão; clean room, sem copiar logo/texto de terceiros.
+ */
+export const CRAFT_ANYTHING = {
+  repo: "storytold/craft-anything",
+  url: "https://github.com/storytold/craft-anything",
+  license: "MIT/Apache-2.0",
+  status: "alfa",
+} as const;
+
+export const CRAFT_ANYTHING_STANDARD_LINES = [
+  `Craft Anything (${CRAFT_ANYTHING.repo}, ${CRAFT_ANYTHING.license}, ${CRAFT_ANYTHING.status}): padrão obrigatório em toda criação de site pelo Claude Code. Não é skill, é programa aberto que estuda a referência e pontua a semelhança da construção.`,
+  "Primeira criação de site nesta máquina: instalar primeiro a partir do repositório oficial " + CRAFT_ANYTHING.url + " (releases oficiais), conferir com o comando doctor da ferramenta e só então gerar. Nada é instalado sem o Pabllo estar presente/autorizar na máquina dele.",
+  "Depois de instalado: ativar o Craft Anything junto das referências aprovadas ANTES de gerar o site, e junto da skill de economia de tokens (caveman). Estudar a referência aprovada em 3 larguras (desktop, tablet, celular), construir, conferir a semelhança com o layout aprovado e refinar em loop até ~90% ou até o limite de cota — registrando a nota no resumo da entrega.",
+  "Clean room sempre: só recriar o que é do Pabllo/cliente ou com permissão registrada. Para cliente, é estudo de referência + conferência de semelhança com o layout aprovado — nunca cópia de site, logo, foto ou texto de terceiros.",
+  "A construção usa o limite da conta Claude: não abrir loop infinito. Se a nota travar ou a cota apertar, entregar o melhor resultado com a nota e o que falta, sem fingir 90%.",
+] as const;
+
 export interface SiteSkillStep {
   order: number;
   phase: string;
@@ -304,6 +329,8 @@ export function selectSiteSkillPlan(
     steps.push({ phase, skill, purpose });
 
   if (mode === "final") {
+    add("Economia", "caveman",
+      "Skill de economia de tokens do kit: ativa do começo ao fim da criação, junto do Craft Anything e das referências aprovadas, sem perder qualidade nem evidência.");
     add("Planejamento", "writing-plans",
       "Transformar as especificações do cliente em plano curto e verificável antes de codar; especificação essencial faltando vira pendência registrada, nunca chute.");
   }
@@ -445,6 +472,15 @@ export function buildOfficialSiteCommand(input: {
     `## Skills selecionadas para este site, nesta ordem (${skillPlan.length})`,
     ...skillLines,
     "",
+    ...(mode === "final" ? [
+      "",
+      "## Craft Anything — padrão obrigatório antes de gerar",
+      ...CRAFT_ANYTHING_STANDARD_LINES.map((line) => `- ${line}`),
+      specs.references.length
+        ? `- Referências aprovadas deste site para estudar/conferir: ${specs.references.join("; ")}`
+        : "- Sem referência aprovada registrada: estudar o layout aprovado nas especificações; não inventar referência nem copiar site de terceiro.",
+    ] : []),
+    "",
     "Skills fora deste site, não usar: using-superpowers, indie-payment-kit (pagamento nosso é Cakto/Pix), google-maps-scraper, scrapling-official, reverse-engineering-saas e qualquer skill que a especificação não pediu.",
     "",
     "## Regras da casa (valem acima de qualquer skill)",
@@ -527,6 +563,9 @@ export function buildGenerationBrief(input: {
       input.mode === "demonstrativo"
         ? "Executor: Muse. Site demonstrativo premium para prospecção, modelando o pensamento das skills do kit (plano em skillPlan), sem fingir skill ativada. O comércio ainda não é cliente: sem preço, sem promessa de resultado, sem depoimento inventado."
         : "Executor: Claude Code, com as 43 skills do kit instaladas. Site final de cliente fechado: executar o comando oficial (officialCommand) ativando as skills do plano (skillPlan) na ordem e devolver pelo MCP submit_site para aprovação no Studio.",
+      ...(input.mode === "final"
+        ? [`Craft Anything padronizado: ${CRAFT_ANYTHING_STANDARD_LINES.join(" ")}`]
+        : []),
       "Qualidade extrema, cara de expert: nada de cara de IA, caixas quadradas genéricas ou ícones genéricos. Composição própria para este comércio e nicho.",
       "Paleta InVertex quando houver marca do sistema (azul-marinho #0A1628, azul vivo #0057FF, cinza-azulado #5B6B82, branco); a identidade visual do comércio manda no site dele.",
       `Aplicar e conferir os 9 detalhes profissionais: ${SITE_NINE_DETAILS.join("; ")}.`,

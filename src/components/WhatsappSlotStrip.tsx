@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { maskWhatsappPhone } from "@/lib/domain/whatsapp-hub";
 
 export interface SlotSessionInfo {
   slot: number; status: string; phone: string | null;
@@ -23,13 +24,17 @@ export function normalizeSlotOrder(raw: unknown): number[] {
  * "+ Painel" para conectar nova e arrastar para ordenar (ex.: 4 no
  * lugar do 1). Ordem é só visual: sessões/conversas não se misturam. */
 export function WhatsappSlotStrip({ order, slot, sessions, onSelect,
-  onOrder, module = false }: {
+  onOrder, module = false, receivedBySlot, hideNumbers = false }: {
   order: number[];
   slot: number;
   sessions: SlotSessionInfo[];
   onSelect: (slot: number) => void;
   onOrder: (order: number[]) => void;
   module?: boolean;
+  /** Recebidas registradas por telinha (contagem real). */
+  receivedBySlot?: Record<number, number>;
+  /** Olhinho: esconde o número no título da telinha. */
+  hideNumbers?: boolean;
 }) {
   const [dragSlot, setDragSlot] = useState<number | null>(null);
   const [overSlot, setOverSlot] = useState<number | null>(null);
@@ -61,8 +66,9 @@ export function WhatsappSlotStrip({ order, slot, sessions, onSelect,
               + `${overSlot === n && dragSlot !== n ? " wa-slot-btn-over" : ""}`}
             aria-pressed={n === slot}
             aria-label={`Painel ${n}${on ? ", conectado" : ", conectar"}. Arraste para ordenar.`}
-            title={on ? `WhatsApp ${n} conectado${sess?.phone ? ` · ${sess.phone}` : ""} — arraste para ordenar`
-              : `Conectar WhatsApp ${n} — arraste para ordenar`}
+            title={(on ? `WhatsApp ${n} conectado${sess?.phone ? ` · ${hideNumbers ? maskWhatsappPhone(sess.phone) : sess.phone}` : ""}`
+              : `Conectar WhatsApp ${n}`)
+              + ` · ${receivedBySlot?.[n] ?? 0} recebida(s) registrada(s) — arraste para ordenar`}
             onDragStart={(e) => { setDragSlot(n);
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("text/plain", String(n)); }}

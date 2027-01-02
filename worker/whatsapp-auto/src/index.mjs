@@ -1066,6 +1066,16 @@ async function localTestMain(shared = {
       enqueueSync(shared, bridge, log, { receipts });
     }
   });
+  // Vigia de 30 min: sinal de vida + estado real para a aba.
+  // Sessão que cai sem logout religa sozinha no connection.update;
+  // encerrada no aparelho, a aba mostra Reconectar (QR/código).
+  if (postBridge && !shared.watchdog) {
+    shared.watchdog = setInterval(() => {
+      void postBridge({ type: "vigia",
+        connected: Boolean(shared.connected) })
+        .catch(() => undefined);
+    }, 30 * 60 * 1000);
+  }
   if (bridgeMode && !shared.timer) {
     shared.timer = setInterval(() => {
       void drainBridgeApproved(shared, bridge, log)

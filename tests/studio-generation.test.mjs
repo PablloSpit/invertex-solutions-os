@@ -197,7 +197,7 @@ test("plano de skills: núcleo em ordem, condicional só quando a spec pede", ()
   const base = selectSiteSkillPlan(parseClientSiteSpecs({}), "final")
     .map((step) => step.skill);
   assert.deepEqual(base, [
-    "writing-plans", "design-taste-frontend", "avoid-ai-writing",
+    "caveman", "writing-plans", "design-taste-frontend", "avoid-ai-writing",
     "find-animation-opportunities", "gsap-core", "gsap-scrolltrigger",
     "gsap-performance", "emil-design-eng", "impeccable",
     "review-animations", "systematic-debugging",
@@ -264,6 +264,13 @@ test("comando oficial final: specs do cliente, skills em ordem, entrega MCP", ()
   assert.match(command, /9 detalhes profissionais/);
   // Campo não informado aparece como pendência, nunca inventado.
   assert.match(command, /não informado — não inventar/);
+  // Craft Anything padronizado + economia de tokens no comando final.
+  assert.match(command, /Craft Anything — padrão obrigatório/);
+  assert.match(command, /storytold\/craft-anything/);
+  assert.match(command, /Primeira criação de site nesta máquina: instalar primeiro/);
+  assert.match(command, /skill de economia de tokens \(caveman\)/);
+  assert.match(command, /Clean room sempre/);
+  assert.match(command, /Use a skill `caveman`/);
 });
 
 test("comando demonstrativo: Muse modela as skills, sem fingir ativação", () => {

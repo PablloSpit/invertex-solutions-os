@@ -187,6 +187,7 @@ export type WhatsappWorkerEvent =
   | { type: "pairing_code"; slot: number; pairingCode: string; pairingExpiresAt: string }
   | { type: "conectado"; slot: number; phone: string }
   | { type: "desconectado"; slot: number }
+  | { type: "vigia"; slot: number; connected: boolean }
   | {
       type: "mensagem"; slot: number; phone: string; name: string | null;
       kind: WhatsappMessageKind; body: string | null;
@@ -245,6 +246,10 @@ export function parseWhatsappWorkerEvent(
     return { event: { type: "conectado", slot, phone } };
   }
   if (raw.type === "desconectado") return { event: { type: "desconectado", slot } };
+  if (raw.type === "vigia") {
+    return { event: { type: "vigia", slot,
+      connected: raw.connected === true } };
+  }
   if (raw.type === "mensagem") {
     const phone = cleanPhone(raw.phone);
     if (!phone) return { error: "Telefone inválido." };

@@ -70,6 +70,7 @@ export interface WhatsappConversationRow {
   unread_count: number; last_message_preview: string | null;
   avatar_url: string | null;
   last_message_at: string | null; closed_at: string | null;
+  slot?: number | null;
   created_at: string;
 }
 export interface WhatsappMessageRow {
@@ -159,6 +160,8 @@ export interface WhatsappAutoData {
   /** Migration 060 aplicada (etiquetas/sync/agenda disponíveis). */
   labelsReady: boolean;
   slotSessions: { slot: number; status: string; phone: string | null }[];
+  /** Recebidas registradas por telinha (contagem real no banco). */
+  receivedBySlot: Record<number, number>;
   slotOrder: number[];
   slotProxy: { proxyType: string; host: string; port: number; username: string | null; hasPassword: boolean } | null;
 }
@@ -171,6 +174,7 @@ export const EMPTY_WHATSAPP_AUTO: WhatsappAutoData = {
   labels: [], conversationLabels: [], schedules: [],
   syncRequest: null, labelsReady: false, slotSessions: [],
   slotOrder: [1,2,3,4,5,6,7,8,9,10], slotProxy: null,
+  receivedBySlot: {},
 };
 
 
@@ -487,7 +491,7 @@ export function createWhatsappAutoData(
           // Painel completo (059): todas as conversas por última
           // mensagem. Antes da 059, lê sem as colunas novas.
           client.from("whatsapp_conversations")
-            .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,created_at")
+            .select("id,contact_name,contact_phone,company_name,city,stage,temperature,tags,human_takeover,resolved,waiting_owner,waiting_client,summary_pain,summary_budget,summary_objection,summary_next_step,lead_id,client_id,external_jid,is_group,unread_count,last_message_preview,avatar_url,last_message_at,closed_at,slot,created_at")
             .eq("owner_profile_id", owner)
             .or(`slot.eq.${slot},slot.is.null`)
             .or("is_group.eq.false,is_group.is.null")
@@ -582,6 +586,29 @@ export function createWhatsappAutoData(
         .select("slot,status,phone").eq("owner_profile_id", owner)
         .order("slot").limit(10);
       const slotSessions = (slotSessionsRes.data ?? []) as { slot: number; status: string; phone: string | null }[];
+      // Contagem de recebidas por número/telinha: conversas de todos
+      // os painéis + contagem exata no banco, sem estimativa.
+      const receivedBySlot: Record<number, number> = {};
+      const allConvs = await client.from("whatsapp_conversations")
+        .select("id,slot").eq("owner_profile_id", owner)
+        .or("is_group.eq.false,is_group.is.null").limit(5000)
+        .then((r) => r, () => ({ data: null }));
+      const idsBySlot = new Map<number, string[]>();
+      for (const row of (allConvs.data ?? []) as { id: string; slot: number | null }[]) {
+        const slotNo = row.slot ?? 1;
+        idsBySlot.set(slotNo, [...(idsBySlot.get(slotNo) ?? []), row.id]);
+      }
+      await Promise.all([...idsBySlot.entries()].map(async ([slotNo, ids]) => {
+        let total = 0;
+        for (let i = 0; i < ids.length; i += 200) {
+          const { count } = await client.from("whatsapp_messages")
+            .select("id", { count: "exact", head: true })
+            .eq("owner_profile_id", owner).eq("direction", "recebida")
+            .in("conversation_id", ids.slice(i, i + 200));
+          total += count ?? 0;
+        }
+        receivedBySlot[slotNo] = total;
+      }));
       const proxyRes = await client.from("whatsapp_slot_proxies")
         .select("proxy_type,host,port,username,password")
         .eq("owner_profile_id", owner).eq("slot", slot).maybeSingle()
@@ -702,7 +729,7 @@ export function createWhatsappAutoData(
           syncRequest: labelsReady
             ? (syncRequest.data as WhatsappSyncRequestRow | null)
               ?? null : null,
-          labelsReady, slotSessions, slotProxy,
+          labelsReady, slotSessions, slotProxy, receivedBySlot,
           slotOrder: normalizeSlotOrderValue(
             (s as { slot_order?: unknown } | null)?.slot_order),
         },
