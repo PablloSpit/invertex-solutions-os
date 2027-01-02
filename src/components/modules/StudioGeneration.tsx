@@ -324,6 +324,8 @@ export function StudioGeneration() {
   // Clique num texto da prévia preenche o editor (script injetado só aqui).
   useEffect(() => {
     function onMessage(event: MessageEvent) {
+      // A prévia é isolada (sandbox): só ela chega com origem "null".
+      if (event.origin !== "null") return;
       const data = event.data as { tipo?: string; texto?: string };
       if (data?.tipo === "invertex-editor-clique" && data.texto) {
         setEditText({ target: data.texto, value: data.texto });
@@ -734,10 +736,7 @@ export function StudioGeneration() {
               <section aria-label="Editor visual do preview">
                 <h4>Editor visual (ajuste fino)</h4>
                 <p className="note">
-                  Clique num texto da prévia para selecionar. Ajuste de
-                  texto, cor dos botões e fonte dos títulos; estrutura e
-                  animação continuam sendo construção. Salvo, entra no
-                  comando oficial da próxima versão.
+                  Clique num texto da prévia para selecionar.
                 </p>
                 <div className="form-grid">
                   <label className="field">Texto atual

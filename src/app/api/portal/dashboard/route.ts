@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { portalMustChangePassword } from "@/lib/domain/portal-access";
@@ -10,7 +11,7 @@ export async function GET() {
   const supabase = await createClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase não conectado neste ambiente." },
+      { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." },
       { status: 503 });
   }
   const { data: auth } = await supabase.auth.getUser();
@@ -38,7 +39,7 @@ export async function GET() {
   const { data, error } = await supabase.rpc("portal_dashboard");
   if (error) {
     return NextResponse.json(
-      { ok: false, error: error.message || "Acesso ao portal não autorizado." },
+      { ok: false, error: friendlyError(error.message) || "Acesso ao portal não autorizado." },
       { status: 403 });
   }
   return NextResponse.json({ ok: true, dashboard: data });

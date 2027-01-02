@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createWhatsappAutoData, type WhatsappConversationRow } from "@/lib/data/whatsappAuto";
+import { sendDirectUpload } from "@/lib/client/directUpload";
 import { Modal } from "@/components/ui";
 import {
   SOCIAL_AI_FUNCTIONS, SOCIAL_TABS, defaultSocialHub, metaPartnerGuideMessage, viralScore,
@@ -222,12 +223,14 @@ export function SocialMediaHubModule() {
   const uploadAsset = async (file: File) => {
     setBusy(true);
     try {
-      const form = new FormData();
-      form.set("action", "upload-asset");
-      form.set("file", file);
-      const response = await fetch("/api/social-media-hub", { method: "POST", body: form });
+      const response = await fetch("/api/social-media-hub", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "upload-asset",
+          name: file.name, mime: file.type, size: file.size }),
+      });
       const json = await response.json();
       if (!json.ok) throw new Error(json.error || "Falha no envio.");
+      await sendDirectUpload("whatsapp-media", json.upload, file);
       addAsset({ title: json.asset.title, storagePath: json.asset.storagePath,
         mime: json.asset.mime,
         kind: json.asset.mime.startsWith("video/") ? "video" : "foto" });

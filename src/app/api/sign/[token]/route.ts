@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { adminDb, signatureTokenHash } from "@/lib/server/contractSignature";
 import { extractClientIp } from "@/lib/domain/access-guard";
@@ -22,7 +23,7 @@ async function loadSignature(token: string) {
   const { data, error } = await db.from("contract_signatures")
     .select("id,contract_id,signer_name,signed_at,expires_at,revoked_at,document_markdown")
     .eq("token_hash", signatureTokenHash(token)).maybeSingle();
-  if (error) return { error: error.message, status: 500 as const, code: "error" };
+  if (error) return { error: friendlyError(error.message), status: 500 as const, code: "error" };
   if (!data) {
     return { error: "Link de assinatura inválido.", status: 404 as const, code: "invalid" };
   }
@@ -142,7 +143,7 @@ export async function POST(
     .is("revoked_at", null)
     .gt("expires_at", signedAt)
     .select("id");
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   if (!updated?.length) {
     return NextResponse.json({
       ok: false, code: "expired",

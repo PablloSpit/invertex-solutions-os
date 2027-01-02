@@ -2,6 +2,7 @@ import { withAccountNames } from "./personNames.ts";
 import { isGenericPersonName, personDisplayName } from "../domain/partner.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { friendlyError } from "@/lib/domain/display-text";
 import { fireNotificationEvent } from "../client/pushClient.ts";
 import { CHECKLIST_ITEMS } from "@/lib/domain/studio";
 import {
@@ -382,7 +383,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         const { error: detailsError } = await client.from("clients")
           .update(input.clientDetails!).eq("id", clientId!);
         if (detailsError) {
-          warnings.push(`Os dados do cliente não foram gravados: ${detailsError.message}`);
+          warnings.push(`Os dados do cliente não foram gravados: ${friendlyError(detailsError.message)}`);
         }
       }
 
@@ -437,7 +438,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         status: "fechado", sold_by: soldBy,
         version: input.lead.version + 1,
       }).eq("id", input.lead.id).eq("version", input.lead.version);
-      if (leadError) warnings.push(`Contrato gravado, mas marcar o lead como fechado falhou: ${leadError.message}`);
+      if (leadError) warnings.push(`Contrato gravado, mas marcar o lead como fechado falhou: ${friendlyError(leadError.message)}`);
       // Lead fechado sincroniza na hora com a planilha CRM (kick imediato).
       const leadSyncWarning = await enqueue("lead", input.lead.externalLeadId ?? input.lead.id, "crm", {
         external_lead_id: input.lead.externalLeadId,
@@ -463,7 +464,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           niche: input.lead.niche, status: "aguardando_criacao",
           sold_by: soldBy,
         }).select("id").single();
-        if (projectError) warnings.push(`Contrato gravado, mas criar o projeto falhou: ${projectError.message}`);
+        if (projectError) warnings.push(`Contrato gravado, mas criar o projeto falhou: ${friendlyError(projectError.message)}`);
         else projectId = createdProject.id;
       }
 
@@ -478,7 +479,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           category: "contrato", sensitivity: "restrito", portal_visible: false,
           description: input.markdown, created_by: profile.id,
         });
-        if (docError) warnings.push(`Contrato gravado, mas arquivar no Cofre/Documentos falhou: ${docError.message}`);
+        if (docError) warnings.push(`Contrato gravado, mas arquivar no Cofre/Documentos falhou: ${friendlyError(docError.message)}`);
       }
       // Financeiro derivado: 1 pagamento por parcela, chave idempotente.
       const { error: paymentsError } = await client.from("payments").upsert(
@@ -496,13 +497,13 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         { onConflict: "idempotency_key", ignoreDuplicates: true },
       );
       if (paymentsError) {
-        warnings.push(`Contrato gravado, mas gerar o(s) pagamento(s) no financeiro falhou: ${paymentsError.message}`);
+        warnings.push(`Contrato gravado, mas gerar o(s) pagamento(s) no financeiro falhou: ${friendlyError(paymentsError.message)}`);
       }
 
       // Texto completo com número, parcelas e dados já gravados.
       const document = await refreshContractDocument(client, contract.id);
       if (document.error !== undefined) {
-        warnings.push(`Contrato gravado, mas montar o texto completo falhou: ${document.error}`);
+        warnings.push(`Contrato gravado, mas montar o texto completo falhou: ${friendlyError(document.error)}`);
       }
 
       // Custo derivado: domínio Registro.br pelo preço total do período
@@ -515,7 +516,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         idempotency_key: `cost:contract:${contract.id}:domain`,
       }, { onConflict: "idempotency_key", ignoreDuplicates: true });
       if (costError) {
-        warnings.push(`Contrato gravado, mas registrar o custo do domínio falhou: ${costError.message}`);
+        warnings.push(`Contrato gravado, mas registrar o custo do domínio falhou: ${friendlyError(costError.message)}`);
       }
 
       // Estoque: baixa dos produtos adicionais. Só esta venda pode deixar
@@ -529,7 +530,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           list<UnitRow>("inventory_units", "id,product_id,batch,serial,uid,status,client_id,contract_id,project_id,created_at"),
         ]);
         if (movementsResult.error) {
-          warnings.push(`Contrato gravado, mas ler o estoque para a baixa falhou: ${movementsResult.error}`);
+          warnings.push(`Contrato gravado, mas ler o estoque para a baixa falhou: ${friendlyError(movementsResult.error)}`);
         } else {
           for (const item of stockItems) {
             const productId = item.productId as string;
@@ -557,7 +558,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
                 idempotency_key: key,
               }, { onConflict: "idempotency_key", ignoreDuplicates: true });
               if (movementError) {
-                warnings.push(`Contrato gravado, mas baixar ${item.name} do estoque falhou: ${movementError.message}`);
+                warnings.push(`Contrato gravado, mas baixar ${item.name} do estoque falhou: ${friendlyError(movementError.message)}`);
                 continue;
               }
             }
@@ -626,10 +627,26 @@ export function createModulesData(client: SupabaseClient | null = createClient()
           soldByPersonId: soldBy,
         });
         if (ficha.error) {
-          warnings.push(`Contrato gravado, mas ligar a ficha da Otimização Google falhou: ${ficha.error}`);
+          warnings.push(`Contrato gravado, mas ligar a ficha da Otimização Google falhou: ${friendlyError(ficha.error)}`);
         } else if (ficha.warning) {
           warnings.push(ficha.warning);
         }
+      }
+
+      // Fideliza, mini app, link inteligente e Makers: ficha na área do
+      // serviço vendido. Falha aqui não desfaz a venda, só vira aviso.
+      try {
+        const response = await fetch(`/api/contracts/${contract.id}/fichas`,
+          { method: "POST" });
+        const fichas = await response.json().catch(() => ({})) as {
+          ok?: boolean; created?: string[]; failed?: string[];
+        };
+        if (!fichas.ok || fichas.failed?.length) {
+          warnings.push(`Contrato gravado, mas faltou abrir a ficha em: ${
+            fichas.failed?.length ? fichas.failed.join(", ") : "áreas do serviço"}.`);
+        }
+      } catch {
+        warnings.push("Contrato gravado, mas faltou abrir a ficha nas áreas do serviço.");
       }
 
       // Portal do Cliente automático (26/12/2026): contrato gerado já
@@ -1040,7 +1057,7 @@ export function createModulesData(client: SupabaseClient | null = createClient()
         if (nextError && !/duplicate|unique/i.test(nextError.message)) {
           return {
             data: null, configured: true,
-            error: `Baixado, mas o próximo ciclo falhou: ${nextError.message}`,
+            error: `Baixado, mas o próximo ciclo falhou: ${friendlyError(nextError.message)}`,
           };
         }
       }

@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase não conectado neste ambiente." }, { status: 503 });
+      { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." }, { status: 503 });
   }
   const profile = await loadSessionProfile(supabase);
   if (!profile) {
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Falha na execução." },
+      { ok: false, error: err instanceof Error ? friendlyError(err.message) : "Falha na execução." },
       { status: 500 });
   }
 }

@@ -12,7 +12,7 @@ import {
 import {
   ApiError, CHANNEL_LABELS, FINDING_TYPE_LABELS, FindingTypePill,
   PRIORITY_LABELS, StatusPill, apiFetch, formatDate, jsonInit,
-  scopeChannels, validateFile, type DiagnosticoAsset,
+  scopeChannels, uploadDiagnosticAsset, validateFile, type DiagnosticoAsset,
   type DiagnosticoFinding, type DiagnosticoItem,
   type DiagnosticoRecommendation, type DiagnosticoReport,
 } from "./DiagnosticoShared";
@@ -915,13 +915,8 @@ function EvidenceTab({
     for (const file of Array.from(list)) {
       const problem = validateFile(file);
       if (problem) { failures.push(problem); continue; }
-      const data = new FormData();
-      data.append("file", file);
-      data.append("channel", channel);
-      if (description.trim()) data.append("description", description.trim());
       try {
-        await apiFetch(`/api/diagnosticos/${diagnosticoId}/anexos`,
-          { method: "POST", body: data });
+        await uploadDiagnosticAsset(diagnosticoId, file, channel, description);
       } catch (err) {
         failures.push(err instanceof Error ? err.message : file.name);
       }

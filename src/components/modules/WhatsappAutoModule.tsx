@@ -469,9 +469,8 @@ export function WhatsappAutoModule() {
                   || data.syncRequest?.status === "em_execucao"}
                 onClick={() => void run("sincronizar",
                   () => db.requestSync(),
-                  "Sincronização pedida. O worker puxa conversas, "
-                  + "histórico e etiquetas e o sistema reanalisa "
-                  + "cada conversa.")}>
+                  "Sincronização pedida. Conversas, histórico e "
+                  + "etiquetas chegam em seguida.")}>
                 Sincronizar
               </Button>
               <Button variant={settings.emergencyPaused
@@ -798,10 +797,10 @@ export function WhatsappAutoModule() {
                                   () => db.toggleSystemTag(
                                     selected.id, tag, !active),
                                   active
-                                    ? "Etiqueta removida aqui; o worker "
-                                      + "remove no WhatsApp e confirma."
-                                    : "Etiqueta aplicada aqui; o worker "
-                                      + "aplica no WhatsApp e confirma.")}>
+                                    ? "Etiqueta removida. Falta confirmar "
+                                      + "no WhatsApp."
+                                    : "Etiqueta aplicada. Falta confirmar "
+                                      + "no WhatsApp.")}>
                                 {active ? "✓ " : "+ "}
                                 {WHATSAPP_TAG_LABELS[tag]}
                               </Button>

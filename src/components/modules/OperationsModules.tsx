@@ -3,7 +3,7 @@ import { useAccount } from "@/lib/client/account";
 import { confirmar, perguntar } from "@/components/ui/confirm";
 import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   createModulesData, type ContractRow, type PersonOption,
   type ProjectRow,
@@ -26,7 +26,10 @@ import {
 } from "@/lib/domain/operations";
 import { Accordion, AddBox, brl, CreateBox, ModuleState, useModuleLoad } from "./shared";
 import { CompactCard, CompactGrid, CompactTools, useCompactList } from "./CompactList";
-import { Modal, ScrollableTabRow } from "@/components/ui";
+import { Modal, ScrollableTabRow, Tabs } from "@/components/ui";
+import {
+  DirectorPanel, RoutinesPanel, TimelinePanel, WaitingPanel,
+} from "./DirectorPanels";
 
 const dateBr = (iso: string | null) => {
   if (!iso) return "—";
@@ -318,7 +321,16 @@ const agendaTime = (iso: string | null) => iso
   }).format(new Date(iso))
   : "Sem prazo";
 
+type TasksArea = "agenda" | "diretor" | "rotinas" | "linha";
+
 export function TasksModule() {
+  const [area, setArea] = useState<TasksArea>("agenda");
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("aba");
+    if (wanted !== "diretor" && wanted !== "rotinas" && wanted !== "linha") return;
+    const timer = setTimeout(() => setArea(wanted), 0);
+    return () => clearTimeout(timer);
+  }, []);
   const db = useMemo(() => createModulesData(), []);
   const ops = useMemo(() => createOperationsData(), []);
   const fb = useFeedback();
@@ -687,14 +699,23 @@ export function TasksModule() {
             <span style={{ width: `${dayProgress}%` }} />
           </div>
         </div>
-        {state.configured && !state.error && (
+        {state.configured && !state.error && area === "agenda" && (
           <button type="button" className="btn btn-primary"
             onClick={() => toggleBox(true)}>Adicionar tarefa</button>
         )}
       </header>
-      <ModuleState {...state} />
-      {!boxOpen && <Feedback fb={fb} />}
-      {!state.loading && state.configured && !state.error && (
+      {account.partner && (
+        <Tabs label="Áreas" value={area} onChange={setArea} tabs={[
+          { id: "agenda", label: "Agenda" }, { id: "diretor", label: "Diretor" },
+          { id: "rotinas", label: "Rotinas" }, { id: "linha", label: "Linha do tempo" },
+        ]} />
+      )}
+      {account.partner && area === "diretor" && <DirectorPanel />}
+      {account.partner && area === "rotinas" && <RoutinesPanel />}
+      {account.partner && area === "linha" && <TimelinePanel />}
+      {area === "agenda" && <ModuleState {...state} />}
+      {area === "agenda" && !boxOpen && <Feedback fb={fb} />}
+      {area === "agenda" && !state.loading && state.configured && !state.error && (
         <>
           <section className="agenda-summary" aria-label="Resumo da agenda">
             {summary.map((item) => (
@@ -1144,6 +1165,7 @@ export function ApprovalsModule() {
           </AddBox>
         )}
       </header>
+      <WaitingPanel />
       <ModuleState {...state} />
       <Feedback fb={fb} />
       {!state.loading && state.configured && !state.error && (

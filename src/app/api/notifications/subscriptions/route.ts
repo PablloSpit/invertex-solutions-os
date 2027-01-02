@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 async function session() {
   const supabase = await createClient();
-  if (!supabase) return { error: "Supabase não conectado neste ambiente.", status: 503 };
+  if (!supabase) return { error: "Sistema sem conexão agora. Tente de novo em instantes.", status: 503 };
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { error: "Sessão expirada.", status: 401 };
   const { data: profile } = await supabase.from("profiles")
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     .select("endpoint,device_label,created_at,last_success_at")
     .eq("profile_id", auth.profileId)
     .order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   return NextResponse.json({
     ok: true,
     configured: Boolean(config),
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
     failure_count: 0,
     updated_at: new Date().toISOString(),
   }, { onConflict: "endpoint" });
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   return NextResponse.json({ ok: true, registered: true });
 }
 
@@ -98,6 +99,6 @@ export async function DELETE(request: Request) {
   }
   const { error } = await auth.supabase.from("push_subscriptions")
     .delete().eq("profile_id", auth.profileId).eq("endpoint", body.endpoint);
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   return NextResponse.json({ ok: true, removed: true });
 }

@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import {
   CHANNEL_LABELS, apiFetch, isValidUrl, jsonInit, normalizeUrl,
-  scopeChannels, validateFile, type DiagnosticoChannel,
+  scopeChannels, uploadDiagnosticAsset, validateFile, type DiagnosticoChannel,
   type DiagnosticoItem,
 } from "./DiagnosticoShared";
 
@@ -258,15 +258,9 @@ export function DiagnosticoNovoModule() {
 
       const uploadFailures: string[] = [];
       for (const pending of files) {
-        const data = new FormData();
-        data.append("file", pending.file);
-        data.append("channel", pending.channel);
-        if (pending.description.trim()) {
-          data.append("description", pending.description.trim());
-        }
         try {
-          await apiFetch(`/api/diagnosticos/${id}/anexos`,
-            { method: "POST", body: data });
+          await uploadDiagnosticAsset(
+            id, pending.file, pending.channel, pending.description);
         } catch {
           uploadFailures.push(pending.file.name);
         }

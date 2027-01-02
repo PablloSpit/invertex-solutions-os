@@ -1,6 +1,7 @@
 "use client";
 import { AddBox, downloadUrl, useTwoStepConfirm } from "./shared";
 import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
+import { HealthPanel } from "@/components/modules/HealthPanel";
 import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
 import { confirmar, perguntar } from "@/components/ui/confirm";
 import { displayLabel, reaisToCents } from "@/lib/domain/display-text";
@@ -375,6 +376,7 @@ export function ExpansionModule({ section = "pendencias" }: {
   return (
     <div className="page">
       <PageHeader title={SECTIONS[tab].title} />
+      {tab === "monitor" && <HealthPanel />}
       {notice && <p className="note" role="status">{notice}</p>}
       {error && <ErrorState text={error} onRetry={() => void load()} />}
       {tab !== "pendencias" && (
@@ -1156,23 +1158,24 @@ export function ExpansionModule({ section = "pendencias" }: {
             <section className="card" role="status">
               <h2 className="section-title">Falta só a chave do Google</h2>
               <p className="note">
-                O sistema já está pronto. Falta cadastrar no servidor
-                (Vercel, Production):{" "}
-                <strong>
-                  {Array.isArray(googleSetup.faltam)
-                    ? googleSetup.faltam.join(", ") : ""}
-                </strong>
-                . No Google Cloud, o endereço de retorno autorizado é{" "}
-                <strong>{String(googleSetup.redirectUri ?? "")}</strong>.
+                Depois de cadastrada, a conexão abre pelos botões abaixo.
               </p>
+              <details>
+                <summary>Dados para o cadastro da chave</summary>
+                <p className="note">
+                  Itens: {Array.isArray(googleSetup.faltam)
+                    ? googleSetup.faltam.join(", ") : ""}
+                </p>
+                <p className="note">
+                  Endereço de retorno: {String(googleSetup.redirectUri ?? "")}
+                </p>
+              </details>
             </section>
           )}
           <section className="card">
             <h2 className="section-title">Conexões</h2>
             <p className="note">
-              GA4, Search Console, Business Profile e Ads somente leitura,
-              com OAuth de escopos mínimos. Sem dado, zero e sem permissão
-              são situações diferentes. Nenhuma escrita externa.
+              O sistema só lê os dados das contas conectadas.
             </p>
             <div className="grid">
               {["google_calendar", "google_ga4", "google_search_console",

@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/server/accessGuard";
 import { requireModule, jsonError } from "@/lib/server/routeGuard";
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     const result = await syncGoogleReviews(admin, connection, config);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Falha ao sincronizar.";
+    const message = error instanceof Error ? friendlyError(error.message) : "Falha ao sincronizar.";
     await admin.from("google_business_connections").update({
       status: "erro", last_error: message.slice(0, 500),
     }).eq("id", connection.id);

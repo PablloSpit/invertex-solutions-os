@@ -20,6 +20,40 @@ const taskId = { type: "string", description: "ID da tarefa da sua fila." };
 
 export const MCP_TOOLS: McpTool[] = [
   {
+    name: "get_master_brain",
+    title: "Consultar o Cérebro Mestre",
+    description:
+      "Consulte antes de qualquer tarefa: oferta e preços oficiais, tom, regras, objeções e o "
+      + "que nunca fazer. Com clientId, traz também o contexto daquele cliente. Só leitura.",
+    scope: "tasks:read",
+    inputSchema: {
+      type: "object",
+      properties: { clientId: { type: "string", description: "Opcional: ID do cliente da tarefa." } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "report_status",
+    title: "Informar o que está fazendo",
+    description:
+      "Mostra esta sessão na City do dono da chave. Envie só um título curto, sem código, "
+      + "conversa, chave ou dado de cliente. Repita a cada mudança; sem notícia por 10 minutos "
+      + "a sessão aparece sem sinal.",
+    scope: "tasks:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session: { type: "string", description: "Nome fixo desta sessão." },
+        title: { type: "string", description: "Tarefa atual em até 60 letras." },
+        state: {
+          type: "string",
+          enum: ["construindo", "pesquisando", "processando", "pensando", "precisa", "concluido"],
+        },
+      },
+      required: ["session", "title", "state"], additionalProperties: false,
+    },
+  },
+  {
     name: "list_pending_tasks",
     title: "Listar tarefas pendentes",
     description:
@@ -137,6 +171,17 @@ export function mcpToolRoute(
   const id = typeof args.taskId === "string" ? args.taskId.trim() : "";
   const encoded = encodeURIComponent(id);
   switch (name) {
+    case "get_master_brain": {
+      const client = typeof args.clientId === "string" ? args.clientId.trim() : "";
+      return { method: "GET", path: client
+        ? `/api/agent/cerebro?cliente=${encodeURIComponent(client)}` : "/api/agent/cerebro" };
+    }
+    case "report_status":
+      return typeof args.session === "string" && typeof args.title === "string"
+        && typeof args.state === "string"
+        ? { method: "POST", path: "/api/agent/estado",
+          body: { session: args.session, title: args.title, state: args.state } }
+        : null;
     case "list_pending_tasks": {
       const type = typeof args.taskType === "string" ? args.taskType : "";
       return {

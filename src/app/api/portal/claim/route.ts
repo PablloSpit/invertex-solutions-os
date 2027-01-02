@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase não conectado neste ambiente." },
+      { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." },
       { status: 503 });
   }
   const { data: auth } = await supabase.auth.getUser();
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   });
   if (error) {
     return NextResponse.json(
-      { ok: false, error: error.message || "Convite inválido ou expirado." },
+      { ok: false, error: friendlyError(error.message) || "Convite inválido ou expirado." },
       { status: 400 });
   }
   return NextResponse.json({

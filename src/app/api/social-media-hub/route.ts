@@ -5,7 +5,12 @@ import { loadSocialHub, saveSocialHub, socialAdmin } from "@/lib/server/socialHu
 import {
   contentApprovalIssue, evaluateSocialAutomation, viralScore,
 } from "@/lib/domain/socialHub";
+import { brainContextFor } from "@/lib/server/masterBrain";
 import { AI_HUB_AGENTS, isAgentRef, modelRef } from "@/lib/domain/aiHub";
+import { friendlyError } from "@/lib/domain/display-text";
+import {
+  mediaUploadIssue, mediaUploadPath, parseUploadRequest,
+} from "@/lib/domain/upload-direct";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +57,7 @@ export async function GET() {
   } catch (error) {
     return NextResponse.json({
       ok: false,
-      error: error instanceof Error ? error.message : "Erro ao carregar o Social Media Hub.",
+      error: friendlyError(error instanceof Error ? error.message : "Erro ao carregar o Social Media Hub."),
     }, { status: 500 });
   }
 }
@@ -63,28 +68,22 @@ export async function POST(req: Request) {
   try {
     // Banco do cliente: arquivo vai para o armazenamento privado, na
     // pasta do dono; a configuração guarda só o caminho.
-    if ((req.headers.get("content-type") || "").includes("multipart/form-data")) {
-      const form = await req.formData();
-      if (form.get("action") !== "upload-asset") throw new Error("Ação inválida.");
-      const file = form.get("file");
-      if (!(file instanceof File) || file.size === 0) throw new Error("Escolha um arquivo.");
-      const allowed = /^(image\/|video\/|application\/pdf$|text\/plain$)/;
-      if (!allowed.test(file.type)) {
-        throw new Error("Formato não aceito. Envie imagem, vídeo, PDF ou texto.");
-      }
-      if (file.size > 200 * 1024 * 1024) throw new Error("Arquivo acima de 200 MB.");
-      const safe = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80) || "arquivo";
-      const path = `social-makers/${g.profile.id}/${Date.now()}-${safe}`;
-      const { error } = await g.db.storage.from("whatsapp-media")
-        .upload(path, Buffer.from(await file.arrayBuffer()),
-          { contentType: file.type, upsert: false });
-      if (error) throw error;
-      return NextResponse.json({ ok: true, asset: {
-        storagePath: path, title: file.name, mime: file.type,
-      }, message: "Material guardado no banco do cliente." });
+    const body = await req.json() as Record<string, unknown>;
+    if (body.action === "upload-asset") {
+      const file = parseUploadRequest(body);
+      const issue = mediaUploadIssue(
+        file, /^(image\/|video\/|application\/pdf$|text\/plain$)/,
+        "imagem, vídeo, PDF ou texto");
+      if (issue) throw new Error(issue);
+      const path = mediaUploadPath("social-makers", g.profile.id, file.name);
+      const { data, error } = await g.db.storage.from("whatsapp-media")
+        .createSignedUploadUrl(path);
+      if (error || !data) throw error || new Error("Não foi possível preparar o envio.");
+      return NextResponse.json({ ok: true,
+        upload: { path, token: data.token },
+        asset: { storagePath: path, title: file.name, mime: file.mime } });
     }
 
-    const body = await req.json() as Record<string, unknown>;
     const current = await loadSocialHub(g.db, g.profile.id, g.profile.email);
 
     if (body.action === "save") {
@@ -200,7 +199,12 @@ export async function POST(req: Request) {
         .filter((p) => !account || p.accountId === account.id)
         .map((p) => `${p.name}: ${p.structure} Visual: ${p.visual} Edição: ${p.editing} CTA: ${p.cta}`)
         .join("\n");
+      const brain = await brainContextFor({
+        db: g.db, session: g.supabase, owner: g.profile,
+        clientId: client?.crmClientId || null,
+      });
       const result = await chatWithFallback(aiDb, ai, [
+        { role: "system", content: brain },
         { role: "system", content:
           "Você trabalha no Social Media Hub da InVertex Solutions. Responda em português brasileiro, direto e aplicável. Não invente métricas, prova social, resultados ou hashtags em alta. Modele ideias sem copiar concorrentes. Respeite aprovação humana antes de publicar ou prometer preço/desconto." },
         { role: "user", content:
@@ -219,7 +223,7 @@ export async function POST(req: Request) {
   } catch (error) {
     return NextResponse.json({
       ok: false,
-      error: error instanceof Error ? error.message : "Erro no Social Media Hub.",
+      error: friendlyError(error instanceof Error ? error.message : "Erro no Social Media Hub."),
     }, { status: 400 });
   }
 }

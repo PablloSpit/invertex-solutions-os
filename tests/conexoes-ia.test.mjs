@@ -31,7 +31,7 @@ test("conexões IA: provedor e escopos normalizados com padrão seguro", () => {
 
 test("MCP: ferramentas equivalentes à ponte, com escopo por ferramenta", () => {
   assert.deepEqual(MCP_TOOLS.map((t) => t.name), [
-    "list_pending_tasks", "claim_task", "submit_site", "submit_leads",
+    "get_master_brain", "report_status", "list_pending_tasks", "claim_task", "submit_site", "submit_leads",
     "complete_task", "fail_task",
   ]);
   assert.equal(mcpTool("list_pending_tasks").scope, "tasks:read");

@@ -9,6 +9,7 @@ import {
   textOrNull,
 } from "@/lib/server/diagnostico";
 import { jsonError } from "@/lib/server/routeGuard";
+import { parseUploadRequest } from "@/lib/domain/upload-direct";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,9 +48,10 @@ export async function GET(_request: Request, { params }: Context) {
 }
 
 /**
- * Upload de evidência (multipart: file, channel, description).
- * Valida extensão/MIME/tamanho e assinatura do arquivo; executável é
- * bloqueado. Bucket privado, nunca público.
+ * Evidência em dois passos: "preparar" confere extensão/tipo/tamanho e
+ * devolve o endereço de envio; "registrar" relê o arquivo guardado,
+ * confere tamanho e assinatura e grava. Executável é bloqueado. Bucket
+ * privado, nunca público.
  */
 export async function POST(request: Request, { params }: Context) {
   const guard = await requireDiagnostico("edit", "enviar evidência");
@@ -60,53 +62,70 @@ export async function POST(request: Request, { params }: Context) {
     return NextResponse.json(
       { ok: false, error: "Diagnóstico não encontrado." }, { status: 404 });
   }
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (!form || !(file instanceof File)) {
-    return NextResponse.json(
-      { ok: false, error: "Envie o arquivo no campo file." }, { status: 400 });
-  }
-  const channel = textOrNull(form.get("channel"), 20) ?? "geral";
+  const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+  const file = parseUploadRequest(body);
+  const channel = textOrNull(body.channel, 20) ?? "geral";
   if (!ASSET_CHANNELS.includes(channel)) {
     return NextResponse.json(
       { ok: false, error: "Canal do anexo inválido." }, { status: 400 });
   }
   const validation = validateDiagnosticAsset({
-    name: file.name, mimeType: file.type, sizeBytes: file.size,
+    name: file.name, mimeType: file.mime, sizeBytes: file.size,
   });
   if (!validation.ok) {
     return NextResponse.json(
       { ok: false, error: validation.error }, { status: 400 });
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!diagnosticAssetSignatureMatches(
-    validation.extension, [...bytes.slice(0, 16)])) {
-    return NextResponse.json({
-      ok: false,
-      error: "O conteúdo do arquivo não combina com a extensão informada.",
-    }, { status: 400 });
+  const bucket = supabase.storage.from(DIAGNOSTIC_BUCKET);
+  if (body.action === "preparar") {
+    const path = `${id}/${channel}/${Date.now()}-${safeAssetFileName(file.name)}`;
+    const { data, error } = await bucket.createSignedUploadUrl(path);
+    if (error || !data) {
+      return NextResponse.json(
+        { ok: false, error: "Não foi possível preparar o envio do anexo." },
+        { status: 500 });
+    }
+    return NextResponse.json({ ok: true, upload: { path, token: data.token } });
   }
-  const storagePath = `${id}/${channel}/${Date.now()}-${
-    safeAssetFileName(file.name)}`;
-  const { error: uploadError } = await supabase.storage
-    .from(DIAGNOSTIC_BUCKET)
-    .upload(storagePath, bytes, {
-      contentType: file.type || "application/octet-stream", upsert: false,
-    });
-  if (uploadError) {
+  const storagePath = String(body.path ?? "");
+  if (!storagePath.startsWith(`${id}/${channel}/`) || storagePath.includes("..")) {
+    return NextResponse.json(
+      { ok: false, error: "Anexo não encontrado." }, { status: 400 });
+  }
+  const { data: known } = await supabase.from("diagnostic_assets")
+    .select("id").eq("storage_path", storagePath).limit(1);
+  if (known?.length) {
+    return NextResponse.json(
+      { ok: false, error: "Este anexo já foi registrado." }, { status: 409 });
+  }
+  const { data: stored } = await bucket.download(storagePath);
+  if (!stored) {
+    return NextResponse.json(
+      { ok: false, error: "O arquivo não chegou ao armazenamento. Envie de novo." },
+      { status: 400 });
+  }
+  const bytes = new Uint8Array(await stored.arrayBuffer());
+  const storedValidation = validateDiagnosticAsset({
+    name: file.name, mimeType: file.mime, sizeBytes: bytes.length,
+  });
+  if (!storedValidation.ok || !diagnosticAssetSignatureMatches(
+    validation.extension, [...bytes.slice(0, 16)])) {
+    await bucket.remove([storagePath]);
     return NextResponse.json({
       ok: false,
-      error: "Não foi possível guardar o anexo no armazenamento privado.",
-    }, { status: 500 });
+      error: storedValidation.ok
+        ? "O conteúdo do arquivo não combina com a extensão informada."
+        : storedValidation.error,
+    }, { status: 400 });
   }
   const { data, error } = await supabase.from("diagnostic_assets").insert({
     diagnostic_id: id,
     channel,
     storage_path: storagePath,
     filename: file.name.slice(0, 180),
-    mime_type: file.type || "application/octet-stream",
-    size_bytes: file.size,
-    description: textOrNull(form.get("description"), 1000),
+    mime_type: file.mime || "application/octet-stream",
+    size_bytes: bytes.length,
+    description: textOrNull(body.description, 1000),
     uploaded_by: profile.id,
   }).select("*").single();
   if (error || !data) {

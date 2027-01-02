@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
  */
 async function session() {
   const supabase = await createClient();
-  if (!supabase) return { error: "Supabase não conectado neste ambiente.", status: 503 };
+  if (!supabase) return { error: "Sistema sem conexão agora. Tente de novo em instantes.", status: 503 };
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { error: "Sessão expirada.", status: 401 };
   const { data: profile } = await supabase.from("profiles")
@@ -125,6 +126,6 @@ export async function DELETE(request: Request) {
   const { error } = await auth.supabase.from("apk_notification_devices")
     .update({ enabled: false, updated_at: new Date().toISOString() })
     .eq("profile_id", auth.profileId).eq("device_id", valid.value.deviceId);
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   return NextResponse.json({ ok: true, removed: true });
 }

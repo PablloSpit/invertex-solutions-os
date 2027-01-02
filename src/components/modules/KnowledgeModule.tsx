@@ -5,9 +5,10 @@ import { isUniqueViolation, slugify } from "@/lib/domain/automations";
 import { createClient } from "@/lib/supabase/client";
 import {
   Button, ConfirmDialog, EmptyState, ErrorState, Field, LoadingState,
-  PageHeader, SearchInput, Select, StatusBadge, TextInput, Textarea,
+  PageHeader, SearchInput, Select, StatusBadge, Tabs, TextInput, Textarea,
   Toast, useToast,
 } from "@/components/ui";
+import { MasterBrainPanel } from "./MasterBrainPanel";
 import { CreateBox } from "./shared";
 
 /**
@@ -55,6 +56,7 @@ export function KnowledgeModule() {
   const [busy, setBusy] = useState(false);
   const [box, setBox] = useState(false);
   const [boxError, setBoxError] = useState<string | null>(null);
+  const [view, setView] = useState<"artigos" | "cerebro">("artigos");
   const { toast, showToast } = useToast();
 
   const reload = useCallback(async (term: string) => {
@@ -211,7 +213,7 @@ export function KnowledgeModule() {
     <div className="page">
       <PageHeader
         title="Base de conhecimento"
-        actions={configured && (
+        actions={configured && view === "artigos" && (
           <Button onClick={() => { setBoxError(null); setBox(true); }}>
             Adicionar artigo
           </Button>
@@ -225,6 +227,14 @@ export function KnowledgeModule() {
       )}
 
       {configured && (
+        <Tabs label="Conhecimento" value={view} onChange={setView} tabs={[
+          { id: "artigos", label: "Artigos" },
+          { id: "cerebro", label: "Cérebro Mestre" },
+        ]} />
+      )}
+      {configured && view === "cerebro" && <MasterBrainPanel />}
+
+      {configured && view === "artigos" && (
         <>
           <div className="filter-bar" role="search">
             <SearchInput label="Buscar artigo" placeholder="Buscar por título, texto ou categoria…"

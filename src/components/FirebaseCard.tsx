@@ -115,9 +115,8 @@ export function FirebaseCard({ isMaster }: { isMaster: boolean }) {
       </ul>
       {state && !state.configured && (
         <p className="alert alert-warn" role="status">
-          Pendente de configuração: crie o projeto no Firebase, cadastre a
-          conta de serviço no servidor (Vercel) e volte aqui para testar a
-          conexão. Enquanto isso, o aplicativo recebe pela busca periódica.
+          Conexão ainda não configurada. Enquanto isso, o aplicativo
+          confere os avisos de tempos em tempos.
         </p>
       )}
       {state?.migrationPending && (

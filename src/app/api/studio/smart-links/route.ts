@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import {
   DEFAULT_CONCIERGE, computeMetrics, normalizeConcierge, smartLinkPath,
@@ -43,7 +44,7 @@ export async function GET() {
   ]);
   if (links.error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(links.error) ? MIGRATION_042_HINT : links.error.message },
+      { ok: false, error: isMissingTable(links.error) ? MIGRATION_042_HINT : friendlyError(links.error.message) },
       { status: isMissingTable(links.error) ? 503 : 500 });
   }
   const offerRows = (offers.data ?? []) as unknown as Record<string, unknown>[];
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
   }).select(LINK_COLUMNS).single();
   if (error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : error.message },
+      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : friendlyError(error.message) },
       { status: isMissingTable(error) ? 503 : 500 });
   }
   return NextResponse.json(

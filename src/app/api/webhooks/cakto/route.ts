@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/server/accessGuard";
 import {
-  caktoIdempotencyKey, caktoStateTransition, normalizeDocument,
+  caktoEventResumable, caktoIdempotencyKey, caktoStateTransition,
+  normalizeDocument, postgrestQuoted,
 } from "@/lib/domain/expansion";
 import {
   caktoAlertForState, caktoSellerLabel, caktoServiceForProduct,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/domain/cakto";
 import { caktoPaymentAlertPayload } from "@/lib/domain/notifications";
 import {
-  emitInternalEvent, enqueueJob, sanitizeWebhookPayload,
+  emitInternalEvent, sanitizeWebhookPayload,
 } from "@/lib/server/expansion";
 import { verifyCaktoWebhookMulti } from "@/lib/server/caktoWebhook";
 import { getExchangeQuote } from "@/lib/server/exchangeRates";
@@ -42,6 +43,38 @@ export const dynamic = "force-dynamic";
  * Sem CAKTO_WEBHOOK_SECRET: rejeita (aguardando configuração, DP-14).
  */
 const MAX_BODY_BYTES = 256 * 1024;
+
+/** Tempo em que um evento ainda pode estar rodando em outra chamada. */
+const RETRY_AFTER_MS = 60_000;
+
+/**
+ * Evento repetido: já processado é duplicado; parado no meio (queda do
+ * servidor) volta a ser processado com o mesmo registro. Ainda em curso
+ * devolve "ocupado" para a Cakto tentar de novo, sem perder a venda.
+ */
+async function reclaimWebhookEvent(
+  supabase: NonNullable<ReturnType<typeof adminClient>>, idempotencyKey: string,
+): Promise<{ status: "processado" } | { status: "ocupado" }
+  | { status: "retomar"; id: string }> {
+  const { data } = await supabase.from("webhook_events")
+    .select("id,state,attempts,updated_at")
+    .eq("idempotency_key", idempotencyKey).maybeSingle();
+  const row = data as {
+    id: string; state: string; attempts: number | null; updated_at: string;
+  } | null;
+  if (!row) return { status: "ocupado" };
+  if (!caktoEventResumable(row.state)) return { status: "processado" };
+  if (Date.now() - Date.parse(row.updated_at) < RETRY_AFTER_MS) {
+    return { status: "ocupado" };
+  }
+  // Só uma chamada assume: a condição no updated_at evita corrida.
+  const { data: claimed } = await supabase.from("webhook_events").update({
+    state: "processando", attempts: (row.attempts ?? 0) + 1,
+    updated_at: new Date().toISOString(),
+  }).eq("id", row.id).eq("updated_at", row.updated_at).select("id");
+  return claimed?.length
+    ? { status: "retomar", id: row.id } : { status: "ocupado" };
+}
 
 /**
  * IDs de produto por conta: variáveis sem sufixo são da conta do
@@ -145,7 +178,9 @@ export async function POST(request: Request) {
         payload: sanitizeWebhookPayload(payload),
         state: "recebido", seller,
       }).select("id").maybeSingle();
-    if (error && /seller|column/.test(error.message)) {
+    let resumed = false;
+    const duplicate = (message: string) => /duplicate|unique/i.test(message);
+    if (error && !duplicate(error.message) && /seller|column/.test(error.message)) {
       // Migration 049 ainda não aplicada: grava sem o dono.
       const retry = await supabase.from("webhook_events").insert({
         provider: "cakto", event_type: event, external_id: externalId,
@@ -155,18 +190,24 @@ export async function POST(request: Request) {
       if (!retry.error && retry.data) {
         inserted = retry.data;
         error = null;
-      } else if (retry.error && /duplicate|unique/i.test(retry.error.message)) {
-        results.push({ duplicado: true, externalId });
-        continue;
       } else {
-        return NextResponse.json(
-          { ok: false, error: "Falha ao persistir o evento." }, { status: 500 });
+        error = retry.error ?? error;
       }
-    } else if (error) {
-      if (/duplicate|unique/i.test(error.message)) {
+    }
+    if (error && duplicate(error.message)) {
+      const claim = await reclaimWebhookEvent(supabase, idempotencyKey);
+      if (claim.status === "processado") {
         results.push({ duplicado: true, externalId });
         continue;
       }
+      if (claim.status === "ocupado") {
+        return NextResponse.json(
+          { ok: false, error: "Evento ainda em processamento. Tente de novo." },
+          { status: 503, headers: { "retry-after": "60" } });
+      }
+      inserted = { id: claim.id };
+      resumed = true;
+    } else if (error) {
       return NextResponse.json(
         { ok: false, error: "Falha ao persistir o evento." }, { status: 500 });
     }
@@ -198,12 +239,8 @@ export async function POST(request: Request) {
         sellerProfileId = (sellerProfile as { id?: string } | null)?.id ?? null;
       }
     }
-    await enqueueJob(supabase, {
-      kind: "cakto.processar_evento",
-      payload: { webhookEventId }, dedupeKey: `job:${idempotencyKey}`,
-    });
 
-    // Processamento imediato leve (fila guarda reprocessamento).
+    // Processamento imediato; se cair no meio, o reenvio da Cakto retoma.
     // Vínculo sem duplicar: CPF/CNPJ exato, depois e-mail exato, depois
     // nome completo exato — sempre único; ambíguo cai na fila manual.
     const customer = order.customer;
@@ -211,17 +248,22 @@ export async function POST(request: Request) {
     const buyer = {
       document, email: customer.email, name: customer.name,
     };
-    const clientQuery = supabase.from("clients")
+    const clientQuery = () => supabase.from("clients")
       .select("id,lead_id,company_name,legal_name,contact_name,document,document_normalized,email,phone")
       .limit(20);
-    const { data: clientRows } = document
-      ? await clientQuery.eq("document_normalized", normalizeDocument(document))
-      : customer.email
-        ? await clientQuery.ilike("email", normalizeEmail(customer.email))
-        : customer.name
-          ? await clientQuery.or(
-            `contact_name.ilike.${customer.name},legal_name.ilike.${customer.name},company_name.ilike.${customer.name}`)
-          : { data: [] };
+    let { data: clientRows } = document
+      ? await clientQuery().eq("document_normalized", normalizeDocument(document))
+      : { data: [] };
+    if (!clientRows?.length && customer.email) {
+      ({ data: clientRows } = await clientQuery()
+        .ilike("email", normalizeEmail(customer.email)));
+    }
+    if (!clientRows?.length && customer.name) {
+      // Entre aspas: vírgula ou parêntese no nome não vira outro filtro.
+      const name = postgrestQuoted(customer.name);
+      ({ data: clientRows } = await clientQuery().or(
+        `contact_name.ilike.${name},legal_name.ilike.${name},company_name.ilike.${name}`));
+    }
     const clientMatch = matchCaktoCandidate(buyer,
       ((clientRows ?? []) as Record<string, unknown>[]).map((m) => ({
         id: String(m.id),
@@ -356,7 +398,7 @@ export async function POST(request: Request) {
         }
         paymentId = (payment as { id?: string } | null)?.id ?? null;
         stateApplied = Boolean(paymentId);
-      } else if (transition.apply) {
+      } else if (transition.apply || (resumed && current === state)) {
         paymentId = String((existing as { id: string }).id);
         stateApplied = true;
         const { error: updateError } = await supabase
@@ -371,7 +413,12 @@ export async function POST(request: Request) {
             state, updated_at: new Date().toISOString(),
           }).eq("id", paymentId);
         }
-        if (state === "reembolsado" || state === "chargeback") {
+        const { data: reversed } = resumed
+          ? await supabase.from("payment_reversals").select("id")
+            .eq("payment_id", paymentId).limit(1)
+          : { data: [] };
+        if ((state === "reembolsado" || state === "chargeback")
+          && !reversed?.length) {
           const reversal = {
             payment_id: paymentId,
             kind: state === "reembolsado" ? "reembolso" : "chargeback",
@@ -390,7 +437,11 @@ export async function POST(request: Request) {
       } else {
         results.push({ externalId, ignorado: transition.reason });
       }
-      if (paymentId && stateApplied) {
+      const { data: reconciled } = resumed && paymentId
+        ? await supabase.from("reconciliations").select("id")
+          .eq("payment_id", paymentId).limit(1)
+        : { data: [] };
+      if (paymentId && stateApplied && !reconciled?.length) {
         const reconciliation = {
           payment_id: paymentId, provider: "cakto", external_id: externalId,
           received_cents: grossCents, fee_cents: feeCents,
@@ -406,7 +457,11 @@ export async function POST(request: Request) {
         }
       }
     }
-    if (!identification.clientId && !leadId
+    const { data: queued } = resumed
+      ? await supabase.from("cakto_unidentified").select("id")
+        .eq("webhook_event_id", webhookEventId).limit(1)
+      : { data: [] };
+    if (!identification.clientId && !leadId && !queued?.length
       && classification.category !== "abandono") {
       const unidentified = {
         webhook_event_id: webhookEventId, external_id: externalId,
@@ -440,10 +495,6 @@ export async function POST(request: Request) {
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }, { onConflict: "provider,object_type,external_id" });
-    await supabase.from("webhook_events").update({
-      state: "processado", processed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", webhookEventId);
     if (stateApplied && state) {
       await emitInternalEvent(supabase, {
         type: `pagamento.${state}`, origin: "cakto",
@@ -685,7 +736,11 @@ export async function POST(request: Request) {
     if (stateApplied && state === "confirmado" && portalClientId) {
       try {
         const name = customer.name ?? (matchedClient?.company_name as string | null) ?? "Cliente";
-        const items = buildReferenceSearches(String(matchedClient?.niche ?? ""), "").map(i => ({...i, client_id: portalClientId, client_name: name, status: "pendente"}));
+        const { data: nicheLead } = leadId
+          ? await supabase.from("leads").select("niche")
+            .eq("id", leadId).maybeSingle()
+          : { data: null };
+        const items = buildReferenceSearches(String(nicheLead?.niche ?? ""), "").map(i => ({...i, client_id: portalClientId, client_name: name, status: "pendente"}));
         await supabase.from("client_references").upsert(items, { onConflict: "client_id,source,url", ignoreDuplicates: true });
         await notifyAdminMasters({
           type: "aviso", title: "Referências buscadas",
@@ -694,6 +749,11 @@ export async function POST(request: Request) {
         }, `referencias:${portalClientId}`);
       } catch {}
     }
+    // Só agora: evento que caiu antes daqui é retomado no reenvio.
+    await supabase.from("webhook_events").update({
+      state: "processado", processed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", webhookEventId);
     results.push({
       externalId, estado: state, portal, categoria: classification.category,
       lembrete,

@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import {
   mergeClientSiteSpecs, parseClientSiteSpecs, validateGenerationSelection,
@@ -119,7 +120,7 @@ export async function POST(request: Request) {
   if (leadIds.length) {
     const { data, error } = await supabase.from("leads")
       .select(LEAD_COLUMNS).in("id", leadIds);
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
     if ((data ?? []).length !== leadIds.length) {
       return NextResponse.json(
         { ok: false, error: "Algum lead selecionado não foi encontrado." }, { status: 404 });
@@ -140,7 +141,7 @@ export async function POST(request: Request) {
     const { data, error } = await supabase.from("clients")
       .select("id,lead_id,company_name,city,state,email,phone,status,address")
       .in("id", clientIds);
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
     if ((data ?? []).length !== clientIds.length) {
       return NextResponse.json(
         { ok: false, error: "Algum cliente selecionado não foi encontrado." }, { status: 404 });
@@ -221,7 +222,7 @@ export async function POST(request: Request) {
         companyName: candidate.companyName,
         error: error?.code === "23505"
           ? "Já existe geração ativa para este comércio."
-          : error?.message ?? "Falha ao enfileirar.",
+          : friendlyError(error?.message ?? "Falha ao colocar na fila."),
       });
       continue;
     }

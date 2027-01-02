@@ -37,7 +37,7 @@ async function sendToProfiles(
   // sempre inclui os ADM Master ativos, mesmo quando nasce para um dono
   // (busca, WhatsApp, follow-up, cobrança). Aviso manual da Central
   // (tipo "aviso", inclui o teste) respeita o público escolhido na tela.
-  if (!payload.manual && payload.type !== "aviso") {
+  if (!payload.manual && !payload.ownerOnly && payload.type !== "aviso") {
     const { data: admins } = await client.from("profiles")
       .select("id").eq("role", "admin_master").eq("status", "active");
     targets = [...new Set([...targets, ...(admins ?? []).map((a) => a.id)])];

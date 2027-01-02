@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { friendlyError } from "@/lib/domain/display-text";
+import { sendDirectUpload } from "@/lib/client/directUpload";
 import {
   approvalSummary, buildReferenceSearches, REFERENCE_QUESTION,
   type ClientReference, type ReferenceStatus,
@@ -59,12 +60,14 @@ export function ClientReferencesModule() {
         });
       }
       for (const file of files) {
-        const form = new FormData();
-        form.set("file", file);
-        const response = await fetch("/api/referencias-cliente",
-          { method: "POST", body: form });
+        const response = await fetch("/api/referencias-cliente", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "preparar-envio",
+            name: file.name, mime: file.type, size: file.size }),
+        });
         const json = await response.json();
         if (!json.ok) throw new Error(json.error || `Falha ao enviar ${file.name}.`);
+        await sendDirectUpload("whatsapp-media", json.upload, file);
         const kind = json.asset.mime.startsWith("video/") ? "Vídeo"
           : json.asset.mime.startsWith("image/") ? "Imagem" : "Arquivo";
         items.push({

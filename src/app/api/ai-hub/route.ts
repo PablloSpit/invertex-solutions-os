@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireModule } from "@/lib/server/routeGuard";
+import { brainContextFor } from "@/lib/server/masterBrain";
 import { parseAiHub, recommendedPurposeModels } from "@/lib/domain/aiHub";
 import {
   aiAdmin,
@@ -72,10 +73,12 @@ export async function POST(req: Request) {
       cfg = await saveHub(g.db, cfg);
       return NextResponse.json({ ok: true, config: cfg, imported: n });
     } else if (b.action === "chat") {
+      const brain = await brainContextFor({ db: g.db, session: g.supabase, owner: g.profile });
       const r = await chatWithFallback(
         g.db,
         cfg,
-        b.messages || [{ role: "user", content: String(b.prompt || "Olá") }],
+        [{ role: "system", content: brain },
+          ...(b.messages || [{ role: "user", content: String(b.prompt || "Olá") }])],
         b.purpose || "",
       );
       return NextResponse.json({ ok: true, ...r, config: await loadHub(g.db) });

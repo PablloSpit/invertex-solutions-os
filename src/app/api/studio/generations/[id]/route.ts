@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -46,7 +47,7 @@ export async function GET(
     .eq("id", id).maybeSingle() as unknown as {
       data: GenerationRow | null; error: { message: string } | null;
     };
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   if (!generation) {
     return NextResponse.json({ ok: false, error: "Geração não encontrada." }, { status: 404 });
   }
@@ -151,7 +152,7 @@ export async function PATCH(
     .eq("id", id).maybeSingle() as unknown as {
       data: GenerationRow | null; error: { message: string } | null;
     };
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   if (!generation) {
     return NextResponse.json({ ok: false, error: "Geração não encontrada." }, { status: 404 });
   }

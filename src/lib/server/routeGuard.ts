@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -23,7 +24,7 @@ export async function requireModule(
     return {
       ok: false,
       response: NextResponse.json(
-        { ok: false, error: "Supabase não conectado neste ambiente." },
+        { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." },
         { status: 503 }),
     };
   }
@@ -49,5 +50,5 @@ export async function requireModule(
 export function jsonError(error: unknown, fallback: string, status = 400) {
   const message = error instanceof Error && error.message
     ? error.message : fallback;
-  return NextResponse.json({ ok: false, error: message }, { status });
+  return NextResponse.json({ ok: false, error: friendlyError(message) }, { status });
 }

@@ -278,6 +278,12 @@ export interface WatchdogReport {
   minutesSinceSeen: number | null;
 }
 
+/** Minutos em leitura humana: 45 min, 3 h, 5 dias. */
+export const elapsedLabel = (minutes: number): string =>
+  minutes < 60 ? `${minutes} min`
+    : minutes < 2880 ? `${Math.floor(minutes / 60)} h`
+      : `${Math.floor(minutes / 1440)} dias`;
+
 /**
  * Vigia de conexão: confere status + último sinal do worker. O worker
  * religa sozinho quando a sessão cai sem logout e avisa na ponte;
@@ -299,11 +305,9 @@ export function whatsappWatchdog(input: {
       return {
         state: "sem_sinal", needsReconnect: true,
         minutesSinceSeen: minutes,
-        label: "Sem sinal do worker",
-        detail: `Último sinal há ${minutes} min. A vigia confere a `
-          + `cada ${WHATSAPP_WATCHDOG_MINUTES} min: se o worker caiu, `
-          + "ele religa sozinho ao voltar; se não voltar, use "
-          + "Reconectar.",
+        label: "WhatsApp sem sinal",
+        detail: `Último sinal há ${elapsedLabel(minutes)}. `
+          + "Se não voltar sozinho, toque em Reconectar.",
       };
     }
     return {
@@ -312,7 +316,7 @@ export function whatsappWatchdog(input: {
       label: "Conexão vigiada e ativa",
       detail: `Vigia a cada ${WHATSAPP_WATCHDOG_MINUTES} min. `
         + (minutes === null
-          ? "Aguardando primeiro sinal do worker."
+          ? "Aguardando o primeiro sinal do WhatsApp."
           : `Último sinal há ${minutes} min.`),
     };
   }
@@ -321,9 +325,8 @@ export function whatsappWatchdog(input: {
       state: "desconectado", needsReconnect: true,
       minutesSinceSeen: minutes,
       label: "Sessão caiu",
-      detail: "O worker tenta religar sozinho; se a sessão foi "
-        + "encerrada no aparelho, só volta escaneando o QR ou "
-        + "digitando o código. Toque em Reconectar.",
+      detail: "Se a sessão foi encerrada no aparelho, só volta "
+        + "escaneando o QR ou digitando o código. Toque em Reconectar.",
     };
   }
   return {

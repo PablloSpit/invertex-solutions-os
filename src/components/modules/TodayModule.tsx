@@ -9,6 +9,7 @@ import {
   followUpCalendar, weeklyReport,
 } from "@/lib/domain/leads";
 import { summarizeWorldMap } from "@/lib/domain/world-map";
+import { AwaySummary } from "./DirectorPanels";
 import { WorldMapInteractive } from "./WorldMapInteractive";
 import { useLeads } from "@/lib/data/useLeads";
 import { createClient } from "@/lib/supabase/client";
@@ -163,6 +164,8 @@ export function TodayModule() {
         <h1>Hoje</h1>
         <p className="page-meta">{todayLabel}</p>
       </header>
+
+      <AwaySummary />
 
       {loading && <p className="loading-note" role="status">Carregando o dia…</p>}
 

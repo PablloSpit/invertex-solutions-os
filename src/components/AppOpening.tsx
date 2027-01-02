@@ -30,7 +30,7 @@ const NAME = [
 
 const START = `(function(){try{var r=document.documentElement,s=sessionStorage,
 cold=!s.getItem("abertura");s.setItem("abertura","1");
-var app=/InVertexApp\/(\d+)\.(\d+)/.exec(navigator.userAgent);
+var app=/InVertexApp\\/(\\d+)\\.(\\d+)/.exec(navigator.userAgent);
 if(app&&(+app[1]>2||(+app[1]===2&&+app[2]>=14)))return;
 if(!cold||location.pathname!=="/dashboard"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
 var wait=2,set=function(v){if(v)r.setAttribute("data-abertura",v);else r.removeAttribute("data-abertura")};

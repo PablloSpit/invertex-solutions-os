@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 
 export const MIGRATION_042_HINT =
-  "Mini apps e link inteligente ainda não estão disponíveis neste ambiente (migration 042 pendente).";
+  "Mini apps e link inteligente ainda não estão disponíveis neste ambiente.";
 
 export function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
