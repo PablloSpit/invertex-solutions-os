@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  applyVisualAdjustments, assessSiteBriefing, buildBriefingRequestMessage,
   buildGenerationBrief, buildPreviewMessage, executorForMode,
-  nextGenerationStatus, parseClientSiteSpecs, previewPath,
+  mergeClientSiteSpecs, nextGenerationStatus, parseClientSiteSpecs,
+  parseVisualAdjustments, previewPath,
   type ClientSiteSpecs, type GenerationMode, type GenerationStatus,
 } from "@/lib/domain/studio-generation";
 import { requireModule } from "@/lib/server/routeGuard";
@@ -92,10 +94,29 @@ export async function GET(
       previousVersion: generation.current_version,
       specs,
     });
+  const visualAdjustments = parseVisualAdjustments(filters.visual_adjustments);
+  const briefing = assessSiteBriefing({
+    mode, specs,
+    candidate: {
+      companyName: generation.business_name, city: generation.city,
+      phone: typeof (filters.brief as { business?: { phone?: unknown } })
+        ?.business?.phone === "string"
+        ? (filters.brief as { business: { phone: string } }).business.phone
+        : null,
+    },
+  });
+  const briefingBlocked = filters.briefing_blocked === true
+    && !filters.manual_briefing_release;
   return NextResponse.json({
-    ok: true, generation, versions: versions ?? [], html, previewUrl, message,
+    ok: true, generation, versions: versions ?? [],
+    html: html ? applyVisualAdjustments(html, visualAdjustments) : html,
+    previewUrl, message,
     executor: executorForMode(mode),
-    specs,
+    specs, briefing, briefingBlocked, visualAdjustments,
+    briefingMessage: briefing.missing.length
+      ? buildBriefingRequestMessage({
+        companyName: generation.business_name, missing: briefing.missing,
+      }) : null,
     skillPlan: Array.isArray(filters.skill_plan)
       ? filters.skill_plan : brief?.skillPlan ?? [],
     officialCommand: typeof filters.official_command === "string"
@@ -118,7 +139,9 @@ export async function PATCH(
   const body = await request.json().catch(() => null) as
     Record<string, unknown> | null;
   const action = body?.action;
-  if (!["aprovar", "rejeitar", "regenerar", "cancelar"].includes(String(action))) {
+  if (!["aprovar", "rejeitar", "regenerar", "cancelar",
+    "liberar_briefing", "atualizar_briefing", "salvar_ajustes"]
+    .includes(String(action))) {
     return NextResponse.json({ ok: false, error: "Ação inválida." }, { status: 400 });
   }
   const feedback = typeof body?.feedback === "string"
@@ -132,6 +155,83 @@ export async function PATCH(
   if (!generation) {
     return NextResponse.json({ ok: false, error: "Geração não encontrada." }, { status: 404 });
   }
+  const nowIso = new Date().toISOString();
+
+  // Gerente de briefing + editor visual: ações próprias, sem mudar o
+  // estado de aprovação do preview.
+  if (["liberar_briefing", "atualizar_briefing", "salvar_ajustes"]
+    .includes(String(action))) {
+    if (!generation.agent_task_id) {
+      return NextResponse.json(
+        { ok: false, error: "Geração sem tarefa registrada." }, { status: 409 });
+    }
+    const filters = await generationTaskFilters(supabase, generation);
+    const currentSpecs = parseClientSiteSpecs(filters.specs);
+    const candidate = {
+      leadId: generation.lead_id, clientId: generation.client_id,
+      companyName: generation.business_name, niche: generation.niche,
+      city: generation.city, state: generation.state,
+      status: generation.mode === "final" ? "fechado" : "frio",
+      phone: typeof (filters.brief as { business?: { phone?: unknown } })
+        ?.business?.phone === "string"
+        ? (filters.brief as { business: { phone: string } }).business.phone
+        : null,
+    };
+    let specs = currentSpecs;
+    let adjustments = parseVisualAdjustments(filters.visual_adjustments);
+    let manualRelease = (filters.manual_briefing_release ?? null) as
+      { by: string; at: string } | null;
+    if (action === "atualizar_briefing") {
+      specs = mergeClientSiteSpecs(currentSpecs, parseClientSiteSpecs(body?.specs));
+    }
+    if (action === "salvar_ajustes") {
+      adjustments = parseVisualAdjustments(body?.visualAdjustments);
+    }
+    if (action === "liberar_briefing") {
+      manualRelease = { by: profile.id, at: nowIso };
+    }
+    const brief = buildGenerationBrief({
+      mode: generation.mode as GenerationMode, candidate, specs,
+      feedback: generation.feedback,
+      previousVersion: generation.current_version,
+      visualAdjustments: adjustments,
+    });
+    const blocked = brief.briefing.blocked && !manualRelease;
+    const { error: taskError } = await supabase.from("search_tasks").update({
+      // Segurada fora da fila enquanto o gerente não libera; completou
+      // o briefing ou Pabllo liberou, entra na fila sozinha.
+      status: blocked ? "partial" : "queued",
+      filters: {
+        ...filters, specs: brief.specs, briefing: brief.briefing,
+        briefing_blocked: blocked,
+        manual_briefing_release: manualRelease,
+        visual_adjustments: adjustments,
+        skill_plan: brief.skillPlan,
+        official_command: brief.officialCommand, brief,
+      },
+    }).eq("id", generation.agent_task_id);
+    if (taskError) {
+      return NextResponse.json({ ok: false, error: taskError.message }, { status: 500 });
+    }
+    await supabase.from("studio_site_generations").update({
+      error_message: blocked
+        ? `Gerente de briefing: faltam ${brief.briefing.missing.join(", ")}. `
+          + "Construção segurada até completar ou liberar manualmente."
+        : null,
+    }).eq("id", id);
+    return NextResponse.json({
+      ok: true, briefing: brief.briefing, briefingBlocked: blocked,
+      visualAdjustments: adjustments, specs: brief.specs,
+      note: action === "salvar_ajustes"
+        ? "Ajustes visuais salvos no projeto e no comando oficial da próxima versão."
+        : blocked
+          ? `Ainda faltam: ${brief.briefing.missing.join(", ")}.`
+          : manualRelease && brief.briefing.blocked
+            ? "Liberado manualmente por você, com registro. Entrou na fila do executor."
+            : "Briefing completo: gerente liberou e entrou na fila do executor.",
+    });
+  }
+
   const next = nextGenerationStatus(
     generation.status as GenerationStatus,
     action as "aprovar" | "rejeitar" | "regenerar" | "cancelar");
@@ -249,6 +349,10 @@ export async function PATCH(
     feedback: feedback ?? generation.feedback,
     previousVersion: generation.current_version,
     specs: previousSpecs,
+    visualAdjustments: parseVisualAdjustments(
+      previousFilters.visual_adjustments),
+    manualBriefingRelease: (previousFilters.manual_briefing_release
+      ?? null) as { by: string; at: string } | null,
   });
   if (task.error || !task.taskId) {
     return NextResponse.json(

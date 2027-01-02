@@ -7,7 +7,7 @@ import {
   SOCIAL_AI_FUNCTIONS, SOCIAL_TABS, defaultSocialHub, metaPartnerGuideMessage, viralScore,
   type SocialAccount, type SocialCaptureLead, type SocialClientAsset,
   type SocialClientService, type SocialContent, type SocialHubConfig,
-  type SocialPackage, type SocialPattern, type SocialTrend,
+  type SocialPattern, type SocialTrend,
 } from "@/lib/domain/socialHub";
 
 type Tab = typeof SOCIAL_TABS[number]["id"];
@@ -160,9 +160,6 @@ export function SocialMediaHubModule() {
     monthlyPriceCents: null, captureIncluded: false, calendarIncluded: true,
     reportIncluded: true, active: true,
   }] }); openEditor("pacote", id, "Adicionar pacote"); };
-  const patchPackage = (id: string, patch: Partial<SocialPackage>) =>
-    setConfig({ ...config, packages: config.packages.map((x) =>
-      x.id === id ? { ...x, ...patch } : x) });
   const addClient = () => {
     const item: SocialClientService = {
       id: uid("cliente-makers"), businessName: "Novo cliente", contactName: "",

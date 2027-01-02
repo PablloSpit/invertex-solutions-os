@@ -211,6 +211,36 @@ export function generationExecutorError(executor: GenerationExecutor): string {
  * briefing do projeto no Studio e/ou dos campos da geração. Campo vazio
  * não é inventado — o comando manda registrar a pendência, não chutar.
  */
+/** Intensidade de animação escolhida por Pabllo para o site (02/01/2027). */
+export type AnimationIntensity = "discreta" | "marcante" | "nenhuma";
+export type SmoothScrollLevel = "leve" | "media" | "forte";
+
+export interface SiteMotionPrefs {
+  animation: AnimationIntensity;
+  smoothScroll: SmoothScrollLevel;
+}
+
+export const ANIMATION_INTENSITY_LABELS: Record<AnimationIntensity, string> = {
+  discreta: "Discreta", marcante: "Marcante", nenhuma: "Nenhuma",
+};
+export const SMOOTH_SCROLL_LABELS: Record<SmoothScrollLevel, string> = {
+  leve: "Leve", media: "Média", forte: "Forte",
+};
+export const DEFAULT_SITE_MOTION: SiteMotionPrefs = {
+  animation: "discreta", smoothScroll: "media",
+};
+
+export function parseSiteMotion(value: unknown): SiteMotionPrefs {
+  const raw = (value && typeof value === "object"
+    ? value : {}) as Record<string, unknown>;
+  return {
+    animation: ["discreta", "marcante", "nenhuma"].includes(String(raw.animation))
+      ? raw.animation as AnimationIntensity : DEFAULT_SITE_MOTION.animation,
+    smoothScroll: ["leve", "media", "forte"].includes(String(raw.smoothScroll))
+      ? raw.smoothScroll as SmoothScrollLevel : DEFAULT_SITE_MOTION.smoothScroll,
+  };
+}
+
 export interface ClientSiteSpecs {
   objective: string;
   pages: string[];
@@ -220,11 +250,19 @@ export interface ClientSiteSpecs {
   approvedData: string;
   references: string[];
   pendingDecisions: string;
+  /** Briefing do gerente: o que o cliente entregou (ou "não tem"). */
+  services: string;
+  photos: string;
+  logo: string;
+  testimonials: string;
+  motion: SiteMotionPrefs;
 }
 
 export const EMPTY_CLIENT_SITE_SPECS: ClientSiteSpecs = {
   objective: "", pages: [], features: [], visualIdentity: "",
   colorPalette: "", approvedData: "", references: [], pendingDecisions: "",
+  services: "", photos: "", logo: "", testimonials: "",
+  motion: { ...DEFAULT_SITE_MOTION },
 };
 
 const specText = (value: unknown, max: number): string =>
@@ -254,6 +292,13 @@ export function parseClientSiteSpecs(value: unknown): ClientSiteSpecs {
     approvedData: specText(raw.approvedData, 2000),
     references: specList(raw.references ?? raw.referenceUrls, 10),
     pendingDecisions: specText(raw.pendingDecisions, 600),
+    services: specText(raw.services, 1000),
+    photos: specText(raw.photos, 600),
+    logo: specText(raw.logo, 600),
+    testimonials: specText(raw.testimonials, 1000),
+    motion: parseSiteMotion(raw.motion ?? {
+      animation: raw.animationIntensity, smoothScroll: raw.smoothScroll,
+    }),
   };
 }
 
@@ -270,7 +315,170 @@ export function mergeClientSiteSpecs(
     approvedData: override.approvedData || base.approvedData,
     references: override.references.length ? override.references : base.references,
     pendingDecisions: override.pendingDecisions || base.pendingDecisions,
+    services: override.services || base.services,
+    photos: override.photos || base.photos,
+    logo: override.logo || base.logo,
+    testimonials: override.testimonials || base.testimonials,
+    motion: override.motion,
   };
+}
+
+/**
+ * Gerente de briefing (02/01/2027, ordem de Pabllo): antes de construir
+ * site final, o funcionário gerente confere a ficha. Faltou essencial,
+ * não começa — vira pendência com mensagem pronta ao cliente (envio só
+ * com aprovação). Completou, libera sozinho e reporta ao supervisor.
+ * "Não tem" registrado conta como entregue: o que não pode é silêncio,
+ * porque silêncio vira foto de banco, depoimento inventado e genérico.
+ * Demonstrativo não trava: é prospecção, o comércio ainda não é cliente.
+ */
+export interface BriefingCheckItem {
+  key: string; label: string; ok: boolean; essential: boolean;
+}
+export interface BriefingAssessment {
+  complete: boolean;
+  blocked: boolean;
+  items: BriefingCheckItem[];
+  missing: string[];
+  supervisorNote: string;
+}
+
+export function assessSiteBriefing(input: {
+  mode: GenerationMode;
+  candidate: GenerationCandidate;
+  specs: ClientSiteSpecs;
+}): BriefingAssessment {
+  const { candidate, specs } = input;
+  const has = (value: string | null | undefined) => Boolean(value?.trim());
+  const items: BriefingCheckItem[] = [
+    { key: "comercio", label: "Nome do comércio", essential: true, ok: has(candidate.companyName) },
+    { key: "cidade", label: "Cidade", essential: true, ok: has(candidate.city) },
+    { key: "whatsapp", label: "WhatsApp/telefone real", essential: true, ok: has(candidate.phone) },
+    { key: "objetivo", label: "Objetivo do site", essential: true, ok: has(specs.objective) },
+    { key: "servicos", label: "Serviços reais", essential: true, ok: has(specs.services) || has(specs.approvedData) },
+    { key: "fotos", label: "Fotos (ou registro de que não tem)", essential: true, ok: has(specs.photos) },
+    { key: "logo", label: "Logo (ou registro de que não tem)", essential: true, ok: has(specs.logo) || has(specs.visualIdentity) },
+    { key: "depoimentos", label: "Depoimentos (ou registro de que não tem)", essential: true, ok: has(specs.testimonials) },
+    { key: "referencias", label: "Referências aprovadas", essential: true, ok: specs.references.length > 0 },
+  ];
+  const missing = items.filter((i) => i.essential && !i.ok).map((i) => i.label);
+  const complete = missing.length === 0;
+  const blocked = input.mode === "final" && !complete;
+  return {
+    complete, blocked, items, missing,
+    supervisorNote: blocked
+      ? `Gerente segurou a construção: faltam ${missing.join(", ")}. Pendência registrada e mensagem pronta ao cliente; nada começa até completar ou Pabllo liberar manualmente.`
+      : complete
+        ? "Gerente conferiu o briefing completo e liberou para construção; supervisor acompanha a entrega."
+        : "Demonstrativo de prospecção: briefing incompleto não trava, mas nada é inventado.",
+  };
+}
+
+/** Mensagem pronta para pedir o que falta. Envio sempre manual/aprovado. */
+export function buildBriefingRequestMessage(input: {
+  companyName: string; missing: string[]; senderName?: string;
+}): string {
+  const sender = (input.senderName ?? "Pablo").trim().split(/\s+/)[0] || "Pablo";
+  const list = input.missing.map((item) => `- ${item}`).join("\n");
+  return `Olá, ${input.companyName}! Para começar o site de vocês do jeito certo, `
+    + `preciso que me mandem:\n${list}\n\n`
+    + "Se algum item vocês não tiverem, me fala que eu registro e a gente segue sem inventar nada.\n\n"
+    + sender;
+}
+
+/**
+ * Editor visual simples do preview (02/01/2027): ajuste fino registrado
+ * (texto, cor, fonte dos títulos), aplicado na prévia e levado no
+ * comando oficial da próxima versão para o Claude não desfazer.
+ * Estrutura, seção nova e animação continuam sendo construção.
+ */
+export interface VisualAdjustment {
+  id: string;
+  kind: "texto" | "cor_botoes" | "fonte_titulos";
+  /** Texto antigo exato (kind texto) ou alvo do ajuste. */
+  target: string;
+  value: string;
+  createdAt: string;
+}
+
+export function parseVisualAdjustments(value: unknown): VisualAdjustment[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const raw = (item && typeof item === "object"
+      ? item : {}) as Record<string, unknown>;
+    const kind = ["texto", "cor_botoes", "fonte_titulos"].includes(String(raw.kind))
+      ? raw.kind as VisualAdjustment["kind"] : null;
+    const target = specText(raw.target, 300);
+    const val = specText(raw.value, 300);
+    if (!kind || !val || (kind === "texto" && !target)) return [];
+    if (kind === "cor_botoes" && !/^#[0-9a-fA-F]{6}$/.test(val)) return [];
+    return [{
+      id: specText(raw.id, 64) || `${kind}-${target}-${val}`,
+      kind, target, value: val,
+      createdAt: specText(raw.createdAt, 40) || new Date().toISOString(),
+    }];
+  }).slice(0, 50);
+}
+
+const escapeHtml = (text: string): string => text
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Aplica os ajustes registrados no HTML da prévia (sem reescrever o site). */
+export function applyVisualAdjustments(
+  html: string, adjustments: VisualAdjustment[],
+): string {
+  let result = html;
+  const css: string[] = [];
+  for (const adjustment of adjustments) {
+    if (adjustment.kind === "texto") {
+      result = result.split(escapeHtml(adjustment.target))
+        .join(escapeHtml(adjustment.value));
+      if (!result.includes(escapeHtml(adjustment.value))) {
+        result = result.split(adjustment.target).join(adjustment.value);
+      }
+    } else if (adjustment.kind === "cor_botoes") {
+      css.push(`a[class*="btn"],button,.btn{background-color:${adjustment.value}!important;border-color:${adjustment.value}!important}`);
+    } else if (adjustment.kind === "fonte_titulos") {
+      const family = adjustment.value.replace(/[^a-zA-Z0-9 ,-]/g, "");
+      if (family) css.push(`h1,h2,h3{font-family:${family},sans-serif!important}`);
+    }
+  }
+  if (css.length) {
+    const style = `<style data-invertex-ajustes>${css.join("\n")}</style>`;
+    result = result.includes("</head>")
+      ? result.replace("</head>", `${style}</head>`)
+      : style + result;
+  }
+  return result;
+}
+
+export function visualAdjustmentsCommandLines(
+  adjustments: VisualAdjustment[],
+): string[] {
+  if (!adjustments.length) return [];
+  return [
+    "Ajustes visuais já aprovados por Pabllo no editor do preview (manter exatamente, não desfazer):",
+    ...adjustments.map((a) => a.kind === "texto"
+      ? `- Texto: trocar "${a.target}" por "${a.value}".`
+      : a.kind === "cor_botoes"
+        ? `- Cor dos botões: ${a.value}.`
+        : `- Fonte dos títulos: ${a.value}.`),
+  ];
+}
+
+export function siteMotionCommandLines(motion: SiteMotionPrefs): string[] {
+  const animation = motion.animation === "nenhuma"
+    ? "Animação: nenhuma. Site estático, sem movimento decorativo; só estados de hover/foco e transições mínimas de acessibilidade."
+    : motion.animation === "marcante"
+      ? "Animação: marcante. Entradas, hover e revelações de rolagem bem presentes e fluidas, sem poluição, sem travar o celular e com prefers-reduced-motion respeitado."
+      : "Animação: discreta. Entradas e hover suaves, movimento contido, sem chamar mais atenção que o conteúdo.";
+  const scroll = {
+    leve: "Rolagem suave: leve, quase nativa, sem efeito de deslize longo.",
+    media: "Rolagem suave: média, deslize perceptível e confortável, âncoras compensando a navbar.",
+    forte: "Rolagem suave: forte, deslize longo e marcante, sem prender o usuário nem atrasar a leitura no celular.",
+  }[motion.smoothScroll];
+  return [animation, scroll,
+    "Supervisor confere na entrega se a intensidade escolhida foi respeitada: marcante não vira poluição, discreta não vira site morto, nenhuma não ganha animação escondida."];
 }
 
 /**
@@ -408,6 +616,9 @@ export interface GenerationBrief {
    * MD intermediário. A entrega volta pela fila/MCP do sistema.
    */
   officialCommand: string;
+  /** Conferência do gerente de briefing antes de construir. */
+  briefing: BriefingAssessment;
+  visualAdjustments: VisualAdjustment[];
   instructions: string[];
   feedback: string | null;
   previousVersion: number;
@@ -431,6 +642,7 @@ export function buildOfficialSiteCommand(input: {
   skillPlan: SiteSkillStep[];
   feedback?: string | null;
   previousVersion?: number;
+  visualAdjustments?: VisualAdjustment[];
 }): string {
   const { mode, business, specs, skillPlan } = input;
   const executor = executorForMode(mode);
@@ -467,7 +679,20 @@ export function buildOfficialSiteCommand(input: {
     specLine("Paleta", specs.colorPalette),
     specLine("Dados aprovados", specs.approvedData),
     specLine("Referências (modelar, nunca copiar marca/texto)", specs.references),
+    specLine("Serviços reais", specs.services),
+    specLine("Fotos entregues", specs.photos),
+    specLine("Logo entregue", specs.logo),
+    specLine("Depoimentos entregues", specs.testimonials),
     specLine("Pendências/decisões em aberto", specs.pendingDecisions),
+    "",
+    "## Movimento escolhido por Pabllo",
+    ...siteMotionCommandLines(specs.motion).map((line) => `- ${line}`),
+    ...(input.visualAdjustments?.length ? [
+      "",
+      "## Ajustes do editor visual (aprovados, manter)",
+      ...visualAdjustmentsCommandLines(input.visualAdjustments)
+        .map((line) => `- ${line}`),
+    ] : []),
     "",
     `## Skills selecionadas para este site, nesta ordem (${skillPlan.length})`,
     ...skillLines,
@@ -526,6 +751,7 @@ export function buildGenerationBrief(input: {
   previousVersion?: number;
   /** Especificações do cliente (site final): briefing do projeto + tela. */
   specs?: ClientSiteSpecs;
+  visualAdjustments?: VisualAdjustment[];
 }): GenerationBrief {
   const c = input.candidate;
   const country = c.countryCode ? countryByCode(c.countryCode)
@@ -550,14 +776,21 @@ export function buildGenerationBrief(input: {
   };
   const feedback = input.feedback?.trim() || null;
   const previousVersion = input.previousVersion ?? 0;
+  const visualAdjustments = input.visualAdjustments ?? [];
+  const briefing = assessSiteBriefing({
+    mode: input.mode, candidate: c, specs,
+  });
   return {
     mode: input.mode,
     executor,
     business,
     specs,
     skillPlan,
+    briefing,
+    visualAdjustments,
     officialCommand: buildOfficialSiteCommand({
-      mode: input.mode, business, specs, skillPlan, feedback, previousVersion,
+      mode: input.mode, business, specs, skillPlan, feedback,
+      previousVersion, visualAdjustments,
     }),
     instructions: [
       input.mode === "demonstrativo"

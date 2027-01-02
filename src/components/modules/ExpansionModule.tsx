@@ -116,7 +116,7 @@ const CONNECT_GUIDES: Record<string, { steps: string[]; href: string; label: str
   assinatura_eletronica: {
     steps: ["A assinatura interna por link de 15 minutos já está ativa em Assinatura de contratos.",
       "Para provedor externo: escolha o fornecedor, contrate e cadastre a credencial dele nas configurações do servidor.",
-      "Depois cadastre o webhook do provedor apontando para o sistema e faça um contrato de teste."],
+      "Depois cadastre o conexão automática do provedor apontando para o sistema e faça um contrato de teste."],
     href: "/assinatura-contratos", label: "Abrir assinatura de contratos",
   },
   google_calendar: {
@@ -426,7 +426,7 @@ export function ExpansionModule({ section = "pendencias" }: {
                     {enabled ? "Ativo" : "Aguardando configuração"}
                   </StatusBadge>
                   {enabled && flag.module === "cakto"
-                    ? <><br /><small>Webhook conectado e recebendo vendas automaticamente.</small></>
+                    ? <><br /><small>Conexão automática ativa e recebendo vendas automaticamente.</small></>
                     : null}
                   {!enabled && flag.pending_reason
                     ? <><br /><small>{String(flag.pending_reason)}</small></>
@@ -953,7 +953,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Pagamentos Cakto por produto</h2>
             {caktoPayments.length === 0
               ? <EmptyState title="Nenhum pagamento Cakto ainda"
-                  text="Site, Otimização, Fideliza e placa NFC caem aqui pelo webhook, já reconhecidos pelo produto." />
+                  text="Site, Otimização, Fideliza e placa NFC caem aqui pela conexão automática, já reconhecidos pelo produto." />
               : (
                 <DataTable caption="Pagamentos Cakto"
                   columns={["Produto", "Sócio", "Valor", "Estado", "Quando"]}>
@@ -1229,7 +1229,7 @@ export function ExpansionModule({ section = "pendencias" }: {
             <h2 className="section-title">Recursos Google vinculados</h2>
             {rows.length === 0
               ? <EmptyState title="Nenhum recurso vinculado"
-                  text="Aguardando configuração do Google Cloud e dos acessos (DP-18)." />
+                  text="Aguardando configuração do Google Cloud e dos acessos." />
               : (
                 <DataTable caption="Recursos Google"
                   columns={["Produto", "Recurso", "Estado", "Última coleta"]}>

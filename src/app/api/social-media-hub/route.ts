@@ -126,9 +126,16 @@ export async function POST(req: Request) {
         type: String(body.eventType || "comentario"),
         text: String(body.text || ""),
       });
+      const clientContext = client
+        ? ` Cliente ${client.businessName}`
+          + (clientPackage ? `, pacote ${clientPackage.name}` : ", sem pacote")
+          + (clientAssets ? `, materiais: ${clientAssets}` : ", sem material no banco")
+          + "."
+        : "";
       current.events.unshift({
         id: `evento-${Date.now()}`, at: new Date().toISOString(), accountId: account.id,
-        type: "teste_automacao", detail: `${result.action}: ${result.detail}`,
+        type: "teste_automacao",
+        detail: `${result.action}: ${result.detail}${clientContext}`,
         status: account.connected ? "pronto_para_conexao_oficial" : "aguardando_conexao_oficial",
       });
       const config = await saveSocialHub(g.db, g.profile.id, g.profile.email, current);

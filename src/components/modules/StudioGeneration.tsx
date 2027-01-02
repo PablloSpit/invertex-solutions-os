@@ -3,11 +3,13 @@ import { plural } from "@/lib/domain/plural";
 import { displayLabel, friendlyError } from "@/lib/domain/display-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  CRAFT_ANYTHING, CRAFT_ANYTHING_STANDARD_LINES,
+  ANIMATION_INTENSITY_LABELS, CRAFT_ANYTHING, CRAFT_ANYTHING_STANDARD_LINES,
   GENERATION_EXECUTOR_LABELS, GENERATION_MODE_LABELS,
-  GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH, executorForMode,
+  GENERATION_STATUS_LABELS, MAX_GENERATION_BATCH, SMOOTH_SCROLL_LABELS,
+  executorForMode,
+  type AnimationIntensity, type BriefingAssessment,
   type GenerationExecutor, type GenerationMode, type GenerationStatus,
-  type SiteSkillStep,
+  type SiteSkillStep, type SmoothScrollLevel, type VisualAdjustment,
 } from "@/lib/domain/studio-generation";
 import { whatsappMessageLink } from "@/lib/domain/messages";
 import { Accordion, StatusBadge } from "./shared";
@@ -32,6 +34,11 @@ interface Detail {
   executor: GenerationExecutor;
   skillPlan: SiteSkillStep[];
   officialCommand: string;
+  briefing?: BriefingAssessment;
+  briefingBlocked?: boolean;
+  briefingMessage?: string | null;
+  visualAdjustments?: VisualAdjustment[];
+  specs?: Record<string, unknown>;
 }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -73,8 +80,39 @@ export function StudioGeneration() {
   const [specs, setSpecs] = useState({
     objective: "", pages: "", features: "", visualIdentity: "",
     colorPalette: "", approvedData: "", references: "",
-    pendingDecisions: "",
+    pendingDecisions: "", services: "", photos: "", logo: "",
+    testimonials: "",
   });
+  const [motion, setMotion] = useState<{
+    animation: AnimationIntensity; smoothScroll: SmoothScrollLevel;
+  }>({ animation: "discreta", smoothScroll: "media" });
+  const [previewWidth, setPreviewWidth] = useState<"celular" | "tablet" | "computador">("computador");
+  const [adjustments, setAdjustments] = useState<VisualAdjustment[]>([]);
+  const [adjustmentHistory, setAdjustmentHistory] = useState<VisualAdjustment[][]>([]);
+  const [editText, setEditText] = useState({ target: "", value: "" });
+  const [editColor, setEditColor] = useState("#0057ff");
+  const [editFont, setEditFont] = useState("");
+  const [briefingForm, setBriefingForm] = useState({
+    objective: "", services: "", photos: "", logo: "",
+    testimonials: "", references: "",
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem("invertex-site-motion");
+        if (saved) setMotion(JSON.parse(saved));
+      } catch { /* padrão discreta/média */ }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  function changeMotion(next: typeof motion) {
+    setMotion(next);
+    try {
+      window.localStorage.setItem("invertex-site-motion", JSON.stringify(next));
+    } catch { /* segue sem salvar padrão */ }
+  }
   const [detail, setDetail] = useState<Detail | null>(null);
   const [showCommand, setShowCommand] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -132,7 +170,9 @@ export function StudioGeneration() {
     setBusy("generate"); setError(null); setNotice(null);
     try {
       const data = await api<{
-        created: Generation[];
+        created: (Generation & {
+          briefing_blocked?: boolean; briefing_missing?: string[];
+        })[];
         failures: { companyName: string; error: string }[];
       }>("/api/studio/generations", {
         method: "POST",
@@ -142,11 +182,17 @@ export function StudioGeneration() {
           clientIds: chosen.filter((c) => c.kind === "client").map((c) => c.id),
           // Especificações do cliente: só no site final (Claude Code).
           // Mesclam no servidor com o briefing do projeto, se houver.
-          specs: mode === "final" ? specs : undefined,
+          specs: mode === "final" ? { ...specs, motion } : undefined,
         }),
       });
       setSelected(new Set());
-      setNotice(mode === "final"
+      const held = data.created.filter((g) => g.briefing_blocked);
+      if (held.length) {
+        setNotice(held.map((g) =>
+          `Gerente segurou ${g.business_name}: faltam `
+          + `${(g.briefing_missing ?? []).join(", ")}. `
+          + "Abra o preview na fila para completar ou liberar.").join(" "));
+      } else setNotice(mode === "final"
         ? `${plural(data.created.length, "site final", "sites finais")} na fila do Claude Code, `
           + "com o comando oficial e as skills selecionadas por site. "
           + "A entrega volta aqui aguardando sua aprovação."
@@ -191,6 +237,15 @@ export function StudioGeneration() {
     try {
       const data = await api<Detail>(`/api/studio/generations/${generation.id}`);
       setDetail(data);
+      setAdjustments(data.visualAdjustments ?? []);
+      setAdjustmentHistory([]);
+      const s = (data.specs ?? {}) as Record<string, unknown>;
+      setBriefingForm({
+        objective: String(s.objective ?? ""), services: String(s.services ?? ""),
+        photos: String(s.photos ?? ""), logo: String(s.logo ?? ""),
+        testimonials: String(s.testimonials ?? ""),
+        references: Array.isArray(s.references) ? s.references.join(", ") : "",
+      });
       setNotice(`Preview de ${data.generation.business_name} aberto abaixo (${GENERATION_STATUS_LABELS[data.generation.status]}).`);
       window.setTimeout(() => document.getElementById("studio-preview-detalhe")
         ?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
@@ -227,6 +282,57 @@ export function StudioGeneration() {
       setBusy(null);
     }
   }
+
+  async function patchDetail(
+    action: "liberar_briefing" | "atualizar_briefing" | "salvar_ajustes",
+    extra: Record<string, unknown> = {},
+  ) {
+    if (!detail) return;
+    setBusy(action); setError(null);
+    try {
+      const data = await api<{ note: string }>(
+        `/api/studio/generations/${detail.generation.id}`,
+        { method: "PATCH", body: JSON.stringify({ action, ...extra }) });
+      setNotice(data.note);
+      await load();
+      await openDetail(detail.generation);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha na ação.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function addAdjustment(adjustment: Omit<VisualAdjustment, "id" | "createdAt">) {
+    setAdjustmentHistory((history) => [...history, adjustments]);
+    setAdjustments((current) => [
+      ...current.filter((a) => !(a.kind === adjustment.kind
+        && a.target === adjustment.target)),
+      { ...adjustment, id: `${adjustment.kind}-${Date.now()}`,
+        createdAt: new Date().toISOString() },
+    ]);
+  }
+
+  function undoAdjustment() {
+    setAdjustmentHistory((history) => {
+      const previous = history[history.length - 1];
+      if (previous) setAdjustments(previous);
+      return history.slice(0, -1);
+    });
+  }
+
+  // Clique num texto da prévia preenche o editor (script injetado só aqui).
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      const data = event.data as { tipo?: string; texto?: string };
+      if (data?.tipo === "invertex-editor-clique" && data.texto) {
+        setEditText({ target: data.texto, value: data.texto });
+        setNotice("Texto selecionado na prévia. Edite abaixo e clique em aplicar ajuste.");
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   const detailPhone = useMemo(() => {
     if (!detail) return null;
@@ -341,7 +447,50 @@ export function StudioGeneration() {
               <input value={specs.references}
                 onChange={(e) => setSpecs({ ...specs, references: e.target.value })}
                 placeholder="Links ou nomes de referência aprovados" /></label>
+            <label className="field">Serviços reais do cliente
+              <input value={specs.services}
+                onChange={(e) => setSpecs({ ...specs, services: e.target.value })}
+                placeholder="Ex.: corte, barba, progressiva" /></label>
+            <label className="field">Fotos entregues
+              <input value={specs.photos}
+                onChange={(e) => setSpecs({ ...specs, photos: e.target.value })}
+                placeholder="Ex.: 12 fotos reais enviadas / não tem" /></label>
+            <label className="field">Logo entregue
+              <input value={specs.logo}
+                onChange={(e) => setSpecs({ ...specs, logo: e.target.value })}
+                placeholder="Ex.: logo oficial em PNG / não tem" /></label>
+            <label className="field">Depoimentos entregues
+              <input value={specs.testimonials}
+                onChange={(e) => setSpecs({ ...specs, testimonials: e.target.value })}
+                placeholder="Ex.: 3 depoimentos reais / não tem" /></label>
+            <label className="field">Intensidade de animação
+              <select value={motion.animation}
+                onChange={(e) => changeMotion({
+                  ...motion, animation: e.target.value as AnimationIntensity })}>
+                {(Object.keys(ANIMATION_INTENSITY_LABELS) as AnimationIntensity[])
+                  .map((key) => (
+                    <option key={key} value={key}>
+                      {ANIMATION_INTENSITY_LABELS[key]}
+                    </option>))}
+              </select></label>
+            <label className="field">Rolagem suave
+              <select value={motion.smoothScroll}
+                onChange={(e) => changeMotion({
+                  ...motion, smoothScroll: e.target.value as SmoothScrollLevel })}>
+                {(Object.keys(SMOOTH_SCROLL_LABELS) as SmoothScrollLevel[])
+                  .map((key) => (
+                    <option key={key} value={key}>
+                      {SMOOTH_SCROLL_LABELS[key]}
+                    </option>))}
+              </select></label>
           </div>
+          <p className="note">
+            Gerente de briefing: faltando comércio, cidade, WhatsApp,
+            objetivo, serviços, fotos, logo, depoimentos ou referências,
+            a construção não começa. Animação e rolagem ficam salvas como
+            seu padrão para os próximos sites.
+          </p>
+          <div className="form-grid">
           <label className="field">Dados reais aprovados (serviços, preços, textos)
             <textarea value={specs.approvedData} rows={3}
               onChange={(e) => setSpecs({ ...specs, approvedData: e.target.value })}
@@ -352,6 +501,7 @@ export function StudioGeneration() {
               onChange={(e) => setSpecs({ ...specs, pendingDecisions: e.target.value })}
               placeholder="Ex.: aguardando fotos reais do cliente" />
           </label>
+          </div>
         </Accordion>
       )}
 
@@ -484,13 +634,177 @@ export function StudioGeneration() {
               </label>
             </>
           )}
+          {detail.briefing && detail.generation.mode === "final" && (
+            <section aria-label="Gerente de briefing">
+              <h4>Gerente de briefing</h4>
+              <p className="note">{detail.briefing.supervisorNote}</p>
+              <ul className="rows">
+                {detail.briefing.items.map((item) => (
+                  <li key={item.key} className="row">
+                    <span>{item.ok ? "✓" : "Falta"} {item.label}</span>
+                  </li>
+                ))}
+              </ul>
+              {detail.briefingBlocked && (
+                <>
+                  <div className="form-grid">
+                    <label className="field">Objetivo
+                      <input value={briefingForm.objective}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, objective: e.target.value })} /></label>
+                    <label className="field">Serviços reais
+                      <input value={briefingForm.services}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, services: e.target.value })} /></label>
+                    <label className="field">Fotos (ou não tem)
+                      <input value={briefingForm.photos}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, photos: e.target.value })} /></label>
+                    <label className="field">Logo (ou não tem)
+                      <input value={briefingForm.logo}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, logo: e.target.value })} /></label>
+                    <label className="field">Depoimentos (ou não tem)
+                      <input value={briefingForm.testimonials}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, testimonials: e.target.value })} /></label>
+                    <label className="field">Referências aprovadas
+                      <input value={briefingForm.references}
+                        onChange={(e) => setBriefingForm({
+                          ...briefingForm, references: e.target.value })} /></label>
+                  </div>
+                  <div className="actions">
+                    <button type="button" className="btn btn-primary btn-sm"
+                      disabled={busy !== null}
+                      onClick={() => void patchDetail("atualizar_briefing",
+                        { specs: briefingForm })}>
+                      Salvar briefing e liberar se completar
+                    </button>
+                    <button type="button" className="btn btn-secondary btn-sm"
+                      disabled={busy !== null}
+                      onClick={() => void patchDetail("liberar_briefing")}>
+                      Liberar manualmente (fica registrado)
+                    </button>
+                    {detail.briefingMessage && (
+                      <button type="button" className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(
+                            detail.briefingMessage ?? "");
+                          setNotice("Mensagem ao cliente copiada. Envio só com sua aprovação, pelo canal de origem.");
+                        }}>
+                        Copiar mensagem pedindo o que falta
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
           {detail.html ? (
-            <iframe title={`Preview de ${detail.generation.business_name}`}
-              srcDoc={detail.html} sandbox="allow-scripts"
-              style={{
-                width: "100%", height: 560, border: "1px solid var(--border)",
-                borderRadius: 16, background: "#fff",
-              }} />
+            <>
+              <div className="actions" role="group" aria-label="Largura da prévia">
+                {(["celular", "tablet", "computador"] as const).map((width) => (
+                  <button key={width} type="button"
+                    className={`btn btn-sm ${previewWidth === width
+                      ? "btn-primary" : "btn-ghost"}`}
+                    onClick={() => setPreviewWidth(width)}>
+                    {width === "celular" ? "Celular"
+                      : width === "tablet" ? "Tablet" : "Computador"}
+                  </button>
+                ))}
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <iframe title={`Preview de ${detail.generation.business_name}`}
+                  srcDoc={detail.html.replace("</body>",
+                    "<script>document.addEventListener('click',function(e){"
+                    + "var t=(e.target.innerText||'').trim().slice(0,300);"
+                    + "if(t){e.preventDefault();parent.postMessage("
+                    + "{tipo:'invertex-editor-clique',texto:t},'*');}});"
+                    + "</" + "script></body>")}
+                  sandbox="allow-scripts"
+                  style={{
+                    width: previewWidth === "celular" ? 390
+                      : previewWidth === "tablet" ? 834 : "100%",
+                    maxWidth: "100%", height: 560, display: "block",
+                    margin: "0 auto",
+                    border: "1px solid var(--border)",
+                    borderRadius: 16, background: "#fff",
+                  }} />
+              </div>
+              <section aria-label="Editor visual do preview">
+                <h4>Editor visual (ajuste fino)</h4>
+                <p className="note">
+                  Clique num texto da prévia para selecionar. Ajuste de
+                  texto, cor dos botões e fonte dos títulos; estrutura e
+                  animação continuam sendo construção. Salvo, entra no
+                  comando oficial da próxima versão.
+                </p>
+                <div className="form-grid">
+                  <label className="field">Texto atual
+                    <input value={editText.target}
+                      onChange={(e) => setEditText({
+                        ...editText, target: e.target.value })} /></label>
+                  <label className="field">Texto novo
+                    <input value={editText.value}
+                      onChange={(e) => setEditText({
+                        ...editText, value: e.target.value })} /></label>
+                  <label className="field">Cor dos botões
+                    <input type="color" value={editColor}
+                      onChange={(e) => setEditColor(e.target.value)} /></label>
+                  <label className="field">Fonte dos títulos
+                    <input value={editFont}
+                      onChange={(e) => setEditFont(e.target.value)}
+                      placeholder="Ex.: Inter, Montserrat, Poppins" /></label>
+                </div>
+                <div className="actions">
+                  <button type="button" className="btn btn-secondary btn-sm"
+                    disabled={!editText.target.trim() || !editText.value.trim()}
+                    onClick={() => addAdjustment({
+                      kind: "texto", target: editText.target.trim(),
+                      value: editText.value.trim() })}>
+                    Aplicar texto
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm"
+                    onClick={() => addAdjustment({
+                      kind: "cor_botoes", target: "botoes", value: editColor })}>
+                    Aplicar cor
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm"
+                    disabled={!editFont.trim()}
+                    onClick={() => addAdjustment({
+                      kind: "fonte_titulos", target: "titulos",
+                      value: editFont.trim() })}>
+                    Aplicar fonte
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm"
+                    disabled={adjustmentHistory.length === 0}
+                    onClick={undoAdjustment}>
+                    Desfazer
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm"
+                    disabled={busy !== null}
+                    onClick={() => void patchDetail("salvar_ajustes",
+                      { visualAdjustments: adjustments })}>
+                    Salvar ajustes no projeto
+                  </button>
+                </div>
+                {adjustments.length > 0 && (
+                  <ul className="rows">
+                    {adjustments.map((adjustment) => (
+                      <li key={adjustment.id} className="row">
+                        <span>
+                          {adjustment.kind === "texto"
+                            ? `Texto: "${adjustment.target}" → "${adjustment.value}"`
+                            : adjustment.kind === "cor_botoes"
+                              ? `Cor dos botões: ${adjustment.value}`
+                              : `Fonte dos títulos: ${adjustment.value}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
           ) : (
             <p className="note">
               {detail.generation.status === "bloqueado_apagado"

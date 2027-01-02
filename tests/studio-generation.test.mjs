@@ -306,3 +306,70 @@ test("rotas da fila travam o executor e a tela mostra o comando oficial", () => 
   assert.match(screen, /Enviar .*sites finais para o Claude Code/);
   assert.match(screen, /demonstrativos com a Muse/);
 });
+
+import {
+  applyVisualAdjustments, assessSiteBriefing, buildBriefingRequestMessage,
+  parseVisualAdjustments, siteMotionCommandLines,
+} from "../src/lib/domain/studio-generation.ts";
+
+const briefingSpecs = (patch = {}) => parseClientSiteSpecs({
+  objective: "Captar pedidos", services: "Corte e barba",
+  photos: "10 fotos reais", logo: "não tem",
+  testimonials: "não tem", references: ["referencia aprovada"],
+  motion: { animation: "marcante", smoothScroll: "forte" },
+  ...patch,
+});
+
+test("gerente: briefing completo libera; faltando essencial segura site final", () => {
+  const candidate = lead({ status: "fechado" });
+  assert.equal(assessSiteBriefing({
+    mode: "final", candidate, specs: briefingSpecs(),
+  }).blocked, false);
+  const held = assessSiteBriefing({
+    mode: "final", candidate, specs: briefingSpecs({ photos: "", logo: "" }),
+  });
+  assert.equal(held.blocked, true);
+  assert.ok(held.missing.some((m) => m.includes("Fotos")));
+  assert.match(buildBriefingRequestMessage({
+    companyName: "Barbearia X", missing: held.missing,
+  }), /Fotos/);
+  // Demonstrativo de prospecção não trava.
+  assert.equal(assessSiteBriefing({
+    mode: "demonstrativo", candidate: lead(), specs: briefingSpecs({ photos: "" }),
+  }).blocked, false);
+});
+
+test("movimento: intensidade e rolagem entram no comando oficial", () => {
+  const lines = siteMotionCommandLines(
+    { animation: "nenhuma", smoothScroll: "leve" }).join(" ");
+  assert.match(lines, /Animação: nenhuma/);
+  assert.match(lines, /Rolagem suave: leve/);
+  const brief = buildGenerationBrief({
+    mode: "final", candidate: lead({ status: "fechado" }),
+    specs: briefingSpecs(),
+  });
+  assert.match(brief.officialCommand, /Animação: marcante/);
+  assert.match(brief.officialCommand, /Rolagem suave: forte/);
+  assert.equal(brief.briefing.complete, true);
+});
+
+test("editor visual: ajuste aplica na prévia e vai no comando", () => {
+  const adjustments = parseVisualAdjustments([
+    { kind: "texto", target: "Bem-vindo", value: "Peça pelo WhatsApp" },
+    { kind: "cor_botoes", target: "botoes", value: "#0057ff" },
+    { kind: "fonte_titulos", target: "titulos", value: "Montserrat" },
+    { kind: "cor_botoes", target: "botoes", value: "vermelho" },
+  ]);
+  assert.equal(adjustments.length, 3);
+  const html = applyVisualAdjustments(
+    "<html><head></head><body><h1>Bem-vindo</h1></body></html>", adjustments);
+  assert.match(html, /Peça pelo WhatsApp/);
+  assert.match(html, /#0057ff/);
+  assert.match(html, /Montserrat/);
+  const brief = buildGenerationBrief({
+    mode: "final", candidate: lead({ status: "fechado" }),
+    specs: briefingSpecs(), visualAdjustments: adjustments,
+  });
+  assert.match(brief.officialCommand, /Ajustes do editor visual/);
+  assert.match(brief.officialCommand, /Peça pelo WhatsApp/);
+});
