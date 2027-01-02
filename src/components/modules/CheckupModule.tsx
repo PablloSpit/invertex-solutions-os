@@ -6,7 +6,7 @@ import {
 } from "@/lib/domain/checkup";
 import { createClient } from "@/lib/supabase/client";
 import {
-  Button, DataTable, EmptyState, ErrorState, Field, LoadingState,
+  DataTable, EmptyState, ErrorState, Field, LoadingState,
   PageHeader, Select, StatCard, StatusBadge, TextInput,
 } from "@/components/ui";
 import { Accordion, AddBox, downloadUrl } from "./shared";

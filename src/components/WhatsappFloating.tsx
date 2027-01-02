@@ -182,13 +182,16 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   // Atualização automática: 4s aberto, 20s fechado; recarrega ao abrir
   // (o efeito roda de novo a cada troca de modo e chama load()).
+  // Na aba WhatsApp Auto a própria aba já recarrega: bolinha pausa para
+  // não buscar tudo duas vezes a cada 4s (auditoria 02/01/2027).
   useEffect(() => {
+    if (!standalone && window.location.pathname === "/whatsapp-auto") return;
     load();
     const timer = setInterval(() => {
       if (!document.hidden) load();
     }, mode === "closed" ? 20000 : 4000);
     return () => clearInterval(timer);
-  }, [load, mode]);
+  }, [load, mode, standalone]);
 
   // Posição salva no aparelho; sem ela, canto inferior direito.
   useEffect(() => {

@@ -54,9 +54,6 @@ export function InventoryModule() {
   // Produto excluído sai da tela; o histórico dele continua nos movimentos.
   const products = state.data.products.filter((p) => p.status !== "archived");
   const product = products.find((p) => p.id === productId) ?? products[0];
-  const summary = product
-    ? summarizeStock(product, state.data.movements, state.data.units)
-    : null;
   const productUnits = product
     ? state.data.units.filter((u) => u.product_id === product.id)
     : [];

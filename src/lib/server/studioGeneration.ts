@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildGenerationBrief, previewSlug,
-  type ClientSiteSpecs, type GenerationCandidate, type GenerationMode,
-  type GenerationOrigin,
+  type BriefingAssessment, type ClientSiteSpecs,
+  type GenerationCandidate, type GenerationMode,
+  type GenerationOrigin, type VisualAdjustment,
 } from "@/lib/domain/studio-generation";
 
 /** Servidor da geração de sites no Studio (migration 041). */
@@ -57,13 +58,23 @@ export async function enqueueGenerationTask(
     feedback?: string | null;
     previousVersion?: number;
     specs?: ClientSiteSpecs;
+    visualAdjustments?: VisualAdjustment[];
+    /** Liberação manual registrada por Pabllo (projeto antigo). */
+    manualBriefingRelease?: { by: string; at: string } | null;
   },
-): Promise<{ taskId?: string; error?: string }> {
+): Promise<{
+  taskId?: string; error?: string;
+  briefing?: BriefingAssessment; blocked?: boolean;
+}> {
   const brief = buildGenerationBrief({
     mode: input.mode, candidate: input.candidate,
     feedback: input.feedback, previousVersion: input.previousVersion,
-    specs: input.specs,
+    specs: input.specs, visualAdjustments: input.visualAdjustments,
   });
+  // Gerente de briefing: faltou essencial no site final, a tarefa nasce
+  // segurada (partial, fora da fila do executor) até completar o
+  // briefing ou Pabllo liberar manualmente com registro.
+  const blocked = brief.briefing.blocked && !input.manualBriefingRelease;
   const { data, error } = await supabase.from("search_tasks").insert({
     task_type: "site_generation",
     source: null,
@@ -71,7 +82,7 @@ export async function enqueueGenerationTask(
     city: input.candidate.city ?? null,
     state: input.candidate.state ?? null,
     quantity: 1,
-    status: "queued",
+    status: blocked ? "partial" : "queued",
     requested_by: input.requestedBy,
     filters: {
       studio_generation: true,
@@ -80,6 +91,10 @@ export async function enqueueGenerationTask(
       origin: input.origin,
       executor: brief.executor,
       specs: brief.specs,
+      briefing: brief.briefing,
+      briefing_blocked: blocked,
+      manual_briefing_release: input.manualBriefingRelease ?? null,
+      visual_adjustments: brief.visualAdjustments,
       skill_plan: brief.skillPlan,
       official_command: brief.officialCommand,
       brief,
@@ -87,8 +102,8 @@ export async function enqueueGenerationTask(
       return_mcp_tool: "submit_site",
     },
   }).select("id").single();
-  if (error) return { error: error.message };
-  return { taskId: data.id as string };
+  if (error) return { error: error.message, briefing: brief.briefing };
+  return { taskId: data.id as string, briefing: brief.briefing, blocked };
 }
 
 export interface GenerationRow {

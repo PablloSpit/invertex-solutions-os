@@ -47,8 +47,8 @@ export function ReviewsModule() {
     const params = new URLSearchParams(window.location.search);
     const oauth = params.get("oauth");
     if (oauth === "conectado") fb.setMessage("Google conectado e avaliações sincronizadas.");
-    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o location_id e sincronize.");
-    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "Falha no OAuth do Google.");
+    else if (oauth === "autorizado") fb.setMessage("Autorizado. Informe o número do local no Google e sincronize.");
+    else if (oauth === "erro") fb.setError(params.get("mensagem") ?? "Falha na conexão com o Google.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -170,7 +170,7 @@ export function ReviewsModule() {
                     <span><strong>{String(connection.display_name)}</strong>
                       <br /><small>{clientName(connection.client_id)}
                         {connection.location_id
-                          ? ` · location ${connection.location_id}` : " · sem location_id"}
+                          ? ` · local ${connection.location_id}` : " · sem número do local"}
                         {connection.average_rating
                           ? ` · média ${connection.average_rating}` : ""}
                         {connection.review_count
@@ -227,7 +227,7 @@ export function ReviewsModule() {
               {reviews.length === 0 ? (
                 <EmptyState title="Nenhuma avaliação sincronizada"
                   text={data.configured
-                    ? "Autorize com Google, confira o location_id verificado e sincronize."
+                    ? "Autorize com Google, confira o número do local verificado e sincronize."
                     : "Pendente de configuração. Nada é simulado."} />
               ) : reviews.map((review) => {
                 const id = String(review.id);

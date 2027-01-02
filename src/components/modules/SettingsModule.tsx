@@ -398,7 +398,7 @@ export function SettingsModule() {
           {part === "integracoes" && <><FirebaseCard isMaster={isMaster} /><section className="card compact-card">
             <h2>Integrações</h2>
             <p className="note">
-              Status verdadeiro de cada conexão. Pendente de configuração
+              Situação registrada de cada conexão. Pendente de configuração
               não funciona até os sócios conectarem a credencial.
             </p>
             <ul className="rows compact-rows">

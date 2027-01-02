@@ -164,7 +164,15 @@ const ERROR_PATTERNS: [RegExp, string][] = [
 
 /** Troca erro técnico por aviso em português; aviso já legível fica igual. */
 export function friendlyError(message: string): string {
-  return ERROR_PATTERNS.find(([pattern]) => pattern.test(message))?.[1] ?? message;
+  const known = ERROR_PATTERNS.find(([pattern]) => pattern.test(message))?.[1];
+  if (known) return known;
+  // Erro desconhecido com cara técnica (código, inglês de banco/servidor)
+  // nunca aparece cru: aviso curto em português, detalhe fica no console.
+  const technical = /_|error|failed|exception|undefined|null|http \d{3}|status code/i
+    .test(message) && !/[áàâãéêíóôõúç]/i.test(message);
+  return technical
+    ? "Não foi possível concluir agora. Tente de novo; se repetir, avise o administrador."
+    : message;
 }
 
 /**

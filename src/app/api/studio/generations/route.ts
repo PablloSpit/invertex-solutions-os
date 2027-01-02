@@ -5,6 +5,7 @@ import {
   type GenerationOrigin,
 } from "@/lib/domain/studio-generation";
 import { parseStudioBrief } from "@/lib/domain/studio";
+import { notifyProfiles } from "@/lib/server/pushNotifications";
 import { requireModule } from "@/lib/server/routeGuard";
 import {
   GENERATION_COLUMNS, enqueueGenerationTask, uniquePreviewSlug,
@@ -238,8 +239,28 @@ export async function POST(request: Request) {
       continue;
     }
     await supabase.from("studio_site_generations")
-      .update({ agent_task_id: task.taskId }).eq("id", generation.id);
-    created.push({ ...generation, agent_task_id: task.taskId });
+      .update({
+        agent_task_id: task.taskId,
+        error_message: task.blocked
+          ? `Gerente de briefing: faltam ${task.briefing?.missing.join(", ")}. `
+            + "Construção segurada até completar ou liberar manualmente."
+          : null,
+      }).eq("id", generation.id);
+    if (task.blocked) {
+      // Pendência no Resumo do dia/central: gerente aciona o dono só
+      // porque precisa do material/decisão dele. Nada enviado ao cliente.
+      await notifyProfiles([profile.id], {
+        type: "aviso",
+        title: `Briefing incompleto: ${candidate.companyName}`,
+        body: `Gerente segurou o site. Faltam: ${task.briefing?.missing.join(", ")}.`,
+        url: "/studio", tag: `studio-briefing-${generation.id}`,
+      }, `studio-briefing-${generation.id}`).catch(() => undefined);
+    }
+    created.push({
+      ...generation, agent_task_id: task.taskId,
+      briefing_blocked: Boolean(task.blocked),
+      briefing_missing: task.briefing?.missing ?? [],
+    });
   }
   return NextResponse.json({
     ok: created.length > 0, created, failures,
