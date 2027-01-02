@@ -882,6 +882,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, status: "conectado" });
   }
 
+  if (event.type === "vigia") {
+    // Vigia de 30 min do worker: sinal de vida + estado real.
+    const current = await db.from("whatsapp_sessions")
+      .select("status").eq("owner_profile_id", owner)
+      .eq("slot", event.slot).maybeSingle();
+    const was = current.data?.status as string | undefined;
+    await db.from("whatsapp_sessions").upsert({
+      owner_profile_id: owner, slot: event.slot,
+      status: event.connected ? "conectado"
+        : was === "conectado" ? "desconectado" : (was ?? "aguardando_conexao"),
+      last_seen_at: now, updated_at: now,
+    }, { onConflict: "owner_profile_id,slot" });
+    if (!event.connected && was === "conectado") {
+      await audit("desconectado",
+        "Vigia: sessão do WhatsApp caiu.");
+      await notify("whatsapp_sessao", "Sessão do WhatsApp caiu",
+        "A vigia detectou a queda. Abra a aba WhatsApp Auto e "
+        + "toque em Reconectar (QR ou código).");
+    }
+    return NextResponse.json({ ok: true, vigia: true });
+  }
+
   if (event.type === "desconectado") {
     const { error: err } = await db.from("whatsapp_sessions").upsert({
       owner_profile_id: owner, slot: event.slot, status: "desconectado",

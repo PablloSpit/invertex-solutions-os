@@ -21,6 +21,9 @@ import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
 import { WhatsappImagePicker } from "@/components/WhatsappImageBank";
 import { WhatsappVideoPicker } from "@/components/WhatsappVideoBank";
 import { qrSvg } from "@/lib/domain/qr-code";
+import {
+  maskWhatsappPhone, maskWhatsappPreview, whatsappHubMatchIds,
+} from "@/lib/domain/whatsapp-hub";
 
 /**
  * Botão flutuante do WhatsApp, presente em todo o sistema (inclusive
@@ -112,6 +115,10 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const [search, setSearch] = useState("");
+  const [hideNumbers, setHideNumbers] = useState<boolean>(() => {
+    try { return localStorage.getItem("wa-hide-numbers") === "1"; }
+    catch { return false; }
+  });
   const [tagFilter, setTagFilter] = useState<TagFilter>("todas");
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -285,15 +292,15 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
 
   const visible = conversations.filter((c) => {
     if (!matchesFilter(c)) return false;
+    // Busca por pessoa ou palavra em tudo que chegou (mensagens
+    // incluídas), nunca grupo.
+    const ids = whatsappHubMatchIds(conversations, data.messages, search);
+    if (ids) return ids.has(c.id);
     const q = search.trim().toLowerCase();
     if (!q) return true;
     const qDigits = q.replace(/\D/g, "");
-    if (qDigits && c.contact_phone.replace(/\D/g, "").includes(qDigits)) {
-      return true;
-    }
-    return [c.contact_name, c.company_name, c.contact_phone,
-      formatPhone(c.contact_phone), c.city, c.last_message_preview]
-      .some((v) => v?.toLowerCase().includes(q));
+    return Boolean(qDigits
+      && c.contact_phone.replace(/\D/g, "").includes(qDigits));
   });
 
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
@@ -635,10 +642,21 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
             <div className="wa-float-pane-list">
               <div className="wa-float-tools">
                 <input type="search" className="wa-float-search"
-                  value={search} placeholder="Buscar nome, número ou mensagem"
+                  value={search} placeholder="Buscar por pessoa ou palavra em tudo que chegou"
                   aria-label="Buscar conversa"
                   onChange={(e) => setSearch(e.target.value)} />
                 <div className="wa-float-chips">
+                  <button type="button" className="wa-float-chip"
+                    aria-pressed={hideNumbers}
+                    onClick={() => setHideNumbers((v) => {
+                      try {
+                        localStorage.setItem(
+                          "wa-hide-numbers", v ? "0" : "1");
+                      } catch {}
+                      return !v;
+                    })}>
+                    {hideNumbers ? "Mostrar números" : "Esconder números"}
+                  </button>
                   <button type="button" className="wa-float-chip"
                     disabled={busy || !data.labelsReady
                       || data.syncRequest?.status === "pendente"
@@ -731,7 +749,10 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                         <span className="wa-float-preview-row">
                           {ai ? <AiWorking /> : (
                             <span className="wa-item-last">
-                              {c.last_message_preview ?? ""}
+                              {hideNumbers
+                                ? maskWhatsappPreview(
+                                  c.last_message_preview)
+                                : c.last_message_preview ?? ""}
                             </span>
                           )}
                           {c.unread_count > 0 && (
@@ -774,7 +795,9 @@ export function WhatsappFloating({ standalone = false }: { standalone?: boolean 
                       <small>
                         {aiWorkingIds.has(selected.id)
                           ? <AiWorking />
-                          : formatPhone(selected.contact_phone)}
+                          : hideNumbers
+                            ? maskWhatsappPhone(selected.contact_phone)
+                            : formatPhone(selected.contact_phone)}
                         {isLeadOrClient(selected)
                           ? ` · ${WHATSAPP_STAGE_LABELS[selected.stage]}`
                           : ""}

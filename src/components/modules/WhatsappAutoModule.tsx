@@ -26,6 +26,11 @@ import {
 import { WhatsappAiCommandSection }
   from "@/components/WhatsappAiCommand";
 import { WhatsappSlotStrip } from "@/components/WhatsappSlotStrip";
+import {
+  WHATSAPP_WATCHDOG_MINUTES, maskWhatsappPhone, maskWhatsappPreview,
+  searchWhatsappHub, whatsappDaySummary, whatsappHubMatchIds,
+  whatsappWatchdog,
+} from "@/lib/domain/whatsapp-hub";
 import { WhatsappUnofficialConnect } from "@/components/WhatsappUnofficialConnect";
 import { qrSvg } from "@/lib/domain/qr-code";
 import {
@@ -34,7 +39,7 @@ import {
 } from "@/components/ui";
 import { ModuleState, useModuleLoad } from "./shared";
 
-type Tab = "conversas" | "aprovacoes" | "audios" | "imagens"
+type Tab = "conversas" | "resumo" | "aprovacoes" | "audios" | "imagens"
   | "videos" | "configuracoes" | "teste";
 
 const todayKey = () => new Date().toLocaleDateString("en-CA", {
@@ -149,6 +154,18 @@ export function WhatsappAutoModule() {
   const [proxyForm, setProxyForm] = useState(
     { proxyType: "http", host: "", port: "", username: "", password: "" });
   const [mobileChat, setMobileChat] = useState(false);
+  // Olhinho: esconde números e prévias (gravação/compartilhar tela).
+  const [hideNumbers, setHideNumbers] = useState<boolean>(() => {
+    try { return localStorage.getItem("wa-hide-numbers") === "1"; }
+    catch { return false; }
+  });
+  function toggleHideNumbers() {
+    setHideNumbers((v) => {
+      try { localStorage.setItem("wa-hide-numbers", v ? "0" : "1"); }
+      catch {}
+      return !v;
+    });
+  }
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [videoPickerOpen, setVideoPickerOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
@@ -206,18 +223,33 @@ export function WhatsappAutoModule() {
         && cl.sync_state !== "pendente_remocao")) return false;
     } else if (tagFilter !== "todas"
       && !c.tags.includes(tagFilter as WhatsappTag)) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [c.contact_name, c.company_name, c.contact_phone, c.city,
-      c.last_message_preview]
-      .some((v) => v?.toLowerCase().includes(q));
+    return true;
+  }).filter((c) => {
+    const ids = whatsappHubMatchIds(
+      data.conversations, data.messages, search);
+    return !ids || ids.has(c.id);
   });
+  const searchHits = search.trim().length >= 2
+    ? searchWhatsappHub(data.conversations, data.messages, search, 30)
+    : [];
   const selected = data.conversations.find((c) => c.id === selectedId)
     ?? visible[0] ?? null;
   const selectedMessages = selected
     ? data.messages.filter((m) => m.conversation_id === selected.id)
     : [];
   const sessionStatus = data.session?.status ?? "aguardando_conexao";
+  const daySummary = whatsappDaySummary({
+    conversations: data.conversations, messages: data.messages,
+    schedules: data.schedules, sessionStatus,
+    nowIso: new Date().toISOString(),
+  });
+  const watchdog = whatsappWatchdog({
+    status: sessionStatus, lastSeenAt: data.session?.last_seen_at,
+    nowIso: new Date().toISOString(),
+  });
+  const scriptsEmpty = !settings.scripts
+    || Object.values(settings.scripts).every((byStage) =>
+      Object.values(byStage ?? {}).every((v) => !String(v ?? "").trim()));
   // Conexão eterna: sem prazo; só desconecta se o WhatsApp
   // desconectar (status), nunca por data guardada.
   const expired = sessionStatus === "desconectado";
@@ -241,6 +273,33 @@ export function WhatsappAutoModule() {
         if (!result.error) setData(result.data);
       }).catch(() => undefined);
     }, 4000);
+    return () => clearInterval(timer);
+  }, [db, setData, slot]);
+
+  // Vigia a cada 30 minutos com a aba aberta: recarrega o estado da
+  // conexão e avisa se caiu/voltou. O worker também manda sinal de
+  // vida a cada 30 min e religa sozinho quando a sessão cai sem
+  // logout; encerrada no aparelho, só Reconectar por QR/código.
+  const lastWatchdogState = useRef<string | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void db.load(slot).then((result) => {
+        if (result.error) return;
+        setData(result.data);
+        const report = whatsappWatchdog({
+          status: result.data.session?.status ?? "aguardando_conexao",
+          lastSeenAt: result.data.session?.last_seen_at,
+          nowIso: new Date().toISOString(),
+        });
+        if (lastWatchdogState.current
+          && lastWatchdogState.current !== report.state) {
+          setNotice(report.state === "conectado"
+            ? "Vigia: WhatsApp conectado de novo."
+            : `Vigia: ${report.label}. ${report.detail}`);
+        }
+        lastWatchdogState.current = report.state;
+      }).catch(() => undefined);
+    }, WHATSAPP_WATCHDOG_MINUTES * 60_000);
     return () => clearInterval(timer);
   }, [db, setData, slot]);
 
@@ -309,6 +368,9 @@ export function WhatsappAutoModule() {
             onChange={setTab} tabs={[
               { id: "conversas", label: "Conversas",
                 count: data.conversations.length },
+              { id: "resumo", label: "Resumo do dia",
+                count: daySummary.pendencias.length
+                  + daySummary.decisoes.length },
               { id: "aprovacoes", label: "Aprovações do piloto",
                 count: suggestions.length },
               { id: "audios", label: "Banco de áudios",
@@ -329,11 +391,29 @@ export function WhatsappAutoModule() {
                 : WHATSAPP_SESSION_LABELS[sessionStatus]}</h2>
               <StatusBadge tone={sessionStatus === "conectado" && !expired
                 ? "ok" : "warn"}>
-                {data.session?.phone ?? "Nenhum número conectado"}
+                {data.session?.phone
+                  ? hideNumbers
+                    ? maskWhatsappPhone(data.session.phone)
+                    : data.session.phone
+                  : "Nenhum número conectado"}
               </StatusBadge>
+            </div>
+            <div className="paylink-filters" style={{ marginBottom: 8 }}>
+              <Button variant="secondary" size="sm"
+                aria-pressed={hideNumbers}
+                onClick={toggleHideNumbers}>
+                {hideNumbers ? "Mostrar números e prévias"
+                  : "Esconder números e prévias"}
+              </Button>
+              <span className="note" role="status">
+                Painel {slot}: {data.receivedBySlot[slot] ?? 0} mensagem(ns)
+                recebida(s) registrada(s) neste número.
+              </span>
             </div>
             <WhatsappSlotStrip module order={data.slotOrder} slot={slot}
               sessions={data.slotSessions}
+              receivedBySlot={data.receivedBySlot}
+              hideNumbers={hideNumbers}
               onSelect={(n) => { setSlot(n); setSelectedId(null);
                 setMobileChat(false); setQrRequested(false);
                 setPairingRequested(false);
@@ -343,6 +423,9 @@ export function WhatsappAutoModule() {
                 try { localStorage.setItem("wa-slot-order", JSON.stringify(order)); } catch {}
                 void db.saveSlotOrder(order);
               }} />
+            <p className="note" role="status">
+              <strong>{watchdog.label}.</strong> {watchdog.detail}
+            </p>
             {sessionStatus === "conectado" && !expired ? (
               <p className="note">
                 Número conectado, sem prazo de validade.
@@ -375,7 +458,8 @@ export function WhatsappAutoModule() {
                   onClick={() => { setQrRequested(true);
                     void run("conectar", () => db.requestConnection(slot),
                       "Gerando QR Code."); }}>
-                  Conectar WhatsApp
+                  {sessionStatus === "desconectado"
+                    ? "Reconectar WhatsApp" : "Conectar WhatsApp"}
                 </Button>
               )}
               <Button variant="secondary"
@@ -538,7 +622,7 @@ export function WhatsappAutoModule() {
             <section className="card wa-card">
               <div className="paylink-filters">
                 <SearchInput label="Buscar conversa" value={search}
-                  placeholder="Buscar por nome, comércio, telefone ou cidade"
+                  placeholder="Buscar por pessoa ou palavra em tudo que chegou"
                   onChange={(e) => setSearch(e.target.value)} />
                 <Button variant={tagFilter === "todas"
                   ? "secondary" : "ghost"} size="sm"
@@ -562,6 +646,29 @@ export function WhatsappAutoModule() {
                     </Button>
                   ))}
               </div>
+              {searchHits.length > 0 && (
+                <div aria-label="Resultados da busca">
+                  {searchHits.map((hit, i) => (
+                    <button key={`${hit.conversationId}-${i}`} type="button"
+                      className="wa-item"
+                      onClick={() => { setSelectedId(hit.conversationId);
+                        setMobileChat(true); }}>
+                      <span className="wa-item-main">
+                        <span className="wa-item-top">
+                          <strong>{hit.name}</strong>
+                          <small>{hit.matchedIn === "mensagem"
+                            ? "na mensagem" : "na conversa"}</small>
+                        </span>
+                        <span className="wa-item-last">
+                          {hideNumbers
+                            ? maskWhatsappPreview(hit.snippet)
+                            : hit.snippet}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {visible.length === 0 ? (
                 <EmptyState title="Nenhuma conversa ainda"
                   text="Com o número conectado, suas conversas individuais do WhatsApp aparecem aqui e atualizam sozinhas. Grupos não entram." />
@@ -602,9 +709,13 @@ export function WhatsappAutoModule() {
                                 : ""}</small>
                             </span>
                             <span className="wa-item-last">
-                              {c.last_message_preview
-                                ?? last?.body ?? last?.transcription
-                                ?? ""}
+                              {hideNumbers
+                                ? maskWhatsappPreview(
+                                  c.last_message_preview
+                                  ?? last?.body ?? last?.transcription)
+                                : c.last_message_preview
+                                  ?? last?.body ?? last?.transcription
+                                  ?? ""}
                             </span>
                             {(isLeadOrClient(c) || unread > 0) && (
                               <span className="wa-item-meta">
@@ -635,7 +746,9 @@ export function WhatsappAutoModule() {
                         <div>
                           <strong>{conversationName(selected)}</strong>
                           <p className="note">
-                            {selected.contact_phone}
+                            {hideNumbers
+                              ? maskWhatsappPhone(selected.contact_phone)
+                              : selected.contact_phone}
                             {selected.city ? ` · ${selected.city}` : ""}
                             {isLeadOrClient(selected)
                               ? ` · ${WHATSAPP_STAGE_LABELS[selected.stage]}`
@@ -855,6 +968,76 @@ export function WhatsappAutoModule() {
                     </div>
                   )}
                 </div>
+              )}
+            </section>
+          )}
+
+          {tab === "resumo" && (
+            <section className="card">
+              <div className="paylink-head">
+                <h2>Resumo do dia</h2>
+                <Button variant="secondary" size="sm"
+                  onClick={() => state.reload()}>
+                  Atualizar resumo
+                </Button>
+              </div>
+              <p className="note">
+                Rotina automática: o atendimento prepara, o supervisor
+                confere e você só entra no que precisa do seu sim.
+                Nada é enviado sem sua aprovação.
+              </p>
+              <div className="grid stats-grid">
+                <StatCard label="Recebidas hoje"
+                  value={daySummary.receivedToday} />
+                <StatCard label="Enviadas hoje"
+                  value={daySummary.sentToday} />
+                <StatCard label="Não lidas"
+                  value={daySummary.unreadTotal} />
+                <StatCard label="Recebidas neste número (total)"
+                  value={data.receivedBySlot[slot] ?? 0} />
+              </div>
+              <h3>Pendências ({daySummary.pendencias.length})</h3>
+              {daySummary.pendencias.length === 0 ? (
+                <p className="note">Nada pendente agora.</p>
+              ) : daySummary.pendencias.map((item, i) => (
+                <p key={`p-${i}`} className="note">
+                  <strong>{item.name}:</strong> {item.detail}
+                  {item.conversationId && (
+                    <Button size="sm" variant="ghost"
+                      onClick={() => {
+                        setSelectedId(item.conversationId);
+                        setTab("conversas"); setMobileChat(true);
+                      }}>Abrir conversa</Button>
+                  )}
+                </p>
+              ))}
+              <h3>Decisões suas ({daySummary.decisoes.length})</h3>
+              {daySummary.decisoes.length === 0 ? (
+                <p className="note">
+                  Nenhuma decisão esperando você agora.
+                </p>
+              ) : daySummary.decisoes.map((item, i) => (
+                <p key={`d-${i}`} className="note">
+                  <strong>{item.name}:</strong> {item.detail}
+                  {item.conversationId && (
+                    <Button size="sm" variant="ghost"
+                      onClick={() => {
+                        setSelectedId(item.conversationId);
+                        setTab("conversas"); setMobileChat(true);
+                      }}>Abrir conversa</Button>
+                  )}
+                </p>
+              ))}
+              <p className="note" role="status">
+                {daySummary.supervisorNote}
+              </p>
+              {scriptsEmpty && (
+                <p className="note">
+                  Scripts ainda não preenchidos: a estrutura está
+                  pronta, mas a IA não responde sozinha até você
+                  cadastrar os scripts em Configurações. Nada aqui
+                  finge resposta automática.
+                </p>
               )}
             </section>
           )}
