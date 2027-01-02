@@ -338,7 +338,7 @@ export function deliveryIssue(text: string, roleId?: RoleId): string | null {
   const plain = (value: string) =>
     value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const body = plain(text);
-  const missing = (roleId && agentRole(roleId)?.parts ?? [])
+  const missing = ((roleId ? agentRole(roleId)?.parts : undefined) ?? [])
     .filter((part) => !body.includes(plain(part)));
   return missing.length ? `Falta na entrega: ${missing.join(", ")}.` : null;
 }
