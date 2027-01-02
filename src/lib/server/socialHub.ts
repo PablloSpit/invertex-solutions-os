@@ -35,7 +35,7 @@ export async function saveSocialHub(
   db: SupabaseClient, owner: string, ownerEmail: string, input: unknown,
 ): Promise<SocialHubConfig> {
   if (!vaultConfigured()) {
-    throw new Error("VAULT_ENCRYPTION_KEY não está configurada no servidor.");
+    throw new Error("Falta uma configuração do servidor para salvar. Avise o administrador.");
   }
   const config = parseSocialHub(input, ownerEmail);
   const isPablo = /pabllo|pablo/i.test(ownerEmail);
@@ -64,7 +64,8 @@ export async function syncMakersClientFromCakto(
   input: {
     ownerId: string; ownerEmail: string; packageId: string;
     action: "ativar" | "atrasar" | "pausar" | "cancelar";
-    subscriptionExternalId: string;
+    /** null = venda por contrato, ainda sem assinatura na Cakto. */
+    subscriptionExternalId: string | null;
     crmClientId: string | null;
     businessName: string | null; contactName: string | null;
     email: string | null; whatsapp: string | null;
@@ -75,8 +76,9 @@ export async function syncMakersClientFromCakto(
   const plain = (v: string | null) => (v ?? "").normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const unique = <T,>(hits: T[]): T | null => hits.length === 1 ? hits[0] : null;
-  const client = unique(config.clients.filter(
-    (c) => c.caktoSubscriptionId === input.subscriptionExternalId))
+  const fromContract = input.subscriptionExternalId === null;
+  const client = (fromContract ? null : unique(config.clients.filter(
+    (c) => c.caktoSubscriptionId === input.subscriptionExternalId)))
     ?? (input.crmClientId ? unique(config.clients.filter(
       (c) => c.crmClientId === input.crmClientId)) : null)
     ?? (input.email ? unique(config.clients.filter(
@@ -90,7 +92,9 @@ export async function syncMakersClientFromCakto(
   let result: string;
   if (client) {
     client.packageId = input.packageId;
-    client.caktoSubscriptionId = input.subscriptionExternalId;
+    if (input.subscriptionExternalId) {
+      client.caktoSubscriptionId = input.subscriptionExternalId;
+    }
     if (input.crmClientId) client.crmClientId = input.crmClientId;
     if (input.email && !client.email) client.email = input.email;
     if (input.whatsapp && !client.whatsapp) {
@@ -111,9 +115,10 @@ export async function syncMakersClientFromCakto(
       whatsapp: digits(input.whatsapp), tone: "", audience: "",
       materialNotes: "", crmClientId: input.crmClientId ?? "",
       email: input.email ?? "",
-      caktoSubscriptionId: input.subscriptionExternalId,
+      caktoSubscriptionId: input.subscriptionExternalId ?? "",
       nextReportOn: "",
-      notes: "Criado pelo webhook Cakto ao ativar a assinatura Makers.", metaPartnerStatus: "nao_solicitado",
+      notes: fromContract ? "Criado ao fechar o contrato."
+        : "Criado ao ativar a assinatura Makers na Cakto.", metaPartnerStatus: "nao_solicitado",
     });
     result = "cliente Makers criado em onboarding";
   } else {
@@ -121,8 +126,8 @@ export async function syncMakersClientFromCakto(
   }
   config.events.unshift({
     id: `evento-cakto-${Date.now()}`, at: new Date().toISOString(),
-    accountId: "", type: "cakto_makers",
-    detail: `Assinatura Makers ${input.action}: ${result}.`,
+    accountId: "", type: fromContract ? "contrato_makers" : "cakto_makers",
+    detail: `${fromContract ? "Contrato" : "Assinatura"} Makers ${input.action}: ${result}.`,
     status: input.action,
   });
   config.events = config.events.slice(0, 300);

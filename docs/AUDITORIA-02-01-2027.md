@@ -32,6 +32,20 @@ real, preservando identidade e tudo aprovado, sem redesenho.
 - Código morto removido: `ModulePlaceholder` sem uso e 5 warnings do
   lint (imports/variáveis sem uso).
 
+## Corrigido na auditoria total (segunda passada)
+
+- Abertura do app: o script da página tinha erro e nunca rodava.
+- Venda fechada abre a ficha também em Fideliza, mini app, link
+  inteligente (todos desligados) e Makers no Hub de quem vendeu; o
+  comércio Fideliza fica ligado ao cliente.
+- Cakto: evento interrompido no meio é retomado no reenvio, sem repetir
+  pagamento, conciliação ou fila; busca por documento, e-mail e nome.
+- Arquivo grande (referências, Social Media Hub e diagnóstico) vai direto
+  ao armazenamento privado; antes o servidor recusava acima de ~4,5 MB.
+- AI Hub: chave recusada ou resposta vazia passa para o próximo modelo.
+- Prévia pública do site roda isolada da sessão do sistema.
+- Erro técnico e texto de configuração não aparecem crus na tela.
+
 ## Achado, não corrigido aqui (decisão/risco maior)
 
 - Buscar não é o 2º item visível do menu: fica no grupo Prospecção,

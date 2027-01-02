@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkSheetDivergence } from "@/lib/server/syncWorker";
@@ -26,7 +27,7 @@ export async function POST() {
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Falha na conferência." },
+      { ok: false, error: error instanceof Error ? friendlyError(error.message) : "Falha na conferência." },
       { status: 500 },
     );
   }

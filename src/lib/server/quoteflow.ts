@@ -3,6 +3,7 @@ import {
   formatQuoteMoney, publicQuoteView, quoteCurrency, quotePdfLines,
   type PublicQuoteItem, type QuoteRow,
 } from "@/lib/domain/quoteflow";
+import { fichaSlug } from "@/lib/domain/sale-fichas";
 import { emitInternalEvent } from "@/lib/server/expansion";
 import { notifyProfiles } from "@/lib/server/pushNotifications";
 
@@ -348,8 +349,6 @@ export async function convertApprovedQuote(
   return { ok: true, contractId, projectId, clientId };
 }
 
-const slugify = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-  .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "cliente";
 
 /** Interligação: item vendido cria ficha no módulo dono (idempotente). */
 export async function linkQuoteServices(
@@ -360,7 +359,7 @@ export async function linkQuoteServices(
     leadRow: Record<string, unknown> | null },
 ): Promise<void> {
   const name = input.partyName ?? "Cliente";
-  const slug = `${slugify(name)}-${input.quote.number}`;
+  const slug = fichaSlug(name, String(input.quote.number));
   const has = (re: RegExp) => input.items.filter((i) => re.test(String(i.name ?? "").toLowerCase()));
   const amount = (rows: Record<string, unknown>[]) =>
     rows.reduce((a, i) => a + Number(i.line_total_cents ?? 0), 0) / 100;
@@ -387,10 +386,12 @@ export async function linkQuoteServices(
     }
     if (has(/fideliza/).length) {
       const { data: ex } = await supabase.from("merchants")
-        .select("id").eq("slug", slug).maybeSingle();
+        .select("id").or(`slug.eq.${slug},client_id.eq.${input.clientId}`)
+        .limit(1).maybeSingle();
       if (!ex) {
         const { data: m } = await supabase.from("merchants").insert({
           display_name: name.slice(0, 120), slug, active: false,
+          client_id: input.clientId,
         }).select("id").maybeSingle();
         if (m) await supabase.from("loyalty_programs").insert({
           merchant_id: (m as { id: string }).id,
@@ -400,7 +401,7 @@ export async function linkQuoteServices(
     }
     if (has(/mini ?app/).length) {
       const { data: ex } = await supabase.from("studio_mini_apps")
-        .select("id").eq("client_id", input.clientId).maybeSingle();
+        .select("id").eq("client_id", input.clientId).limit(1).maybeSingle();
       if (!ex) await supabase.from("studio_mini_apps").insert({
         client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
         template_key: "generico", name: `Mini app ${name}`,
@@ -411,7 +412,7 @@ export async function linkQuoteServices(
     }
     if (has(/link inteligente/).length) {
       const { data: ex } = await supabase.from("studio_smart_links")
-        .select("id").eq("client_id", input.clientId).maybeSingle();
+        .select("id").eq("client_id", input.clientId).limit(1).maybeSingle();
       if (!ex) await supabase.from("studio_smart_links").insert({
         client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
         business_name: name, slug: `link-${slug}`, status: "inativo",
@@ -422,7 +423,7 @@ export async function linkQuoteServices(
     if (has(/\bsite\b|landing/).length) {
       const { data: ex } = await supabase.from("studio_site_generations")
         .select("id").eq("client_id", input.clientId).eq("mode", "final")
-        .maybeSingle();
+        .limit(1).maybeSingle();
       if (!ex) await supabase.from("studio_site_generations").insert({
         client_id: input.clientId, lead_id: input.quote.lead_id ?? null,
         project_id: input.projectId, requested_by: input.actorProfileId,

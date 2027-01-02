@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { hasModulePermission, loadSessionProfile } from "@/lib/server/permissions";
@@ -23,7 +24,7 @@ async function requirePermission(action: "view" | "edit") {
   if (!supabase) {
     return {
       error: NextResponse.json(
-        { ok: false, error: "Supabase não conectado neste ambiente." }, { status: 503 }),
+        { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." }, { status: 503 }),
     };
   }
   const profile = await loadSessionProfile(supabase);
@@ -127,7 +128,7 @@ export async function PATCH(request: Request) {
     .update(patch).eq("key", body.key)
     .select("key,name,description,enabled,config,updated_at").maybeSingle();
   if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   }
   if (!data) {
     return NextResponse.json(

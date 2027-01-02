@@ -113,7 +113,7 @@ export function DocumentsModule() {
         fileName: file.name, mimeType: file.type, sizeBytes: file.size,
       });
       const supabase = createClient();
-      if (!supabase) throw new Error("Supabase não conectado neste ambiente.");
+      if (!supabase) throw new Error("Sistema sem conexão agora. Tente de novo em instantes.");
       const { error } = await supabase.storage
         .from(String(prepared.bucket))
         .upload(String(prepared.storagePath), file, {

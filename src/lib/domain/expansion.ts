@@ -620,6 +620,14 @@ export function caktoStateTransition(
   return { apply: true, reason: "Transição válida." };
 }
 
+/** Evento gravado que parou antes do fim e pode ser retomado. */
+export const caktoEventResumable = (state: string): boolean =>
+  ["recebido", "processando", "falhou"].includes(state);
+
+/** Valor de filtro entre aspas: pontuação não muda a consulta. */
+export const postgrestQuoted = (value: string): string =>
+  `"${value.replace(/[\\"]/g, "\\$&")}"`;
+
 /** Chave de idempotência: tipo de evento + id oficial da transação. */
 export function caktoIdempotencyKey(event: string, externalId: string): string {
   return `cakto:${event}:${externalId}`;

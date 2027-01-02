@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { requireModule } from "@/lib/server/routeGuard";
 import {
@@ -56,7 +57,7 @@ export async function POST(
     .select(OFFER_COLUMNS).single();
   if (error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : error.message },
+      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : friendlyError(error.message) },
       { status: isMissingTable(error) ? 503 : 500 });
   }
   return NextResponse.json({ ok: true, offer: data }, { status: 201 });
@@ -87,7 +88,7 @@ export async function PATCH(
     .select(OFFER_COLUMNS).single();
   if (error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : error.message },
+      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : friendlyError(error.message) },
       { status: isMissingTable(error) ? 503 : 500 });
   }
   return NextResponse.json({ ok: true, offer: data });
@@ -109,7 +110,7 @@ export async function DELETE(
     .delete().eq("id", offerId).eq("smart_link_id", id);
   if (error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : error.message },
+      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : friendlyError(error.message) },
       { status: isMissingTable(error) ? 503 : 500 });
   }
   return NextResponse.json({ ok: true });

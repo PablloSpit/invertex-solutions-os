@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { validateBroadcast, validateFcmToken } from "@/lib/domain/fcm";
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
  */
 async function session() {
   const supabase = await createClient();
-  if (!supabase) return { error: "Supabase não conectado neste ambiente.", status: 503 };
+  if (!supabase) return { error: "Sistema sem conexão agora. Tente de novo em instantes.", status: 503 };
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { error: "Sessão expirada.", status: 401 };
   const { data: profile } = await supabase.from("profiles")
@@ -130,7 +131,7 @@ async function adminAction(
       key: "fcm_notifications", value: { enabled },
     }, { onConflict: "key" });
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
     }
     return NextResponse.json({ ok: true, enabled });
   }
@@ -209,7 +210,7 @@ export async function DELETE(request: Request) {
   if (!valid.ok) return NextResponse.json({ ok: false, error: valid.error }, { status: 400 });
   const { error } = await auth.supabase.from("fcm_devices")
     .delete().eq("profile_id", auth.profileId).eq("token", valid.value.token);
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 500 });
   return NextResponse.json({ ok: true, removed: true });
 }
 

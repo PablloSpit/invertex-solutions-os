@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/server/accessGuard";
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/reviews?oauth=autorizado`);
   } catch (error) {
     const message = error instanceof Error
-      ? error.message : "Falha ao conectar o Google.";
+      ? friendlyError(error.message) : "Falha ao conectar o Google.";
     await admin.from("google_business_connections").update({
       status: "erro", last_error: message.slice(0, 500),
     }).eq("id", stateRow.connection_id);

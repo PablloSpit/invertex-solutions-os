@@ -54,11 +54,9 @@ export function WhatsappUnofficialConnect() {
     <div>
       <h3>Conexão WhatsApp (métodos não oficiais)</h3>
       <p className="note">
-        Sem API oficial da Meta: Evolution, WAHA, WPPConnect ou worker Baileys
-        rodando no seu servidor (Oracle Cloud gratuito/VPS), com domínio HTTPS.
-        Código gratuito; custo é só o servidor ligado. Risco real de bloqueio/
-        desconexão pelo WhatsApp: teste primeiro com número secundário, nunca
-        direto no principal. Cada sócio cadastra o seu, isolado.
+        O WhatsApp pode bloquear ou desconectar números neste tipo de
+        conexão. Teste primeiro com um número secundário, nunca direto no
+        principal.
       </p>
       <p><StatusBadge>{cfg.status}</StatusBadge></p>
       <div className="form-grid">

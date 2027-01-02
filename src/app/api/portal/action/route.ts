@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/server/accessGuard";
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase não conectado neste ambiente." },
+      { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." },
       { status: 503 });
   }
   const { data: auth } = await supabase.auth.getUser();
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       p_comment: String(body.comment ?? "") || null,
     });
     if (error) return NextResponse.json(
-      { ok: false, error: error.message }, { status: 400 });
+      { ok: false, error: friendlyError(error.message) }, { status: 400 });
     return NextResponse.json({ ok: true, deliverable: data });
   }
 
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       p_project_id: body.projectId ? String(body.projectId) : null,
     });
     if (error) return NextResponse.json(
-      { ok: false, error: error.message }, { status: 400 });
+      { ok: false, error: friendlyError(error.message) }, { status: 400 });
     return NextResponse.json({ ok: true, ticket: data });
   }
 
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
       p_body: String(body.body ?? ""),
     });
     if (error) return NextResponse.json(
-      { ok: false, error: error.message }, { status: 400 });
+      { ok: false, error: friendlyError(error.message) }, { status: 400 });
     return NextResponse.json({ ok: true, message: data });
   }
 
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
       p_state: String(body.state ?? ""),
     });
     if (error) return NextResponse.json(
-      { ok: false, error: error.message }, { status: 400 });
+      { ok: false, error: friendlyError(error.message) }, { status: 400 });
     return NextResponse.json({ ok: true });
   }
 

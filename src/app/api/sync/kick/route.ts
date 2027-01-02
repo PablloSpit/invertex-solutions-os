@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { processSyncQueue } from "@/lib/server/syncWorker";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   const supabase = await createClient();
   if (!supabase) {
-    return NextResponse.json({ ok: false, error: "Supabase não conectado neste ambiente." }, { status: 503 });
+    return NextResponse.json({ ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." }, { status: 503 });
   }
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) {
@@ -30,7 +31,7 @@ export async function POST() {
     return NextResponse.json({ ok: result.failed === 0, ...result });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Falha no worker de sincronização." },
+      { ok: false, error: error instanceof Error ? friendlyError(error.message) : "Falha no worker de sincronização." },
       { status: 500 },
     );
   }

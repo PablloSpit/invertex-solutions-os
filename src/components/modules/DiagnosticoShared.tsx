@@ -7,6 +7,9 @@ import { displayLabel } from "@/lib/domain/display-text";
  * follow-up só nascem de ação humana explícita nas telas.
  */
 import { StatusBadge } from "@/components/ui";
+import { sendDirectUpload } from "@/lib/client/directUpload";
+import { DIAGNOSTIC_BUCKET } from "@/lib/domain/diagnostico";
+import type { PreparedUpload } from "@/lib/domain/upload-direct";
 
 export type DiagnosticoStatus =
   | "rascunho" | "aguardando_materiais" | "pronto_analise" | "em_analise"
@@ -238,6 +241,22 @@ export class ApiError extends Error {
  * e também o padrão { ok, ... } das demais rotas; erro vira mensagem
  * curta em português, sem texto técnico na tela.
  */
+/** Anexo do diagnóstico: prepara, envia direto e registra. */
+export async function uploadDiagnosticAsset(
+  diagnosticoId: string, file: File, channel: string, description: string,
+): Promise<void> {
+  const url = `/api/diagnosticos/${diagnosticoId}/anexos`;
+  const info = {
+    name: file.name, mime: file.type, size: file.size, channel,
+    description: description.trim(),
+  };
+  const { upload } = await apiFetch<{ upload: PreparedUpload }>(
+    url, jsonInit("POST", { ...info, action: "preparar" }));
+  await sendDirectUpload(DIAGNOSTIC_BUCKET, upload, file);
+  await apiFetch(url, jsonInit("POST",
+    { ...info, action: "registrar", path: upload.path }));
+}
+
 export async function apiFetch<T = Record<string, unknown>>(
   path: string,
   init?: RequestInit,

@@ -254,8 +254,7 @@ export function DashboardModule() {
           <p className="dash-eyebrow">InVertex Solutions · {dateOnly.format(now)}</p>
           <h1>{greeting(now)}{userName ? `, ${userName}` : ""}</h1>
           <p className="dash-hero-sub">
-            Vendas e financeiro em tempo real — valor vendido, ticket médio,
-            o que mais vendeu, quem vendeu e o caixa. Leads ficam no Leads/CRM.
+            Vendas e financeiro em tempo real
           </p>
         </div>
         <div className="dash-hero-actions">
@@ -299,7 +298,7 @@ export function DashboardModule() {
               <p>
                 Ao fechar o primeiro cliente em Contratos, o valor de vendas,
                 o ticket médio, o recebido e o a receber aparecem aqui
-                automaticamente. Nenhum número é inventado.
+                automaticamente.
               </p>
               <Link href="/contratos" className="dash-btn dash-btn-primary">Ir para Contratos</Link>
             </section>

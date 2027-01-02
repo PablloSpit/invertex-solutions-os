@@ -56,17 +56,11 @@ export function WhatsappAiCommandSection({ value, ready, onSave }: {
   return (
     <div className="wa-ai-command">
       <h3>IA comandante e regras de mídia</h3>
-      <p className="note">
-        Configuração só sua, salva no banco: recarregar a página
-        mantém, e o outro sócio tem a dele (arsenal de imagens,
-        vídeos e áudios também é separado por sócio). Nasce manual,
-        com regras desligadas e vazias — nada vem pronto e nenhuma
-        automação é religada por esta tela.
-      </p>
+      <p className="note">Vale só para o seu WhatsApp.</p>
       {!ready && (
         <p className="alert alert-error" role="alert">
-          Configuração da IA aguarda a atualização 085 do banco.
-          Aplique a migration e recarregue a página.
+          Configuração da IA ainda não está disponível. Recarregue a
+          página; se continuar, avise o administrador.
         </p>
       )}
       {error && <p className="alert alert-error" role="alert">{error}</p>}

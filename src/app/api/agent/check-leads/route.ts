@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     supabase = await createClient();
     if (!supabase) {
       return NextResponse.json(
-        { ok: false, error: "Supabase não conectado neste ambiente." }, { status: 503 },
+        { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." }, { status: 503 },
       );
     }
     const { data: auth } = await supabase.auth.getUser();

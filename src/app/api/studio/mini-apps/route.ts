@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import {
   MINI_APP_TEMPLATES, miniAppPath, miniAppSlug, miniAppTemplate,
@@ -34,7 +35,7 @@ export async function GET() {
   ]);
   if (apps.error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(apps.error) ? MIGRATION_042_HINT : apps.error.message },
+      { ok: false, error: isMissingTable(apps.error) ? MIGRATION_042_HINT : friendlyError(apps.error.message) },
       { status: isMissingTable(apps.error) ? 503 : 500 });
   }
   const entryRows = (entries.data ?? []) as {
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
   }).select(APP_COLUMNS).single();
   if (error) {
     return NextResponse.json(
-      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : error.message },
+      { ok: false, error: isMissingTable(error) ? MIGRATION_042_HINT : friendlyError(error.message) },
       { status: isMissingTable(error) ? 503 : 500 });
   }
   return NextResponse.json(

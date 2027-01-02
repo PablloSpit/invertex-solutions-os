@@ -710,7 +710,7 @@ export type WhatsappSyncRequestStatus =
   | "pendente" | "em_execucao" | "concluida" | "falhou";
 export const WHATSAPP_SYNC_REQUEST_LABELS: Record<
   WhatsappSyncRequestStatus, string> = {
-  pendente: "Sincronização pedida — aguardando o worker conectar",
+  pendente: "Sincronização pedida. Aguardando o WhatsApp conectar",
   em_execucao: "Sincronizando conversas e histórico…",
   concluida: "Sincronizado e reanalisado por regras locais",
   falhou: "Sincronização falhou",

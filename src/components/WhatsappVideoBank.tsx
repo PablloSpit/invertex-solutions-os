@@ -30,8 +30,8 @@ export interface WhatsappVideoFormInput {
   durationSeconds: number | null;
 }
 
-const NOT_READY = "Banco de vídeos aguarda a atualização 085 do "
-  + "banco. Aplique a migration e recarregue a página.";
+const NOT_READY = "Banco de vídeos ainda não está disponível. Recarregue "
+  + "a página; se continuar, avise o administrador.";
 
 /** Duração/dimensões quando o aparelho sabe abrir; senão null. */
 async function videoMeta(file: File): Promise<{

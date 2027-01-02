@@ -348,6 +348,9 @@ export function applyRecommendations(cfg: AiHubConfig): AiHubConfig {
   };
 }
 
-export function isPermanentAiError(status: number) {
-  return [400, 401, 403, 404, 422].includes(status);
-}
+/**
+ * Falha que vale para todos os modelos do provedor (chave recusada ou
+ * sem crédito): a reserva pula para o próximo provedor.
+ */
+export const skipsWholeProvider = (status: number) =>
+  [401, 402, 403].includes(status);

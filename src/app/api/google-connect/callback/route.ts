@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/server/accessGuard";
 import {
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
       `${base}/google-connect?resultado=${encodeURIComponent(message)}`);
   } catch (error) {
     const message = error instanceof Error
-      ? error.message : "Falha ao conectar o Google.";
+      ? friendlyError(error.message) : "Falha ao conectar o Google.";
     await admin.from("external_connections").update({
       state: "erro", last_error: message,
       updated_at: new Date().toISOString(),

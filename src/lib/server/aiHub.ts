@@ -7,7 +7,7 @@ import {
   isAgentRef,
   isFreeHubModel,
   isFreeTierModel,
-  isPermanentAiError,
+  skipsWholeProvider,
   modelRef,
   normalizeModelId,
   providerCatalogUrl,
@@ -42,7 +42,7 @@ export async function saveHub(db: HubDb, cfg: AiHubConfig) {
 }
 
 export async function saveKey(db: HubDb, provider: string, key: string) {
-  if (!vaultConfigured()) throw new Error("Defina VAULT_ENCRYPTION_KEY na Vercel antes de cadastrar chave.");
+  if (!vaultConfigured()) throw new Error("Falta uma configuração do servidor para guardar a chave. Avise o administrador.");
   const { data } = await db.from("settings").select("value").eq("key", "ai_hub_secrets").maybeSingle();
   const v: Record<string, EncryptedSecret> = asRecord(data?.value) as Record<string, EncryptedSecret>;
   v[provider] = encryptSecret(key);
@@ -222,9 +222,12 @@ export async function chatWithFallback(db: HubDb, cfg: AiHubConfig, messages: Ar
   const candidates = selectedModels(cfg, purpose).filter((m) => providers.has(m.provider));
   let attempts = 0;
   let last = "Nenhum modelo grátis conectado para esta finalidade";
+  // Chave recusada em um provedor não derruba os outros.
+  const skipped = new Set<string>();
 
   for (const model of candidates) {
     if (attempts >= cfg.maxAttempts) break;
+    if (skipped.has(model.provider)) continue;
     const p = providers.get(model.provider)!;
     attempts++;
     const started = Date.now();
@@ -244,29 +247,31 @@ export async function chatWithFallback(db: HubDb, cfg: AiHubConfig, messages: Ar
         cfg.timeoutMs,
       );
       const j = await r.json().catch(() => ({}));
+      const text = String(j.choices?.[0]?.message?.content ?? "").trim();
+      const answered = r.ok && text.length > 0;
       const usage = {
         at: new Date().toISOString(),
         provider: p.id,
         model: model.id,
-        ok: r.ok,
+        ok: answered,
         latencyMs: Date.now() - started,
         promptTokens: j.usage?.prompt_tokens ?? null,
         completionTokens: j.usage?.completion_tokens ?? null,
         cost: j.usage?.cost ?? null,
-        error: r.ok ? null : `HTTP ${r.status}`,
+        error: answered ? null : r.ok ? "resposta vazia" : `HTTP ${r.status}`,
       };
       cfg.usage = [usage, ...cfg.usage].slice(0, 200);
       await saveHub(db, cfg);
-      if (r.ok) {
+      if (answered) {
         return {
           provider: p.id,
           model: model.id,
-          text: j.choices?.[0]?.message?.content || "",
+          text,
           usage,
         };
       }
-      last = `${p.id}: HTTP ${r.status}`;
-      if (isPermanentAiError(r.status) && r.status !== 404) break;
+      last = `${p.id}: ${r.ok ? "resposta vazia" : `HTTP ${r.status}`}`;
+      if (skipsWholeProvider(r.status)) skipped.add(p.id);
     } catch (e) {
       last = `${p.id}: ${e instanceof Error && e.name === "AbortError" ? "timeout" : e instanceof Error ? e.message : "erro"}`;
       cfg.usage = [

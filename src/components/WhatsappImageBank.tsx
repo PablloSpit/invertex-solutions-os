@@ -25,8 +25,8 @@ export interface WhatsappImageFormInput {
   file: File | null; width: number | null; height: number | null;
 }
 
-const NOT_READY = "Banco de imagens aguarda a atualização 085 do "
-  + "banco. Aplique a migration e recarregue a página.";
+const NOT_READY = "Banco de imagens ainda não está disponível. Recarregue "
+  + "a página; se continuar, avise o administrador.";
 
 /** Preview responsivo; formato que o aparelho não abre (HEIC) rotula. */
 function ImagePreview({ src, alt, mime }: {

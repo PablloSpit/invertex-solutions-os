@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const supabase = await createClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase não conectado neste ambiente." },
+      { ok: false, error: "Sistema sem conexão agora. Tente de novo em instantes." },
       { status: 503 });
   }
   const profile = await loadSessionProfile(supabase);

@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/domain/display-text";
 import { NextResponse } from "next/server";
 import { requireModule } from "@/lib/server/routeGuard";
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
   const { data, error } = await guard.supabase.rpc(
     "portal_preview_dashboard", { p_client_id: clientId });
   if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 403 });
+    return NextResponse.json({ ok: false, error: friendlyError(error.message) }, { status: 403 });
   }
   return NextResponse.json({ ok: true, dashboard: data });
 }
