@@ -51,7 +51,7 @@ Documento sem valor secreto: só nomes e passos.
 
 ## Configurações que precisam existir no servidor (só nomes)
 
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY`, `VAULT_ENCRYPTION_KEY`, `CRON_SECRET`.
 As demais conexões estão em Configurações e no arquivo de exemplo.
 
