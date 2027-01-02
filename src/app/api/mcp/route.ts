@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       capabilities: { tools: {} },
       serverInfo: { name: "invertex-solutions", version: "1.0.0" },
       instructions:
-        "Fila de buscas do dono da chave. Leads devolvidos aguardam aprovação manual; nada é enviado automaticamente.",
+        "Consulte get_master_brain antes de qualquer tarefa. Fila de buscas do dono da chave. Leads devolvidos aguardam aprovação manual; nada é enviado automaticamente.",
     }));
   }
   if (method.startsWith("notifications/")) {

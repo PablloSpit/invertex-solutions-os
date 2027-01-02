@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { brainForSite } from "@/lib/server/masterBrain";
 import {
   buildGenerationBrief, previewSlug,
   type BriefingAssessment, type ClientSiteSpecs,
@@ -75,6 +76,9 @@ export async function enqueueGenerationTask(
   // segurada (partial, fora da fila do executor) até completar o
   // briefing ou Pabllo liberar manualmente com registro.
   const blocked = brief.briefing.blocked && !input.manualBriefingRelease;
+  // O executor recebe as regras da empresa e do cliente junto do comando.
+  const brain = await brainForSite(supabase, input.candidate.clientId ?? null)
+    .catch(() => "");
   const { data, error } = await supabase.from("search_tasks").insert({
     task_type: "site_generation",
     source: null,
@@ -96,7 +100,8 @@ export async function enqueueGenerationTask(
       manual_briefing_release: input.manualBriefingRelease ?? null,
       visual_adjustments: brief.visualAdjustments,
       skill_plan: brief.skillPlan,
-      official_command: brief.officialCommand,
+      official_command: brain
+        ? `${brief.officialCommand}\n\n${brain}` : brief.officialCommand,
       brief,
       return_endpoint: "/api/agent/tasks/{id}/site",
       return_mcp_tool: "submit_site",

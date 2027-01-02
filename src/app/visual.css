@@ -735,3 +735,28 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);max-height:ca
 .modal-overlay{height:100dvh;height:100svh}
 .modal-body{padding-bottom:28px;scroll-padding-bottom:28px}
 .modal-body>:last-child{margin-bottom:4px}
+
+/* Mesa do Diretor */
+.desk-delivery{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);line-height:1.6}
+.desk-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;align-items:start;margin:16px 0}
+.desk-column{display:grid;gap:8px;min-width:0}
+.desk-column h3{margin:0;font-size:15px}
+.desk-card,.desk-team button,.desk-team li>div{display:grid;gap:4px;justify-items:start;width:100%;min-width:0;text-align:left;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;overflow-wrap:anywhere}
+.desk-card,.desk-team button:not(:disabled){cursor:pointer;transition:border-color .15s,transform .15s}
+.desk-card:active,.desk-team button:not(:disabled):active{transform:scale(.98)}
+@media (hover:hover){.desk-card:hover,.desk-team button:not(:disabled):hover{border-color:var(--blue)}}
+.desk-card small,.desk-team small{color:var(--muted)}
+.desk-team{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+.desk-facts{display:grid;gap:4px;margin:0}
+.desk-facts dt{color:var(--muted);font-size:13.5px;margin-top:8px}
+.desk-facts dd{margin:0}
+.desk-range{width:100%;min-height:44px;accent-color:var(--blue)}
+@media (prefers-reduced-motion:reduce){.desk-card,.desk-team button{transition:none}}
+
+/* Editor de vídeo e motion */
+.video-desk{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.video-desk .card{margin:0}
+.video-stage{display:grid;gap:12px;justify-items:center}
+.video-stage canvas,.video-stage video{display:block;max-width:100%;max-height:62dvh;width:auto;height:auto;border-radius:12px;background:#0A1628}
+.video-stage progress{width:100%;accent-color:var(--blue)}
+@media (min-width:900px){.video-desk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

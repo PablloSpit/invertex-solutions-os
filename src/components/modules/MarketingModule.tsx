@@ -1,14 +1,15 @@
 "use client";
 import { displayLabel, parseReais, reaisInput } from "@/lib/domain/display-text";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   manualMetricsToText, parseManualMetrics,
 } from "@/lib/domain/automations";
 import { createClient } from "@/lib/supabase/client";
 import {
   Button, ConfirmDialog, EmptyState, Field, PageHeader, SearchInput,
-  Select, StatusBadge, TextInput, Textarea, Toast, useToast,
+  Select, StatusBadge, Tabs, TextInput, Textarea, Toast, useToast,
 } from "@/components/ui";
+import { VideoEditorPanel } from "./VideoEditorPanel";
 import { CreateBox, ModuleState, brl, useModuleLoad } from "./shared";
 
 /**
@@ -59,6 +60,12 @@ function fmtDate(iso: string | null): string {
 }
 
 export function MarketingModule() {
+  const [area, setArea] = useState<"campanhas" | "video">("campanhas");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("aba") !== "video") return;
+    const timer = setTimeout(() => setArea("video"), 0);
+    return () => clearTimeout(timer);
+  }, []);
   const state = useModuleLoad<MarketingData>(async () => {
     const supabase = createClient();
     if (!supabase) {
@@ -288,6 +295,11 @@ export function MarketingModule() {
         title="Marketing"
       />
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
+      <Tabs label="Marketing" value={area} onChange={setArea} tabs={[
+        { id: "campanhas", label: "Campanhas e criativos" },
+        { id: "video", label: "Vídeo e motion" },
+      ]} />
+      {area === "video" ? <VideoEditorPanel /> : <>
       <ModuleState {...state} />
 
       <details className="card compact-card">
@@ -548,6 +560,7 @@ export function MarketingModule() {
         </section>
       )}
 
+      </>}
       <ConfirmDialog
         open={toDelete !== null}
         title="Excluir registro?"

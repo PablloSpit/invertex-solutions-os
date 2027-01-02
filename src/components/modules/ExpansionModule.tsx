@@ -1,6 +1,7 @@
 "use client";
 import { AddBox, downloadUrl, useTwoStepConfirm } from "./shared";
 import { quoteServices, quoteStateLabel } from "@/lib/domain/quote-draft";
+import { HealthPanel } from "@/components/modules/HealthPanel";
 import { QuoteCreateModal } from "@/components/modules/QuoteCreateModal";
 import { confirmar, perguntar } from "@/components/ui/confirm";
 import { displayLabel, reaisToCents } from "@/lib/domain/display-text";
@@ -375,6 +376,7 @@ export function ExpansionModule({ section = "pendencias" }: {
   return (
     <div className="page">
       <PageHeader title={SECTIONS[tab].title} />
+      {tab === "monitor" && <HealthPanel />}
       {notice && <p className="note" role="status">{notice}</p>}
       {error && <ErrorState text={error} onRetry={() => void load()} />}
       {tab !== "pendencias" && (

@@ -14,8 +14,11 @@ export default function AppError({ error, reset }: {
   const path = usePathname();
   useEffect(() => {
     console.error(error);
-    if (isStaleVersionError(error?.message || "")) void recoverOnce();
-  }, [error]);
+    if (isStaleVersionError(error?.message || "")) { void recoverOnce(); return; }
+    void fetch("/api/saude/erro", { method: "POST", keepalive: true,
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ path }),
+    }).catch(() => undefined);
+  }, [error, path]);
   return (
     <div className="page">
       <section className="empty-state" role="alert">

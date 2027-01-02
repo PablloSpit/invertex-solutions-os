@@ -59,6 +59,8 @@ export interface PushPayload {
   tag: string;
   /** Aviso manual da Central: respeita audiência e sempre toca. */
   manual?: boolean;
+  /** Decisão de um sócio: não vai para o outro. */
+  ownerOnly?: boolean;
 }
 
 const clean = (value: string | null | undefined, fallback: string): string => {

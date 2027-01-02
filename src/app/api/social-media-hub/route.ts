@@ -5,6 +5,7 @@ import { loadSocialHub, saveSocialHub, socialAdmin } from "@/lib/server/socialHu
 import {
   contentApprovalIssue, evaluateSocialAutomation, viralScore,
 } from "@/lib/domain/socialHub";
+import { brainContextFor } from "@/lib/server/masterBrain";
 import { AI_HUB_AGENTS, isAgentRef, modelRef } from "@/lib/domain/aiHub";
 import { friendlyError } from "@/lib/domain/display-text";
 import {
@@ -198,7 +199,12 @@ export async function POST(req: Request) {
         .filter((p) => !account || p.accountId === account.id)
         .map((p) => `${p.name}: ${p.structure} Visual: ${p.visual} Edição: ${p.editing} CTA: ${p.cta}`)
         .join("\n");
+      const brain = await brainContextFor({
+        db: g.db, session: g.supabase, owner: g.profile,
+        clientId: client?.crmClientId || null,
+      });
       const result = await chatWithFallback(aiDb, ai, [
+        { role: "system", content: brain },
         { role: "system", content:
           "Você trabalha no Social Media Hub da InVertex Solutions. Responda em português brasileiro, direto e aplicável. Não invente métricas, prova social, resultados ou hashtags em alta. Modele ideias sem copiar concorrentes. Respeite aprovação humana antes de publicar ou prometer preço/desconto." },
         { role: "user", content:

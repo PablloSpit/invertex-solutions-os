@@ -93,6 +93,24 @@ export function decryptSecret(input: {
   ]).toString("utf8");
 }
 
+/** Arquivo grande cifrado com a mesma chave: iv, selo e conteúdo juntos. */
+export function encryptBytes(plain: Buffer): Buffer {
+  const key = vaultKey();
+  if (!key) throw new Error("Falta uma configuração do servidor para guardar a cópia.");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]);
+}
+
+export function decryptBytes(sealed: Buffer): Buffer {
+  const key = vaultKey();
+  if (!key) throw new Error("Falta uma configuração do servidor para abrir a cópia.");
+  const decipher = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12));
+  decipher.setAuthTag(sealed.subarray(12, 28));
+  return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]);
+}
+
 export interface GoogleBusinessConfig {
   clientId: string;
   clientSecret: string;

@@ -1,5 +1,9 @@
 # Backup e restauração — InVertex Solutions
 
+Atualizado em 02/01/2027: a cópia diária automática e o passo a passo
+atual estão em `docs/PLANO-DE-RECUPERACAO.md`. O texto abaixo vale para a
+exportação manual completa.
+
 Limite real: o plano Free do Supabase não oferece backup automático
 restaurável nem PITR verificável. Sem exportação manual, não há como
 voltar o banco. Código volta pelo GitHub/Vercel; dado, só pela
